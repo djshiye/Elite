@@ -1,0 +1,47 @@
+{
+  "manifest_version": 1,
+  "id": "extension-list",
+  "name": "Extension List",
+  "summary": "Manage GNOME Shell extensions from the top panel.",
+  "category": "tools",
+  "origin": "third-party",
+  "license": "GPL-3.0-or-later",
+  "authors": [
+    "tuberry (@tuberry)"
+  ],
+  "homepage": "https://github.com/tuberry/extension-list",
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "upstream": {
+    "repo": "https://github.com/tuberry/extension-list",
+    "tag_pattern": "^{major}\\.(\\d+)$",
+    "license_file": "LICENSE.md",
+    "variants": {
+      "50": {
+        "tag": "50.2",
+        "ref": "8f5b9366a245f1b50a60b1f07f423d5fa9454aca",
+        "tree_sha256": "fd65dc92dfbfbcdd2ecaed5f7cb53868739d36a65daf8454df389bb70e2deacf",
+        "license_sha256": "cc5470feed66192387f06ae93aed0bd4fefae5a5fd7c1e54a4acf4ea64f1028b",
+        "version": "50.2"
+      },
+      "51": {
+        "tag": "51.1",
+        "ref": "c0c996c7bdf538e777ecfadef04f5a8fd771e88c",
+        "tree_sha256": "5355813c579aa78de0e4500aa76cab74987afc7199a554d072af445fd90953a7",
+        "license_sha256": "cc5470feed66192387f06ae93aed0bd4fefae5a5fd7c1e54a4acf4ea64f1028b",
+        "version": "51.1"
+      }
+    }
+  },
+  "extension": {
+    "uuid": "extension-list@tu.berry",
+    "schemas": [
+      "org.gnome.shell.extensions.extension-list"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}

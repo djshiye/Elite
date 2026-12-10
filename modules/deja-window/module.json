@@ -1,0 +1,40 @@
+{
+  "manifest_version": 1,
+  "id": "deja-window",
+  "name": "Deja Window",
+  "summary": "Remembers and restores window size, position, workspace and state.",
+  "category": "windows",
+  "origin": "third-party",
+  "license": "GPL-3.0-only",
+  "authors": [
+    "ihpled (@ihpled)",
+    "Deja Window contributors"
+  ],
+  "homepage": "https://github.com/ihpled/deja-window",
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "upstream": {
+    "repo": "https://github.com/ihpled/deja-window",
+    "branch": "main",
+    "license_file": "LICENSE",
+    "exclude": [
+      "src/icons/deja-window.png",
+      "temp/**"
+    ],
+    "ref": "e21a9b7df8cc6c25b5353e69166acd1de1838ba1",
+    "tree_sha256": "f68dfe8d0bdb36b7712d761dfa54dfba29df9a1d9799d8e76ccaa91d6e65382d",
+    "license_sha256": "686c99a0c9e223bf079e9798db4de80c9d4b7e13ccaa20630140512ba8e74fd7"
+  },
+  "extension": {
+    "uuid": "deja-window@mcast.gnomext.com",
+    "schemas": [
+      "org.gnome.shell.extensions.deja-window"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true,
+  "version": "e21a9b7df8cc"
+}
