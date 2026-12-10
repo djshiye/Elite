@@ -36,14 +36,55 @@ class DemoShell(GObject.Object):
     __gsignals__ = {"changed": (GObject.SignalFlags.RUN_FIRST, None, (str,))}
     shell_running = True
 
+    # ELITE_DEMO_TAKEOVER=1: the one-time note after taking over copies someone already had (made-up versions).
+    TAKEN = (("dash-to-panel", "72"), ("just-perfection", "37.0"), ("extension-list", "50.1"),
+             ("deja-window", "1.2"), ("spawn", "1.8.2"))
+    OWN_COPY_TEXT = "You use your own copy of this extension, not Elite's, so Elite doesn't update it."
+
     def __init__(self):
         super().__init__()
         self.on = {"fedora-glass", "dash-to-panel", "just-perfection", "spawn", "clipperino", "wheelguard",
                    "deja-window", "trayicons"}
+        self.own = set(filter(None, os.environ.get("ELITE_DEMO_OWN_COPY", "").split(",")))
+        self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") != "1"
+        self.versions = {}
 
     def module_status(self, module):
+        self.versions[module.id] = module.version
         on = module.id in self.on
+        if module.id in self.own:
+            return Status(on=on, state="on" if on else "off", version=module.version, own_copy=True,
+                          detail=self.OWN_COPY_TEXT)
         return Status(on=on, state="on" if on else "off", version=module.version)
+
+    def takeover_unseen(self):
+        if self._seen:
+            return []
+        return [{"module_id": mid, "version": v, "elite_version": self.versions.get(mid)} for mid, v in self.TAKEN
+                if mid not in self.own]
+
+    def takeover_mark_seen(self):
+        self._seen = True
+
+    def takeover_restorable(self):
+        if os.environ.get("ELITE_DEMO_TAKEOVER") != "1":
+            return []
+        return [{"module_id": mid, "version": v, "elite_version": self.versions.get(mid)} for mid, v in self.TAKEN
+                if mid not in self.own]
+
+    def takeover_backup_folder(self):
+        return Path.home() / ".local/share/elite/backup"
+
+    def put_back_own_copy(self, module):
+        self.own.add(module.id)
+        GLib.idle_add(lambda: self.emit("changed", module.id) and False)
+        return [f"Your own copy of {module.name} is back, and Elite leaves it alone. Log out and back in to use it."]
+
+    def use_elite_copy(self, module):
+        self.own.discard(module.id)
+        GLib.idle_add(lambda: self.emit("changed", module.id) and False)
+        return [f"Moved your separate copy of {module.name} to Elite's backup folder. Log out and back in to use "
+                "Elite's."]
 
     def set_module(self, module, on):
         (self.on.add if on else self.on.discard)(module.id)

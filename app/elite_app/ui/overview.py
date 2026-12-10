@@ -91,6 +91,10 @@ class OverviewPage(Adw.NavigationPage):
         self.banner = Adw.Banner(revealed=False, button_label="See updates")
         self.banner.connect("button-clicked", lambda *_: window.show_page("updates"))
         view.add_top_bar(self.banner)
+        # Said once: the extensions someone already had are now Elite's, with their settings kept.
+        self.takeover_banner = Adw.Banner(revealed=False, button_label="Details", use_markup=False)
+        self.takeover_banner.connect("button-clicked", lambda *_: window.show_takeover())
+        view.add_top_bar(self.takeover_banner)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=18, margin_bottom=36,
                         margin_start=24, margin_end=24)
@@ -141,6 +145,11 @@ class OverviewPage(Adw.NavigationPage):
 
     def refresh(self):
         w = self.window
+        taken = w.takeover_unseen()
+        if taken:
+            from .takeover import summary
+            self.takeover_banner.set_title(summary(taken))
+        self.takeover_banner.set_revealed(bool(taken))
         n_on = sum(1 for m in w.modules if w.statuses.get(m.id) and w.statuses[m.id].on)
         self.stat_on.set(f"{n_on} of {len(w.modules)}", "modules are on")
         for m in w.modules:

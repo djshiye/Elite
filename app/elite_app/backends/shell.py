@@ -27,6 +27,7 @@ class Status:
     detail: str = ""
     version: str = ""
     path: str | None = None
+    own_copy: bool = False        # the person's own copy runs instead of Elite's, by their choice
 
 
 class ShellBackend(GObject.Object):

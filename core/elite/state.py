@@ -1,7 +1,8 @@
 """Elite's small per-user state: ~/.local/state/elite/state.json.
 
-It holds only module ids, Elite versions, timestamps and the extension UUIDs Elite turned off. Written
-atomically, mode 0600 in a 0700 folder, under a lock so the app and `elite setup` can't race.
+It holds only module ids, Elite versions, timestamps, the extension UUIDs Elite turned off, and where
+Elite moved separate copies of its extensions (takeover.py). Written atomically, mode 0600 in a 0700
+folder, under a lock so the app, `elite setup` and `elite takeover` can't race.
 """
 
 from __future__ import annotations
@@ -28,7 +29,8 @@ def now_iso() -> str:
 
 
 def _empty() -> dict:
-    return {"state_version": STATE_VERSION, "set_up": {}, "failed": {}, "replaced": {}}
+    return {"state_version": STATE_VERSION, "set_up": {}, "failed": {}, "replaced": {}, "taken_over": {},
+            "own_copy": {}}
 
 
 class State:
@@ -51,7 +53,7 @@ class State:
             data = _empty()
         if not isinstance(data, dict) or data.get("state_version") != STATE_VERSION:
             data = _empty()
-        for key in ("set_up", "failed", "replaced"):
+        for key in ("set_up", "failed", "replaced", "taken_over", "own_copy"):
             if not isinstance(data.get(key), dict):
                 data[key] = {}
         self.data = data
@@ -104,6 +106,16 @@ class State:
     @property
     def replaced(self) -> dict:
         return self.data["replaced"]
+
+    @property
+    def taken_over(self) -> dict:
+        """module id -> separate copies Elite moved to its backup folder, oldest first (takeover.py)."""
+        return self.data["taken_over"]
+
+    @property
+    def own_copy(self) -> dict:
+        """module id -> the person's own copy, which they brought back: Elite leaves it alone."""
+        return self.data["own_copy"]
 
     def add_replaced(self, module_id: str, uuid: str) -> None:
         lst = self.replaced.setdefault(module_id, [])

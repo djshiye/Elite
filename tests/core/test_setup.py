@@ -108,6 +108,36 @@ class Setup(unittest.TestCase):
         self.assertFalse(self.mgr.status("panel").enabled)
         self.assertEqual(State().load().set_up, {})
 
+    def test_what_you_had_before_elite_is_kept(self):
+        # Before Elite: the window module on (Elite's default is off), the panel and the glass off.
+        self.keys.enable("windows@test.example")
+        self.keys.disable("panel@test.example")
+        self.keys.disable("glass@test.example")
+        report = self.run_setup()
+        self.assertTrue(report.ok, report.to_dict())
+        st = {s.id: s for s in self.mgr.statuses()}
+        self.assertEqual(st["windows"].state, "active")
+        self.assertFalse(st["panel"].enabled)
+        self.assertFalse(st["glass"].enabled)
+        self.assertEqual(self.commands, [])                          # the glass look is not put on
+        self.assertTrue(self.shell.info(DOCK)["enabled"])           # nothing replaced by an off panel
+        self.assertIn("Test Panel stays off, as you had it.", [msg for m in report.modules for msg in m.messages])
+        self.assertEqual(sorted(State().load().set_up), ["glass", "mouse", "panel", "tray", "windows"])
+        # Defaults still fill what is empty, as for anyone.
+        self.assertEqual(self.defaults_calls, [("files", "glass"), ("relocatable", "panel")])
+
+    def test_a_separate_copy_that_was_off_stays_off(self):
+        with State.locked() as st:
+            st.taken_over["tray"] = [{"uuid": "tray@test.example", "from": "x", "backup": "y", "at": "z"}]
+        self.run_setup()
+        self.assertFalse(self.mgr.status("tray").enabled)
+        self.assertTrue(self.mgr.status("mouse").enabled)
+
+    def test_force_sets_up_again_whatever_was_before(self):
+        self.keys.disable("panel@test.example")
+        self.run_setup(force=True, only=["panel"])
+        self.assertTrue(self.mgr.status("panel").enabled)
+
     def test_works_without_the_defaults_part(self):
         sys.modules.pop("elite.defaults", None)
         with mock.patch.dict(sys.modules, {"elite.defaults": None}):
