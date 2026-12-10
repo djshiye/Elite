@@ -152,7 +152,7 @@ SettingsPage {
                 topPadding: 8
                 bottomPadding: 4
                 text: qsTr("Glass in motion")
-                resetKeys: ["liquid_motion", "liquid_strength", "menu_grow", "hover_glide"]
+                resetKeys: ["liquid_motion", "liquid_strength", "menu_grow", "press_light", "menu_melt", "hover_glide"]
             }
             SwitchRow {
                 objectName: "liquidMotion"
@@ -187,6 +187,29 @@ SettingsPage {
                 enabled: Backend.liquidMotion
                 checked: Backend.menuGrow
                 onToggled: (on) => { Backend.menuGrow = on; if (Theme.preview) Theme.preview.showPopup() }
+            }
+            Rectangle { width: parent.width; height: 1; color: Theme.divider }
+            SwitchRow {
+                objectName: "pressLight"
+                label: qsTr("Light where you press")
+                caption: Backend.reduceTransparency ? qsTr("Off while Reduce transparency is on")
+                                                    : !Backend.liquidMotion ? qsTr("Needs Liquid motion to be on") : ""
+                tip: qsTr("A soft light blooms in the glass where you click, then spreads out and fades. It only brightens what is behind the glass and never paints over it. Try it on the desktop after Apply. It stays off when Reduce animation is on in Settings.")
+                enabled: Backend.liquidMotion
+                checked: Backend.pressLight
+                onToggled: (on) => Backend.pressLight = on
+            }
+            Rectangle { width: parent.width; height: 1; color: Theme.divider }
+            SwitchRow {
+                objectName: "menuMelt"
+                label: qsTr("Menus melt out of the panel")
+                caption: Backend.reduceTransparency ? qsTr("Off while Reduce transparency is on")
+                                                    : !Backend.liquidMotion ? qsTr("Needs Liquid motion to be on")
+                                                    : !Backend.menuGrow ? qsTr("Needs Menus grow from their button") : ""
+                tip: qsTr("As a menu grows out of its button, its glass stays joined to the panel by a liquid neck that thins and lets go. Closing, it melts back into the panel. Try it on the desktop after Apply. It stays off when Reduce animation is on in Settings.")
+                enabled: Backend.liquidMotion && Backend.menuGrow
+                checked: Backend.menuMelt
+                onToggled: (on) => Backend.menuMelt = on
             }
             Rectangle { visible: glide.visible; width: parent.width; height: 1; color: Theme.divider }
             SwitchRow {

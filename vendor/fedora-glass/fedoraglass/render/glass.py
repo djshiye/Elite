@@ -328,6 +328,7 @@ def config(s: Settings, t: Tokens) -> dict:
         "bleed": t.bleed,              # how much content colours light up the glass
         "pointerLight": 0.0 if off else s.pointer_light,   # the light turns towards the pointer
         "motion": 1 if s.liquid_motion and not off else 0, # press and open springs
+        "pressLight": 1 if s.press_light and s.liquid_motion and not off else 0,
         "liquid": liquid_factor(s.liquid_strength),        # how far the glass gives under a press
         "tint": [0, 0, 0, 0],          # the Shell theme paints the tint
         "highlight": t.glare,
@@ -369,7 +370,8 @@ def config(s: Settings, t: Tokens) -> dict:
                      "brightness": 0.62 if t.dark else 0.85},
         "parts": parts,
         "lock": _lock_config(s, off),
-        "grow": {"enabled": s.menu_grow},
+        "grow": {"enabled": s.menu_grow,
+                 "melt": bool(s.menu_melt and s.menu_grow and s.liquid_motion and not off)},
         "speed": {"quality": s.glass_quality, "lighterOnBattery": s.lighter_on_battery},
         # The "Glass" tile in Quick Settings that pauses the glass until the next login.
         "quickToggle": {"enabled": s.quick_toggle},

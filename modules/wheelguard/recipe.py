@@ -11,8 +11,10 @@ UUID = "wheelguard@djshiye.github.io"
 APP_ID = "io.github.djshiye.Wheelguard"
 
 
-def build(src: Path, out: Path, shell: int) -> None:
-    shutil.copytree(src / "build-aux" / "gnome-extension", out / UUID, symlinks=False)
+def build(src: Path, out: Path, shell: int) -> Path:
+    dest = out / UUID
+    shutil.copytree(src / "build-aux" / "gnome-extension", dest, symlinks=False)
+    return dest
 
 
 def _put(src: Path, dest: Path, mode: int) -> None:

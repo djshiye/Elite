@@ -8,13 +8,14 @@
   "license": "GPL-2.0-or-later",
   "homepage": "https://github.com/djshiye/spawn",
   "icon": "view-app-grid-symbolic",
-  "version": "1.8.0",
+  "version": "eeff2b951abe",
   "upstream": {
     "repo": "https://github.com/djshiye/spawn",
     "branch": "main",
+    "license_file": "LICENSE",
     "ref": "eeff2b951abe596f6212f4b2b7d0f938a5d59ccc",
-    "tree_sha256": "8fc337972453421a2d109882c0011fc4fa6d19ef0897b7eb2cb20437a6bed8ee",
-    "license_file": "LICENSE"
+    "tree_sha256": "46d56e0c32d205a3c02b3e2f38ba48f8ee6127d4f392dbc35d0e250812d035b2",
+    "license_sha256": "895db8304420836c3ac98bde66e6baa0e7874ec1aba48206a9d7db585e67d7f1"
   },
   "shell_versions": [
     "50",

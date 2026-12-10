@@ -178,6 +178,7 @@ export class Popups {
     constructor(cfg) {
         this.cfg = cfg;
         grow.enabled = cfg.grow?.enabled !== false;
+        grow.melt = cfg.grow?.melt === true;
         this._followers = new Map();   // surface -> Follower
         this._waiting = new Map();     // surface -> [signal ids], until it first opens
         this._signals = new Signals();
@@ -376,6 +377,7 @@ export class Popups {
     update(cfg) {
         this.cfg = cfg;
         grow.enabled = cfg.grow?.enabled !== false;
+        grow.melt = cfg.grow?.melt === true;
         for (const f of this._followers.values())
             f.update(this._settings(f.part));
     }

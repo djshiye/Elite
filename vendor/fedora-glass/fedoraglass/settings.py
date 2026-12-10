@@ -122,6 +122,8 @@ class Settings:
     liquid_motion: bool = True      # glass springs a little when pressed and when a menu opens
     liquid_strength: float = 0.4    # 0..1, how far the glass gives under a press (0.4: the original feel)
     menu_grow: bool = True          # menus grow out of the button that opened them, and flow back on close
+    press_light: bool = False       # a soft light blooms in the glass where you click, then spreads and fades (opt-in)
+    menu_melt: bool = False         # a menu stays joined to its panel by a liquid neck as it grows out (opt-in)
     glass_panel: bool = True
     glass_menus: bool = True        # menus, quick settings, calendar, ArcMenu, Spawn
     glass_overview: bool = True     # blurred wallpaper behind the overview
@@ -285,7 +287,7 @@ class Settings:
         s.bleed = _clamp(float(s.bleed), Settings.bleed)
         s.pointer_light = _clamp(float(s.pointer_light), Settings.pointer_light)
         s.liquid_strength = _clamp(float(s.liquid_strength), Settings.liquid_strength)
-        for k in ("liquid_motion", "menu_grow", "hover_glide", "motion_dtp_hover_off"):
+        for k in ("liquid_motion", "menu_grow", "press_light", "menu_melt", "hover_glide", "motion_dtp_hover_off"):
             setattr(s, k, _bool(getattr(s, k), getattr(Settings, k)))
         s.radius = _int(s.radius, 0, 32, Settings.radius)
         s.panel_margin = _int(s.panel_margin, 0, 32, Settings.panel_margin)

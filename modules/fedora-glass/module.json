@@ -8,13 +8,27 @@
   "license": "MIT AND Apache-2.0 AND GPL-3.0-only AND GPL-2.0-only AND CC-BY-SA-4.0",
   "homepage": "https://github.com/djshiye/fedora-glass",
   "icon": "io.github.djshiye.LiquidGlass",
-  "version": "1.7.14",
+  "version": "0c4f0806f4bf",
   "upstream": {
     "repo": "https://github.com/djshiye/fedora-glass",
     "branch": "main",
-    "ref": "11f649cee25d969a52246509e843b593e9a43ccd",
-    "tree_sha256": "d6a38ef3fb243292c1c51bbec674a59d0d02e84a7b6b1218c7815c53da3a1b5b",
-    "license_file": "LICENSE"
+    "license_file": "LICENSE",
+    "exclude": [
+      "qa/**",
+      "tests/**",
+      "docs/**",
+      "pages/**",
+      "README.md",
+      "SECURITY.md",
+      "install.sh",
+      "uninstall.sh",
+      "packaging/RPM-GPG-KEY-*",
+      "packaging/*.repo",
+      "packaging/fedora-glass-sign"
+    ],
+    "ref": "0c4f0806f4bfc9474653b9028ab936e7ec498d45",
+    "tree_sha256": "94a18c55400129cd47d24008faa5c576dc9845a4bff3d26fb4f8c6a139ebe69c",
+    "license_sha256": "e3ec9e685a4300ee9fa86ebdb39afbd3eb98f3105d34a30d2161a6892f57cc8c"
   },
   "shell_versions": [
     "50",

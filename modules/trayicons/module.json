@@ -8,13 +8,23 @@
   "license": "GPL-2.0-or-later",
   "homepage": "https://github.com/djshiye/trayicons",
   "icon": "trayicons",
-  "version": "1.3",
+  "version": "59d771b81604",
   "upstream": {
     "repo": "https://github.com/djshiye/trayicons",
     "branch": "main",
+    "license_file": "LICENSE",
+    "exclude": [
+      "docs/**",
+      "pages/**",
+      "packaging/**",
+      "eslint.config.mjs",
+      "package.json",
+      "package-lock.json",
+      "README.md"
+    ],
     "ref": "59d771b816044aeaeaf2f162367e9ba6013f4ac2f0edf720879dcb6e6043dc26",
-    "tree_sha256": "2f67cab1dad67761f0b09cf57ca03781c409a609ba568763213e0c97a86f4b61",
-    "license_file": "LICENSE"
+    "tree_sha256": "57e6dc227123aed8ea6e306eb06a65777138bf819296f749e7cd288358afa2e6",
+    "license_sha256": "895db8304420836c3ac98bde66e6baa0e7874ec1aba48206a9d7db585e67d7f1"
   },
   "shell_versions": [
     "50",

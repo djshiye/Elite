@@ -30,6 +30,13 @@ export function rectsMeet([x, y, w, h], r) {
  * such as the Shell's UI group) and copies the on-screen rectangle, corner
  * radii and opacity of `target`, a descendant of `anchor`.
  */
+// A rect grown to hold a bridge down to the button too (melting out of the panel).
+function withBridge(r, b) {
+    const x0 = Math.floor(Math.min(r[0], b[0] - 2)), y0 = Math.floor(Math.min(r[1], b[1] - 2));
+    const x1 = Math.ceil(Math.max(r[0] + r[2], b[0] + b[2] + 2)), y1 = Math.ceil(Math.max(r[1] + r[3], b[1] + b[3] + 2));
+    return [x0, y0, x1 - x0, y1 - y0];
+}
+
 export class Follower {
     /**
      * onlyBehind: show only windows that are really behind the surface, not those
@@ -89,7 +96,8 @@ export class Follower {
         this._signals.on(target, 'style-changed', () => this.queue());
         // Never show a surface before its glass: hold it until the pane is up.
         this._signals.on(target, 'notify::mapped', () => (target.mapped ? this._hold() : this._release()));
-        // An open menu holds a grab, so presses reach it but not the stage.
+        // An open menu holds a grab, so presses reach it but not the stage (and on GNOME 51
+        // not even it, when they land outside it: motion.js asks its manager of those).
         this._signals.on(anchor, 'captured-event', (_a, event) => {
             motion.current?.event(event);
             return Clutter.EVENT_PROPAGATE;
@@ -218,6 +226,8 @@ export class Follower {
             pane.hide();
             top.hide();
             this.rect = null;
+            this._neck = 0;
+            this._meltGeo = null;
             this._seen = null;
             // Hidden panes keep no copies of the windows behind: on GNOME 50 each copy
             // still passes on its window's redraws, a few hundred a second behind a
@@ -314,7 +324,12 @@ export class Follower {
         // Growing or condensing (scaled), the glass keeps one place and one picture for
         // the whole animation (see GlassPane.place): its surface's own unscaled
         // rectangle, with room for the overshoot. Only the shape drawn changes.
-        const room = this._scaledRoom(target, [sx, sy, w, h]);
+        let room = this._scaledRoom(target, [sx, sy, w, h]);
+        // Melting out of the panel (grow.melt), the glass also holds the bridge down to the
+        // button, for as long as there is one.
+        const melt = this._meltNow(this._closing ? opacity : null);
+        if (melt)
+            room = withBridge(room ?? [sx, sy, w, h], melt.button);
         const [gx, gy, gw, gh] = room ?? [sx, sy, w, h];
         const [gok, glx, gly] = room ? parent.transform_stage_point(gx, gy) : [true, lx, ly];
         const still = !room || !gok;
@@ -344,6 +359,11 @@ export class Follower {
         else
             pane.place(glx, gly, gw, gh, radii, gx, gy, [sx, sy, w, h], true);
         top.place(lx, ly, w, h, radii, sx, sy, null, true);
+        // Only while there is a bridge (or one just went): nothing to do with melting off.
+        if (melt || this._melted) {
+            pane.setMelt(melt);
+            this._melted = !!melt;
+        }
         this.rect = [sx, sy, w, h];
         pane.show();
         top.show();
@@ -425,15 +445,25 @@ export class Follower {
     setMotion(m) {
         // The pointer brightens the glass's own rim reflection; the content's light
         // layer only gives with a press.
-        const {k, ...shape} = m;
+        const {k, neck, ...shape} = m;
         this.pane?.setMotion(m);
         // The ice's light (weather frost) follows the pointer over the content as well.
         this.top?.setMotion(k === undefined ? shape : {...shape, iceK: k});
+        // The bridge into the panel thins and lets go (motion.js): place it again.
+        if (neck !== undefined) {
+            this._neck = neck;
+            if (m.open === undefined && this.pane?.visible)
+                this.sync();
+        }
         // A menu condenses into place as it opens: a little small, then its size.
         // One opened from a button grows out of that button instead.
         if (this.condense && m.open !== undefined && this.target) {
-            if (m.open <= 0)
+            if (m.open <= 0) {
                 this._from = this._growFrom();
+                // And, melting (grow.melt), out of the panel's glass: one body with it at first.
+                this._meltGeo = this._meltFrom();
+                this._neck = this._meltGeo ? 1 : 0;
+            }
             if (m.open === 1) {
                 // Landed: exactly full size, and anything GNOME measured through our
                 // scale while the menu grew is measured again.
@@ -484,6 +514,93 @@ export class Follower {
         } catch {
             return null;
         }
+    }
+
+    /** Whether this menu is melting out of the panel now (motion.js runs its neck). */
+    get melting() {
+        return !!this._meltGeo;
+    }
+
+    /**
+     * The neck's strength (_neck) under which it no longer joins the menu to the panel: the
+     * bridge reaches across the gap while its softness is over twice the gap (smin: halfway
+     * across, a + b = gap, it dips under 0 only while k > 2 gap). Under 4 px of softness what
+     * is left is a fillet of a px, whatever the gap. motion.js lets the rest go fast.
+     */
+    get neckBreak() {
+        const g = this._meltGeo;
+        return g ? Math.min(1, Math.max(2 * g.gap, 4) / g.most) : 0;
+    }
+
+    /**
+     * Glass that melts out of the panel (grow.melt, opt-in): the panel button this menu
+     * grows out of, the panel's glass it melts into (another follower, the one holding the
+     * button), which way the neck runs and how soft the bridge is at its fullest (px). Null
+     * when melting is off, the menu has no button, or the button lies on no glass.
+     */
+    _meltFrom() {
+        if (!grow.melt || !this._from || !this.source)
+            return null;
+        try {
+            const src = this.source();
+            const t = this.target;
+            if (!src?.mapped || !t)
+                return null;
+            let panel = null;
+            for (const f of followers) {
+                if (f !== this && f.rect && f.target?.contains?.(src)) {
+                    panel = f;
+                    break;
+                }
+            }
+            if (!panel)
+                return null;
+            const q = [...panel.rect];
+            const [bx, by] = src.get_transformed_position();
+            const [bw, bh] = src.get_transformed_size();
+            // The menu's own place, without the scale we set on it.
+            const box = t.get_allocation_box();
+            const [px, py] = t.get_parent().get_transformed_position();
+            const menu = [px + box.x1, py + box.y1, box.get_width(), box.get_height()];
+            if (![bx, by, bw, bh, ...menu, ...q].every(Number.isFinite))
+                return null;
+            // The part of the button on the panel's glass.
+            const x0 = Math.max(bx, q[0]), y0 = Math.max(by, q[1]);
+            const x1 = Math.min(bx + bw, q[0] + q[2]), y1 = Math.min(by + bh, q[1] + q[3]);
+            if (x1 - x0 < 2 || y1 - y0 < 2)
+                return null;
+            const button = [x0, y0, x1 - x0, y1 - y0];
+            const axis = q[2] >= q[3] ? 1 : 0;      // a wide panel: the neck runs up and down
+            const gap = axis ? Math.max(menu[1] - (q[1] + q[3]), q[1] - (menu[1] + menu[3]), 0)
+                : Math.max(menu[0] - (q[0] + q[2]), q[0] - (menu[0] + menu[2]), 0);
+            if (gap > 48)
+                return null;                        // too far apart to join
+            const across = axis ? button[2] : button[3];
+            const along = axis ? button[3] : button[2];
+            return {button, br: 0.3 * Math.min(across, along), panel: q, pr: Math.max(0, ...radiiOf(panel.target)), axis,
+                gap, most: Math.max(16, Math.min(64, 2.5 * gap + 0.35 * across))};
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * The bridge now, for the glass (GlassPane.setMelt), or null. Opening, it thins and lets
+     * go as motion.js says (_neck); closing, the menu flows back into its button (closing:
+     * its opacity, 1 to 0) and the bridge forms again as it starts to: whole by the time
+     * the menu is half faded, so it shows (it used to form under 0.7, mostly unseen).
+     */
+    _meltNow(closing = null) {
+        const g = this._meltGeo;
+        if (!g || !grow.melt)
+            return null;
+        let s = this._neck ?? 0;
+        if (closing !== null && this._from) {
+            const t = Math.max(0, Math.min(1, (0.95 - closing) / 0.45));
+            s = Math.max(s, t * t * (3 - 2 * t));
+        }
+        const k = g.most * s;
+        return k > 0.25 ? {...g, k} : null;
     }
 
     /** Shape the menu at k (0 the button, 1 the menu; past 1 the spring's overshoot). */

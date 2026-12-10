@@ -1017,6 +1017,8 @@ class Backend(QObject):
     liquidMotion = _p("liquid_motion", bool)
     liquidStrength = _p("liquid_strength", float)
     menuGrow = _p("menu_grow", bool)
+    pressLight = _p("press_light", bool)
+    menuMelt = _p("menu_melt", bool)
     glassPanel = _p("glass_panel", bool)
     glassMenus = _p("glass_menus", bool)
     glassOverview = _p("glass_overview", bool)

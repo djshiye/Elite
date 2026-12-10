@@ -6,8 +6,10 @@ import shutil
 UUID = "clipperino@djshiye.github.io"
 
 
-def build(src: Path, out: Path, shell: int) -> None:
-    shutil.copytree(src / "extension", out / UUID, symlinks=False, ignore=shutil.ignore_patterns("gschemas.compiled"))
+def build(src: Path, out: Path, shell: int) -> Path:
+    dest = out / UUID
+    shutil.copytree(src / "extension", dest, symlinks=False, ignore=shutil.ignore_patterns("gschemas.compiled"))
+    return dest
 
 
 def install(src: Path, destdir: Path, shell: int, prefix: str = "/usr") -> None:

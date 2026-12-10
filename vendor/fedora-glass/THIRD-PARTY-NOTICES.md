@@ -13,6 +13,24 @@ refraction, Cauchy dispersion, Fresnel reflection, Beer-Lambert absorption) was 
 Copyright 2025 Kyant. Licensed under the Apache License, Version 2.0. See
 [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
 
+## Liquid Glass UI
+
+The press light ("Light where you press") and the melting menus ("Menus melt out of the panel")
+in the GNOME Shell extension (`motion.js`, `follower.js` and `glass.js` in
+`fedoraglass/data/extension/liquid-glass@djshiye.github.io/`) follow
+[Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) by Bilal Abdullah Gürşen: the
+press light's gain on the glass's own lightness (L to L^(1/(1+g)), g falling off as a Gaussian
+away from the press), with its strength, reach, spread and timings, and the melting neck's
+softness, which narrows away from the button and lets go once the menu is a tenth open. They
+were rewritten from TypeScript and WebGL to GJS and GLSL and changed to fit GNOME Shell's panels
+and menus. In Liquid Glass UI the press light's numbers come from
+[Glass HQ liquid-glass](https://github.com/Glass-HQ/liquid-glass) 0.0.2, and the fusion of
+distance fields from [Liquid Glass Studio](https://github.com/iyinchao/liquid-glass-studio).
+
+Copyright (c) 2026 Bilal Abdullah Gürşen. Copyright (c) 2026 Glass HQ. Copyright (c) 2024
+Charles Yin. Licensed under the MIT License, the same permission notice as Fedora Glass itself:
+see [LICENSE](LICENSE).
+
 ## Mouse pointer styles
 
 The pointer styles in the app's Mouse pointer picker are installed to

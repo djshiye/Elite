@@ -131,6 +131,12 @@
     <keyword>appearance</keyword>
   </keywords>
   <releases>
+    <release version="1.7.15" date="2026-12-10">
+      <description>
+        <p>Wide blurs are cheaper: opening quick settings and ArcMenu takes up to half the drawing work, and the glass looks the same.</p>
+        <p>New on the Motion page, both off by default: "Light where you press" makes the glass glow softly where you click it, and "Menus melt out of the panel" lets a menu grow out of its panel button like a drop of liquid (it needs "Menus grow").</p>
+      </description>
+    </release>
     <release version="1.7.14" date="2026-12-04">
       <description>
         <p>Every app window now has the same title bar: apps that run on X11 get the same height and buttons as GNOME's own apps, and the settings app's window buttons are flat like GNOME's.</p>

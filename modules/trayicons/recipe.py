@@ -6,6 +6,7 @@ import shutil
 UUID = "trayicons@djshiye.github.io"
 
 
-def build(src: Path, out: Path, shell: int) -> None:
+def build(src: Path, out: Path, shell: int) -> Path:
     dest = out / UUID
     shutil.copytree(src / UUID, dest, symlinks=False, ignore=shutil.ignore_patterns("gschemas.compiled"))
+    return dest

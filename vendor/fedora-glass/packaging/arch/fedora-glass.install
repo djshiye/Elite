@@ -1,0 +1,56 @@
+# Byte code in the code folder that this package did not ship: written by root runs of
+# releases up to 1.7.10 while the PC's Python was newer than the package's. Python trusts such
+# a file by date and size alone, so it could run old code after an update, and pacman would
+# refuse a later package that ships a file of that name. Taken away after every install and
+# update; the package's own byte code is never touched.
+fg_drop_stray_byte_code() {
+    /usr/libexec/fedora-glass-bytecode drop >/dev/null 2>&1 || :
+}
+
+post_install() {
+    # Turn the dark/light watcher on for everyone's sessions.
+    systemctl --global enable liquid-glass-watch.service >/dev/null 2>&1 || :
+    # Unlike the rpm and the .deb, no byte code is made here for this PC's Python: pacman refuses
+    # to write over files no package owns, so byte code made on the PC would block the next upgrade.
+    fg_drop_stray_byte_code
+}
+
+post_upgrade() {
+    # Glass on the login screen (only if a user turned it on): bring it up to this version's
+    # rules with the colours of their last Apply, so no Apply or password is needed after an
+    # update. Each user's own desktop parts follow at their next login (fedora-glass watch).
+    /usr/libexec/liquid-glass-login-screen refresh >/dev/null 2>&1 || :
+    fg_drop_stray_byte_code
+}
+
+pre_remove() {
+    # Off for new sessions, and stopped in running ones too (as the rpm does), so a
+    # logged-in person's watcher doesn't run on until they log out.
+    systemctl --global disable liquid-glass-watch.service >/dev/null 2>&1 || :
+    /usr/libexec/fedora-glass-stop-watchers || :
+    # Removing the app (not an upgrade) puts each person's original look back, unless they
+    # turned that off in the app, and the normal login screen if the glass was on there.
+    /usr/libexec/fedora-glass-undo-for-users || :
+    /usr/libexec/liquid-glass-login-screen undo >/dev/null 2>&1 || :
+    # The glass login screen back to plain GNOME while its add-on still exists (pre_remove
+    # runs on removal only, never on an upgrade; the boot-time guard handles those).
+    # A failed off must never fail the removal, but leaves locked keys behind and no tool
+    # to take them away: say how to finish by hand.
+    if ! /usr/libexec/fedora-glass-login off >/dev/null; then
+        echo "fedora-glass: the glass login screen could not be switched off completely." >&2 || :
+        echo "fedora-glass: to finish by hand, delete /etc/dconf/db/*.d/90-fedora-glass-login, /etc/dconf/db/*.d/locks/90-fedora-glass-login, /etc/dconf/db/fedora-glass-login (if there) and /etc/fedora-glass, take the line system-db:fedora-glass-login out of /etc/dconf/profile/gdm (if there), then run: dconf update" >&2 || :
+    else
+        # Nothing of it is left: root's own folder for it (now only its lock file) goes too.
+        rm -f /var/lib/fedora-glass/login/.lock || :
+        rmdir /var/lib/fedora-glass/login /var/lib/fedora-glass 2>/dev/null || :
+    fi
+    # The same before a removal, so pacman can take the folder away.
+    fg_drop_stray_byte_code
+}
+
+post_remove() {
+    # Only on removal, never on an upgrade. The login screen helper kept its saved original
+    # in this folder; the undo above deleted the files, so it is empty now. Only an empty
+    # folder goes (a file left there stays).
+    rmdir /var/lib/liquid-glass 2>/dev/null || :
+}

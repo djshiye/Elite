@@ -47,7 +47,7 @@ function cleanLook(raw, base) {
         blur: [0, 100], refraction: [0, 80], bend: [0, 80], depth: [0, 1], dispersion: [0, 1],
         saturation: [0, 3], brightness: [0, 2], highlight: [0, 1], lightAngle: [-360, 360],
         shadow: [0, 1], bleed: [0, 1], adapt: [0, 1], lift: [0, 1], hairline: [0, 0.3], ceiling: [0, 1], floor: [0, 0.9], solid: [0, 1],
-        pointerLight: [0, 1], motion: [0, 1], liquid: [0.25, 2.5], rim: [0, 1], textShade: [0, 0.6], haze: [0, 0.7], shade: [0, 0.9],
+        pointerLight: [0, 1], motion: [0, 1], pressLight: [0, 1], liquid: [0.25, 2.5], rim: [0, 1], textShade: [0, 0.6], haze: [0, 0.7], shade: [0, 0.9],
     };
     // edgeLight is the newer name for highlight.
     if (typeof raw.highlight !== 'number' && typeof raw.edgeLight === 'number')
@@ -224,7 +224,9 @@ export function parse(text) {
     cfg.lock = cleanLock(raw.lock);
     cfg.glide = cleanGlide(raw.glide);
     // Menus grow out of the button that opened them (follower.js).
-    cfg.grow = {enabled: !(raw.grow && typeof raw.grow === 'object' && raw.grow.enabled === false)};
+    cfg.grow = {enabled: !(raw.grow && typeof raw.grow === 'object' && raw.grow.enabled === false),
+        // And, opt-in, its glass melts out of the panel's as it grows (follower.js melt).
+        melt: !!(raw.grow && typeof raw.grow === 'object' && raw.grow.melt === true)};
     // Glass quality: auto, full, lighter or lightest (speed.js), and at most lighter on
     // battery or in Power Saver unless the app's switch for that is off.
     const speed = raw.speed && typeof raw.speed === 'object' ? raw.speed : {};

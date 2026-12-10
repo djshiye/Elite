@@ -8,13 +8,23 @@
   "license": "MIT",
   "homepage": "https://github.com/djshiye/clipperino",
   "icon": "clipperino-symbolic",
-  "version": "2.0.2",
+  "version": "85eba3960f2c",
   "upstream": {
     "repo": "https://github.com/djshiye/clipperino",
     "branch": "main",
+    "license_file": "LICENSE",
+    "exclude": [
+      "tests/**",
+      "data/branding/**",
+      "data/screenshots/**",
+      ".claude/**",
+      "build-aux/**",
+      "README.md",
+      "CHANGELOG.md"
+    ],
     "ref": "85eba3960f2c92b8a31e04dde1d4c0dd471d3b26",
-    "tree_sha256": "d8e07078509d53ac8b5b451a0e37a120110f50e18cf8255da67967c58920cc79",
-    "license_file": "LICENSE"
+    "tree_sha256": "4dffa02f91d87d45f5f16655b2901a9e2808ff8aec450a7afa360fe5cc4344f5",
+    "license_sha256": "23d55379348e2041e29c89475ec3508ebff64548568beb6628e73aa197b9c41f"
   },
   "shell_versions": [
     "50",

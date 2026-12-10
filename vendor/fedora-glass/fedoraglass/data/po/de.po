@@ -206,313 +206,313 @@ msgstr "Unverändert gelassen: {folder} ist ein Verweis auf einen Ordner außerh
 msgid "Fedora Glass can't read its backup of your original look ({path}: {error}). Nothing was changed, so that backup stays as it is. If you don't need your original look back, move that file somewhere else and try again."
 msgstr "Fedora Glass kann seine Sicherung Ihres ursprünglichen Looks nicht lesen ({path}: {error}). Es wurde nichts geändert, die Sicherung bleibt also, wie sie ist. Wenn Sie Ihren ursprünglichen Look nicht zurückbrauchen, verschieben Sie die Datei an einen anderen Ort und versuchen Sie es erneut."
 
-#: fedoraglass/gui/backend.py:1104
+#: fedoraglass/gui/backend.py:1106
 msgid "No animations: everything happens at once"
 msgstr "Keine Animationen: alles geschieht sofort"
 
-#: fedoraglass/gui/backend.py:1105
-#: fedoraglass/gui/changes.py:179
+#: fedoraglass/gui/backend.py:1107
+#: fedoraglass/gui/changes.py:181
 msgid "Calm"
 msgstr "Ruhig"
 
-#: fedoraglass/gui/backend.py:1105
+#: fedoraglass/gui/backend.py:1107
 msgid "Quick, gentle zooms and fades. Nothing bounces."
 msgstr "Schnelle, sanfte Zooms und Überblendungen. Nichts springt."
 
-#: fedoraglass/gui/backend.py:1106
-#: fedoraglass/gui/changes.py:179
+#: fedoraglass/gui/backend.py:1108
+#: fedoraglass/gui/changes.py:181
 msgid "GNOME"
 msgstr "GNOME"
 
-#: fedoraglass/gui/backend.py:1106
+#: fedoraglass/gui/backend.py:1108
 msgid "GNOME's own animations, as they come"
 msgstr "Die Animationen von GNOME, wie sie sind"
 
-#: fedoraglass/gui/backend.py:1107
-#: fedoraglass/gui/changes.py:179
+#: fedoraglass/gui/backend.py:1109
+#: fedoraglass/gui/changes.py:181
 msgid "Lively"
 msgstr "Lebhaft"
 
-#: fedoraglass/gui/backend.py:1107
+#: fedoraglass/gui/backend.py:1109
 msgid "Springy windows, a genie into the taskbar and a bouncing app icon (the default)"
 msgstr "Federnde Fenster, ein Dschinn-Effekt ins Dock und ein hüpfendes App-Symbol (Standard)"
 
-#: fedoraglass/gui/backend.py:1108
+#: fedoraglass/gui/backend.py:1110
 msgid "Bouncy, jelly-like and fun"
 msgstr "Hüpfend, gummiartig und lustig"
 
-#: fedoraglass/gui/backend.py:1108
-#: fedoraglass/gui/changes.py:179
+#: fedoraglass/gui/backend.py:1110
+#: fedoraglass/gui/changes.py:181
 msgid "Playful"
 msgstr "Verspielt"
 
-#: fedoraglass/gui/backend.py:1344
+#: fedoraglass/gui/backend.py:1346
 msgid "Last window drag with {windows} windows open: about {fps} frames a second, smooth."
 msgstr "Letztes Fensterziehen mit {windows} offenen Fenstern: etwa {fps} Bilder pro Sekunde, flüssig."
 
-#: fedoraglass/gui/backend.py:1346
+#: fedoraglass/gui/backend.py:1348
 msgid "Last window drag with {windows} windows open: about {fps} frames a second, a little uneven."
 msgstr "Letztes Fensterziehen mit {windows} offenen Fenstern: etwa {fps} Bilder pro Sekunde, etwas ruckelig."
 
-#: fedoraglass/gui/backend.py:1347
+#: fedoraglass/gui/backend.py:1349
 msgid "Last window drag with {windows} windows open: about {fps} frames a second, slow."
 msgstr "Letztes Fensterziehen mit {windows} offenen Fenstern: etwa {fps} Bilder pro Sekunde, langsam."
 
-#: fedoraglass/gui/backend.py:1349
+#: fedoraglass/gui/backend.py:1351
 msgid "Last window drag: about {fps} frames a second, smooth."
 msgstr "Letztes Fensterziehen: etwa {fps} Bilder pro Sekunde, flüssig."
 
-#: fedoraglass/gui/backend.py:1351
+#: fedoraglass/gui/backend.py:1353
 msgid "Last window drag: about {fps} frames a second, a little uneven."
 msgstr "Letztes Fensterziehen: etwa {fps} Bilder pro Sekunde, etwas ruckelig."
 
-#: fedoraglass/gui/backend.py:1352
+#: fedoraglass/gui/backend.py:1354
 msgid "Last window drag: about {fps} frames a second, slow."
 msgstr "Letztes Fensterziehen: etwa {fps} Bilder pro Sekunde, langsam."
 
-#: fedoraglass/gui/backend.py:2004
+#: fedoraglass/gui/backend.py:2006
 msgid "Could not open the restart dialog. Restart your PC from the system menu instead."
 msgstr "Der Neustart-Dialog konnte nicht geöffnet werden. Starten Sie den PC stattdessen über das Systemmenü neu."
 
-#: fedoraglass/gui/backend.py:2040
+#: fedoraglass/gui/backend.py:2042
 msgid "GNOME's own top bar"
 msgstr "Die obere Leiste von GNOME"
 
-#: fedoraglass/gui/backend.py:2042
+#: fedoraglass/gui/backend.py:2044
 msgid "Found on this PC: {list}."
 msgstr "Auf diesem PC gefunden: {list}."
 
-#: fedoraglass/gui/backend.py:2053
+#: fedoraglass/gui/backend.py:2055
 msgid "Another app replaced the Fedora Glass look for {what}. Apply again to bring it back."
 msgstr "Eine andere App hat den Fedora-Glass-Look für {what} ersetzt. Wenden Sie ihn erneut an, um ihn zurückzuholen."
 
-#: fedoraglass/gui/backend.py:2095
+#: fedoraglass/gui/backend.py:2097
 msgid "Could not check: {error}"
 msgstr "Prüfung nicht möglich: {error}"
 
-#: fedoraglass/gui/backend.py:2202
+#: fedoraglass/gui/backend.py:2204
 msgid "Could not switch extensions on. Try the Extensions app instead."
 msgstr "Erweiterungen konnten nicht eingeschaltet werden. Versuchen Sie es stattdessen mit der Erweiterungen-App."
 
-#: fedoraglass/gui/backend.py:2204
+#: fedoraglass/gui/backend.py:2206
 msgid "Extensions are on again. Press Apply to finish your look."
 msgstr "Erweiterungen sind wieder an. Klicken Sie auf „Anwenden“, um Ihren Look abzuschließen."
 
-#: fedoraglass/gui/backend.py:2245
+#: fedoraglass/gui/backend.py:2247
 msgid "Could not clean up the old copy: {problem}"
 msgstr "Die alte Kopie konnte nicht aufgeräumt werden: {problem}"
 
-#: fedoraglass/gui/backend.py:2247
+#: fedoraglass/gui/backend.py:2249
 msgid "Old copy cleaned up. Fedora Glass now runs from the package only."
 msgstr "Alte Kopie aufgeräumt. Fedora Glass läuft jetzt nur noch aus dem Paket."
 
-#: fedoraglass/gui/backend.py:2257
+#: fedoraglass/gui/backend.py:2259
 msgid "Error details copied"
 msgstr "Fehlerdetails kopiert"
 
-#: fedoraglass/gui/backend.py:2276
+#: fedoraglass/gui/backend.py:2278
 msgid "Could not make the bug report: {problem}"
 msgstr "Der Fehlerbericht konnte nicht erstellt werden: {problem}"
 
-#: fedoraglass/gui/backend.py:2279
+#: fedoraglass/gui/backend.py:2281
 msgid "Copied"
 msgstr "Kopiert"
 
-#: fedoraglass/gui/backend.py:2317
+#: fedoraglass/gui/backend.py:2319
 msgid "Could not load targets: {error}"
 msgstr "Ziele konnten nicht geladen werden: {error}"
 
-#: fedoraglass/gui/backend.py:2421
+#: fedoraglass/gui/backend.py:2423
 msgid "Planning"
 msgstr "Planung"
 
-#: fedoraglass/gui/backend.py:2429
+#: fedoraglass/gui/backend.py:2431
 msgid "Could not work out the changes: {error}"
 msgstr "Die Änderungen konnten nicht ermittelt werden: {error}"
 
-#: fedoraglass/gui/backend.py:2464
-#: fedoraglass/gui/backend.py:3423
+#: fedoraglass/gui/backend.py:2466
+#: fedoraglass/gui/backend.py:3425
 msgid "Could not save settings: {error}"
 msgstr "Einstellungen konnten nicht gespeichert werden: {error}"
 
-#: fedoraglass/gui/backend.py:2473
+#: fedoraglass/gui/backend.py:2475
 msgid "Writing tokens"
 msgstr "Token werden geschrieben"
 
-#: fedoraglass/gui/backend.py:2516
+#: fedoraglass/gui/backend.py:2518
 msgid "Apply stopped: {error}"
 msgstr "Anwenden gestoppt: {error}"
 
-#: fedoraglass/gui/backend.py:2569
-#: fedoraglass/gui/backend.py:3497
+#: fedoraglass/gui/backend.py:2571
+#: fedoraglass/gui/backend.py:3499
 msgid "Restoring"
 msgstr "Wiederherstellung"
 
-#: fedoraglass/gui/backend.py:2578
+#: fedoraglass/gui/backend.py:2580
 msgid "Restore stopped: {error}"
 msgstr "Wiederherstellen gestoppt: {error}"
 
-#: fedoraglass/gui/backend.py:2647
+#: fedoraglass/gui/backend.py:2649
 msgid "Could not restart Files. Close all Files windows, or restart your PC instead."
 msgstr "Dateien konnte nicht neu gestartet werden. Schließen Sie alle Dateien-Fenster oder starten Sie den PC neu."
 
-#: fedoraglass/gui/backend.py:2797
+#: fedoraglass/gui/backend.py:2799
 msgid "Glass is on the login screen. You'll see it the next time you restart your PC."
 msgstr "Der Anmeldebildschirm hat jetzt Glas. Sie sehen es beim nächsten Neustart des PCs."
 
-#: fedoraglass/gui/backend.py:2801
-#: fedoraglass/gui/backend.py:3251
-#: fedoraglass/gui/backend.py:3322
+#: fedoraglass/gui/backend.py:2803
+#: fedoraglass/gui/backend.py:3253
+#: fedoraglass/gui/backend.py:3324
 msgid "The normal login screen is back."
 msgstr "Der normale Anmeldebildschirm ist zurück."
 
-#: fedoraglass/gui/backend.py:2861
+#: fedoraglass/gui/backend.py:2863
 msgid "Not changed: the password wasn't given."
 msgstr "Nicht geändert: Das Passwort wurde nicht eingegeben."
 
-#: fedoraglass/gui/backend.py:2867
-#: fedoraglass/gui/backend.py:2897
+#: fedoraglass/gui/backend.py:2869
+#: fedoraglass/gui/backend.py:2899
 msgid "the helper didn't finish"
 msgstr "Das Hilfsprogramm wurde nicht beendet"
 
-#: fedoraglass/gui/backend.py:2880
+#: fedoraglass/gui/backend.py:2882
 msgid "The glass login screen could not be turned off completely. Try Turn off again, or restart your PC and try again."
 msgstr "Der Glas-Anmeldebildschirm ließ sich nicht ganz ausschalten. Versuchen Sie „Ausschalten“ noch einmal, oder starten Sie den PC neu und versuchen Sie es dann erneut."
 
-#: fedoraglass/gui/backend.py:2883
+#: fedoraglass/gui/backend.py:2885
 msgid "the login screen did not take these settings"
 msgstr "der Anmeldebildschirm hat diese Einstellungen nicht angenommen"
 
-#: fedoraglass/gui/backend.py:2889
+#: fedoraglass/gui/backend.py:2891
 msgid "The new look could not be set up and the one before could not be put back, so the glass login screen is now off. You can turn it on again."
 msgstr "Der neue Look ließ sich nicht einrichten und der bisherige ließ sich nicht wiederherstellen, darum ist der Glas-Anmeldebildschirm jetzt aus. Sie können ihn wieder einschalten."
 
-#: fedoraglass/gui/backend.py:2893
+#: fedoraglass/gui/backend.py:2895
 msgid "the new look could not be set up, so the login screen keeps the look it had"
 msgstr "der neue Look ließ sich nicht einrichten, darum behält der Anmeldebildschirm seinen bisherigen Look"
 
-#: fedoraglass/gui/backend.py:2895
+#: fedoraglass/gui/backend.py:2897
 msgid "it could not be set up, so the normal login screen stays"
 msgstr "es ließ sich nicht einrichten, darum bleibt der normale Anmeldebildschirm"
 
-#: fedoraglass/gui/backend.py:2898
-#: fedoraglass/gui/backend.py:2868
+#: fedoraglass/gui/backend.py:2900
+#: fedoraglass/gui/backend.py:2870
 msgid "Nothing was changed: {reason}"
 msgstr "Es wurde nichts geändert: {reason}"
 
-#: fedoraglass/gui/backend.py:3007
+#: fedoraglass/gui/backend.py:3009
 msgid "The glass login screen that matches your lock screen is not available here: {reason}."
 msgstr "Der Glas-Anmeldebildschirm passend zu Ihrem Sperrbildschirm ist hier nicht verfügbar: {reason}."
 
-#: fedoraglass/gui/backend.py:3054
+#: fedoraglass/gui/backend.py:3056
 msgid "Getting your wallpaper ready…"
 msgstr "Ihr Hintergrundbild wird vorbereitet …"
 
-#: fedoraglass/gui/backend.py:3055
+#: fedoraglass/gui/backend.py:3057
 msgid "Checking the login screen…"
 msgstr "Der Anmeldebildschirm wird geprüft …"
 
-#: fedoraglass/gui/backend.py:3057
+#: fedoraglass/gui/backend.py:3059
 msgid "Not fully off yet: Turn off finishes it"
 msgstr "Noch nicht ganz aus: „Ausschalten“ schließt es ab"
 
-#: fedoraglass/gui/backend.py:3059
+#: fedoraglass/gui/backend.py:3061
 msgid "On trial: log in once and it stays on"
 msgstr "Auf Probe: Melden Sie sich einmal an, dann bleibt er an"
 
-#: fedoraglass/gui/backend.py:3063
+#: fedoraglass/gui/backend.py:3065
 msgid "Behind: Apply brings it up to date"
 msgstr "Veraltet: Anwenden bringt ihn auf den neuesten Stand"
 
-#: fedoraglass/gui/backend.py:3065
+#: fedoraglass/gui/backend.py:3067
 msgid "Turned itself off: {reason}"
 msgstr "Hat sich selbst ausgeschaltet: {reason}"
 
-#: fedoraglass/gui/backend.py:3067
+#: fedoraglass/gui/backend.py:3069
 msgid "Not available: {reason}"
 msgstr "Nicht verfügbar: {reason}"
 
-#: fedoraglass/gui/backend.py:3209
+#: fedoraglass/gui/backend.py:3211
 msgid "Your wallpaper could not be read, so the login screen was not changed. Glow or the system picture work without it."
 msgstr "Ihr Hintergrundbild ließ sich nicht lesen, darum wurde der Anmeldebildschirm nicht geändert. Leuchten oder das Systembild gehen auch ohne."
 
-#: fedoraglass/gui/backend.py:3232
+#: fedoraglass/gui/backend.py:3234
 msgid "The glass login screen is on trial. Log in once after your next restart and it stays on."
 msgstr "Der Glas-Anmeldebildschirm läuft auf Probe. Melden Sie sich nach dem nächsten Neustart einmal an, dann bleibt er an."
 
-#: fedoraglass/gui/backend.py:3243
+#: fedoraglass/gui/backend.py:3245
 msgid "The login screen has your new look."
 msgstr "Der Anmeldebildschirm hat Ihren neuen Look."
 
-#: fedoraglass/gui/backend.py:3275
+#: fedoraglass/gui/backend.py:3277
 msgid "The login screen has your new look. You'll see it the next time you restart your PC."
 msgstr "Der Anmeldebildschirm hat Ihren neuen Look. Sie sehen ihn beim nächsten Neustart des PCs."
 
-#: fedoraglass/gui/backend.py:3295
+#: fedoraglass/gui/backend.py:3297
 msgid "The login screen has your new look. You'll see it the next time it shows."
 msgstr "Der Anmeldebildschirm hat Ihren neuen Look. Sie sehen ihn, wenn er das nächste Mal erscheint."
 
-#: fedoraglass/gui/backend.py:3387
+#: fedoraglass/gui/backend.py:3389
 msgid "This PC can't open the login screen beside your session. Restart or log out to see it."
 msgstr "Dieser PC kann den Anmeldebildschirm nicht neben Ihrer Sitzung öffnen. Starten Sie neu oder melden Sie sich ab, um ihn zu sehen."
 
-#: fedoraglass/gui/backend.py:3507
+#: fedoraglass/gui/backend.py:3509
 msgid "Restore stopped, so Fedora Glass was not removed: {error}"
 msgstr "Wiederherstellen gestoppt, deshalb wurde Fedora Glass nicht entfernt: {error}"
 
-#: fedoraglass/gui/backend.py:3541
+#: fedoraglass/gui/backend.py:3543
 msgid "Your original look is back, but Fedora Glass was not removed: the password wasn't given."
 msgstr "Ihr ursprünglicher Look ist zurück, aber Fedora Glass wurde nicht entfernt: Das Passwort wurde nicht eingegeben."
 
-#: fedoraglass/gui/backend.py:3543
+#: fedoraglass/gui/backend.py:3545
 msgid "{tool} did not finish"
 msgstr "{tool} wurde nicht beendet"
 
-#: fedoraglass/gui/backend.py:3544
+#: fedoraglass/gui/backend.py:3546
 msgid "Your original look is back, but removing Fedora Glass failed: {reason}"
 msgstr "Ihr ursprünglicher Look ist zurück, aber das Entfernen von Fedora Glass ist fehlgeschlagen: {reason}"
 
-#: fedoraglass/gui/backend.py:3706
+#: fedoraglass/gui/backend.py:3708
 msgid "Steam and its games, video players (VLC, mpv, Videos, Celluloid, Clapper), RetroArch, Firefox, Brave, Discord, Slack, Zoom, Visual Studio Code, Obsidian, LibreOffice and Prism Launcher, and a few more. They draw their own solid windows, so glass behind them would only cost speed."
 msgstr "Steam und seine Spiele, Videoplayer (VLC, mpv, Videos, Celluloid, Clapper), RetroArch, Firefox, Brave, Discord, Slack, Zoom, Visual Studio Code, Obsidian, LibreOffice und Prism Launcher sowie einige mehr. Sie zeichnen ihre eigenen deckenden Fenster, Glas dahinter würde nur Leistung kosten."
 
+#: fedoraglass/gui/backend.py:3811
 #: fedoraglass/gui/backend.py:3809
-#: fedoraglass/gui/backend.py:3807
 msgid "My look"
 msgstr "Mein Look"
 
+#: fedoraglass/gui/backend.py:3811
 #: fedoraglass/gui/backend.py:3809
-#: fedoraglass/gui/backend.py:3807
 msgid "My look {n}"
 msgstr "Mein Look {n}"
 
-#: fedoraglass/gui/backend.py:3820
-#: fedoraglass/gui/backend.py:3893
+#: fedoraglass/gui/backend.py:3822
+#: fedoraglass/gui/backend.py:3895
 msgid "The look couldn't be saved: {reason}"
 msgstr "Der Look konnte nicht gespeichert werden: {reason}"
 
-#: fedoraglass/gui/backend.py:3834
+#: fedoraglass/gui/backend.py:3836
 msgid "You already have a look called “{name}”. Pick another name."
 msgstr "Es gibt bereits einen Look namens „{name}“. Wählen Sie einen anderen Namen."
 
-#: fedoraglass/gui/backend.py:3842
+#: fedoraglass/gui/backend.py:3844
 msgid "The look couldn't be renamed: {reason}"
 msgstr "Der Look konnte nicht umbenannt werden: {reason}"
 
-#: fedoraglass/gui/backend.py:3856
+#: fedoraglass/gui/backend.py:3858
 msgid "The look couldn't be deleted: {reason}"
 msgstr "Der Look konnte nicht gelöscht werden: {reason}"
 
-#: fedoraglass/gui/backend.py:3862
+#: fedoraglass/gui/backend.py:3864
 msgid "Deleted “{name}”"
 msgstr "„{name}“ gelöscht"
 
-#: fedoraglass/gui/backend.py:3878
+#: fedoraglass/gui/backend.py:3880
 msgid "Updated “{name}”"
 msgstr "„{name}“ aktualisiert"
 
-#: fedoraglass/gui/backend.py:3884
-#: fedoraglass/gui/backend.py:3824
+#: fedoraglass/gui/backend.py:3886
+#: fedoraglass/gui/backend.py:3826
 msgid "Saved “{name}”"
 msgstr "„{name}“ gespeichert"
 
@@ -520,51 +520,51 @@ msgstr "„{name}“ gespeichert"
 msgid "My apps"
 msgstr "Meine Apps"
 
-#: fedoraglass/gui/backend.py:3955
+#: fedoraglass/gui/backend.py:3957
 msgid "Pick a file on this PC to save the look in."
 msgstr "Wählen Sie eine Datei auf diesem PC, um den Look zu speichern."
 
-#: fedoraglass/gui/backend.py:3970
+#: fedoraglass/gui/backend.py:3972
 msgid "Saved as {path}"
 msgstr "Gespeichert als {path}"
 
-#: fedoraglass/gui/backend.py:3979
+#: fedoraglass/gui/backend.py:3981
 msgid "Pick a look file on this PC."
 msgstr "Wählen Sie eine Look-Datei auf diesem PC."
 
-#: fedoraglass/gui/backend.py:3990
+#: fedoraglass/gui/backend.py:3992
 msgid "The look couldn't be added: {reason}"
 msgstr "Der Look konnte nicht hinzugefügt werden: {reason}"
 
-#: fedoraglass/gui/backend.py:3994
+#: fedoraglass/gui/backend.py:3996
 msgid "Added “{name}”. Pick it to try it."
 msgstr "„{name}“ hinzugefügt. Wählen Sie ihn zum Ausprobieren aus."
 
-#: fedoraglass/gui/backend.py:4070
+#: fedoraglass/gui/backend.py:4072
 msgid "today at {time}"
 msgstr "heute um {time}"
 
-#: fedoraglass/gui/backend.py:4073
+#: fedoraglass/gui/backend.py:4075
 msgid "yesterday at {time}"
 msgstr "gestern um {time}"
 
-#: fedoraglass/gui/backend.py:4075
+#: fedoraglass/gui/backend.py:4077
 msgid "on {day} at {time}"
 msgstr "am {day} um {time}"
 
-#: fedoraglass/gui/backend.py:4181
+#: fedoraglass/gui/backend.py:4183
 msgid "your wallpaper's colour"
 msgstr "Farbe Ihres Hintergrundbilds"
 
-#: fedoraglass/gui/backend.py:4237
+#: fedoraglass/gui/backend.py:4239
 msgid "There's no wallpaper picture to take a colour from, so the colour stays as it is."
 msgstr "Es gibt kein Hintergrundbild, dem eine Farbe entnommen werden kann, deshalb bleibt die Farbe, wie sie ist."
 
-#: fedoraglass/gui/backend.py:4240
+#: fedoraglass/gui/backend.py:4242
 msgid "Fedora Glass can't read this wallpaper's picture, so the colour stays as it is."
 msgstr "Fedora Glass kann das Bild dieses Hintergrunds nicht lesen, deshalb bleibt die Farbe, wie sie ist."
 
-#: fedoraglass/gui/backend.py:4242
+#: fedoraglass/gui/backend.py:4244
 msgid "Your wallpaper has hardly any colour in it, so the colour stays as it is."
 msgstr "Ihr Hintergrundbild hat kaum Farbe, deshalb bleibt die Farbe, wie sie ist."
 
@@ -590,135 +590,135 @@ msgstr "Glas hat sich selbst ausgeschaltet, weil Fehler aufgetreten sind. Ihr De
 msgid "{name} is not installed"
 msgstr "{name} ist nicht installiert"
 
-#: fedoraglass/gui/changes.py:112
+#: fedoraglass/gui/changes.py:114
 msgid "Same as the window"
 msgstr "Wie das Fenster"
 
-#: fedoraglass/gui/changes.py:117
+#: fedoraglass/gui/changes.py:119
 msgid "Dash to Panel's own hover animation off"
 msgstr "Eigene Hover-Animation von Dash to Panel aus"
 
-#: fedoraglass/gui/changes.py:124
+#: fedoraglass/gui/changes.py:126
 msgid "Lock screen clock"
 msgstr "Uhr auf dem Sperrbildschirm"
 
-#: fedoraglass/gui/changes.py:138
+#: fedoraglass/gui/changes.py:140
 msgid "Login screen frost"
 msgstr "Mattierung des Anmeldebildschirms"
 
-#: fedoraglass/gui/changes.py:139
+#: fedoraglass/gui/changes.py:141
 msgid "Login screen darken"
 msgstr "Abdunkeln des Anmeldebildschirms"
 
-#: fedoraglass/gui/changes.py:140
+#: fedoraglass/gui/changes.py:142
 msgid "Login screen tint"
 msgstr "Tönung des Anmeldebildschirms"
 
-#: fedoraglass/gui/changes.py:141
+#: fedoraglass/gui/changes.py:143
 msgid "Glass card on the login screen"
 msgstr "Glaskarte auf dem Anmeldebildschirm"
 
-#: fedoraglass/gui/changes.py:142
+#: fedoraglass/gui/changes.py:144
 msgid "Login screen clock"
 msgstr "Uhr des Anmeldebildschirms"
 
-#: fedoraglass/gui/changes.py:143
+#: fedoraglass/gui/changes.py:145
 msgid "GNOME's small clock"
 msgstr "Kleine Uhr von GNOME"
 
-#: fedoraglass/gui/changes.py:146
+#: fedoraglass/gui/changes.py:148
 msgid "Battery on the login screen"
 msgstr "Akku auf dem Anmeldebildschirm"
 
-#: fedoraglass/gui/changes.py:147
+#: fedoraglass/gui/changes.py:149
 msgid "Message on the login screen"
 msgstr "Nachricht auf dem Anmeldebildschirm"
 
-#: fedoraglass/gui/changes.py:150
+#: fedoraglass/gui/changes.py:152
 msgid "Tint matches the wallpaper"
 msgstr "Tönung passt zum Hintergrundbild"
 
-#: fedoraglass/gui/changes.py:151
+#: fedoraglass/gui/changes.py:153
 msgid "Accent matches the wallpaper"
 msgstr "Akzent passt zum Hintergrundbild"
 
-#: fedoraglass/gui/changes.py:155
+#: fedoraglass/gui/changes.py:157
 msgid "Apps without glass"
 msgstr "Apps ohne Glas"
 
-#: fedoraglass/gui/changes.py:156
+#: fedoraglass/gui/changes.py:158
 msgid "Glass strength for apps"
 msgstr "Glasstärke für Apps"
 
-#: fedoraglass/gui/changes.py:159
+#: fedoraglass/gui/changes.py:161
 msgid "Weather frost goes by"
 msgstr "Wetterfrost richtet sich nach"
 
-#: fedoraglass/gui/changes.py:171
+#: fedoraglass/gui/changes.py:173
 msgid "corners"
 msgstr "Ecken"
 
-#: fedoraglass/gui/changes.py:171
+#: fedoraglass/gui/changes.py:173
 msgid "tint"
 msgstr "Tönung"
 
-#: fedoraglass/gui/changes.py:171
+#: fedoraglass/gui/changes.py:173
 msgid "tint strength"
 msgstr "Tönungsstärke"
 
-#: fedoraglass/gui/changes.py:172
+#: fedoraglass/gui/changes.py:174
 msgid "bend"
 msgstr "Wölbung"
 
-#: fedoraglass/gui/changes.py:172
+#: fedoraglass/gui/changes.py:174
 msgid "colour bleed"
 msgstr "Farbüberlauf"
 
-#: fedoraglass/gui/changes.py:172
+#: fedoraglass/gui/changes.py:174
 msgid "frost"
 msgstr "Mattierung"
 
-#: fedoraglass/gui/changes.py:173
+#: fedoraglass/gui/changes.py:175
 msgid "edge reflections"
 msgstr "Kantenreflexe"
 
-#: fedoraglass/gui/changes.py:201
+#: fedoraglass/gui/changes.py:203
 msgid "1 app"
 msgstr "1 App"
 
-#: fedoraglass/gui/changes.py:201
+#: fedoraglass/gui/changes.py:203
 msgid "{n} apps"
 msgstr "{n} Apps"
 
-#: fedoraglass/gui/changes.py:221
-#: fedoraglass/gui/changes.py:239
+#: fedoraglass/gui/changes.py:223
 #: fedoraglass/gui/changes.py:241
+#: fedoraglass/gui/changes.py:243
 msgid "{look}: {apps}"
 msgstr "{look}: {apps}"
 
-#: fedoraglass/gui/changes.py:284
+#: fedoraglass/gui/changes.py:286
 msgid "{event} animation"
 msgstr "Animation: {event}"
 
-#: fedoraglass/gui/changes.py:287
+#: fedoraglass/gui/changes.py:289
 msgid "{event} strength"
 msgstr "Stärke: {event}"
 
-#: fedoraglass/gui/changes.py:290
+#: fedoraglass/gui/changes.py:292
 msgid "{event} speed"
 msgstr "Tempo: {event}"
 
-#: fedoraglass/gui/changes.py:308
+#: fedoraglass/gui/changes.py:310
 msgid "{part}: {setting}"
 msgstr "{part}: {setting}"
 
-#: fedoraglass/gui/changes.py:319
-#: fedoraglass/gui/changes.py:320
+#: fedoraglass/gui/changes.py:321
+#: fedoraglass/gui/changes.py:322
 msgid "Left alone"
 msgstr "Unberührt"
 
-#: fedoraglass/gui/changes.py:319
-#: fedoraglass/gui/changes.py:320
+#: fedoraglass/gui/changes.py:321
+#: fedoraglass/gui/changes.py:322
 msgid "Themed"
 msgstr "Angepasst"
 
@@ -775,13 +775,13 @@ msgid "Custom ({hex})"
 msgstr "Eigene ({hex})"
 
 #: fedoraglass/gui/changes.py:66
-#: fedoraglass/gui/changes.py:201
-#: fedoraglass/gui/changes.py:216
+#: fedoraglass/gui/changes.py:203
+#: fedoraglass/gui/changes.py:218
 msgid "None"
 msgstr "Keine"
 
 #: fedoraglass/gui/changes.py:72
-#: fedoraglass/gui/changes.py:149
+#: fedoraglass/gui/changes.py:151
 msgid "Your own"
 msgstr "Eigener"
 
@@ -929,7 +929,7 @@ msgstr "Version %1"
 
 #: fedoraglass/gui/qml/FedoraGlass/AboutPage.qml:59
 #: fedoraglass/gui/qml/FedoraGlass/AboutSheet.qml:68
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:95
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:97
 msgid "Keyboard shortcuts"
 msgstr "Tastenkürzel"
 
@@ -1126,7 +1126,7 @@ msgstr "Eigene Farbe"
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:169
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:180
-#: fedoraglass/gui/changes.py:307
+#: fedoraglass/gui/changes.py:309
 msgid "Same as everywhere"
 msgstr "Wie überall"
 
@@ -1217,7 +1217,7 @@ msgid "Transparency, blur, terminal opacity, reduce transparency"
 msgstr "Transparenz, Unschärfe, Terminal-Deckkraft, Transparenz verringern"
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:302
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:86
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:88
 #: fedoraglass/gui/changes.py:87
 msgid "Transparency"
 msgstr "Transparenz"
@@ -1242,7 +1242,7 @@ msgid "%1% solid"
 msgstr "%1 % deckend"
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:314
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:87
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:89
 #: fedoraglass/gui/changes.py:88
 msgid "Blur"
 msgstr "Unschärfe"
@@ -1252,7 +1252,7 @@ msgid "How much the background behind glass is blurred. Left shows it sharp; rig
 msgstr "Wie stark der Hintergrund hinter dem Glas verwischt wird. Links bleibt er scharf, rechts verschmilzt er zu weicher Farbe."
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:326
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:88
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:90
 #: fedoraglass/gui/changes.py:95
 msgid "Terminal opacity"
 msgstr "Terminal-Deckkraft"
@@ -1262,7 +1262,7 @@ msgid "How see-through terminal windows are. Left lets the desktop show through;
 msgstr "Wie durchsichtig Terminalfenster sind. Links scheint der Desktop durch, rechts ist der Hintergrund deckend."
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:337
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:89
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:91
 #: fedoraglass/gui/changes.py:89
 msgid "Reduce transparency"
 msgstr "Transparenz verringern"
@@ -1318,7 +1318,7 @@ msgid "Look of the ArcMenu or Spawn application menu only"
 msgstr "Look nur des ArcMenu oder des Spawn-Anwendungsmenüs"
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:40
-#: fedoraglass/gui/changes.py:169
+#: fedoraglass/gui/changes.py:171
 msgid "Start menu"
 msgstr "Startmenü"
 
@@ -1331,12 +1331,12 @@ msgid "Look of quick settings, menus, volume pop-ups and dialogs"
 msgstr "Look der Schnelleinstellungen, Menüs, Lautstärke-Einblendungen und Dialoge"
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:41
-#: fedoraglass/gui/changes.py:169
+#: fedoraglass/gui/changes.py:171
 msgid "Quick settings"
 msgstr "Schnelleinstellungen"
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:42
-#: fedoraglass/gui/changes.py:169
+#: fedoraglass/gui/changes.py:171
 msgid "Calendar"
 msgstr "Kalender"
 
@@ -1350,7 +1350,7 @@ msgstr "Look des Docks und des App-Rasters in den Aktivitäten"
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:43
 #: fedoraglass/gui/qml/FedoraGlass/GlassPage.qml:207
-#: fedoraglass/gui/changes.py:170
+#: fedoraglass/gui/changes.py:172
 msgid "Overview"
 msgstr "Übersicht"
 
@@ -1359,7 +1359,7 @@ msgid "Look of app windows, their sidebars and header bars"
 msgstr "Look von App-Fenstern, ihren Seitenleisten und Kopfleisten"
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:44
-#: fedoraglass/gui/changes.py:170
+#: fedoraglass/gui/changes.py:172
 msgid "Windows"
 msgstr "Fenster"
 
@@ -1374,7 +1374,7 @@ msgid "Terminal"
 msgstr "Terminal"
 
 #: fedoraglass/gui/qml/FedoraGlass/AdvancedPage.qml:75
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:85
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:87
 msgid "Part by part"
 msgstr "Teil für Teil"
 
@@ -1396,7 +1396,7 @@ msgstr "%1. Hat einen eigenen Look."
 
 #: fedoraglass/gui/qml/FedoraGlass/AppPickerSheet.qml:11
 #: fedoraglass/gui/qml/FedoraGlass/NoGlassCard.qml:37
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:101
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:103
 msgid "Apps with their own glass"
 msgstr "Apps mit eigenem Glas"
 
@@ -1414,7 +1414,7 @@ msgstr "Immer ohne Glas"
 
 #: fedoraglass/gui/qml/FedoraGlass/AppPickerSheet.qml:28
 #: fedoraglass/gui/qml/FedoraGlass/ResultsSheet.qml:71
-#: fedoraglass/gui/backend.py:2482
+#: fedoraglass/gui/backend.py:2484
 msgid "Done"
 msgstr "Fertig"
 
@@ -1625,7 +1625,7 @@ msgid "Accent colour"
 msgstr "Akzentfarbe"
 
 #: fedoraglass/gui/qml/FedoraGlass/ColourPage.qml:42
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:108
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:110
 msgid "Accent matches my wallpaper"
 msgstr "Akzent wie mein Hintergrund"
 
@@ -1670,7 +1670,7 @@ msgid "Keep mine"
 msgstr "Eigenen behalten"
 
 #: fedoraglass/gui/qml/FedoraGlass/CursorCard.qml:146
-#: fedoraglass/gui/changes.py:148
+#: fedoraglass/gui/changes.py:150
 #: fedoraglass/targets/cursor.py:15
 msgid "Mouse pointer"
 msgstr "Mauszeiger"
@@ -1724,8 +1724,8 @@ msgid "Twice the normal size"
 msgstr "Doppelte Normalgröße"
 
 #: fedoraglass/gui/qml/FedoraGlass/CursorCard.qml:205
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:55
-#: fedoraglass/gui/changes.py:149
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:57
+#: fedoraglass/gui/changes.py:151
 msgid "Pointer size"
 msgstr "Mauszeigergröße"
 
@@ -1898,8 +1898,8 @@ msgid "Glass"
 msgstr "Glas"
 
 #: fedoraglass/gui/qml/FedoraGlass/GlassPage.qml:254
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:102
-#: fedoraglass/gui/changes.py:154
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:104
+#: fedoraglass/gui/changes.py:156
 msgid "Glass switch in Quick Settings"
 msgstr "Glasschalter in den Schnelleinstellungen"
 
@@ -1960,7 +1960,7 @@ msgid "Flat icons with a round glass tile on hover, like GNOME's own"
 msgstr "Flache Symbole mit einer runden Glaskachel beim Darüberfahren, wie bei GNOME selbst"
 
 #: fedoraglass/gui/qml/FedoraGlass/HeaderBarCard.qml:113
-#: fedoraglass/gui/changes.py:116
+#: fedoraglass/gui/changes.py:118
 msgid "Round"
 msgstr "Rund"
 
@@ -1969,7 +1969,7 @@ msgid "Flat icons with a rounded square glass tile on hover"
 msgstr "Flache Symbole mit einer abgerundet quadratischen Glaskachel beim Darüberfahren"
 
 #: fedoraglass/gui/qml/FedoraGlass/HeaderBarCard.qml:114
-#: fedoraglass/gui/changes.py:116
+#: fedoraglass/gui/changes.py:118
 msgid "Rounded"
 msgstr "Abgerundet"
 
@@ -1978,12 +1978,12 @@ msgid "Flat icons with a plain square glass tile on hover"
 msgstr "Flache Symbole mit einer schlichten quadratischen Glasfläche beim Zeigen"
 
 #: fedoraglass/gui/qml/FedoraGlass/HeaderBarCard.qml:115
-#: fedoraglass/gui/changes.py:116
+#: fedoraglass/gui/changes.py:118
 msgid "Square"
 msgstr "Quadratisch"
 
 #: fedoraglass/gui/qml/FedoraGlass/HeaderBarCard.qml:116
-#: fedoraglass/gui/changes.py:116
+#: fedoraglass/gui/changes.py:118
 msgid "Dots"
 msgstr "Punkte"
 
@@ -2046,7 +2046,7 @@ msgstr "Ändert Text- und Hintergrundfarben von Terminal auf die Fedora-Glass-Pa
 
 #: fedoraglass/gui/qml/FedoraGlass/HeaderBarCard.qml:192
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:40
-#: fedoraglass/gui/changes.py:114
+#: fedoraglass/gui/changes.py:116
 msgid "Terminal follows light and dark"
 msgstr "Terminal folgt Hell und Dunkel"
 
@@ -2059,7 +2059,7 @@ msgid "Terminal has its own light/dark setting, which starts out dark. Turn this
 msgstr "Terminal hat eine eigene Hell/Dunkel-Einstellung, die zunächst dunkel ist. Schalten Sie dies ein, damit Terminal wie Ihre anderen Apps dem hellen oder dunklen Stil von GNOME folgt. Schalten Sie es aus oder stellen Sie das Original wieder her, dann gilt wieder Ihre eigene Einstellung."
 
 #: fedoraglass/gui/qml/FedoraGlass/HeaderBarCard.qml:201
-#: fedoraglass/gui/changes.py:115
+#: fedoraglass/gui/changes.py:117
 msgid "Qt apps get the same title bar"
 msgstr "Qt-Apps bekommen dieselbe Titelleiste"
 
@@ -2175,7 +2175,7 @@ msgid "Reduce transparency is on, so no glass is drawn. Click to go to that swit
 msgstr "„Transparenz verringern“ ist an, darum wird kein Glas gezeichnet. Klicken Sie, um zu diesem Schalter zu gehen."
 
 #: fedoraglass/gui/qml/FedoraGlass/HomePage.qml:253
-#: fedoraglass/gui/changes.py:180
+#: fedoraglass/gui/changes.py:182
 msgid "Your own mix"
 msgstr "Eigene Mischung"
 
@@ -2192,7 +2192,7 @@ msgstr "Aus"
 
 #: fedoraglass/gui/qml/FedoraGlass/HomePage.qml:261
 #: fedoraglass/gui/qml/FedoraGlass/HomePage.qml:284
-#: fedoraglass/gui/backend.py:3061
+#: fedoraglass/gui/backend.py:3063
 msgid "On"
 msgstr "An"
 
@@ -2279,7 +2279,7 @@ msgstr "Die Uhr von GNOME"
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:122
 #: fedoraglass/gui/qml/FedoraGlass/LoginGlassCard.qml:223
-#: fedoraglass/gui/changes.py:124
+#: fedoraglass/gui/changes.py:126
 msgid "Bold"
 msgstr "Fett"
 
@@ -2293,7 +2293,7 @@ msgstr "Große, leichte Ziffern für einen ruhigeren Look"
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:123
 #: fedoraglass/gui/qml/FedoraGlass/LoginGlassCard.qml:224
-#: fedoraglass/gui/changes.py:124
+#: fedoraglass/gui/changes.py:126
 msgid "Thin"
 msgstr "Dünn"
 
@@ -2397,7 +2397,7 @@ msgstr "Wie viel von Ihrer Glastönung sich über den Sperrbildschirm legt. Link
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:241
 #: fedoraglass/gui/qml/FedoraGlass/LoginGlassCard.qml:229
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:72
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:74
 msgid "Glass card behind the password"
 msgstr "Glaskarte hinter dem Passwort"
 
@@ -2410,8 +2410,8 @@ msgid "Puts a pane of glass behind your picture, name and password field when yo
 msgstr "Legt eine Glasscheibe hinter Ihr Bild, Ihren Namen und das Passwortfeld, sobald Sie zu tippen beginnen."
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:250
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:73
-#: fedoraglass/gui/changes.py:125
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:75
+#: fedoraglass/gui/changes.py:127
 msgid "Clock position"
 msgstr "Uhrposition"
 
@@ -2424,7 +2424,7 @@ msgid "Near the top of the screen, with more wallpaper below. The password appea
 msgstr "Nahe am oberen Bildschirmrand, mit mehr Hintergrundbild darunter. Das Passwort erscheint dort ebenfalls."
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:253
-#: fedoraglass/gui/changes.py:126
+#: fedoraglass/gui/changes.py:128
 msgid "Top"
 msgstr "Oben"
 
@@ -2433,7 +2433,7 @@ msgid "In the middle of the screen. The password appears there too."
 msgstr "In der Bildschirmmitte. Das Passwort erscheint dort ebenfalls."
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:254
-#: fedoraglass/gui/changes.py:126
+#: fedoraglass/gui/changes.py:128
 msgid "Middle"
 msgstr "Mitte"
 
@@ -2442,8 +2442,8 @@ msgid "Weather and message"
 msgstr "Wetter und Nachricht"
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:266
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:67
-#: fedoraglass/gui/changes.py:132
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:69
+#: fedoraglass/gui/changes.py:134
 msgid "Name the place for weather"
 msgstr "Ort für das Wetter angeben"
 
@@ -2482,7 +2482,7 @@ msgid "Just the icons and text, straight on the lock screen"
 msgstr "Nur Symbole und Text, direkt auf dem Sperrbildschirm"
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:333
-#: fedoraglass/gui/changes.py:135
+#: fedoraglass/gui/changes.py:137
 msgid "Text only"
 msgstr "Nur Text"
 
@@ -2491,8 +2491,8 @@ msgid "Unlock"
 msgstr "Entsperren"
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:345
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:74
-#: fedoraglass/gui/changes.py:127
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:76
+#: fedoraglass/gui/changes.py:129
 msgid "Unlock animation"
 msgstr "Entsperranimation"
 
@@ -2502,7 +2502,7 @@ msgstr "Das schnelle Wegschieben von GNOME"
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:348
 #: fedoraglass/gui/qml/FedoraGlass/SpeedCard.qml:23
-#: fedoraglass/gui/changes.py:127
+#: fedoraglass/gui/changes.py:129
 msgid "Smooth"
 msgstr "Sanft"
 
@@ -2512,7 +2512,7 @@ msgstr "Das Glas gleitet nach oben und wird beim Verlassen langsamer"
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:349
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:24
-#: fedoraglass/gui/changes.py:177
+#: fedoraglass/gui/changes.py:179
 msgid "Spring"
 msgstr "Feder"
 
@@ -2534,7 +2534,7 @@ msgstr "Wie lange das Glas zum Wegschieben beim Entsperren braucht. „Animation
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:366
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:24
-#: fedoraglass/gui/changes.py:177
+#: fedoraglass/gui/changes.py:179
 msgid "Bounce"
 msgstr "Nachfedern"
 
@@ -2616,8 +2616,8 @@ msgid "Lock screen"
 msgstr "Sperrbildschirm"
 
 #: fedoraglass/gui/qml/FedoraGlass/LockPage.qml:84
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:60
-#: fedoraglass/gui/changes.py:119
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:62
+#: fedoraglass/gui/changes.py:121
 msgid "Glass lock screen"
 msgstr "Glas-Sperrbildschirm"
 
@@ -2797,12 +2797,12 @@ msgid "A copy of your dark-style wallpaper, under the glass"
 msgstr "Eine Kopie Ihres Hintergrundbilds für den dunklen Stil, unter dem Glas"
 
 #: fedoraglass/gui/qml/FedoraGlass/LoginGlassCard.qml:311
-#: fedoraglass/gui/changes.py:145
+#: fedoraglass/gui/changes.py:147
 msgid "My wallpaper"
 msgstr "Mein Hintergrundbild"
 
 #: fedoraglass/gui/qml/FedoraGlass/LoginGlassCard.qml:312
-#: fedoraglass/gui/changes.py:145
+#: fedoraglass/gui/changes.py:147
 msgid "System picture"
 msgstr "Systembild"
 
@@ -2815,7 +2815,7 @@ msgid "A soft glow in your tint and accent colours"
 msgstr "Ein sanftes Leuchten in Ihrer Tönungs- und Akzentfarbe"
 
 #: fedoraglass/gui/qml/FedoraGlass/LoginGlassCard.qml:313
-#: fedoraglass/gui/changes.py:145
+#: fedoraglass/gui/changes.py:147
 msgid "Glow"
 msgstr "Leuchten"
 
@@ -2852,8 +2852,8 @@ msgid "Login screen: %1"
 msgstr "Anmeldebildschirm: %1"
 
 #: fedoraglass/gui/qml/FedoraGlass/LoginScreenCard.qml:23
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:77
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:78
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:79
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:80
 msgid "Glass login screen"
 msgstr "Glas-Anmeldebildschirm"
 
@@ -2878,7 +2878,7 @@ msgid "A GNOME update put the normal login screen back. Turn the glass on again 
 msgstr "Ein GNOME-Update hat den normalen Anmeldebildschirm wiederhergestellt. Schalten Sie das Glas erneut ein, um es zurückzuholen."
 
 #: fedoraglass/gui/qml/FedoraGlass/LoginScreenCard.qml:50
-#: fedoraglass/gui/backend.py:3055
+#: fedoraglass/gui/backend.py:3057
 msgid "Waiting for your password…"
 msgstr "Warten auf Ihr Passwort …"
 
@@ -2915,7 +2915,7 @@ msgid "The login screen gets the look you applied last. Apply first to bring you
 msgstr "Der Anmeldebildschirm bekommt den zuletzt angewendeten Look. Wenden Sie zuerst an, um Ihre neuesten Farben mitzunehmen."
 
 #: fedoraglass/gui/qml/FedoraGlass/LookFileDialogs.qml:20
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:105
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:107
 msgid "Add a look from a file"
 msgstr "Look aus Datei hinzufügen"
 
@@ -2946,7 +2946,7 @@ msgstr "%1, Ihr Look"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:17
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:295
-#: fedoraglass/gui/changes.py:282
+#: fedoraglass/gui/changes.py:284
 msgctxt "motion event"
 msgid "Open"
 msgstr "Öffnen"
@@ -2961,13 +2961,13 @@ msgstr "In das Taskleistensymbol hinein und heraus"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:18
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:295
-#: fedoraglass/gui/changes.py:175
+#: fedoraglass/gui/changes.py:177
 msgid "Minimize and restore"
 msgstr "Minimieren und wiederherstellen"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:20
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:295
-#: fedoraglass/gui/changes.py:175
+#: fedoraglass/gui/changes.py:177
 msgid "App starting"
 msgstr "App startet"
 
@@ -2977,7 +2977,7 @@ msgstr "Das Taskleistensymbol hüpft, bis das Fenster erscheint"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:21
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:295
-#: fedoraglass/gui/changes.py:176
+#: fedoraglass/gui/changes.py:178
 msgid "Panel hover"
 msgstr "Leisten-Hover"
 
@@ -2986,22 +2986,22 @@ msgid "Taskbar icons, tray and clock"
 msgstr "Taskleistensymbole, Tray und Uhr"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:24
-#: fedoraglass/gui/changes.py:177
+#: fedoraglass/gui/changes.py:179
 msgid "GNOME default"
 msgstr "GNOME-Standard"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:24
-#: fedoraglass/gui/changes.py:177
+#: fedoraglass/gui/changes.py:179
 msgid "Jelly"
 msgstr "Gelee"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:25
-#: fedoraglass/gui/changes.py:177
+#: fedoraglass/gui/changes.py:179
 msgid "Genie"
 msgstr "Dschinn"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:25
-#: fedoraglass/gui/changes.py:178
+#: fedoraglass/gui/changes.py:180
 msgid "Scale and fade"
 msgstr "Skalieren und ausblenden"
 
@@ -3100,8 +3100,8 @@ msgid "Faster"
 msgstr "Schneller"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:546
-#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:196
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:50
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:219
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:52
 msgid "Gliding highlight"
 msgstr "Gleitende Hervorhebung"
 
@@ -3110,7 +3110,7 @@ msgid "One highlight slides from icon to icon along the taskbar"
 msgstr "Eine Hervorhebung gleitet in der Taskleiste von Symbol zu Symbol"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionCard.qml:548
-#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:198
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:221
 msgid "Instead of a separate highlight blinking on each taskbar icon, one soft highlight follows your pointer along the taskbar. It jumps straight there when Reduce animation is on."
 msgstr "Statt einer eigenen Hervorhebung, die bei jedem Taskleistensymbol aufblinkt, folgt eine sanfte Hervorhebung Ihrem Mauszeiger entlang der Taskleiste. Sie springt direkt dorthin, wenn „Animationen reduzieren“ an ist."
 
@@ -3210,12 +3210,14 @@ msgid "How much the glass gives when you press it, like on the taskbar. Right ma
 msgstr "Wie stark das Glas nachgibt, wenn Sie darauf drücken, etwa auf der Taskleiste. Weiter rechts wird es weicher: eine tiefere, breitere Delle, die sich beim Ziehen hinter Ihrem Zeiger dehnt und beim Zurückfedern nachschwingt. Drücken und ziehen Sie in der Vorschau auf der Taskleiste, um es auszuprobieren."
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:182
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:49
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:51
 #: fedoraglass/gui/changes.py:103
 msgid "Menus grow from their button"
 msgstr "Menüs wachsen aus ihrer Schaltfläche"
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:184
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:196
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:207
 msgid "Needs Liquid motion to be on"
 msgstr "Braucht eingeschaltete „Flüssige Bewegung“"
 
@@ -3227,26 +3229,50 @@ msgstr "Startmenü, Schnelleinstellungen und Kalender fließen aus der angeklick
 msgid "Quick settings and the calendar pour out of the button you clicked, and flow back into it when they close. Off, menus open in place. It stays off when Reduce animation is on in Settings."
 msgstr "Schnelleinstellungen und Kalender fließen aus der angeklickten Schaltfläche heraus und beim Schließen wieder hinein. Aus öffnen Menüs an Ort und Stelle. Bleibt aus, wenn in den Einstellungen „Animationen reduzieren“ an ist."
 
-#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:207
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:52
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:194
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:49
+#: fedoraglass/gui/changes.py:104
+msgid "Light where you press"
+msgstr "Licht dort, wo Sie drücken"
+
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:197
+msgid "A soft light blooms in the glass where you click, then spreads out and fades. It only brightens what is behind the glass and never paints over it. Try it on the desktop after Apply. It stays off when Reduce animation is on in Settings."
+msgstr "Ein sanftes Licht blüht im Glas dort auf, wo Sie klicken, breitet sich aus und verblasst. Es hellt nur auf, was hinter dem Glas liegt, und übermalt es nie. Probieren Sie es nach „Anwenden“ auf dem Desktop aus. Es bleibt aus, wenn in den Einstellungen „Animationen reduzieren“ aktiv ist."
+
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:205
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:50
+#: fedoraglass/gui/changes.py:105
+msgid "Menus melt out of the panel"
+msgstr "Menüs schmelzen aus der Leiste"
+
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:208
+msgid "Needs Menus grow from their button"
+msgstr "Braucht „Menüs wachsen aus ihrer Schaltfläche“"
+
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:209
+msgid "As a menu grows out of its button, its glass stays joined to the panel by a liquid neck that thins and lets go. Closing, it melts back into the panel. Try it on the desktop after Apply. It stays off when Reduce animation is on in Settings."
+msgstr "Wenn ein Menü aus seiner Schaltfläche wächst, bleibt sein Glas durch einen flüssigen Hals mit der Leiste verbunden, der sich verjüngt und loslässt. Beim Schließen schmilzt es zurück in die Leiste. Probieren Sie es nach „Anwenden“ auf dem Desktop aus. Es bleibt aus, wenn in den Einstellungen „Animationen reduzieren“ aktiv ist."
+
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:230
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:54
 msgid "Each animation on its own"
 msgstr "Jede Animation einzeln"
 
-#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:208
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:231
 msgid "Open, minimize, close, app starting, panel hover"
 msgstr "Öffnen, minimieren, schließen, App-Start, Leisten-Hover"
 
-#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:221
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:244
 msgid "Play again"
 msgstr "Nochmal abspielen"
 
-#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:228
+#: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:251
 msgid "Pick a style to watch it play here."
 msgstr "Wählen Sie einen Stil, um ihn hier abzuspielen."
 
 #: fedoraglass/gui/qml/FedoraGlass/MotionPage.qml:28
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:45
-#: fedoraglass/gui/changes.py:273
+#: fedoraglass/gui/changes.py:275
 msgid "Motion style"
 msgstr "Bewegungsstil"
 
@@ -3292,7 +3318,7 @@ msgid "Remove %1"
 msgstr "%1 entfernen"
 
 #: fedoraglass/gui/qml/FedoraGlass/NoGlassCard.qml:17
-#: fedoraglass/gui/changes.py:185
+#: fedoraglass/gui/changes.py:187
 msgid "More solid"
 msgstr "Deckender"
 
@@ -3301,7 +3327,7 @@ msgid "Thicker frost, easier to read over a busy wallpaper"
 msgstr "Dickere Mattierung, bei unruhigem Hintergrundbild leichter lesbar"
 
 #: fedoraglass/gui/qml/FedoraGlass/NoGlassCard.qml:18
-#: fedoraglass/gui/changes.py:185
+#: fedoraglass/gui/changes.py:187
 msgid "Clearer"
 msgstr "Klarer"
 
@@ -3348,8 +3374,8 @@ msgid "Desktop"
 msgstr "Desktop"
 
 #: fedoraglass/gui/qml/FedoraGlass/PointerPage.qml:22
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:56
-#: fedoraglass/gui/changes.py:108
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:58
+#: fedoraglass/gui/changes.py:110
 msgid "Start on the desktop"
 msgstr "Auf dem Desktop starten"
 
@@ -3362,8 +3388,8 @@ msgid "When your PC starts, GNOME shows your desktop and panel instead of openin
 msgstr "Beim Start des PCs zeigt GNOME Ihren Desktop und die Leiste, statt zuerst die Aktivitäten zu öffnen. Bis Sie wählen, ist es mit Dash to Panel an und auf dem eigenen Desktop von GNOME aus. Ist Dash to Panel oder Just Perfection installiert, wird deren Startoption passend gesetzt."
 
 #: fedoraglass/gui/qml/FedoraGlass/PointerPage.qml:33
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:57
-#: fedoraglass/gui/changes.py:109
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:59
+#: fedoraglass/gui/changes.py:111
 msgid "Turn off the overview"
 msgstr "Übersicht ausschalten"
 
@@ -3380,8 +3406,8 @@ msgid "What stops working: the Super key no longer opens the overview, the top-l
 msgstr "Was nicht mehr funktioniert: Die Super-Taste öffnet die Übersicht nicht mehr, die aktive Ecke oben links tut nichts, und die Arbeitsflächen- und Fensterübersicht entfällt. Ohne ArcMenu oder Spawn öffnet sich weiterhin das App-Raster, von dem aus Sie Apps öffnen können, ebenso über Dash to Panel oder ein Dock. Schalten Sie dies aus oder schalten Sie Fedora Glass ab, dann ist sofort alles wieder da."
 
 #: fedoraglass/gui/qml/FedoraGlass/PointerPage.qml:43
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:58
-#: fedoraglass/gui/changes.py:110
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:60
+#: fedoraglass/gui/changes.py:112
 msgid "Alt+Tab without window previews"
 msgstr "Alt+Tab ohne Fenstervorschau"
 
@@ -3805,7 +3831,7 @@ msgid "Rename your look"
 msgstr "Ihren Look umbenennen"
 
 #: fedoraglass/gui/qml/FedoraGlass/SavedLooks.qml:147
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:104
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:106
 msgid "Save this look"
 msgstr "Diesen Look speichern"
 
@@ -4010,8 +4036,8 @@ msgid "Lightest"
 msgstr "Am leichtesten"
 
 #: fedoraglass/gui/qml/FedoraGlass/SpeedCard.qml:154
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:100
-#: fedoraglass/gui/changes.py:153
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:102
+#: fedoraglass/gui/changes.py:155
 msgid "Lighter glass on battery"
 msgstr "Leichteres Glas im Akkubetrieb"
 
@@ -4254,7 +4280,7 @@ msgid "Temperatures and frost"
 msgstr "Temperaturen und Frost"
 
 #: fedoraglass/gui/qml/FedoraGlass/WeatherFrostCard.qml:182
-#: fedoraglass/gui/changes.py:161
+#: fedoraglass/gui/changes.py:163
 msgid "Cool below"
 msgstr "Kühl unter"
 
@@ -4263,7 +4289,7 @@ msgid "Below this the glass starts to mist over. Outdoors, 18 to 23 °C is shirt
 msgstr "Darunter beginnt das Glas zu beschlagen. Draußen sind 18 bis 23 °C Hemdsärmelwetter, also fühlen sich die meisten unter 18 °C kühl."
 
 #: fedoraglass/gui/qml/FedoraGlass/WeatherFrostCard.qml:193
-#: fedoraglass/gui/changes.py:162
+#: fedoraglass/gui/changes.py:164
 msgid "Cold below"
 msgstr "Kalt unter"
 
@@ -4272,7 +4298,7 @@ msgid "Below this the glass is frosted, whiter at its edges. Below 10 °C outdoo
 msgstr "Darunter ist das Glas gefrostet, an den Rändern weißer. Unter 10 °C wollen die meisten draußen einen dicken Mantel."
 
 #: fedoraglass/gui/qml/FedoraGlass/WeatherFrostCard.qml:204
-#: fedoraglass/gui/changes.py:163
+#: fedoraglass/gui/changes.py:165
 msgid "Freezing below"
 msgstr "Frost unter"
 
@@ -4281,7 +4307,7 @@ msgid "Below this the glass freezes over, like a window on a winter morning: ice
 msgstr "Darunter friert das Glas zu, wie ein Fenster an einem Wintermorgen: Eis, das von innen leuchtet, Reif an den Rändern und kalter Dunst, der davon aufsteigt, während Sie es benutzen. Man sieht weniger hindurch, und es gibt unter einem Druck weniger nach. Text bleibt gut lesbar."
 
 #: fedoraglass/gui/qml/FedoraGlass/WeatherFrostCard.qml:215
-#: fedoraglass/gui/changes.py:164
+#: fedoraglass/gui/changes.py:166
 msgid "How much frost"
 msgstr "Wie viel Frost"
 
@@ -4295,7 +4321,7 @@ msgid "Go by"
 msgstr "Maßgeblich"
 
 #: fedoraglass/gui/qml/FedoraGlass/WeatherFrostCard.qml:242
-#: fedoraglass/gui/changes.py:160
+#: fedoraglass/gui/changes.py:162
 msgid "Feels like"
 msgstr "Gefühlt"
 
@@ -4304,7 +4330,7 @@ msgid "How cold it feels, with the wind and humidity, as GNOME Weather shows it"
 msgstr "Wie kalt es sich mit Wind und Luftfeuchtigkeit anfühlt, wie GNOME Wetter es zeigt"
 
 #: fedoraglass/gui/qml/FedoraGlass/WeatherFrostCard.qml:243
-#: fedoraglass/gui/changes.py:160
+#: fedoraglass/gui/changes.py:162
 msgid "Air temperature"
 msgstr "Lufttemperatur"
 
@@ -4366,7 +4392,7 @@ msgstr "%1: genau richtig, also sieht das Glas aus, wie Sie es eingestellt haben
 
 #: fedoraglass/gui/qml/FedoraGlass/WeatherFrostCard.qml:62
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:27
-#: fedoraglass/gui/changes.py:158
+#: fedoraglass/gui/changes.py:160
 msgid "Weather frost"
 msgstr "Wetterfrost"
 
@@ -4499,52 +4525,48 @@ msgid "Open Glass"
 msgstr "Glas öffnen"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:100
+msgid "Firefox colours"
+msgstr "Firefox-Farben"
+
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:100
+msgid "firefox browser mozilla theme toolbar tabs userchrome"
+msgstr "firefox browser mozilla theme werkzeugleiste tabs userchrome"
+
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:102
 msgid "battery power saver laptop energy lighter speed quality"
 msgstr "akku energiesparmodus laptop energie leichter tempo qualität"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:101
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:103
 msgid "apps without windows no glass skip exclude games video steam list more solid clearer strength per app"
 msgstr "apps ohne fenster kein glas überspringen ausschließen spiele video steam liste deckender klarer stärke pro app apps without windows no glass skip exclude games video steam list more solid clearer strength per app"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:102
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:104
 msgid "quick settings tile pause turn off glass toggle switch menu"
 msgstr "schnelleinstellungen kachel pausieren ausschalten glas umschalten schalter menü"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:104
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:106
 msgid "save my look name keep favourite"
 msgstr "meinen look speichern name behalten favorit"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:105
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:107
 msgid "import open share look file json"
 msgstr "importieren öffnen teilen look datei json"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:106
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:108
 msgid "Your saved looks"
 msgstr "Ihre gespeicherten Looks"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:106
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:108
 msgid "my looks saved rename delete export share file"
 msgstr "meine looks gespeichert umbenennen löschen exportieren teilen datei"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:107
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:109
 msgid "Tint matches my wallpaper"
 msgstr "Tönung wie mein Hintergrund"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:107
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:109
 msgid "wallpaper background match tint colour automatic picture"
 msgstr "hintergrundbild hintergrund passend tönung farbe automatisch bild"
-
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:108
-msgid "wallpaper background match accent colour automatic picture"
-msgstr "hintergrundbild hintergrund passend akzent farbe automatisch bild"
-
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:109
-msgid "Go back one Apply"
-msgstr "Ein Anwenden zurückgehen"
-
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:109
-msgid "previous last apply undo back forward before earlier look"
-msgstr "vorheriges letztes anwenden rückgängig zurück vorwärts davor früherer look"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:11
 msgid "Look presets"
@@ -4553,6 +4575,18 @@ msgstr "Look-Voreinstellungen"
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:11
 msgid "liquid clear balanced frosted solid preset style start"
 msgstr "flüssig klar ausgewogen mattiert deckend voreinstellung preset stil start"
+
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:110
+msgid "wallpaper background match accent colour automatic picture"
+msgstr "hintergrundbild hintergrund passend akzent farbe automatisch bild"
+
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:111
+msgid "Go back one Apply"
+msgstr "Ein Anwenden zurückgehen"
+
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:111
+msgid "previous last apply undo back forward before earlier look"
+msgstr "vorheriges letztes anwenden rückgängig zurück vorwärts davor früherer look"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:12
 msgid "Day and night looks"
@@ -4627,7 +4661,7 @@ msgid "cool cold freezing below threshold degrees celsius fahrenheit feels like"
 msgstr "kühl kalt frost unter schwelle grad celsius fahrenheit gefühlt"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:29
-#: fedoraglass/gui/changes.py:104
+#: fedoraglass/gui/changes.py:106
 msgid "Glass on the panel"
 msgstr "Glas auf der Leiste"
 
@@ -4636,7 +4670,7 @@ msgid "panel taskbar top bar dock glass where"
 msgstr "leiste taskleiste kopfleiste dock glas wo"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:30
-#: fedoraglass/gui/changes.py:105
+#: fedoraglass/gui/changes.py:107
 msgid "Glass on menus"
 msgstr "Glas auf Menüs"
 
@@ -4653,7 +4687,7 @@ msgid "app windows translucent blur behind where"
 msgstr "app fenster durchscheinend unschärfe dahinter wo"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:32
-#: fedoraglass/gui/changes.py:106
+#: fedoraglass/gui/changes.py:108
 msgid "Glass in the overview"
 msgstr "Glas in der Übersicht"
 
@@ -4662,7 +4696,7 @@ msgid "overview activities blur where"
 msgstr "übersicht aktivitäten unschärfe wo"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:33
-#: fedoraglass/gui/changes.py:107
+#: fedoraglass/gui/changes.py:109
 msgid "See windows through the glass"
 msgstr "Durch das Glas Fenster sehen"
 
@@ -4691,7 +4725,7 @@ msgid "panel gap margin edge floating"
 msgstr "leiste abstand rand schwebend"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:38
-#: fedoraglass/gui/changes.py:111
+#: fedoraglass/gui/changes.py:113
 msgid "Header bar height"
 msgstr "Höhe der Kopfleiste"
 
@@ -4700,7 +4734,7 @@ msgid "header bar title bar height size compact"
 msgstr "kopfleiste titelleiste höhe größe kompakt"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:39
-#: fedoraglass/gui/changes.py:112
+#: fedoraglass/gui/changes.py:114
 msgid "Header bar opacity"
 msgstr "Deckkraft der Kopfleiste"
 
@@ -4713,7 +4747,7 @@ msgid "terminal ptyxis light dark follow"
 msgstr "terminal ptyxis hell dunkel folgen"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:41
-#: fedoraglass/gui/changes.py:113
+#: fedoraglass/gui/changes.py:115
 msgid "Terminal colours"
 msgstr "Terminalfarben"
 
@@ -4750,289 +4784,289 @@ msgid "liquid stretch press wobble soft taskbar"
 msgstr "flüssig dehnen drücken wackeln weich taskleiste"
 
 #: fedoraglass/gui/qml/FedoraGlass/searchindex.js:49
+msgid "press click light glow flash"
+msgstr "drücken klick licht leuchten blitz"
+
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:50
+msgid "melt merge neck liquid menu panel"
+msgstr "schmelzen verschmelzen hals flüssig menü leiste"
+
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:51
 msgid "menu grow open animation"
 msgstr "menü wachsen öffnen animation"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:50
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:52
 msgid "taskbar hover highlight glide"
 msgstr "taskleiste hover hervorhebung gleiten"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:51
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:53
 msgid "Dash to Panel's own hover animation"
 msgstr "Eigene Hover-Animation von Dash to Panel"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:51
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:53
 msgid "dash to panel hover animation taskbar icons bounce"
 msgstr "dash to panel hover animation taskleiste symbole hüpfen"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:52
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:54
 msgid "open minimize close app starting launch bounce panel hover genie jelly"
 msgstr "öffnen minimieren schließen app start starten hüpfen leiste hover dschinn gelee"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:54
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:56
 msgid "Mouse pointer style"
 msgstr "Mauszeigerstil"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:54
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:56
 msgid "cursor pointer mouse arrow style"
 msgstr "zeiger mauszeiger maus pfeil stil cursor"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:55
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:57
 msgid "cursor pointer size large small"
 msgstr "zeiger mauszeiger cursor größe groß klein"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:56
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:58
 msgid "start desktop login overview boot"
 msgstr "start desktop anmeldung übersicht boot"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:57
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:59
 msgid "overview activities super key hot corner off"
 msgstr "übersicht aktivitäten super-taste aktive ecke aus"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:58
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:60
 msgid "alt tab switcher window previews thumbnails apps"
 msgstr "alt tab umschalter fenster vorschau miniaturen apps"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:60
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:62
 msgid "lock screen glass"
 msgstr "Sperrbildschirm glas"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:61
-#: fedoraglass/gui/changes.py:120
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:63
+#: fedoraglass/gui/changes.py:122
 msgid "Lock screen frost"
 msgstr "Milchglas auf dem Sperrbildschirm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:61
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:63
 msgid "lock blur frost"
 msgstr "sperren unschärfe milchglas frost"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:62
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:64
 msgid "Lock screen clock style"
 msgstr "Uhrstil auf dem Sperrbildschirm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:62
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:64
 msgid "clock bold thin font lock"
 msgstr "uhr fett dünn schrift sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:63
-#: fedoraglass/gui/changes.py:130
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:65
+#: fedoraglass/gui/changes.py:132
 msgid "Battery on the lock screen"
 msgstr "Akku auf dem Sperrbildschirm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:63
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:65
 msgid "battery widget lock"
 msgstr "akku widget sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:64
-#: fedoraglass/gui/changes.py:131
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:66
+#: fedoraglass/gui/changes.py:133
 msgid "Weather on the lock screen"
 msgstr "Wetter auf dem Sperrbildschirm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:64
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:66
 msgid "weather widget lock place city"
 msgstr "wetter widget sperren ort stadt"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:65
-#: fedoraglass/gui/changes.py:133
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:67
+#: fedoraglass/gui/changes.py:135
 msgid "Greeting on the lock screen"
 msgstr "Begrüßung auf dem Sperrbildschirm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:65
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:67
 msgid "greeting hello name lock"
 msgstr "begrüßung hallo name sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:66
-#: fedoraglass/gui/changes.py:134
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:68
+#: fedoraglass/gui/changes.py:136
 msgid "Message on the lock screen"
 msgstr "Nachricht auf dem Sperrbildschirm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:66
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:68
 msgid "message text note lost laptop lock"
 msgstr "nachricht text notiz verloren laptop sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:67
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:69
 msgid "weather place town city location privacy lock"
 msgstr "wetter ort stadt standort datenschutz sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:68
-#: fedoraglass/gui/changes.py:135
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:70
+#: fedoraglass/gui/changes.py:137
 msgid "Lock screen widget look"
 msgstr "Look der Widgets auf dem Sperrbildschirm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:68
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:70
 msgid "widgets look glass chips text only plain lock"
 msgstr "widgets look glas chips nur text schlicht sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:69
-#: fedoraglass/gui/changes.py:136
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:71
+#: fedoraglass/gui/changes.py:138
 msgid "Hide notifications on the lock screen"
 msgstr "Benachrichtigungen auf dem Sperrbildschirm ausblenden"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:69
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:71
 msgid "privacy notifications music hide lock"
 msgstr "datenschutz benachrichtigungen musik ausblenden sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:70
-#: fedoraglass/gui/changes.py:121
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:72
+#: fedoraglass/gui/changes.py:123
 msgid "Lock screen darken"
 msgstr "Sperrbildschirm abdunkeln"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:70
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:72
 msgid "darken dim lock"
 msgstr "abdunkeln dunkler dimmen sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:71
-#: fedoraglass/gui/changes.py:122
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:73
+#: fedoraglass/gui/changes.py:124
 msgid "Lock screen tint"
 msgstr "Tönung des Sperrbildschirms"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:71
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:73
 msgid "tint colour lock"
 msgstr "tönung farbe sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:72
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:74
 msgid "password card pane lock"
 msgstr "passwort karte scheibe sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:73
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:75
 msgid "clock position top middle lock"
 msgstr "uhr position oben mitte sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:74
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:76
 msgid "unlock slide bounce animation"
 msgstr "entsperren wegschieben nachfedern animation"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:75
-#: fedoraglass/gui/changes.py:128
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:77
+#: fedoraglass/gui/changes.py:130
 msgid "Unlock slide time"
 msgstr "Dauer des Wegschiebens beim Entsperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:75
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:77
 msgid "unlock slide time speed duration slower faster lock"
 msgstr "entsperren wegschieben dauer tempo langsamer schneller sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:76
-#: fedoraglass/gui/changes.py:129
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:78
+#: fedoraglass/gui/changes.py:131
 msgid "Unlock bounce"
 msgstr "Nachfedern beim Entsperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:76
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:78
 msgid "unlock bounce spring dip lock"
 msgstr "entsperren nachfedern feder eintauchen sperren"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:77
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:79
 msgid "login gdm greeter screen password"
 msgstr "anmeldung gdm anmeldebildschirm bildschirm passwort"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:78
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:80
 msgid "login gdm greeter screen password turn on off"
 msgstr "anmeldung anmeldebildschirm gdm passwort einschalten ausschalten"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:79
-#: fedoraglass/gui/changes.py:137
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:81
+#: fedoraglass/gui/changes.py:139
 msgid "Login screen matches my lock screen"
 msgstr "Anmeldebildschirm wie mein Sperrbildschirm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:79
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:81
 msgid "login match same lock screen gdm"
 msgstr "anmeldung gleich wie sperrbildschirm gdm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:80
-#: fedoraglass/gui/changes.py:144
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:82
+#: fedoraglass/gui/changes.py:146
 msgid "Login screen picture"
 msgstr "Bild des Anmeldebildschirms"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:80
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:82
 msgid "login wallpaper picture background glow system gdm"
 msgstr "anmeldung hintergrundbild bild hintergrund leuchten system gdm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:81
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:83
 msgid "See the login screen now"
 msgstr "Anmeldebildschirm jetzt ansehen"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:81
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:83
 msgid "login see show preview switch user gdm"
 msgstr "anmeldung ansehen zeigen vorschau benutzer wechseln gdm"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:83
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:85
 msgid "Apps that get themed"
 msgstr "Apps, die gestaltet werden"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:83
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:85
 msgid "apps gtk libadwaita libreoffice firefox themed targets"
 msgstr "apps gtk libadwaita libreoffice firefox gestaltet ziele"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:85
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:87
 msgid "part panel start menu quick settings calendar windows terminal own look override"
 msgstr "teil leiste startmenü schnelleinstellungen kalender fenster terminal eigener look überschreiben"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:86
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:88
 msgid "opacity transparency solid fine tune"
 msgstr "deckkraft transparenz deckend feinabstimmung"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:87
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:89
 msgid "blur radius px fine tune"
 msgstr "unschärfe radius px feinabstimmung"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:88
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:90
 msgid "terminal opacity transparency see through"
 msgstr "terminal deckkraft transparenz durchsichtig"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:89
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:91
 msgid "reduce transparency readability opaque accessibility"
 msgstr "transparenz verringern lesbarkeit deckend barrierefreiheit"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:90
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:92
 msgid "Reset everything to defaults"
 msgstr "Alles auf Standard zurücksetzen"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:90
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:92
 msgid "reset defaults start over"
 msgstr "zurücksetzen standard neu beginnen"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:92
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:94
 msgid "Restore original look"
 msgstr "Ursprünglichen Look wiederherstellen"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:92
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:94
 msgid "restore original undo revert remove back"
 msgstr "original wiederherstellen rückgängig zurücksetzen entfernen zurück"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:93
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:95
 msgid "Remove Fedora Glass"
 msgstr "Fedora Glass entfernen"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:93
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:95
 msgid "remove uninstall delete"
 msgstr "entfernen deinstallieren löschen"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:94
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:96
 msgid "Put my original look back on removal"
 msgstr "Beim Entfernen meinen ursprünglichen Look zurückbringen"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:94
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:96
 msgid "remove uninstall original look back restore keep"
 msgstr "entfernen deinstallieren ursprünglicher look zurück wiederherstellen behalten"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:95
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:97
 msgid "keyboard shortcuts keys help"
 msgstr "tastenkürzel tasten hilfe"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:96
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:98
 msgid "Version and what's new"
 msgstr "Version und Neuigkeiten"
 
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:96
+#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:98
 msgid "version about what's new changelog update"
 msgstr "version info über neuigkeiten änderungen aktualisierung"
-
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:98
-msgid "Firefox colours"
-msgstr "Firefox-Farben"
-
-#: fedoraglass/gui/qml/FedoraGlass/searchindex.js:98
-msgid "firefox browser mozilla theme toolbar tabs userchrome"
-msgstr "firefox browser mozilla theme werkzeugleiste tabs userchrome"
 
 #: fedoraglass/gui/qml/Main.qml:1004
 msgid "Everything is applied. Apply again to put the same look back (Ctrl+Enter)."
@@ -5436,11 +5470,11 @@ msgstr "Der Look konnte dort nicht gespeichert werden ({reason})."
 msgid "Left alone: {folder} is a link, and links inside an app's own folder are not followed."
 msgstr "Unverändert gelassen: {folder} ist ein Verweis, und Verweisen im eigenen Ordner einer App wird nicht gefolgt."
 
-#: fedoraglass/settings.py:810
+#: fedoraglass/settings.py:812
 msgid "Your settings file was damaged, so its last good copy was used. The damaged file is kept as {path}."
 msgstr "Ihre Einstellungsdatei war beschädigt, daher wurde die letzte gute Kopie verwendet. Die beschädigte Datei bleibt als {path} erhalten."
 
-#: fedoraglass/settings.py:812
+#: fedoraglass/settings.py:814
 msgid "Your settings file was damaged and there was no good copy, so these are the defaults. The damaged file is kept as {path}."
 msgstr "Ihre Einstellungsdatei war beschädigt und es gab keine gute Kopie, daher gelten die Standardwerte. Die beschädigte Datei bleibt als {path} erhalten."
 

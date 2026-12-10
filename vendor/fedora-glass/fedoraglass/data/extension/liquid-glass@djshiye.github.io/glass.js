@@ -44,6 +44,13 @@ import {LENS_PROFILE, OPTICS_GLSL} from './optics.js';
 import {GlassHold} from './holdstate.js';
 
 const SHADER = `
+// The shader skips work whose result cannot be seen (a split under a third of a px, reads
+// that find nothing, a ceiling no pixel reaches). Each such skip is written WORTH(do it)
+// or CUT(skip it): with exact = 1 (the release checks' twin check only, see qaExact) none
+// is skipped, and the glass must come out the same to a level or two.
+uniform float exact;
+#define WORTH(x) ((x) || exact > 0.5)
+#define CUT(x) ((x) && exact < 0.5)
 uniform float width;
 uniform float height;
 uniform float pad;
@@ -77,6 +84,22 @@ uniform float press;              // 0..1, held down at the pointer
 uniform float liquid;             // how far the glass gives under a press: 1 = the original feel
 uniform float pull_x;             // px the pointer runs ahead of the press point (a drag),
 uniform float pull_y;             // already scaled by how liquid the glass is: 0 at 1 and below
+uniform float glow;               // a press's light (look.pressLight): its strength now, 0 = none
+uniform float glow_x;             // where that press landed, px on this pane
+uniform float glow_y;
+uniform float glow_r;             // px, how far the light reaches (it spreads as it fades)
+uniform float melt_k;             // px, how soft the bridge into the panel is (grow.melt): 0 = none
+uniform float nb_x;               // the panel button the menu grew out of: its middle, px on this pane,
+uniform float nb_y;
+uniform float nb_w;               // half its size
+uniform float nb_h;
+uniform float nb_r;               // and its corner radius
+uniform float nk_ax;              // 1: the panel lies above or below (the neck runs up and down)
+uniform float pn_x;               // the panel's glass: middle, half size and radius, px on this pane
+uniform float pn_y;
+uniform float pn_w;
+uniform float pn_h;
+uniform float pn_r;
 uniform float env_reach;         // px, how far beyond the edge the rim sees
 uniform float cheap;             // 1 while something moves behind: fewer taps
 uniform float lite;              // 1 for lighter glass (speed.js): three wavelengths, one-tap mirror
@@ -157,6 +180,27 @@ vec2 gradRoundRect(vec2 p, vec2 h, float r) {
         return s * normalize(max(q, 0.0) + vec2(1e-4));
     float gx = step(q.y, q.x);
     return s * vec2(gx, 1.0 - gx);
+}
+
+// Glass that melts into glass (grow.melt, opt-in): a menu growing out of its panel button
+// is one body with the panel's glass, joined by a bridge that thins into a neck and lets
+// go. The shape is a smooth union (a smooth minimum) of the menu's and the button's
+// rounded boxes, the fusion of Liquid Glass Studio and Liquid Glass UI (both MIT). The
+// bridge is softest across from the button and less so to the sides (meltK), so as
+// melt_k falls it narrows into a neck before it breaks.
+float smin(float a, float b, float k) {
+    float m = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0);
+    return mix(a, b, m) - k * m * (1.0 - m);
+}
+
+float meltK(vec2 px) {
+    float n = nk_ax > 0.5 ? (px.x - nb_x) / max(nb_w, 1.0) : (px.y - nb_y) / max(nb_h, 1.0);
+    return max(melt_k * exp(0.2 - sqrt(n * n + 0.04)), 1e-3);
+}
+
+// The menu's own box (cc: px relative to it, see main) melted into the button.
+float meltField(vec2 px, vec2 cc, vec2 hh, float r) {
+    return smin(sdRoundRect(cc, hh, r), sdRoundRect(px - vec2(nb_x, nb_y), vec2(nb_w, nb_h), nb_r), meltK(px));
 }
 
 vec4 at(vec2 px) {
@@ -327,13 +371,30 @@ void main() {
     vec2 cc = c + (lo - hi) * 0.5;
     float r = min(radiusAt(c), min(h.x, h.y));
     float sd = sdRoundRect(cc, hh, r);
-    if (sd > 0.5 && mode > 1.5) {
+    // Melting out of the panel (grow.melt): this pixel may lie on the bridge, or on the
+    // menu's edge where the bridge joins it. own: the menu's own box, which St veils.
+    float own = sd;
+    bool melted = false;
+    float meltA = 1.0;
+    float toPanel = 0.0;
+    if (melt_k > OFF && mode < 1.5) {
+        float u = meltField(px, cc, hh, r);
+        if (u < sd - 0.02) {
+            melted = true;
+            sd = u;
+            // On the panel's own glass the bridge fades out within its rim, so the
+            // panel's glass shows on below it, with no seam and no rim line across.
+            toPanel = sdRoundRect(px - vec2(pn_x, pn_y), vec2(pn_w, pn_h), pn_r);
+            meltA = smoothstep(-7.0, -2.5, toPanel);
+        }
+    }
+    if (CUT(sd > 0.5 && mode > 1.5)) {
         cogl_color_out = vec4(0.0);
         return;
     }
     // The rim over an app window draws only its outer 2.8 px (see below): nothing
     // else of the lens needs working out for the rest of it.
-    if (mode > 2.5 && sd < -2.8) {
+    if (CUT(mode > 2.5 && sd < -2.8)) {
         cogl_color_out = vec4(0.0);
         return;
     }
@@ -402,7 +463,14 @@ void main() {
     // The edge's direction is only used within the bevel and the outer 8 px (the
     // reflections, caustic, rim line, glint and the surface's mirrored light all
     // stop there). Further in, slope is 0 and nothing reads n.
-    vec2 n = inside < max(bevel, 8.0) + 4.0 ? gradRoundRect(cc, hh, gr) : vec2(0.0);
+    vec2 n = WORTH(inside < max(bevel, 8.0) + 4.0) ? gradRoundRect(cc, hh, gr) : vec2(0.0);
+    // On the bridge the edge turns with the melted shape: its slope, worked out from it.
+    if (melted && inside < max(bevel, 8.0) + 4.0) {
+        float f0 = meltField(px, cc, hh, gr);
+        vec2 gm = vec2(meltField(px + vec2(1.0, 0.0), cc + vec2(1.0, 0.0), hh, gr) - f0,
+                       meltField(px + vec2(0.0, 1.0), cc + vec2(0.0, 1.0), hh, gr) - f0);
+        n = gm / max(length(gm), 1e-4);
+    }
     float x = 0.0;
     if (bevel > OFF && inside < bevel) {
         x = 1.0 - inside / bevel;                   // 1 at the edge, 0 on the flat top
@@ -464,7 +532,7 @@ void main() {
         // what is skipped stays far below one step of 255.
         bool nearRim = inside < bevel + 4.0;
         vec3 mc = vec3(0.0);
-        if (nearRim) {
+        if (WORTH(nearRim)) {
             vec4 m = at(px - n * (2.0 * inside + 6.0));
             mc = (m.rgb - vec3(min(m.r, min(m.g, m.b)))) * 1.6;
         }
@@ -474,8 +542,8 @@ void main() {
         // found nothing. Only colour beyond the box's own counts.
         vec3 vbox = vec3(veil_r, veil_g, veil_b) * veil_a;
         float vChroma = max(vbox.r, max(vbox.g, vbox.b)) - min(vbox.r, min(vbox.g, vbox.b));
-        if (need > (nearRim ? 0.0005 : 0.004) + 2.6 * vChroma
-            || max(mc.r, max(mc.g, mc.b)) > 0.0005 + 1.6 * vChroma) for (int i = 0; i < 8; i++) {
+        if (WORTH(need > (nearRim ? 0.0005 : 0.004) + 2.6 * vChroma
+            || max(mc.r, max(mc.g, mc.b)) > 0.0005 + 1.6 * vChroma)) for (int i = 0; i < 8; i++) {
             vec2 d = vec2(cos(float(i) * 0.7853982), sin(float(i) * 0.7853982));
             // Samples past the pane's edge count as empty (at() would clamp them
             // back onto the edge, which in a thin panel is right next to the icon).
@@ -497,7 +565,7 @@ void main() {
         float gm = max(g.r, max(g.g, g.b));
         vec3 tone = mix(vec3(1.0), g.rgb / max(gm, 1e-3), 0.5 * step(0.01, gm));
         vec3 edgeLight = tone * hair * 0.065;
-        if (nearRim)
+        if (WORTH(nearRim))
             glow += mc * keepIn * (0.25 + 0.75 * F) * max(crest, 1.0 - inside / max(bevel, 1.0)) * 1.2;
         if (light_glass > 0.5) {
             // Light glass is already near white: added light would only clip, and a
@@ -522,7 +590,7 @@ void main() {
         // some away. Under half a step of 255 (the veil's own box on Liquid lights the
         // copy to about 0.014 everywhere) the 16 reads are skipped.
         float shMost = text_shade * smoothstep(0.01, 0.12, lit);
-        if (shMost > 0.002) {
+        if (WORTH(shMost > 0.002)) {
             float area = 0.0;
             for (int i = 0; i < 8; i++) {
                 vec2 d = vec2(cos(float(i) * 0.7853982), sin(float(i) * 0.7853982));
@@ -605,7 +673,7 @@ void main() {
     if (split) {
         o450 = throughGlass(N, cauchy(0.45, B), th) * keep;
         oRed = throughGlass(N, cauchy(lite > 0.5 ? 0.63 : 0.65, B), th) * keep;
-        split = dot(o450 - oRed, o450 - oRed) >= 0.1225;      // 0.35 px
+        split = WORTH(dot(o450 - oRed, o450 - oRed) >= 0.1225);      // 0.35 px
     }
     if (th > 0.01) {
         if (split && lite > 0.5) {
@@ -730,6 +798,28 @@ void main() {
         col.rgb = min(col.rgb + vec3(0.07 * rim * smoothstep(-0.4, 1.1, dot(sq, L))) * col.a, vec3(col.a));
     }
 
+    // A press's light (look.pressLight, opt-in; the press glow of Liquid Glass UI, MIT):
+    // light let into the glass where the press landed, strongest there and fading smoothly
+    // with distance. A gain on the glass's own lightness (L to L^(1/(1+g))), so black stays
+    // black and nothing is painted on: what is behind the glass is what lights up. On dark
+    // glass it lifts no further than 0.40 (luma; 0.133 linear), where the panel's text
+    // (about #f3f3f3) still reads at 4.5:1 with a pressed button's own tint on top: 0.46
+    // measured 3.9:1 right around the clock's letters. Light glass carries dark text,
+    // which only gains. Before the ceiling, which holds too.
+    if (glow > OFF) {
+        vec2 dg = (px - vec2(glow_x, glow_y)) / max(glow_r, 1.0);
+        float g = glow * exp(-dot(dg, dg));
+        if (WORTH(g > 0.002)) {
+            const vec3 Yg = vec3(0.2126, 0.7152, 0.0722);
+            vec3 st = col.rgb / max(col.a, 1e-3);
+            float Lg = max(dot(st, Yg), 1e-4);
+            float Lt = pow(Lg, 1.0 / (1.0 + g));
+            if (light_glass < 0.5)
+                Lt = min(Lt, max(Lg, 0.40));
+            col.rgb = min(st * (Lt / Lg), vec3(1.0)) * col.a;
+        }
+    }
+
     // A ceiling on brightness, for glass that carries white text over any backdrop
     // (the lock screen). Dark backdrops pass unchanged; brighter ones ease into
     // the ceiling in their own colour, so a white wallpaper gives a calm grey.
@@ -755,14 +845,14 @@ void main() {
         // The weights add up to 1, so a pixel whose brightest channel is below the
         // knee (in display values) is below it in Y too, and is left as it is. Over
         // dark glass that is nearly every pixel: one pow instead of three, and no Y.
-        if (max(st.r, max(st.g, st.b)) > pow(knee, 1.0 / 2.2)) {
+        if (WORTH(max(st.r, max(st.g, st.b)) > pow(knee, 1.0 / 2.2))) {
             float Yp = dot(pow(max(st, vec3(0.0)), vec3(2.2)), Yw);
             // The area around is only asked about when this pixel is above the knee: the
             // ceiling takes the darker of the two, so a pixel below it is left as it is
             // whatever the area holds. Over dark glass that is nearly every pixel, and it
             // saves four texture reads each.
             float Yl = Yp;
-            if (Yp > knee) {
+            if (WORTH(Yp > knee)) {
                 vec4 a1 = at(px + vec2(6.0, 0.0)), a2 = at(px - vec2(6.0, 0.0));
                 vec4 a3 = at(px + vec2(0.0, 6.0)), a4 = at(px - vec2(0.0, 6.0));
                 vec3 ar = (a1.rgb + a2.rgb + a3.rgb + a4.rgb) / max(a1.a + a2.a + a3.a + a4.a, 1e-3);
@@ -788,10 +878,10 @@ void main() {
         const vec3 Yf = vec3(0.2126, 0.7152, 0.0722);
         float knee = min(1.5 * floor_y, 0.95);
         // A pixel under the knee in Y has a channel under it: the rest skip the pows.
-        if (min(st.r, min(st.g, st.b)) < pow(knee, 1.0 / 2.2)) {
+        if (WORTH(min(st.r, min(st.g, st.b)) < pow(knee, 1.0 / 2.2))) {
             vec3 lin = pow(max(st, vec3(0.0)), vec3(2.2));
             float Yp = dot(lin, Yf);
-            if (Yp < knee) {
+            if (WORTH(Yp < knee)) {
                 float room = knee - floor_y;
                 float Yc = knee - room * (1.0 - exp(-(knee - Yp) / room));
                 vec3 mk = pow(vec3(milk_r, milk_g, milk_b), vec3(2.2));
@@ -911,9 +1001,22 @@ void main() {
     // a thin dark contact line: darker, never lit. Sides on the screen edge have none.
     if (hair > OFF)
         col.rgb *= 1.0 - hair * smoothstep(1.6, 0.6, inside) * smoothstep(0.0, 0.4, inside);
+    // The bridge lies outside the menu's own box, where St lays no veil, and only the edge
+    // of the theme's shadow (0 2px 6px: the box 2 px lower, blurred with a sigma of 3 px),
+    // drawn over this glass. Along the neck the glass turns from the menu's (veiled and
+    // shaded, where it leaves the menu) into the panel's (neither, where it joins it), and
+    // that shadow edge is lifted out of the neck, so no dark band marks the join.
+    if (melted) {
+        float out1 = smoothstep(-0.5, 0.5, own);
+        float tp = max(toPanel, 0.0);
+        float w = out1 * smoothstep(0.0, 1.0, tp / max(tp + max(own, 0.0), 1e-3));
+        float halo = veil_shade * out1 * softEdge(sdRoundRect(cc - vec2(0.0, 2.0), hh, r), 3.0);
+        col.rgb = min(col.rgb * (1.0 - veil_shade * w) / max(1.0 - halo, 0.05), vec3(col.a));
+        col.rgb = col.rgb * (1.0 - veil_a * w) + vec3(veil_r, veil_g, veil_b) * (veil_a * w) * col.a;
+    }
     col.rgb += vec3(dither() / 255.0) * col.a;
 
-    cogl_color_out = (col * cov + vec4(0.0, 0.0, 0.0, s) * (1.0 - cov)) * cogl_color_in.a;
+    cogl_color_out = (col * cov + vec4(0.0, 0.0, 0.0, s) * (1.0 - cov)) * meltA * cogl_color_in.a;
 }
 `;
 
@@ -1656,9 +1759,13 @@ class FedoraGlassEffect extends Clutter.Effect {
         if (this._radius > 0) {
             // GNOME's own rule (shell-blur-effect.c): the blur runs in the pane's
             // logical px, halved while the radius is over 12 px and the picture
-            // stays over 256 px.
+            // stays over 256 px. That never halved a thin bar: the panel's content light
+            // (a 30 px blur over a 104 px tall pane) ran at full size, 47 taps a pass, on
+            // every change to the panel. A blur that wide keeps nothing finer than its
+            // own reach, so (as Liquid Glass UI reads its frost from a smaller mip level)
+            // the picture is halved by the blur alone, while it stays at least 32 x 16 px.
             let d = 1;
-            while (this._radius / d > 12 && w / d > 256 && h / d > 256)
+            while (this._radius / d > 12 && w / d >= 32 && h / d >= 16)
                 d *= 2;
             s = 1 / d;
         } else {
@@ -2030,6 +2137,7 @@ export const DEFAULT_LOOK = Object.freeze({
     solid: 0,           // 1: fill the pane fully, for a full-screen sheet
     pointerLight: 0.5,  // 0..1, how far the light turns towards the pointer
     motion: 1,          // 0 or 1: press and open springs
+    pressLight: 0,      // 0 or 1: a press lets light into the glass (opt-in, motion.js)
     liquid: 1,          // 0.25..2.5, how far the glass gives under a press (1: the original feel)
     adapt: 0.35,        // 0..1, how much the glass adjusts to what's behind it
     lift: 0,            // 0..1, light glass: its milk thickens over a dark backdrop
@@ -2301,6 +2409,25 @@ export function moving(on) {
 const frozen = new Set();
 let freezing = true;
 
+// For QA (the release checks' twin check): all the glass drawn with none of the shader's
+// skips (exact = 1, see WORTH and CUT in SHADER), or as it ships (0). Returns how many
+// panes were told.
+export function qaExact(on) {
+    let n = 0;
+    const walk = a => {
+        for (const e of a.get_effects?.() ?? []) {
+            if (e instanceof GlassEffect) {
+                e.setFloats({exact: on ? 1 : 0});
+                n++;
+            }
+        }
+        for (const c of a.get_children())
+            walk(c);
+    };
+    walk(global.stage);
+    return n;
+}
+
 // For QA: compare with and without the freeze in one session.
 export function qaFreeze(on) {
     freezing = Boolean(on);
@@ -2506,7 +2633,8 @@ class FedoraGlassPane extends Clutter.Actor {
         this._cheap = false;
         this._lite = false;
         this._moving = false;
-        this._motion = {sx: 0, sy: 0, k: 0, press: 0, open: 1, pullX: 0, pullY: 0};
+        this._motion = {sx: 0, sy: 0, k: 0, press: 0, open: 1, pullX: 0, pullY: 0, glow: 0};
+        this._melt = null;          // a menu melting out of the panel (setMelt)
         this._ice = {t: 0, speed: 0};    // the ice's clock (see wakeIce)
         this._applyLook();
         panes.add(this);
@@ -2848,8 +2976,10 @@ class FedoraGlassPane extends Clutter.Actor {
         this._syncClones();
         this._applyShape();
         this._applyClip();
-        if (this._motion.k > 0)
-            this._applyMotion();   // the pointer is held in this pane's own px
+        if (this._motion.k > 0 || (this._motion.glow ?? 0) > 0)
+            this._applyMotion();   // the pointer (and a press's light) is held in this pane's own px
+        if (this._melt)
+            this._applyMelt();     // and so are the button and panel a menu melts out of
         wakeIce();      // a frozen menu placed as it opens: its ice comes alive
     }
 
@@ -3123,6 +3253,34 @@ class FedoraGlassPane extends Clutter.Actor {
         return (m.iceK ?? m.k) > 0.01 && GLib.get_monotonic_time() - (this._motionAt ?? 0) < ICE_LINGER_US;
     }
 
+    /**
+     * Glass that melts out of the panel (grow.melt, follower.js): the panel button this menu
+     * grew out of and the panel's glass, as stage rects (button, panel; br, pr their corner
+     * radii), which way the neck runs (axis 1: up and down) and how soft the bridge is now
+     * (k, px). Null or k near 0: no bridge. Only lens uniforms change.
+     */
+    setMelt(m) {
+        this._melt = m && m.k > 0.25 ? m : null;
+        this._applyMelt();
+    }
+
+    _applyMelt() {
+        const m = this._melt;
+        if (!m) {
+            this._glass.setFloats({melt_k: 0});
+            return;
+        }
+        const [ox, oy] = this._stage ?? [0, 0];
+        const [bx, by, bw, bh] = m.button, [qx, qy, qw, qh] = m.panel;
+        this._glass.setFloats({
+            melt_k: m.k, nk_ax: m.axis ? 1 : 0,
+            nb_x: bx + bw / 2 - ox, nb_y: by + bh / 2 - oy, nb_w: bw / 2, nb_h: bh / 2,
+            nb_r: Math.max(0, Math.min(m.br ?? 0, bw / 2, bh / 2)),
+            pn_x: qx + qw / 2 - ox, pn_y: qy + qh / 2 - oy, pn_w: qw / 2, pn_h: qh / 2,
+            pn_r: Math.max(0, Math.min(m.pr ?? 0, qw / 2, qh / 2)),
+        });
+    }
+
     // Pointer light, parallax, press and open: set by the motion controller in
     // motion.js. Only lens uniforms change, so the blur is not re-run.
     setMotion(m) {
@@ -3146,6 +3304,9 @@ class FedoraGlassPane extends Clutter.Actor {
             press: Math.max(0, Math.min(1, m.press)),
             liquid: lq,
             pull_x: m.pullX ?? 0, pull_y: m.pullY ?? 0,
+            // A press's light (motion.js), held where the press landed.
+            glow: Math.max(0, m.glow ?? 0), glow_x: (m.gx ?? 0) - ox, glow_y: (m.gy ?? 0) - oy,
+            glow_r: Math.max(1, m.gr ?? 1),
             refr_h: Math.max(0, L.refraction) * Math.max(0, m.open),
             // Pressed, the slab gives: a deeper bend and a fuller dome you can see.
             refr_amt: Math.max(0, L.bend) * (1 + 0.3 * deep * m.press),

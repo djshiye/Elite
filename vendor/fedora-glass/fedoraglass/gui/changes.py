@@ -101,6 +101,8 @@ FIELDS: dict[str, tuple[str, str, str, Callable[[Any], str]]] = {
     "liquid_motion": (N_("Liquid motion"), "motion", "liquidMotion", onoff),
     "liquid_strength": (N_("How liquid"), "motion", "liquidStrength", pct),
     "menu_grow": (N_("Menus grow from their button"), "motion", "menuGrow", onoff),
+    "press_light": (N_("Light where you press"), "motion", "pressLight", onoff),
+    "menu_melt": (N_("Menus melt out of the panel"), "motion", "menuMelt", onoff),
     "glass_panel": (N_("Glass on the panel"), "glass", "glassPanel", onoff),
     "glass_menus": (N_("Glass on menus"), "glass", "glassMenus", onoff),
     "glass_overview": (N_("Glass in the overview"), "glass", "glassOverview", onoff),
