@@ -1,0 +1,348 @@
+# Elite architecture
+
+Elite puts nine GNOME desktop add-ons into one install, with one app to turn them on and off, open
+their settings, reset them, and keep them up to date. Out of the box, each one starts with Dino's own
+configuration.
+
+| Module | Id | What it is | From |
+| --- | --- | --- | --- |
+| Fedora Glass | `fedora-glass` | App + shell extension (glass look) | Dino |
+| Spawn | `spawn` | Shell extension (app menu) | Dino |
+| Tray Icons | `trayicons` | Shell extension (status icons) | Dino |
+| Clipperino | `clipperino` | Shell extension (clipboard history) | Dino |
+| Wheelguard | `wheelguard` | App + user service + panel extension (mouse tools) | Dino |
+| Dash to Panel | `dash-to-panel` | Shell extension (taskbar) | third-party |
+| Just Perfection | `just-perfection` | Shell extension (shell tweaks) | third-party |
+| Extension List | `extension-list` | Shell extension (extensions menu) | third-party |
+| Deja Window | `deja-window` | Shell extension (window placement) | third-party |
+
+This document is the contract the other parts of the project build on: the module manifest, the install
+layout, the `elite` command and library, first-login setup, defaults, updates and security. Change it by
+pull request, and bump `manifest_version` for any change that breaks existing manifests.
+
+## 1. The big decision: a bundle, not a host extension
+
+There are two ways to put nine extensions into one unit.
+
+1. **One host extension that loads the others inside itself.** Rejected. Every extension is written to be
+   its own extension: it subclasses GNOME's `Extension` class, finds its files, settings, translations and
+   preferences window through its own UUID and folder, and other extensions find it by UUID (Spawn and
+   Fedora Glass both look up Dash to Panel that way). Loading them inside a host breaks all of that, means
+   patching four upstream projects we don't control on every update, and makes one crash take down all
+   nine. It would also mix GPL code into an Apache-2.0 extension.
+2. **A bundle of real extensions, managed together.** Chosen. Each extension is installed exactly as its
+   authors built it, under its real UUID, as a normal system-wide extension. Elite adds a thin layer on
+   top: one package that installs all nine, a registry that describes them, a library and `elite` command
+   that drive them through GNOME Shell's own D-Bus interface, and the control app.
+
+What this buys: native behaviour (GNOME's own enable/disable, each extension's own preferences window),
+fault isolation (GNOME Shell disables one broken extension, not nine), upstream updates without patches,
+clean licensing, and nothing in Elite that runs inside GNOME Shell.
+
+## 2. Parts
+
+```
+Elite package (rpm / deb / pkg, one signed repository)
+├── 9 modules
+│   ├── 8 shell extensions        /usr/share/gnome-shell/extensions/<uuid>/
+│   ├── their GSettings schemas   /usr/share/glib-2.0/schemas/
+│   ├── Fedora Glass app, Wheelguard app + user service, udev/polkit files (from their own install steps)
+├── Dino's defaults               /usr/share/glib-2.0/schemas/90_elite.gschema.override
+│                                 /usr/share/elite/modules/<id>/ (default files, icon)
+├── registry                      /usr/share/elite/registry.json
+├── core library `elite`          /usr/share/elite/lib/elite/
+├── command                       /usr/bin/elite
+├── control app                   (see app/; launched from the app grid)
+└── first-login setup             /etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop → `elite setup`
+```
+
+Everything Elite installs is root-owned and read-only. At run time Elite needs no root: it talks to
+GNOME Shell and GSettings as the logged-in user. The only privileged actions are the ones Fedora Glass
+and Wheelguard already perform through their own polkit policies, and package updates, which go through
+the system package manager.
+
+## 3. Repository layout
+
+```
+docs/ARCHITECTURE.md        this file
+schema/module.schema.json   JSON Schema for module.json (editor help; the Python validator is authoritative)
+modules/<id>/
+    module.json             the manifest (section 4)
+    defaults.ini            Dino's settings, `dconf dump <schema path>` format (section 6)
+    defaults/…              default config files for apps that don't use GSettings
+    icon.svg                optional module icon
+vendor/<id>/                the module's upstream source at the pinned commit, runtime files only
+vendor/<id>/<major>/        …or one tree per GNOME major, for modules whose upstream ships per-version releases
+core/elite/                 the core library and `elite` command (Python 3, PyGObject, no other deps)
+tools/
+    install.py              installs the core, registry and app into a DESTDIR (used by every package)
+    registry.py             validates every manifest and writes registry.json
+    vendor.py               verify / check-updates / update / build for vendored upstreams
+app/                        the control app (GTK 4 + libadwaita)
+packaging/                  rpm spec, Debian packaging, PKGBUILD, repository scripts
+tests/                      tests for the core (tests/core) and others
+```
+
+## 4. Module manifest: `modules/<id>/module.json`
+
+One file per module describes what it is, where it came from, how to turn it on, where its settings
+live and what it replaces. It is data only: the single field that names a program is `setup_command`,
+which must be an absolute path under `/usr`, runs without a shell, and is read from the root-owned
+registry, never from the user's home.
+
+```json
+{
+  "manifest_version": 1,
+  "id": "dash-to-panel",
+  "name": "Dash to Panel",
+  "summary": "One taskbar for the top bar and the dash.",
+  "category": "panel",
+  "origin": "third-party",
+  "license": "GPL-2.0-or-later",
+  "authors": ["Dash to Panel contributors"],
+  "homepage": "https://github.com/home-sweet-gnome/dash-to-panel",
+  "icon": "icon.svg",
+  "version": "74",
+  "upstream": {
+    "repo": "https://github.com/home-sweet-gnome/dash-to-panel",
+    "tag": "v74",
+    "ref": "0123456789abcdef0123456789abcdef01234567",
+    "tree_sha256": "…64 hex…"
+  },
+  "shell_versions": ["50", "51"],
+  "extension": {
+    "uuid": "dash-to-panel@jderose9.github.com",
+    "schemas": ["org.gnome.shell.extensions.dash-to-panel"],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "defaults": { "dconf": "defaults.ini" },
+  "enabled_by_default": true,
+  "replaces": ["ubuntu-dock@ubuntu.com", "dash-to-dock@micxgx.gmail.com"]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `manifest_version` | yes | Always `1` for this format. |
+| `id` | yes | Lowercase letters, digits and `-`; same as the folder name. Stable forever: user state is keyed by it. |
+| `name`, `summary` | yes | Shown in the app. Plain words, no trailing period in `name`. |
+| `category` | yes | `appearance`, `panel`, `windows`, `input` or `tools`. Groups modules in the app. |
+| `origin` | yes | `own` (Dino's projects) or `third-party`. |
+| `license` | yes | SPDX expression of the module's own license. |
+| `authors` | no | List of names, shown on the About page. |
+| `homepage` | yes | `https://` URL. |
+| `icon` | no | File in the module folder (`.svg` or `.png`). The app falls back to a category icon. |
+| `version` | yes¹ | The upstream version shipped, as people know it (`74`, `1.8.0`). |
+| `upstream.repo` | yes | `https://` URL of the source repository. |
+| `upstream.tag` | no | Release tag the pin came from, for people. |
+| `upstream.ref` | yes¹ | Full 40-character commit SHA. This, not the tag, is what is pinned. |
+| `upstream.tree_sha256` | yes¹ | SHA-256 over `vendor/<id>/` (computed by `tools/vendor.py`). CI fails if the vendored files and this hash differ. |
+| `upstream.variants` | no | For upstreams that ship one release per GNOME major: an object keyed by major (`"50"`, `"51"`), each holding its own `tag`, `ref`, `tree_sha256` and `version`, vendored in `vendor/<id>/<major>/`. Replaces the top-level `ref`/`tree_sha256`/`version`. Only majors Elite supports are vendored. |
+| `upstream.paths` | no | Runtime paths copied from upstream (for `tools/vendor.py`). |
+| `shell_versions` | yes | GNOME Shell majors the module supports. Must include every major Elite supports (section 7). |
+| `extension` | no² | `uuid`, `schemas` (GSettings schema ids, may be empty) and `prefs` (whether it has a preferences window). |
+| `app` | no² | `desktop_id` of the module's app, e.g. `io.github.djshiye.LiquidGlass.desktop`. |
+| `service` | no² | `unit` and `scope`. Only `"user"` scope is allowed: Elite never starts system services. |
+| `settings_ui` | yes | What the app's Settings button opens: `extension-prefs` (the extension's own window), `app` (launches `app.desktop_id`) or `none`. |
+| `defaults.dconf` | no | Dino's settings for the module's schemas (section 6). |
+| `defaults.files` | no | `[{"src": "defaults/settings.json", "dest": "liquid-glass/settings.json"}]`: `src` relative to the module folder, `dest` relative to `$XDG_CONFIG_HOME`. Copied at first login only when the user has no such file. |
+| `enabled_by_default` | yes | Whether first-login setup turns the module on. |
+| `replaces` | no | Extension UUIDs that clash with this module. Elite turns them off while the module is on, remembers that it did, and turns them back on when the module is turned off. |
+| `setup_command` | no | Absolute argv (no shell) run once per user, unprivileged, by `elite setup`, after defaults are in place, e.g. Fedora Glass applying its theme. 120-second limit. |
+
+¹ Unless `upstream.variants` is used. ² At least one of `extension`, `app`, `service`.
+
+The manifests are validated by `elite.registry.validate_manifest()` (authoritative, used by the build
+and at run time) and described by `schema/module.schema.json` for editors. At build time
+`tools/registry.py` validates all of them, resolves `variants` for the target GNOME major, and writes
+`registry.json`:
+
+```json
+{
+  "registry_version": 1,
+  "elite_version": "0.1.0",
+  "shell_major": "51",
+  "modules": [ { …each manifest with variants resolved, plus "module_dir": "/usr/share/elite/modules/<id>" } ]
+}
+```
+
+The library and app read only `registry.json`. When run from a git checkout (`ELITE_DEV=1` or no
+installed registry), the library builds the same registry from `modules/` on the fly.
+
+## 5. Lifecycle
+
+**Install.** `dnf install elite`, `apt install elite` or `pacman -S elite` (section 8 has the one-time
+repository setup). The package declares that it replaces the standalone `fedora-glass`, `spawn`,
+`trayicons`, `clipperino` and `wheelguard` packages, so they are swapped out cleanly.
+
+**First login (`elite setup`).** An autostart entry runs `elite setup` at each login; it only does work
+for modules it hasn't set up before for this user (state in `~/.local/state/elite/state.json`). For each
+new module, in order:
+
+1. apply defaults that schema overrides can't express: relocatable dconf sections (only where empty) and
+   `defaults.files` (only where absent);
+2. run `setup_command` if any;
+3. if `enabled_by_default`: turn off the extensions in `replaces` (recording them), enable the extension,
+   enable and start the user service.
+
+A module added by a later Elite release is set up the same way the first time the user logs in after the
+update. A module the user turned off stays off: setup never touches a module twice.
+
+**Enable / disable.** `elite enable <id>`, `elite disable <id>`, or the app's switch. The library calls
+GNOME Shell's `org.gnome.Shell.Extensions` D-Bus interface (`EnableExtension`, `DisableExtension`), which
+takes effect at once and keeps both `enabled-extensions` and `disabled-extensions` right (the second wins
+over the first, so writing only `enabled-extensions` is not enough). If the Shell isn't running, or
+doesn't know the UUID yet (an extension installed during this session is only picked up at the next
+login), the library writes the two keys itself and reports that a log-out is needed. Disabling also
+stops the module's user service and turns back on what `replaces` had turned off, unless the user has
+since changed that extension themselves.
+
+**Settings.** The app's Settings button opens the extension's own preferences window through
+`OpenExtensionPrefs`, or launches the module's app. Those windows are the native, upstream-maintained
+UI. The app may also show an "Advanced" page generated from the GSettings schemas.
+
+**Reset.** `elite reset <id>` resets the module's GSettings keys. Because Dino's settings are the schema
+defaults (section 6), a reset returns to Dino's configuration, not to the upstream author's. With
+`--files`, it also restores `defaults.files` (after asking).
+
+**Health.** `elite status` reports, per module: not installed, active, inactive, error (with GNOME
+Shell's error text), out of date for this GNOME, shadowed by a copy in `~/.local/share/gnome-shell/extensions`
+(a user copy with the same UUID wins over the system one, so the app offers to remove it), a clashing
+extension still on, user extensions turned off globally, and "log out to finish" (the version GNOME Shell
+has loaded differs from the one on disk).
+
+**Uninstall.** Removing the package removes every file. User settings stay in dconf, as with any GNOME
+app. `elite setup --undo` (run before removal, or by the app's "Remove Elite" helper) disables the
+modules and turns back on what `replaces` turned off.
+
+## 6. Defaults: Dino's configuration out of the box
+
+- **GSettings modules (most of them).** `modules/<id>/defaults.ini` holds Dino's settings in
+  `dconf dump` format relative to the module's schema path (`[/]` is the schema root). At build time the
+  packaging turns all of them into one `/usr/share/glib-2.0/schemas/90_elite.gschema.override`, which
+  changes the *defaults* of those schemas. Users' own changes are kept, "Reset" goes back to Dino's
+  settings, and nothing is written into anyone's dconf database. This is why every Elite extension must
+  read its schema from the system schema directory: an extension folder must not contain `schemas/`
+  (GNOME then reads that folder instead, and the override is ignored).
+- **Relocatable sections** (settings stored under dynamic paths, e.g. per-folder entries) can't be set by
+  overrides. `elite setup` loads them into dconf, only where the user has nothing there yet.
+- **Apps with their own config files** (Fedora Glass, Wheelguard): `defaults.files` are copied into the
+  user's config folder at first setup, only if absent.
+- **Which modules are on:** `enabled_by_default`, applied per user by `elite setup`.
+- The repository is public, so defaults carry settings only: no history, window titles, paths with a
+  user name, tokens or anything personal. Reviewers check this on every defaults change.
+
+## 7. Supported GNOME versions and distributions
+
+| Distribution | GNOME Shell |
+| --- | --- |
+| Fedora 44 | 50 |
+| Fedora 45 | 51 |
+| Ubuntu 26.04 LTS | 50 |
+| Ubuntu 26.10 | 51 |
+| Arch Linux | current stable (51) |
+
+- Elite's supported set is `SUPPORTED_SHELLS = ("50", "51")` in `core/elite/__init__.py`. Every
+  module's `shell_versions` must include all of them; the build fails otherwise.
+- Packages require `gnome-shell >= 50` and set **no upper bound**: an upper bound would block a distro
+  upgrade. On a newer GNOME, GNOME Shell itself marks extensions without support as out of date, and
+  `elite status` and the app say which ones and that an Elite update is coming.
+- A new GNOME major is added when it reaches beta: CI tests against it, modules are bumped, and the
+  major is added to `SUPPORTED_SHELLS`. The oldest major is dropped when no supported distribution ships
+  it any more.
+
+## 8. Updates and maintenance
+
+**One tested set.** Elite ships the nine modules as one versioned set (`elite_version`, SemVer). A new
+version of any module means a new Elite release. Modules are never updated one by one on a user's
+machine: the set is what was tested together, and it keeps updates signed and root-owned.
+
+**Pinning and vendoring.** Each module's upstream source is committed under `vendor/<id>/`, at the commit
+in `upstream.ref`, runtime files only. Pins live only in `module.json`; there is no separate lock file.
+Because the source is in the repository, every update is a readable diff in a pull request, release
+tarballs build offline (as COPR, Launchpad and the AUR require), and no build step downloads code.
+Modules that need a compile step (Spawn's TypeScript) vendor the compiled output, produced by
+`tools/vendor.py` from the pinned commit, so distro builds need no Node.js.
+
+**Upstream watch.** A weekly GitHub Action runs `tools/vendor.py check-updates`. For each module whose
+upstream has a newer release that supports Elite's GNOME versions, it opens one pull request with the
+new pin, the vendored diff, a link to the upstream changelog, and a flag if the license file changed.
+CI on that pull request verifies hashes and manifests, builds the packages, checks the schemas and runs
+the tests. Dino merges; nothing updates itself.
+
+**Release.** Merging a version bump on `main` and tagging it builds signed rpm, deb and Arch packages and
+publishes them to the Elite repository (GitHub Pages), as Dino's other projects already do.
+
+**On the user's machine.** Updates arrive with normal system updates (`dnf upgrade`, `apt upgrade`,
+`pacman -Syu`, or GNOME Software). `elite update --check` asks PackageKit whether a newer `elite` is
+available (read-only, no password). `elite update` asks PackageKit to install it, which shows GNOME's
+own password prompt. On Arch, where PackageKit is not the norm and partial upgrades are unsupported,
+both report the command to run (`sudo pacman -Syu`). After an update, GNOME Shell keeps running the old
+extension code until the user logs out; `elite status` and the app say so.
+
+## 9. The `elite` command and library
+
+The library is the one place that knows how to drive modules. The app imports it; the command is a thin
+wrapper over the same calls, with `--json` output for scripts.
+
+| Command | Does |
+| --- | --- |
+| `elite list [--json]` | Every module with its state. |
+| `elite status [--json]` | Health checks (section 5). Exit code 1 if something needs attention. |
+| `elite enable <id>…` / `elite disable <id>…` | Turn modules on or off. |
+| `elite settings <id>` | Open the module's settings window or app. |
+| `elite reset <id> [--files] [--yes]` | Back to Elite's defaults. |
+| `elite setup [--force] [--undo]` | First-login setup (section 5). |
+| `elite update [--check] [--json]` | Check for, or start, an Elite update. |
+| `elite version` | Elite version and GNOME Shell version. |
+
+```python
+from elite import registry, modules
+
+reg = registry.load()                    # Registry: .elite_version, .modules, .get(id)
+mgr = modules.Manager(reg)               # talks to GNOME Shell over D-Bus, falls back to GSettings
+mgr.statuses()                           # [ModuleStatus(id, state, enabled, error, shadowed, needs_relogin, …)]
+mgr.enable("spawn")                      # -> ChangeResult(changed, needs_relogin, messages)
+mgr.disable("spawn")
+mgr.open_settings("spawn", parent_window="")   # parent_window: "wayland:<handle>" or "x11:<xid>" or ""
+mgr.reset("spawn")
+mgr.health()                             # [Issue(severity, module_id, code, message)]
+mgr.watch(callback)                      # callback(uuid) on ExtensionStateChanged
+```
+
+## 10. Security
+
+- **Signed packages only.** Code reaches a machine only through the signed Elite package repository.
+  Elite never downloads extensions, never uses extensions.gnome.org's install call, and never writes code
+  into the user's home.
+- **Pinned, reviewable sources.** Every module is pinned to a full commit SHA, vendored in the repository
+  and hash-checked by CI. Updates are pull requests a person merges.
+- **Declarative manifests.** Manifests are data, validated strictly; unknown fields are rejected. The one
+  command field is an absolute `/usr` argv with no shell, read only from the root-owned registry.
+- **No privilege at run time.** The library, command and app run as the user. Elite installs no setuid
+  files, no system services of its own, and no polkit rules of its own. Only user-scope services can be
+  managed.
+- **No secrets in the repository.** Signing keys live in GitHub Actions secrets (packaging). Defaults are
+  reviewed for personal data before they land.
+- **Small local state.** `~/.local/state/elite/state.json` (mode 0600, folder 0700) holds only module
+  ids, Elite versions and the UUIDs Elite turned off. It is written atomically.
+
+## 11. Licensing
+
+Elite's own code (core, app, tools) is Apache-2.0. Each module keeps its own license (Dash to Panel
+GPL-2.0-or-later, Just Perfection GPL-3.0-only, Extension List and Deja Window GPL-3.0-or-later, Dino's
+projects as in their repositories). Modules stay separate programs that Elite talks to only over D-Bus and
+GSettings; Elite never imports or links their code. Packages list every license, and
+`THIRD-PARTY-NOTICES.md` names each module's source and license. If Elite ever needs to change a module's
+code, the change is a patch under that module's license, kept in `vendor/<id>/`, and sent upstream.
+
+## 12. Who builds what
+
+| Area | Owner (project thread) |
+| --- | --- |
+| This document, `schema/`, `core/elite/` (except `defaults.py`), `tools/install.py`, `tools/registry.py`, core tests | Core harness |
+| `modules/` and `vendor/` for Fedora Glass, Spawn, Tray Icons, Clipperino, Wheelguard | Dino's own extensions |
+| `modules/` and `vendor/` for the four third-party modules, `tools/vendor.py` | Third-party extensions |
+| `app/` | Control app |
+| `packaging/`, `core/elite/defaults.py`, `defaults.ini` contents, autostart entry, release CI | Packaging and defaults |
