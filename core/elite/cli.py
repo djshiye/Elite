@@ -1,0 +1,343 @@
+"""The `elite` command: a thin wrapper over the library, with --json output for scripts and the app."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+from . import SUPPORTED_SHELLS, __version__
+
+EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
+
+_STATE_WORDS = {
+    "active": "On",
+    "inactive": "Off",
+    "error": "Failed to start",
+    "out-of-date": "Needs an Elite update",
+    "starting": "Starting",
+    "stopping": "Stopping",
+    "waiting-for-login": "On at next login",
+    "not-installed": "Missing",
+    "unknown": "",
+}
+
+
+class _Style:
+    def __init__(self, stream):
+        self.on = stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+    def _w(self, code, s):
+        return f"\033[{code}m{s}\033[0m" if self.on else s
+
+    def bold(self, s): return self._w("1", s)
+    def dim(self, s): return self._w("2", s)
+    def green(self, s): return self._w("32", s)
+    def yellow(self, s): return self._w("33", s)
+    def red(self, s): return self._w("31", s)
+
+
+def _print_json(obj) -> None:
+    json.dump(obj, sys.stdout, indent=2, ensure_ascii=False)
+    sys.stdout.write("\n")
+
+
+def _manager():
+    from .modules import Manager
+    return Manager()
+
+
+def _state_word(s) -> str:
+    if s.state == "unknown":
+        return "On" if s.enabled else "Off"
+    return _STATE_WORDS.get(s.state, s.state)
+
+
+def _mark(s, st: _Style) -> str:
+    if s.state in ("error", "not-installed"):
+        return st.red("✕")
+    if s.state == "out-of-date" or s.shadowed or s.clashing:
+        return st.yellow("!")
+    if s.enabled:
+        return st.green("●")
+    return st.dim("○")
+
+
+def _table(statuses, st: _Style) -> list[str]:
+    name_w = max((len(s.name) for s in statuses), default=10)
+    word_w = max((len(_state_word(s)) for s in statuses), default=3)
+    lines = []
+    for s in statuses:
+        word = _state_word(s)
+        lines.append(f"  {_mark(s, st)}  {s.name.ljust(name_w)}   {word.ljust(word_w)}   {st.dim(s.version)}")
+    return lines
+
+
+def _header(mgr, st: _Style) -> str:
+    gnome = ""
+    try:
+        if mgr.shell.available():
+            gnome = f" · GNOME {mgr.shell.shell_version()}"
+        else:
+            gnome = " · GNOME Shell not running"
+    except Exception:  # noqa: BLE001 - the header must never fail the command
+        pass
+    return st.bold(f"Elite {__version__}") + st.dim(gnome)
+
+
+# -- commands ---------------------------------------------------------------------------------------------
+
+def cmd_list(args) -> int:
+    mgr = _manager()
+    statuses = mgr.statuses()
+    if args.json:
+        _print_json({"elite_version": __version__, "shell_major": mgr.registry.shell_major,
+                     "shell_running": mgr._shell_up(), "modules": [s.to_dict() for s in statuses]})
+        return EXIT_OK
+    st = _Style(sys.stdout)
+    print(_header(mgr, st))
+    print()
+    print("\n".join(_table(statuses, st)))
+    return EXIT_OK
+
+
+def cmd_status(args) -> int:
+    mgr = _manager()
+    statuses = mgr.statuses()
+    issues = mgr.health(statuses)
+    attention = [i for i in issues if i.severity in ("error", "warning")]
+    if args.json:
+        _print_json({"elite_version": __version__, "shell_major": mgr.registry.shell_major,
+                     "shell_running": mgr._shell_up(), "modules": [s.to_dict() for s in statuses],
+                     "issues": [i.to_dict() for i in issues]})
+        return EXIT_FAIL if attention else EXIT_OK
+    st = _Style(sys.stdout)
+    print(_header(mgr, st))
+    print()
+    print("\n".join(_table(statuses, st)))
+    print()
+    if not issues:
+        print(st.green("Everything looks good."))
+    for i in issues:
+        mark = {"error": st.red("✕"), "warning": st.yellow("!"), "info": st.dim("i")}[i.severity]
+        print(f"  {mark}  {i.message}")
+    return EXIT_FAIL if attention else EXIT_OK
+
+
+def _change(args, action: str) -> int:
+    from .modules import ModuleError
+    mgr = _manager()
+    results, errors = [], []
+    for mid in args.modules:
+        try:
+            results.append(getattr(mgr, action)(mid))
+        except ModuleError as e:
+            errors.append({"module_id": mid, "message": str(e)})
+    if args.json:
+        _print_json({"results": [r.to_dict() for r in results], "errors": errors})
+    else:
+        st = _Style(sys.stdout)
+        for r in results:
+            for msg in r.messages:
+                print(msg)
+        if any(r.needs_relogin for r in results):
+            print(st.dim("Log out and back in to finish."))
+        for e in errors:
+            print(st.red(e["message"]), file=sys.stderr)
+    return EXIT_FAIL if errors else EXIT_OK
+
+
+def cmd_enable(args) -> int:
+    return _change(args, "enable")
+
+
+def cmd_disable(args) -> int:
+    return _change(args, "disable")
+
+
+def cmd_settings(args) -> int:
+    from .modules import ModuleError
+    mgr = _manager()
+    try:
+        mgr.open_settings(args.module, parent_window=args.parent_window or "")
+    except ModuleError as e:
+        return _fail(args, str(e))
+    if args.json:
+        _print_json({"ok": True})
+    return EXIT_OK
+
+
+def cmd_reset(args) -> int:
+    from .modules import ModuleError
+    mgr = _manager()
+    try:
+        m = mgr.module(args.module)
+    except ModuleError as e:
+        return _fail(args, str(e))
+    if not args.yes:
+        if not sys.stdin.isatty():
+            return _fail(args, "Add --yes to reset without being asked.", EXIT_USAGE)
+        what = f"{m.name}'s settings" + (" and settings files" if args.files else "")
+        answer = input(f"Reset {what} to Elite's defaults? [y/N] ").strip().lower()
+        if answer not in ("y", "yes"):
+            print("Nothing changed.")
+            return EXIT_OK
+    try:
+        res = mgr.reset(args.module, files=args.files)
+    except ModuleError as e:
+        return _fail(args, str(e))
+    if args.json:
+        _print_json(res.to_dict())
+    else:
+        print("\n".join(res.messages))
+    return EXIT_OK
+
+
+def cmd_remove_user_copy(args) -> int:
+    from .modules import ModuleError
+    mgr = _manager()
+    try:
+        res = mgr.remove_user_copy(args.module)
+    except ModuleError as e:
+        return _fail(args, str(e))
+    if args.json:
+        _print_json(res.to_dict())
+    else:
+        print("\n".join(res.messages))
+    return EXIT_OK
+
+
+def cmd_setup(args) -> int:
+    from . import setup
+    if args.undo:
+        report = setup.undo()
+    else:
+        report = setup.run_setup(force=args.force, only=args.module or None)
+    if args.json:
+        _print_json(report.to_dict())
+    else:
+        st = _Style(sys.stdout)
+        if not report.modules:
+            print("Elite is already set up.")
+        for m in report.modules:
+            for msg in m.messages:
+                print(msg)
+            for err in m.errors:
+                print(st.red(f"{m.module_id}: {err}"), file=sys.stderr)
+        if report.needs_relogin:
+            print(st.dim("Log out and back in to finish."))
+    return EXIT_OK if report.ok else EXIT_FAIL
+
+
+def cmd_update(args) -> int:
+    from . import updates
+    try:
+        info = updates.check() if args.check else updates.apply()
+    except updates.UpdateError as e:
+        return _fail(args, f"The update didn't finish: {e}")
+    if args.json:
+        _print_json(info.to_dict())
+    else:
+        print(info.message)
+        if info.command and info.method != "packagekit" and not args.check:
+            print(f"  {info.command}")
+    return EXIT_OK
+
+
+def cmd_version(args) -> int:
+    from .registry import RegistryError, load
+    shell_version = None
+    try:
+        from .shell import ShellExtensions
+        sh = ShellExtensions()
+        if sh.available():
+            shell_version = sh.shell_version()
+    except Exception:  # noqa: BLE001 - version must always print
+        pass
+    try:
+        built_for = load().shell_major
+    except RegistryError:
+        built_for = None
+    if args.json:
+        _print_json({"elite_version": __version__, "shell_version": shell_version,
+                     "built_for_shell": built_for, "supported_shells": list(SUPPORTED_SHELLS)})
+    else:
+        print(f"Elite {__version__}")
+        print(f"GNOME Shell {shell_version or 'not running'}")
+        if built_for:
+            print(f"Built for GNOME {built_for}")
+    return EXIT_OK
+
+
+def _fail(args, message: str, code: int = EXIT_FAIL) -> int:
+    if getattr(args, "json", False):
+        _print_json({"ok": False, "error": message})
+    else:
+        print(message, file=sys.stderr)
+    return code
+
+
+# -- parser -----------------------------------------------------------------------------------------------
+
+def build_parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", help="machine-readable output")
+
+    p = argparse.ArgumentParser(prog="elite", description="Manage the Elite desktop modules.")
+    p.add_argument("--version", action="version", version=f"Elite {__version__}")
+    sub = p.add_subparsers(dest="command", metavar="command")
+
+    sp = sub.add_parser("list", parents=[common], help="show every module and whether it is on")
+    sp.set_defaults(func=cmd_list)
+    sp = sub.add_parser("status", parents=[common], help="check that everything works")
+    sp.set_defaults(func=cmd_status)
+    sp = sub.add_parser("enable", parents=[common], help="turn modules on")
+    sp.add_argument("modules", nargs="+", metavar="module")
+    sp.set_defaults(func=cmd_enable)
+    sp = sub.add_parser("disable", parents=[common], help="turn modules off")
+    sp.add_argument("modules", nargs="+", metavar="module")
+    sp.set_defaults(func=cmd_disable)
+    sp = sub.add_parser("settings", parents=[common], help="open a module's settings")
+    sp.add_argument("module")
+    sp.add_argument("--parent-window", help=argparse.SUPPRESS)
+    sp.set_defaults(func=cmd_settings)
+    sp = sub.add_parser("reset", parents=[common], help="put a module back to Elite's settings")
+    sp.add_argument("module")
+    sp.add_argument("--files", action="store_true", help="also restore its settings files (keeps a backup)")
+    sp.add_argument("--yes", "-y", action="store_true", help="don't ask")
+    sp.set_defaults(func=cmd_reset)
+    sp = sub.add_parser("remove-user-copy", parents=[common],
+                        help="move a separate copy of a module in your home folder to the trash")
+    sp.add_argument("module")
+    sp.set_defaults(func=cmd_remove_user_copy)
+    sp = sub.add_parser("setup", parents=[common], help="first-login setup (runs by itself at login)")
+    sp.add_argument("--force", action="store_true", help="set modules up again, even ones already done")
+    sp.add_argument("--module", action="append", metavar="module", help="only this module (repeatable)")
+    sp.add_argument("--undo", action="store_true", help="turn Elite's modules off and restore what they replaced")
+    sp.set_defaults(func=cmd_setup)
+    sp = sub.add_parser("update", parents=[common], help="update Elite")
+    sp.add_argument("--check", action="store_true", help="only check whether an update is available")
+    sp.set_defaults(func=cmd_update)
+    sp = sub.add_parser("version", parents=[common], help="show versions")
+    sp.set_defaults(func=cmd_version)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return EXIT_USAGE
+    from .registry import RegistryError
+    try:
+        return args.func(args)
+    except RegistryError as e:
+        return _fail(args, f"Elite's module list can't be read. Reinstall Elite.\n{e}")
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

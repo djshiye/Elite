@@ -1,0 +1,639 @@
+"""Driving modules: state, enable, disable, settings, reset and health.
+
+Manager is what the control app and the `elite` command use. Every message it returns is written for
+people, so the app can show it as is.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from . import SUPPORTED_SHELLS
+from . import registry as _registry
+from .services import ServiceError, UserServices
+from .shell import (
+    ExtensionKeys,
+    ExtensionState,
+    ExtensionType,
+    ShellError,
+    ShellExtensions,
+    read_metadata,
+    system_extension_dir,
+    user_extension_dir,
+    version_label,
+)
+from .state import State
+
+# States as Elite reports them (ModuleStatus.state).
+ACTIVE = "active"                       # running
+INACTIVE = "inactive"                   # installed, turned off
+ERROR = "error"                         # GNOME Shell tried and it failed (see .error)
+OUT_OF_DATE = "out-of-date"             # doesn't support the running GNOME
+STARTING = "starting"
+STOPPING = "stopping"
+WAITING_FOR_LOGIN = "waiting-for-login"  # turned on, starts at the next login
+NOT_INSTALLED = "not-installed"
+UNKNOWN = "unknown"                     # GNOME Shell isn't running, so only the settings are known
+
+_SHELL_STATES = {
+    ExtensionState.ACTIVE: ACTIVE,
+    ExtensionState.INACTIVE: INACTIVE,
+    ExtensionState.INITIALIZED: INACTIVE,
+    ExtensionState.ERROR: ERROR,
+    ExtensionState.OUT_OF_DATE: OUT_OF_DATE,
+    ExtensionState.DOWNLOADING: STARTING,
+    ExtensionState.ACTIVATING: STARTING,
+    ExtensionState.DEACTIVATING: STOPPING,
+}
+
+_DCONF = "/usr/bin/dconf"
+
+
+class ModuleError(Exception):
+    """Something the person asked for can't be done. str(e) is a sentence for people."""
+
+
+@dataclass
+class ModuleStatus:
+    id: str
+    name: str
+    category: str
+    origin: str
+    version: str                  # the version Elite ships
+    parts: tuple[str, ...]
+    installed: bool
+    enabled: bool                 # turned on (whether or not it is running yet)
+    state: str
+    error: str | None = None
+    shadowed: bool = False        # a copy in ~/.local/share/gnome-shell/extensions is used instead
+    shadow_path: str | None = None
+    needs_relogin: bool = False
+    loaded_version: str | None = None
+    disk_version: str | None = None
+    service_active: bool | None = None
+    clashing: list[str] = field(default_factory=list)
+    can_change: bool = True
+    has_settings: bool = True
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["parts"] = list(self.parts)
+        return d
+
+
+@dataclass
+class ChangeResult:
+    module_id: str
+    changed: bool = False
+    needs_relogin: bool = False
+    messages: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class Issue:
+    severity: str                 # "error", "warning" or "info"
+    module_id: str | None
+    code: str
+    message: str
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def _config_home() -> Path:
+    v = os.environ.get("XDG_CONFIG_HOME")
+    return Path(v) if v and os.path.isabs(v) else Path.home() / ".config"
+
+
+def _optional_defaults():
+    """elite.defaults (the packaging part) if present; setup and reset work without it."""
+    try:
+        from . import defaults
+        return defaults
+    except ImportError:
+        return None
+
+
+class Manager:
+    def __init__(self, reg: _registry.Registry | None = None, *, shell: ShellExtensions | None = None,
+                 keys: ExtensionKeys | None = None, services: UserServices | None = None,
+                 state_path: Path | None = None):
+        self.registry = reg if reg is not None else _registry.load()
+        self.shell = shell if shell is not None else ShellExtensions()
+        self.keys = keys if keys is not None else ExtensionKeys()
+        self.services = services if services is not None else UserServices()
+        self.state_path = state_path
+
+    # -- lookups ------------------------------------------------------------------------------------------
+    def module(self, module_id: str) -> _registry.Module:
+        try:
+            return self.registry.get(module_id)
+        except KeyError:
+            known = ", ".join(self.registry.ids())
+            raise ModuleError(f"There is no module called “{module_id}”. Modules: {known}.") from None
+
+    def _shell_up(self) -> bool:
+        try:
+            return self.shell.available()
+        except ShellError:
+            return False
+
+    def _infos(self, up: bool) -> dict[str, dict]:
+        if not up:
+            return {}
+        try:
+            return self.shell.list()
+        except ShellError:
+            return {}
+
+    def _info(self, uuid: str, up: bool) -> dict:
+        if not up:
+            return {}
+        try:
+            return self.shell.info(uuid)
+        except ShellError:
+            return {}
+
+    def _ext_installed(self, uuid: str, info: dict) -> bool:
+        return bool(info) or system_extension_dir(uuid) is not None or \
+            (user_extension_dir(uuid) / "metadata.json").is_file()
+
+    def _is_on(self, uuid: str, up: bool, infos: dict | None = None) -> bool:
+        """Turned on and (if the Shell is running) known to it."""
+        info = (infos or {}).get(uuid) if infos is not None else self._info(uuid, up)
+        if up and info:
+            if "enabled" in info:
+                return bool(info["enabled"])
+            return info.get("state") in (ExtensionState.ACTIVE, ExtensionState.ACTIVATING)
+        try:
+            return self.keys.is_enabled(uuid) and self._ext_installed(uuid, {})
+        except ShellError:
+            return False
+
+    def _might_be_on(self, uuid: str, up: bool) -> bool:
+        """For turning clashing extensions off: offline, an installed extension not in disabled-extensions
+        may be on through the session mode (Ubuntu's dock and AppIndicator extensions are)."""
+        if up:
+            info = self._info(uuid, up)
+            if info:
+                return self._is_on(uuid, up, {uuid: info})
+        if not self._ext_installed(uuid, {}):
+            return False
+        try:
+            return uuid not in self.keys.disabled()
+        except ShellError:
+            return False
+
+    def _ext_name(self, uuid: str, up: bool) -> str:
+        m = self.registry.by_uuid(uuid)
+        if m:
+            return m.name
+        info = self._info(uuid, up)
+        name = info.get("name") or read_metadata(system_extension_dir(uuid)).get("name")
+        return str(name) if name else uuid
+
+    def _turn_on(self, uuid: str, up: bool) -> bool:
+        """Returns True if it took effect now, False if it waits for the next login."""
+        if up:
+            try:
+                if self.shell.enable(uuid):
+                    return True
+            except ShellError:
+                pass
+        self.keys.enable(uuid)
+        return False
+
+    def _turn_off(self, uuid: str, up: bool) -> None:
+        if up:
+            try:
+                if self.shell.disable(uuid):
+                    return
+            except ShellError:
+                pass
+        self.keys.disable(uuid)
+
+    # -- status -------------------------------------------------------------------------------------------
+    def statuses(self) -> list[ModuleStatus]:
+        up = self._shell_up()
+        infos = self._infos(up)
+        return [self._status(m, up, infos) for m in self.registry.modules]
+
+    def status(self, module_id: str) -> ModuleStatus:
+        m = self.module(module_id)
+        up = self._shell_up()
+        infos = {}
+        if up and m.extension:
+            infos = {m.extension.uuid: self._info(m.extension.uuid, up)}
+            for uuid in m.replaces:
+                infos[uuid] = self._info(uuid, up)
+        return self._status(m, up, infos)
+
+    def _status(self, m: _registry.Module, up: bool, infos: dict) -> ModuleStatus:
+        st = ModuleStatus(id=m.id, name=m.name, category=m.category, origin=m.origin, version=m.version,
+                          parts=m.parts, installed=False, enabled=False, state=UNKNOWN,
+                          has_settings=m.settings_ui != "none")
+        if m.extension:
+            uuid = m.extension.uuid
+            info = infos.get(uuid) or {}
+            per_user = m.extension.installed_by == "app"   # the module's app installs it in the home folder
+            sys_dir = system_extension_dir(uuid)
+            user_dir = user_extension_dir(uuid)
+            user_copy = (user_dir / "metadata.json").is_file()
+            st.disk_version = version_label(read_metadata(user_dir if per_user and user_copy else sys_dir))
+            st.installed = sys_dir is not None or bool(info) or (per_user and user_copy)
+            if user_copy and not per_user:
+                st.shadowed, st.shadow_path = True, str(user_dir)
+            if up and info and info.get("state") != ExtensionState.UNINSTALLED:
+                state = info.get("state")
+                st.state = _SHELL_STATES.get(state, UNKNOWN) if isinstance(state, int) else UNKNOWN
+                st.enabled = bool(info["enabled"]) if "enabled" in info else self._keys_enabled(uuid)
+                st.loaded_version = version_label(info)
+                if st.state == ERROR:
+                    st.error = str(info.get("error") or "") or self._first_error(uuid)
+                if info.get("type") == ExtensionType.PER_USER and not per_user:
+                    st.shadowed = True
+                    st.shadow_path = str(info.get("path") or user_dir)
+                st.can_change = bool(info.get("canChange", True))
+                st.needs_relogin = (st.state == ACTIVE and not st.shadowed and st.loaded_version is not None
+                                    and st.disk_version is not None and st.loaded_version != st.disk_version)
+            else:
+                st.enabled = self._keys_enabled(uuid)
+                if not st.installed:
+                    st.state = NOT_INSTALLED
+                elif up:
+                    st.state = WAITING_FOR_LOGIN if st.enabled else INACTIVE
+                    st.needs_relogin = st.enabled
+                else:
+                    st.state = UNKNOWN
+            if st.enabled:
+                st.clashing = [u for u in m.replaces if self._is_on(u, up, infos if u in infos else None)]
+        if m.service:
+            try:
+                st.service_active = self.services.is_active(m.service.unit)
+                if not m.extension:
+                    st.enabled = self.services.enabled_state(m.service.unit) == "enabled"
+                    st.installed = self.services.enabled_state(m.service.unit) != "not-found"
+                    st.state = (ACTIVE if st.service_active else INACTIVE) if st.installed else NOT_INSTALLED
+            except ServiceError:
+                st.service_active = None
+        if m.app and not m.extension and not m.service:
+            st.installed = _desktop_app(m.app.desktop_id) is not None
+            st.enabled = st.installed
+            st.state = ACTIVE if st.installed else NOT_INSTALLED
+        return st
+
+    def _keys_enabled(self, uuid: str) -> bool:
+        try:
+            return self.keys.is_enabled(uuid)
+        except ShellError:
+            return False
+
+    def _first_error(self, uuid: str) -> str | None:
+        try:
+            errs = self.shell.errors(uuid)
+        except ShellError:
+            return None
+        return errs[0] if errs else None
+
+    # -- enable / disable ---------------------------------------------------------------------------------
+    def enable(self, module_id: str) -> ChangeResult:
+        m = self.module(module_id)
+        res = ChangeResult(m.id)
+        up = self._shell_up()
+        if m.extension and not self._ext_installed(m.extension.uuid, self._info(m.extension.uuid, up)):
+            if m.extension.installed_by == "app":
+                raise ModuleError(f"{m.name} isn't set up yet. Open {m.name} once, or run "
+                                  f"`elite setup --force --module {m.id}`.")
+            raise ModuleError(f"{m.name} isn't installed. Reinstall Elite to get it back.")
+
+        with State.locked(self.state_path) as st:
+            for uuid in m.replaces:
+                if self._might_be_on(uuid, up):
+                    name = self._ext_name(uuid, up)
+                    self._turn_off(uuid, up)
+                    st.add_replaced(m.id, uuid)
+                    res.changed = True
+                    res.messages.append(f"Turned off {name}, which {m.name} replaces.")
+
+        if m.extension:
+            uuid = m.extension.uuid
+            self._ensure_extensions_allowed(up, res)
+            info = self._info(uuid, up)
+            was_on = self._is_on(uuid, up, {uuid: info} if up else None)
+            # Installed after the Shell started (Fedora Glass's app does this at first login, and already lists
+            # it as enabled): GNOME only loads it at the next login, whatever the enabled list says.
+            unknown_to_shell = up and not info
+            now = self._turn_on(uuid, up)
+            res.changed = res.changed or not was_on
+            if not now and (not was_on or unknown_to_shell):
+                res.needs_relogin = True
+                if up:
+                    res.messages.append(f"{m.name} starts the next time you log in.")
+                else:
+                    res.messages.append(f"{m.name} will start when you log in to GNOME.")
+        if m.service:
+            try:
+                if not self.services.is_active(m.service.unit):
+                    res.changed = True
+                self.services.enable(m.service.unit)
+            except ServiceError as e:
+                raise ModuleError(f"{m.name}'s background service could not start: {e}") from e
+        if res.needs_relogin:
+            pass  # "starts the next time you log in" says it all
+        elif res.changed:
+            res.messages.append(f"{m.name} is on.")
+        else:
+            res.messages.append(f"{m.name} was already on.")
+        return res
+
+    def _ensure_extensions_allowed(self, up: bool, res: ChangeResult) -> None:
+        """GNOME's global Extensions switch stops every extension; turning a module on needs it on."""
+        try:
+            allowed = self.shell.user_extensions_enabled() if up else self.keys.user_extensions_enabled()
+        except ShellError:
+            return
+        if allowed:
+            return
+        try:
+            if up:
+                self.shell.set_user_extensions_enabled(True)
+            else:
+                self.keys.set_user_extensions_enabled(True)
+        except ShellError as e:
+            raise ModuleError(f"Extensions are switched off in GNOME and could not be switched on: {e}") from e
+        res.changed = True
+        res.messages.append("Switched extensions back on in GNOME (they were all off).")
+
+    def disable(self, module_id: str) -> ChangeResult:
+        m = self.module(module_id)
+        res = ChangeResult(m.id)
+        up = self._shell_up()
+        if m.extension:
+            uuid = m.extension.uuid
+            was_on = self._is_on(uuid, up)
+            self._turn_off(uuid, up)
+            res.changed = was_on
+        if m.service:
+            try:
+                if self.services.is_active(m.service.unit) or self.services.enabled_state(m.service.unit) == "enabled":
+                    res.changed = True
+                self.services.disable(m.service.unit)
+            except ServiceError as e:
+                raise ModuleError(f"{m.name}'s background service could not be stopped: {e}") from e
+
+        with State.locked(self.state_path) as st:
+            for uuid in st.replaced.pop(m.id, []):
+                still_wanted_off = [o for o in self.registry.modules
+                                    if o.id != m.id and uuid in o.replaces and o.extension
+                                    and self._is_on(o.extension.uuid, up)]
+                if still_wanted_off:
+                    # Another module that is still on replaces it too: keep it off, and let that one restore it.
+                    st.add_replaced(still_wanted_off[0].id, uuid)
+                    continue
+                if not self._ext_installed(uuid, self._info(uuid, up)) or self._is_on(uuid, up):
+                    continue
+                if uuid not in self._safe_disabled():
+                    # Someone else already changed it: leave it as they set it.
+                    continue
+                name = self._ext_name(uuid, up)
+                self._turn_on(uuid, up)
+                res.changed = True
+                res.messages.append(f"Turned {name} back on.")
+        res.messages.insert(0, f"{m.name} is off." if res.changed else f"{m.name} was already off.")
+        return res
+
+    def _safe_disabled(self) -> list[str]:
+        try:
+            return self.keys.disabled()
+        except ShellError:
+            return []
+
+    # -- settings -----------------------------------------------------------------------------------------
+    def open_settings(self, module_id: str, parent_window: str = "") -> None:
+        m = self.module(module_id)
+        if m.settings_ui == "extension-prefs":
+            if not self._shell_up():
+                raise ModuleError(f"{m.name}'s settings open from a GNOME session. Log in to GNOME and try again.")
+            try:
+                self.shell.open_prefs(m.extension.uuid, parent_window)
+            except ShellError as e:
+                raise ModuleError(f"{m.name}'s settings could not open: {e}") from e
+        elif m.settings_ui == "app":
+            app = _desktop_app(m.app.desktop_id)
+            if app is None:
+                raise ModuleError(f"{m.name}'s app isn't installed. Reinstall Elite to get it back.")
+            from gi.repository import GLib
+            try:
+                app.launch([], None)
+            except GLib.Error as e:
+                raise ModuleError(f"{m.name} could not open: {e.message}") from e
+        else:
+            raise ModuleError(f"{m.name} has no settings to open.")
+
+    def reset(self, module_id: str, *, files: bool = False) -> ChangeResult:
+        """Back to Elite's defaults (Dino's settings). files=True also restores default settings files, keeping
+        a backup of the current ones next to them."""
+        m = self.module(module_id)
+        res = ChangeResult(m.id)
+        for schema_id in m.schemas:
+            if _reset_schema(schema_id):
+                res.changed = True
+        if m.schemas:
+            d = _optional_defaults()
+            if d is not None and hasattr(d, "apply_relocatable"):
+                d.apply_relocatable(m)
+        if files:
+            for f in m.default_files:
+                backup = _restore_file(f.src, f.dest)
+                res.changed = True
+                if backup:
+                    res.messages.append(f"Your previous {f.dest} is kept as {backup.name}.")
+        if m.schemas or (files and m.default_files):
+            res.messages.insert(0, f"{m.name} is back to Elite's settings.")
+        elif m.default_files:
+            res.messages.append(f"{m.name} keeps its settings in a file. Reset with --files to restore Elite's "
+                                "(your current file is kept as a backup).")
+        else:
+            res.messages.append(f"{m.name} has no settings to reset.")
+        return res
+
+    def remove_user_copy(self, module_id: str) -> ChangeResult:
+        """Move a separate copy in ~/.local/share/gnome-shell/extensions to the trash (it hides Elite's)."""
+        m = self.module(module_id)
+        res = ChangeResult(m.id)
+        if not m.extension:
+            raise ModuleError(f"{m.name} has no extension.")
+        d = user_extension_dir(m.extension.uuid)
+        if not d.exists():
+            res.messages.append(f"There is no separate copy of {m.name} in your home folder.")
+            return res
+        from gi.repository import Gio, GLib
+        try:
+            Gio.File.new_for_path(str(d)).trash(None)
+        except GLib.Error as e:
+            raise ModuleError(f"The copy in {d} could not be moved to the trash: {e.message}") from e
+        res.changed = True
+        res.needs_relogin = True
+        res.messages.append(f"Moved your separate copy of {m.name} to the trash. Log out and back in to use "
+                            "Elite's.")
+        return res
+
+    # -- health -------------------------------------------------------------------------------------------
+    def health(self, statuses: list[ModuleStatus] | None = None) -> list[Issue]:
+        up = self._shell_up()
+        issues: list[Issue] = []
+        if not up:
+            issues.append(Issue("info", None, "no-shell",
+                                "GNOME Shell isn't running here, so Elite can only check settings, not what is "
+                                "running."))
+        else:
+            try:
+                major = self.shell.shell_version().split(".")[0]
+            except ShellError:
+                major = None
+            if major and major not in SUPPORTED_SHELLS:
+                issues.append(Issue("warning", None, "unsupported-gnome",
+                                    f"This Elite supports GNOME {' and '.join(SUPPORTED_SHELLS)}, and you are running "
+                                    f"GNOME {major}. Some modules may not start until Elite is updated."))
+            elif major and major != self.registry.shell_major:
+                issues.append(Issue("warning", None, "wrong-build",
+                                    f"This Elite was built for GNOME {self.registry.shell_major}, and you are running "
+                                    f"GNOME {major}. Update Elite to get the matching build."))
+        try:
+            allowed = self.shell.user_extensions_enabled() if up else self.keys.user_extensions_enabled()
+        except ShellError:
+            allowed = True
+        if not allowed:
+            issues.append(Issue("warning", None, "extensions-off",
+                                "Extensions are switched off in GNOME, so no Elite module runs. Turning any module "
+                                "on switches them back on."))
+        for s in (statuses if statuses is not None else self.statuses()):
+            if s.state == NOT_INSTALLED:
+                m = self.registry.get(s.id)
+                if m.extension and m.extension.installed_by == "app":
+                    issues.append(Issue("warning", s.id, "not-set-up",
+                                        f"{s.name} isn't set up yet. Open {s.name} once to finish."))
+                else:
+                    issues.append(Issue("error", s.id, "not-installed", f"{s.name} is missing. Reinstall Elite."))
+                continue
+            if s.shadowed:
+                issues.append(Issue("warning", s.id, "shadowed",
+                                    f"A separate copy of {s.name} in your home folder is used instead of Elite's. "
+                                    "Remove it to use Elite's."))
+            if s.state == ERROR:
+                why = f": {s.error}" if s.error else "."
+                issues.append(Issue("error", s.id, "error", f"{s.name} failed to start{why}"))
+            elif s.state == OUT_OF_DATE:
+                issues.append(Issue("warning", s.id, "out-of-date",
+                                    f"{s.name} doesn't support this GNOME version yet. An Elite update will fix it."))
+            if s.state == WAITING_FOR_LOGIN:
+                issues.append(Issue("info", s.id, "relogin", f"Log out and back in to start {s.name}."))
+            elif s.needs_relogin:
+                issues.append(Issue("info", s.id, "relogin",
+                                    f"{s.name} was updated. Log out and back in to finish."))
+            for uuid in s.clashing:
+                issues.append(Issue("warning", s.id, "clash",
+                                    f"{self._ext_name(uuid, up)} is on and clashes with {s.name}. Turning {s.name} "
+                                    "off and on again turns it off."))
+            if s.enabled and s.service_active is False:
+                issues.append(Issue("warning", s.id, "service-stopped",
+                                    f"{s.name}'s background service isn't running. Turn {s.name} off and on again."))
+        return issues
+
+    # -- watching -----------------------------------------------------------------------------------------
+    def watch(self, callback) -> tuple:
+        """callback(module_id or None) when a module's state may have changed. Needs a GLib main loop."""
+        interesting = {m.extension.uuid: m.id for m in self.registry.modules if m.extension}
+        replaced = {u: m.id for m in self.registry.modules for u in m.replaces}
+
+        def on_state(uuid, _info):
+            if uuid in interesting:
+                callback(interesting[uuid])
+            elif uuid in replaced:
+                callback(replaced[uuid])
+
+        handles = []
+        try:
+            handles.append(("shell", self.shell.subscribe(on_state)))
+        except ShellError:
+            pass
+        try:
+            s = self.keys.settings
+            handles.append(("keys", s, s.connect("changed", lambda *_a: callback(None))))
+        except ShellError:
+            pass
+        return tuple(handles)
+
+    def unwatch(self, handles: tuple) -> None:
+        for h in handles:
+            if h[0] == "shell":
+                self.shell.unsubscribe(h[1])
+            else:
+                h[1].disconnect(h[2])
+
+
+# ---------------------------------------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------------------------------------
+
+def _desktop_app(desktop_id: str):
+    from gi.repository import Gio
+    try:
+        return Gio.DesktopAppInfo.new(desktop_id)
+    except TypeError:
+        return None
+
+
+def _reset_schema(schema_id: str) -> bool:
+    """Reset every key of a schema (and its declared children). Returns False if the schema isn't installed."""
+    from gi.repository import Gio
+    source = Gio.SettingsSchemaSource.get_default()
+    schema = source.lookup(schema_id, True) if source else None
+    if schema is None:
+        return False
+    settings = Gio.Settings.new_full(schema, None, None)
+    _reset_settings(settings)
+    Gio.Settings.sync()
+    path = schema.get_path()
+    # Relocatable children (e.g. per-folder entries) live under the schema path in dconf only.
+    if path and os.environ.get("GSETTINGS_BACKEND", "dconf") == "dconf" and os.access(_DCONF, os.X_OK) \
+            and path.startswith("/") and path.endswith("/") and ".." not in path:
+        subprocess.run([_DCONF, "reset", "-f", path], check=False, timeout=30,
+                       stdin=subprocess.DEVNULL, capture_output=True)
+    return True
+
+
+def _reset_settings(settings) -> None:
+    for key in settings.props.settings_schema.list_keys():
+        settings.reset(key)
+    for child in settings.props.settings_schema.list_children():
+        _reset_settings(settings.get_child(child))
+
+
+def _restore_file(src: Path, dest_rel: str) -> Path | None:
+    """Copy a default settings file over the user's, keeping theirs as a backup. Returns the backup path."""
+    base = _config_home()
+    dest = base / dest_rel
+    parent = dest.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    if not parent.resolve().is_relative_to(base.resolve()):
+        raise ModuleError(f"Refusing to write {dest}: it leads outside your config folder.")
+    if dest.is_symlink():
+        raise ModuleError(f"Refusing to replace {dest}: it is a link.")
+    backup = None
+    if dest.exists():
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = dest.with_name(f"{dest.name}.elite-backup-{stamp}")
+        os.replace(dest, backup)
+    tmp = dest.with_name(f".{dest.name}.elite-tmp")
+    shutil.copyfile(src, tmp)
+    os.replace(tmp, dest)
+    return backup

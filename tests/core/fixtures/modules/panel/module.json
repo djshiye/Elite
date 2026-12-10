@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../../../schema/module.schema.json",
+  "manifest_version": 1,
+  "id": "panel",
+  "name": "Test Panel",
+  "summary": "Test Panel for tests.",
+  "category": "panel",
+  "origin": "third-party",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://example.org/panel",
+  "version": "74",
+  "upstream": {
+    "repo": "https://example.org/panel.git",
+    "tag": "v74",
+    "ref": "0123456789abcdef0123456789abcdef01234567",
+    "tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "shell_versions": [
+    "46",
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "panel@test.example",
+    "schemas": [
+      "org.gnome.shell.extensions.elite-test"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "defaults": {
+    "dconf": "defaults.ini"
+  },
+  "enabled_by_default": true,
+  "replaces": [
+    "ubuntu-dock@ubuntu.com",
+    "dash-to-dock@micxgx.gmail.com"
+  ],
+  "icon": "icon.svg"
+}
