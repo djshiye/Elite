@@ -11,7 +11,7 @@ import fcntl
 import json
 import os
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 STATE_VERSION = 1
@@ -24,7 +24,7 @@ def state_dir() -> Path:
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _empty() -> dict:
@@ -38,7 +38,7 @@ class State:
         self.path = path or state_dir() / "state.json"
         self.data = _empty()
 
-    def load(self) -> "State":
+    def load(self) -> State:
         try:
             with self.path.open(encoding="utf-8") as fh:
                 data = json.load(fh)

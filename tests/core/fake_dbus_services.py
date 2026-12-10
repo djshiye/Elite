@@ -77,7 +77,7 @@ def info(uuid):
 
 def shell_method(conn, sender, path, iface, method, params, inv):
     args = params.unpack()
-    calls.append([method, list(args)])
+    calls.append([method, list(args), path])
     if iface == "org.example.Test":
         inv.return_value(GLib.Variant("(s)", (json.dumps(calls),)))
     elif method == "ListExtensions":
@@ -158,8 +158,11 @@ def main():
         sys.argv[1], Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
         None, None)
     node = Gio.DBusNodeInfo.new_for_xml(SHELL_XML)
-    for iface in node.interfaces:
-        conn.register_object("/org/gnome/Shell/Extensions", iface, shell_method, shell_get, shell_set)
+    # Like GNOME Shell: the interface inside the Shell (/org/gnome/Shell) and the prefs helper's copy
+    # (/org/gnome/Shell/Extensions). Both names are owned here; the object path tells them apart.
+    for path in ("/org/gnome/Shell", "/org/gnome/Shell/Extensions"):
+        for iface in node.interfaces:
+            conn.register_object(path, iface, shell_method, shell_get, shell_set)
     pk = Gio.DBusNodeInfo.new_for_xml(PK_XML)
     conn.register_object("/org/freedesktop/PackageKit", pk.interfaces[0], pk_method, None, None)
     for name in ("org.gnome.Shell", "org.gnome.Shell.Extensions", "org.freedesktop.PackageKit"):

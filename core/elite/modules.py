@@ -16,8 +16,17 @@ from pathlib import Path
 from . import SUPPORTED_SHELLS
 from . import registry as _registry
 from .services import ServiceError, UserServices
-from .shell import (ExtensionKeys, ExtensionState, ExtensionType, ShellError, ShellExtensions, read_metadata,
-                    system_extension_dir, user_extension_dir, version_label)
+from .shell import (
+    ExtensionKeys,
+    ExtensionState,
+    ExtensionType,
+    ShellError,
+    ShellExtensions,
+    read_metadata,
+    system_extension_dir,
+    user_extension_dir,
+    version_label,
+)
 from .state import State
 
 # States as Elite reports them (ModuleStatus.state).

@@ -21,7 +21,7 @@ class Install(unittest.TestCase):
     def install(self, *extra):
         return subprocess.run([sys.executable, "-I", str(REPO / "tools" / "install.py"), "--destdir", str(self.dest),
                                "--prefix", "/usr", "--shell", "51", "--modules", str(MODULES), *extra],
-                              capture_output=True, text=True)
+                              check=False, capture_output=True, text=True)
 
     def test_layout_and_permissions(self):
         res = self.install()
@@ -57,21 +57,21 @@ class Install(unittest.TestCase):
         lib = self.dest / "usr" / "share" / "elite" / "lib"
         reg = self.dest / "usr" / "share" / "elite" / "registry.json"
         env = dict(os.environ, ELITE_REGISTRY=str(reg))
-        code = ("import sys; sys.path.insert(0, %r); import elite, elite.registry as r; "
-                "print(elite.__version__, len(r.load().modules))" % str(lib))
-        res = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env)
+        code = (f"import sys; sys.path.insert(0, {str(lib)!r}); import elite, elite.registry as r; "
+                "print(elite.__version__, len(r.load().modules))")
+        res = subprocess.run([sys.executable, "-I", "-c", code], check=False, capture_output=True, text=True, env=env)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(res.stdout.split(), [(REPO / "VERSION").read_text().strip(), "5"])
 
     def test_unsupported_gnome_is_refused(self):
         res = subprocess.run([sys.executable, "-I", str(REPO / "tools" / "install.py"), "--destdir", str(self.dest),
-                              "--shell", "49", "--modules", str(MODULES)], capture_output=True, text=True)
+                              "--shell", "49", "--modules", str(MODULES)], check=False, capture_output=True, text=True)
         self.assertEqual(res.returncode, 2)
         self.assertIn("GNOME 49 is not supported", res.stderr)
 
     def test_registry_check_tool(self):
         res = subprocess.run([sys.executable, "-I", str(REPO / "tools" / "registry.py"), "--check",
-                              "--modules", str(MODULES)], capture_output=True, text=True)
+                              "--modules", str(MODULES)], check=False, capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("GNOME 50: 5 modules OK", res.stdout)
         self.assertIn("GNOME 51: 5 modules OK", res.stdout)

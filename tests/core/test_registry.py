@@ -28,6 +28,28 @@ class ValidManifests(unittest.TestCase):
         m["upstream"]["ref"] = "f" * 64
         self.assertEqual(validate_manifest(m, dir_name="panel"), [])
 
+    def test_vendoring_fields(self):
+        m = manifest()
+        m["upstream"].update(tag_pattern=r"^v(\d+)$", exclude=["screenshots/*", "**/*.png", ".github"],
+                             license_file="COPYING", license_sha256="c" * 64, branch="main")
+        self.assertEqual(validate_manifest(m, dir_name="panel"), [])
+        t = manifest("tray")
+        t["upstream"]["tag_pattern"] = r"^{major}\.\d+$"
+        t["upstream"]["license_file"] = "COPYING"
+        for var in t["upstream"]["variants"].values():
+            var["license_sha256"] = "d" * 64
+            var["exclude"] = ["docs/*"]
+        self.assertEqual(validate_manifest(t, dir_name="tray"), [])
+        reg = registry.resolve_variant(t, "51")
+        self.assertEqual(reg["upstream"]["license_sha256"], "d" * 64)
+        for bad, why in ((dict(exclude=["../x"]), "exclude"), (dict(exclude=["/etc/*"]), "exclude"),
+                         (dict(license_file="/COPYING"), "license_file"), (dict(license_sha256="x"), "license_sha256"),
+                         (dict(tag_pattern="v(("), "tag_pattern")):
+            m = manifest()
+            m["upstream"].update(bad)
+            problems = validate_manifest(m, dir_name="panel")
+            self.assertTrue(any(why in p for p in problems), (bad, problems))
+
     def test_icon_name_or_file(self):
         m = manifest()
         for icon in ("io.github.djshiye.Wheelguard", "view-app-grid-symbolic", "icon.svg", "icons/x.png"):

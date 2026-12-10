@@ -1,8 +1,12 @@
 """Talking to GNOME Shell: its extensions D-Bus service, the org.gnome.shell keys, and extension folders.
 
-GNOME Shell's public extensions service is the bus name org.gnome.Shell.Extensions at
-/org/gnome/Shell/Extensions (the same one `gnome-extensions` and the Extensions app use). It forwards to the
-running Shell and opens preferences windows out of the Shell process.
+GNOME Shell exports org.gnome.Shell.Extensions twice:
+  * inside the Shell, on the bus name org.gnome.Shell at /org/gnome/Shell. Elite reads and changes extension
+    state there: it answers whenever the Shell runs, needs no extra process, and has no caller allowlist;
+  * as a separate D-Bus-activated helper, org.gnome.Shell.Extensions at /org/gnome/Shell/Extensions (what
+    `gnome-extensions` and the Extensions app use). It forwards to the Shell, and is where preferences windows
+    open, out of the Shell process. Elite uses it only for OpenExtensionPrefs. It is a GTK program, so it needs
+    the session's display.
 
 When the Shell isn't running, or doesn't know an extension yet (one installed during this session is only
 picked up at the next login), ExtensionKeys edits org.gnome.shell's enabled-extensions and
@@ -22,10 +26,11 @@ gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
-BUS_NAME = "org.gnome.Shell.Extensions"
-OBJECT_PATH = "/org/gnome/Shell/Extensions"
 INTERFACE = "org.gnome.Shell.Extensions"
-SHELL_BUS_NAME = "org.gnome.Shell"
+SHELL_BUS_NAME = "org.gnome.Shell"            # the Shell itself
+SHELL_PATH = "/org/gnome/Shell"
+PREFS_BUS_NAME = "org.gnome.Shell.Extensions"  # the out-of-process helper that shows preferences windows
+PREFS_PATH = "/org/gnome/Shell/Extensions"
 
 SHELL_SCHEMA = "org.gnome.shell"
 ENABLED_KEY = "enabled-extensions"
@@ -76,10 +81,11 @@ class ShellExtensions:
                 raise ShellError(f"no session bus: {e.message}") from e
         return self._conn
 
-    def _call(self, method: str, params: GLib.Variant | None, reply: str | None):
+    def _call(self, method: str, params: GLib.Variant | None, reply: str | None, *,
+              bus_name: str = SHELL_BUS_NAME, path: str = SHELL_PATH):
         try:
             res = self.connection.call_sync(
-                BUS_NAME, OBJECT_PATH, INTERFACE, method, params,
+                bus_name, path, INTERFACE, method, params,
                 GLib.VariantType.new(reply) if reply else None,
                 Gio.DBusCallFlags.NONE, self._timeout, None)
         except GLib.Error as e:
@@ -103,7 +109,7 @@ class ShellExtensions:
     def _get_property(self, name: str):
         try:
             res = self.connection.call_sync(
-                BUS_NAME, OBJECT_PATH, "org.freedesktop.DBus.Properties", "Get",
+                SHELL_BUS_NAME, SHELL_PATH, "org.freedesktop.DBus.Properties", "Get",
                 GLib.Variant("(ss)", (INTERFACE, name)), GLib.VariantType.new("(v)"),
                 Gio.DBusCallFlags.NONE, self._timeout, None)
         except GLib.Error as e:
@@ -120,7 +126,7 @@ class ShellExtensions:
     def set_user_extensions_enabled(self, enabled: bool) -> None:
         try:
             self.connection.call_sync(
-                BUS_NAME, OBJECT_PATH, "org.freedesktop.DBus.Properties", "Set",
+                SHELL_BUS_NAME, SHELL_PATH, "org.freedesktop.DBus.Properties", "Set",
                 GLib.Variant("(ssv)", (INTERFACE, "UserExtensionsEnabled", GLib.Variant("b", enabled))),
                 None, Gio.DBusCallFlags.NONE, self._timeout, None)
         except GLib.Error as e:
@@ -151,7 +157,8 @@ class ShellExtensions:
     def open_prefs(self, uuid: str, parent_window: str = "", modal: bool = False) -> None:
         """Open the extension's own preferences window. parent_window: "wayland:<handle>", "x11:<xid>" or ""."""
         opts = {"modal": GLib.Variant("b", True)} if modal else {}
-        self._call("OpenExtensionPrefs", GLib.Variant("(ssa{sv})", (uuid, parent_window, opts)), None)
+        self._call("OpenExtensionPrefs", GLib.Variant("(ssa{sv})", (uuid, parent_window, opts)), None,
+                   bus_name=PREFS_BUS_NAME, path=PREFS_PATH)
 
     def subscribe(self, callback) -> int:
         """callback(uuid: str, info: dict) whenever an extension's state changes. Needs a GLib main loop."""
@@ -159,7 +166,7 @@ class ShellExtensions:
             uuid, state = params.unpack()
             callback(uuid, _normalise(state))
         return self.connection.signal_subscribe(
-            BUS_NAME, INTERFACE, "ExtensionStateChanged", OBJECT_PATH, None,
+            SHELL_BUS_NAME, INTERFACE, "ExtensionStateChanged", SHELL_PATH, None,
             Gio.DBusSignalFlags.NONE, on_signal)
 
     def unsubscribe(self, handle: int) -> None:

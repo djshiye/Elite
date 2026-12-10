@@ -48,7 +48,7 @@ class DBus(unittest.TestCase):
         cls.svc.stdout.close()
 
     def calls(self):
-        res = self.conn.call_sync("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions", "org.example.Test",
+        res = self.conn.call_sync("org.gnome.Shell", "/org/gnome/Shell", "org.example.Test",
                                   "Calls", None, GLib.VariantType.new("(s)"), Gio.DBusCallFlags.NONE, 2000, None)
         return json.loads(res.unpack()[0])
 
@@ -82,6 +82,9 @@ class DBus(unittest.TestCase):
         call = [c for c in self.calls() if c[0] == "OpenExtensionPrefs"][-1]
         self.assertEqual(call[1][:2], ["panel@test.example", "wayland:xyz"])
         self.assertEqual(call[1][2], {"modal": True})
+        self.assertEqual(call[2], "/org/gnome/Shell/Extensions")       # the prefs helper, out of the Shell
+        state_calls = {c[2] for c in self.calls() if c[0] in ("GetExtensionInfo", "EnableExtension", "ListExtensions")}
+        self.assertEqual(state_calls, {"/org/gnome/Shell"})              # everything else asks the Shell itself
         with self.assertRaisesRegex(ShellError, "does not exist"):
             sh.open_prefs("unknown@test.example")
 

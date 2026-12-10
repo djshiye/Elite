@@ -139,7 +139,9 @@ registry, never from the user's home.
 | `upstream.ref` | yes¹ | Full commit id: 40 hex characters, or 64 for SHA-256 repositories (Elite and Tray Icons are). This, not the tag, is what is pinned. |
 | `upstream.tree_sha256` | yes¹ | SHA-256 over `vendor/<id>/` (computed by `tools/vendor.py`). CI fails if the vendored files and this hash differ. |
 | `upstream.variants` | no | For upstreams that ship one release per GNOME major: an object keyed by major (`"50"`, `"51"`), each holding its own `tag`, `ref`, `tree_sha256` and `version`, vendored in `vendor/<id>/<major>/`. Replaces the top-level `ref`/`tree_sha256`/`version`. Only majors Elite supports are vendored. |
-| `upstream.paths` | no | Runtime paths copied from upstream (for `tools/vendor.py`). |
+| `upstream.paths`, `upstream.exclude` | no | Runtime paths copied from upstream, and relative paths or globs left out (for `tools/vendor.py`). |
+| `upstream.tag_pattern` | no | Regular expression that finds new release tags; `{major}` stands for a GNOME major in variant modules. |
+| `upstream.license_file`, `upstream.license_sha256` | no | The upstream license file and its hash. `tools/vendor.py` flags an update that changes it, so a license change is never merged unnoticed. Variants may carry their own `license_sha256`. |
 | `shell_versions` | yes | GNOME Shell majors the module supports. Must include every major Elite supports (section 7). |
 | `extension` | no² | `uuid`, `schemas` (GSettings schema ids, may be empty), `prefs` (whether it has a preferences window) and optional `installed_by`: `package` (default: the Elite package installs it system-wide) or `app` (the module's app installs it in the user's home folder through `setup_command`, as Fedora Glass does; Elite then treats that copy as the real one). |
 | `app` | no² | `desktop_id` of the module's app, e.g. `io.github.djshiye.LiquidGlass.desktop`. |
@@ -190,9 +192,11 @@ A module added by a later Elite release is set up the same way the first time th
 update. A module the user turned off stays off: setup never touches a module twice.
 
 **Enable / disable.** `elite enable <id>`, `elite disable <id>`, or the app's switch. The library calls
-GNOME Shell's `org.gnome.Shell.Extensions` D-Bus interface (`EnableExtension`, `DisableExtension`), which
-takes effect at once and keeps both `enabled-extensions` and `disabled-extensions` right (the second wins
-over the first, so writing only `enabled-extensions` is not enough). If the Shell isn't running, or
+GNOME Shell's `org.gnome.Shell.Extensions` D-Bus interface inside the Shell (bus name `org.gnome.Shell`,
+path `/org/gnome/Shell`: `EnableExtension`, `DisableExtension`, `GetExtensionInfo`), which takes effect at
+once and keeps both `enabled-extensions` and `disabled-extensions` right (the second wins over the first,
+so writing only `enabled-extensions` is not enough). Preferences windows open through the Shell's separate
+helper (`org.gnome.Shell.Extensions` at `/org/gnome/Shell/Extensions`), which runs them outside the Shell. If the Shell isn't running, or
 doesn't know the UUID yet (an extension installed during this session is only picked up at the next
 login), the library writes the two keys itself and reports that a log-out is needed. Disabling also
 stops the module's user service and turns back on what `replaces` had turned off, unless the user has

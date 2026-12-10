@@ -4,6 +4,7 @@ for GNOME Shell and systemd. Import this before anything that touches Gio."""
 from __future__ import annotations
 
 import atexit
+import json
 import os
 import shutil
 import subprocess
@@ -57,9 +58,9 @@ def install_extension(root: Path, uuid: str, version_name: str = "1.0", *, user:
                       name: str | None = None) -> Path:
     base = root / ("data" if user else "sysdata") / "gnome-shell" / "extensions" / uuid
     base.mkdir(parents=True, exist_ok=True)
-    (base / "metadata.json").write_text(
-        '{"uuid": "%s", "name": "%s", "shell-version": ["50", "51"], "version-name": "%s"}'
-        % (uuid, name or uuid.split("@")[0], version_name))
+    meta = {"uuid": uuid, "name": name or uuid.split("@")[0], "shell-version": ["50", "51"],
+            "version-name": version_name}
+    (base / "metadata.json").write_text(json.dumps(meta))
     return base
 
 
@@ -99,7 +100,7 @@ class FakeShell:
     def login(self):
         """Scan extension folders like the Shell does at login (user folder wins)."""
         self.known.clear()
-        for base, typ in ((self.root / "data", ExtensionType.PER_USER), (self.root / "sysdata", ExtensionType.SYSTEM)):
+        for base in (self.root / "data", self.root / "sysdata"):
             d = base / "gnome-shell" / "extensions"
             if d.is_dir():
                 for ext in d.iterdir():

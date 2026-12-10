@@ -50,8 +50,11 @@ _REQUIRED_KEYS = (
     "manifest_version", "id", "name", "summary", "category", "origin", "license", "homepage", "upstream",
     "shell_versions", "settings_ui", "enabled_by_default",
 )
-_UPSTREAM_KEYS = {"repo", "tag", "branch", "ref", "tree_sha256", "paths", "variants"}
-_VARIANT_KEYS = {"tag", "ref", "tree_sha256", "version", "paths"}
+# Fields tools/vendor.py reads and writes: tag_pattern finds new releases ({major} stands for a GNOME major in
+# variant modules), exclude lists upstream files not vendored, license_file/license_sha256 flag license changes.
+_UPSTREAM_KEYS = {"repo", "tag", "branch", "ref", "tree_sha256", "paths", "variants", "tag_pattern", "exclude",
+                  "license_file", "license_sha256"}
+_VARIANT_KEYS = {"tag", "branch", "ref", "tree_sha256", "version", "paths", "exclude", "license_file", "license_sha256"}
 # Keys the build adds to each module in registry.json.
 _REGISTRY_ONLY_KEYS = {"module_dir"}
 
@@ -90,6 +93,35 @@ def _is_icon_file(v) -> bool:
 
 def _is_icon_name(v) -> bool:
     return isinstance(v, str) and bool(_ICON_NAME_RE.match(v)) and not v.endswith((".svg", ".png"))
+
+
+def _is_glob(v) -> bool:
+    """A relative glob such as "screenshots/*" or "**/*.png": no absolute paths, no "..", no NUL."""
+    if not _is_str(v) or v.startswith("/") or "\\" in v:
+        return False
+    return all(part not in ("", ".", "..") for part in v.split("/"))
+
+
+def _is_tag_pattern(v) -> bool:
+    if not _is_str(v, max_len=200):
+        return False
+    try:
+        re.compile(v.replace("{major}", "50"))
+    except re.error:
+        return False
+    return True
+
+
+def _check_vendor_fields(obj: dict, where: str, p: list[str]) -> None:
+    if "exclude" in obj and not _str_list(obj["exclude"], _is_glob):
+        p.append(f"{where}.exclude must be a list of distinct relative paths or globs")
+    if "license_file" in obj and not _is_rel_path(obj["license_file"]):
+        p.append(f"{where}.license_file must be a relative path")
+    lic = obj.get("license_sha256")
+    if "license_sha256" in obj and not (isinstance(lic, str) and _SHA256_RE.match(lic)):
+        p.append(f"{where}.license_sha256 must be 64 lowercase hex characters")
+    if "branch" in obj and not _is_str(obj["branch"]):
+        p.append(f"{where}.branch must be a non-empty string")
 
 
 def _str_list(v, check) -> bool:
@@ -147,7 +179,6 @@ def validate_manifest(data, *, dir_name: str | None = None, supported_shells=SUP
 
     # --- upstream -----------------------------------------------------------------------------------------
     up = data.get("upstream")
-    has_variants = False
     if "upstream" in data:
         if not isinstance(up, dict):
             p.append("upstream must be an object")
@@ -156,14 +187,15 @@ def validate_manifest(data, *, dir_name: str | None = None, supported_shells=SUP
                 p.append(f"unknown field upstream.{key}")
             if not _is_https(up.get("repo")):
                 p.append("upstream.repo must be an https:// URL")
-            for key in ("tag", "branch"):
-                if key in up and not _is_str(up[key]):
-                    p.append(f"upstream.{key} must be a non-empty string")
+            if "tag" in up and not _is_str(up["tag"]):
+                p.append("upstream.tag must be a non-empty string")
+            _check_vendor_fields(up, "upstream", p)
+            if "tag_pattern" in up and not _is_tag_pattern(up["tag_pattern"]):
+                p.append("upstream.tag_pattern must be a valid regular expression ({major} allowed)")
             if "paths" in up and not _str_list(up["paths"], _is_rel_path):
                 p.append("upstream.paths must be a list of distinct relative paths")
             variants = up.get("variants")
             if "variants" in up:
-                has_variants = True
                 if not isinstance(variants, dict) or not variants:
                     p.append("upstream.variants must be a non-empty object keyed by GNOME major")
                 else:
@@ -184,6 +216,7 @@ def validate_manifest(data, *, dir_name: str | None = None, supported_shells=SUP
                             p.append(f"{where}.version is required")
                         if "tag" in var and not _is_str(var["tag"]):
                             p.append(f"{where}.tag must be a non-empty string")
+                        _check_vendor_fields(var, where, p)
                         if "paths" in var and not _str_list(var["paths"], _is_rel_path):
                             p.append(f"{where}.paths must be a list of distinct relative paths")
                     for major in supported_shells:
@@ -287,7 +320,8 @@ def validate_manifest(data, *, dir_name: str | None = None, supported_shells=SUP
                         if not _is_rel_path(f["src"]):
                             p.append(f"defaults.files[{i}].src must be a relative path inside the module folder")
                         if not _is_rel_path(f["dest"]):
-                            p.append(f"defaults.files[{i}].dest must be a relative path inside the user's config folder")
+                            p.append(f"defaults.files[{i}].dest must be a relative path inside the user's "
+                                     "config folder")
                         dests.append(f["dest"])
                     if len(set(dests)) != len(dests):
                         p.append("defaults.files has two entries with the same dest")
@@ -353,7 +387,7 @@ def resolve_variant(data: dict, shell_major: str) -> dict:
         if shell_major not in variants:
             raise RegistryError(f"module {data.get('id')!r} has no variant for GNOME {shell_major}")
         var = variants[shell_major]
-        for key in ("tag", "ref", "tree_sha256", "paths"):
+        for key in ("tag", "branch", "ref", "tree_sha256", "paths", "exclude", "license_file", "license_sha256"):
             if key in var:
                 up[key] = var[key]
         out["version"] = var["version"]
@@ -443,7 +477,7 @@ class Module:
         return d
 
     @classmethod
-    def from_dict(cls, data: dict, module_dir: Path) -> "Module":
+    def from_dict(cls, data: dict, module_dir: Path) -> Module:
         ext = data.get("extension")
         app = data.get("app")
         svc = data.get("service")
