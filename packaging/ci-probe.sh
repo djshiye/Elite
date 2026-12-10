@@ -12,18 +12,27 @@ for d in /usr/share/gnome-shell/extensions/*/; do
 done
 echo "extensions installed: $n"
 [ "$n" -ge 8 ]
-# Every typelib an installed extension imports (gi://Name) must be present: Spawn needs GMenu.
-for ns in $(grep -rhoE "gi://[A-Za-z0-9]+" /usr/share/gnome-shell/extensions/ | sort -u | cut -d/ -f3); do
-    case "$ns" in Meta|Shell|St|Clutter|Cogl|Mtk|Gvc|Mtk*) continue ;; esac  # gnome-shell's private ones
-    ls /usr/lib*/girepository-1.0/"$ns"-*.typelib /usr/lib/*/girepository-1.0/"$ns"-*.typelib >/dev/null 2>&1 \
-        || ls /usr/lib*/gnome-shell/"$ns"-*.typelib /usr/lib/*/gnome-shell/"$ns"-*.typelib /usr/lib*/mutter-*/"$ns"-*.typelib /usr/lib/*/mutter-*/"$ns"-*.typelib >/dev/null 2>&1 \
-        || { echo "missing typelib for gi://$ns" >&2; exit 1; }
-done
-echo "ok: every gi:// import has its typelib"
-# Every PySide6 module the installed Python code imports must load (Wheelguard needs QtDBus).
+# The files Elite installed, from the package manager.
 if command -v rpm >/dev/null 2>&1 && rpm -q elite >/dev/null 2>&1; then files="$(rpm -ql elite)"
 elif command -v dpkg >/dev/null 2>&1 && dpkg -s elite >/dev/null 2>&1; then files="$(dpkg -L elite)"
 else files="$(pacman -Qlq elite)"; fi
+# Every typelib Elite's own extensions import (gi://Name) must be present: Spawn needs GMenu.
+# Only Elite's extensions: the system's own ones may import optional typelibs.
+has_typelib() {
+    for f in /usr/lib*/girepository-1.0/"$1"-*.typelib /usr/lib/*/girepository-1.0/"$1"-*.typelib \
+             /usr/lib*/gnome-shell/"$1"-*.typelib /usr/lib/*/gnome-shell/"$1"-*.typelib \
+             /usr/lib*/mutter-*/"$1"-*.typelib /usr/lib/*/mutter-*/"$1"-*.typelib; do
+        [ -e "$f" ] && return 0
+    done
+    return 1
+}
+ext_js="$(echo "$files" | grep -E '^/usr/share/gnome-shell/extensions/.+\.js$' || :)"
+for ns in $(echo "$ext_js" | xargs grep -hoE "gi://[A-Za-z0-9]+" 2>/dev/null | sort -u | cut -d/ -f3); do
+    case "$ns" in Meta|Shell|St|Clutter|Cogl|Mtk|Gvc) continue ;; esac  # gnome-shell's private ones
+    has_typelib "$ns" || { echo "missing typelib for gi://$ns" >&2; exit 1; }
+done
+echo "ok: every gi:// import has its typelib"
+# Every PySide6 module the installed Python code imports must load (Wheelguard needs QtDBus).
 mods="$(echo "$files" | grep -E '\.py$' | xargs grep -hoE 'PySide6\.Qt[A-Za-z0-9]+' 2>/dev/null | sort -u)"
 for m in $mods; do
     QT_QPA_PLATFORM=offscreen python3 -c "import $m" || { echo "cannot import $m" >&2; exit 1; }

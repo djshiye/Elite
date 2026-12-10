@@ -39,6 +39,34 @@ BuildRequires:  hicolor-icon-theme
 BuildRequires:  polkit
 BuildRequires:  systemd
 
+# Elite replaces Dino's standalone packages of its nine parts, and the distro's own packages of
+# the third-party ones, in the same transaction: never two copies of one extension. The
+# Obsoletes are unversioned so a newer standalone build cannot come back while Elite is in.
+Obsoletes:      fedora-glass
+Obsoletes:      liquid-glass
+Obsoletes:      trayicons
+Obsoletes:      clipperino
+Obsoletes:      clipped
+Obsoletes:      spawn
+Obsoletes:      gnome-shell-extension-spawn
+Obsoletes:      wheelguard
+Obsoletes:      gnome-shell-extension-dash-to-panel
+Obsoletes:      gnome-shell-extension-just-perfection
+Obsoletes:      gnome-shell-extension-extension-list
+Obsoletes:      gnome-shell-extension-deja-window
+Provides:       fedora-glass
+Provides:       liquid-glass
+Provides:       trayicons
+Provides:       clipperino
+Provides:       clipped
+Provides:       spawn
+Provides:       gnome-shell-extension-spawn
+Provides:       wheelguard
+Provides:       gnome-shell-extension-dash-to-panel
+Provides:       gnome-shell-extension-just-perfection
+Provides:       gnome-shell-extension-extension-list
+Provides:       gnome-shell-extension-deja-window
+
 # No upper bound on GNOME: it would hold back a Fedora upgrade. A new GNOME major gets a
 # rebuild (Extension List), and `elite` warns about an extension built for an older one.
 Requires:       gnome-shell >= %{shell_major}

@@ -16,6 +16,13 @@ depends=('gnome-shell>=@SHELL@' 'glib2' 'dconf' 'python' 'python-gobject' 'gtk4'
 makedepends=('python' 'glib2' 'glib2-devel' 'gettext' 'meson' 'ninja' 'sassc')
 optdepends=('kvantum: Fedora Glass for Qt Widgets apps'
             'adw-gtk-theme: Fedora Glass for every GTK 3 detail')
+# Elite replaces Dino's standalone Arch packages (Fedora Glass, Tray Icons) and the separate
+# packages of the third-party extensions: never two copies of one extension. Only names that
+# exist as those packages, so nothing unrelated is ever removed.
+_parts=('fedora-glass' 'trayicons' 'gnome-shell-extension-dash-to-panel' 'gnome-shell-extension-just-perfection-desktop' 'gnome-shell-extension-extension-list' 'gnome-shell-extension-deja-window')
+conflicts=("${_parts[@]}")
+replaces=("${_parts[@]}")
+provides=("${_parts[@]}")
 backup=('etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop')
 options=('!debug' '!strip')
 install=elite.install
