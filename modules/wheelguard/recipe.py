@@ -62,6 +62,25 @@ def install(src: Path, destdir: Path, shell: int, prefix: str = "/usr") -> None:
     _put(aux / f"{APP_ID}.svg", root / f"share/icons/hicolor/scalable/apps/{APP_ID}.svg", 0o644)
     _put(aux / f"{APP_ID}.metainfo.xml", root / f"share/metainfo/{APP_ID}.metainfo.xml", 0o644)
     _put(src / "LICENSE", root / "share/licenses/wheelguard/LICENSE", 0o644)
+    _install_hooks("wheelguard", Path(__file__).resolve().parent, destdir)
+
+
+def _install_hooks(name: str, here: Path, destdir: Path) -> None:
+    """Package-time steps, run by Elite's hook runner (/usr/lib/elite/elite-hooks PHASE)
+    from the RPM, .deb and Arch scripts alike. One script serves install and upgrade; the
+    upgrade copy says which it is in ELITE_HOOK_PHASE."""
+    hooks = destdir / "usr/lib/elite/hooks"
+    post = (here / "hooks/post-install").read_text()
+    files = {
+        "post-install.d": post,
+        "post-upgrade.d": post.replace("\n", "\nELITE_HOOK_PHASE=post-upgrade\n", 1),
+        "pre-remove.d": (here / "hooks/pre-remove").read_text(),
+    }
+    for phase, text in files.items():
+        target = hooks / phase / f"50-{name}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+        target.chmod(0o755)
 
 
 def version(src: Path) -> str:

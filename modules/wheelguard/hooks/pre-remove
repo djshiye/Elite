@@ -1,0 +1,16 @@
+#!/bin/sh
+# Wheelguard, before Elite is removed (never on an upgrade). Every step may fail without
+# failing the removal.
+
+# Off for future logins, and stopped for everyone logged in now.
+systemctl --global disable wheelguard.service >/dev/null 2>&1 || :
+for unit in $(systemctl list-units 'user@*.service' --state=running --no-legend --plain 2>/dev/null | cut -d' ' -f1); do
+    uid=${unit#user@}; uid=${uid%%.service}
+    user=$(id -nu "$uid" 2>/dev/null) || continue
+    systemctl --user -M "$user@" stop wheelguard.service >/dev/null 2>&1 || :
+done
+
+# Take back the access people gave with "Allow this mouse".
+rm -f /etc/udev/rules.d/71-wheelguard-allowed-mice.rules || :
+udevadm control --reload >/dev/null 2>&1 || :
+exit 0
