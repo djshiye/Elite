@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "id": "late",
+  "name": "Elite Late",
+  "summary": "Real-shell test module.",
+  "category": "panel",
+  "origin": "own",
+  "license": "Apache-2.0",
+  "homepage": "https://example.org",
+  "version": "1.0",
+  "upstream": {
+    "repo": "https://example.org/x.git",
+    "ref": "0123456789abcdef0123456789abcdef01234567",
+    "tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "elite-late@example.org",
+    "schemas": [],
+    "prefs": false
+  },
+  "settings_ui": "none",
+  "enabled_by_default": false
+}

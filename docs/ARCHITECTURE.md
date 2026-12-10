@@ -315,7 +315,20 @@ mgr.health()                             # [Issue(severity, module_id, code, mes
 mgr.watch(callback)                      # callback(uuid) on ExtensionStateChanged
 ```
 
-## 10. Security
+## 10. Testing
+
+- `python3 -m unittest discover -s tests/core -t tests/core`: the core's unit tests. They run the real
+  D-Bus code against stand-ins for GNOME Shell and PackageKit on a private bus, and GSettings with the
+  memory backend, so they need only `python3-gi`, `dbus-daemon` and `glib-compile-schemas`.
+- `tests/smoke/core-e2e/run.sh`: the `elite` command against a real, headless GNOME Shell in a disposable
+  container: turning modules on and off, turning clashing extensions off and back on, error and
+  out-of-date reporting, "starts at next login", the preferences window, reset to Elite's defaults, and
+  first-login setup and undo. Passes on GNOME 46 and 50.1.
+- `tests/smoke/headless-shell.sh`: the four third-party extensions start without errors and their
+  settings windows open.
+- `python3 -I tools/registry.py --check`: every manifest is valid for every supported GNOME major.
+
+## 11. Security
 
 - **Signed packages only.** Code reaches a machine only through the signed Elite package repository.
   Elite never downloads extensions, never uses extensions.gnome.org's install call, and never writes code
@@ -332,7 +345,7 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
 - **Small local state.** `~/.local/state/elite/state.json` (mode 0600, folder 0700) holds only module
   ids, Elite versions and the UUIDs Elite turned off. It is written atomically.
 
-## 11. Licensing
+## 12. Licensing
 
 Elite's own code (core, app, tools) is Apache-2.0. Each module keeps its own license (Dash to Panel
 GPL-2.0-or-later, Just Perfection GPL-3.0-only, Extension List and Deja Window GPL-3.0-or-later, Dino's
@@ -341,7 +354,7 @@ GSettings; Elite never imports or links their code. Packages list every license,
 `THIRD-PARTY-NOTICES.md` names each module's source and license. If Elite ever needs to change a module's
 code, the change is a patch under that module's license, kept in `vendor/<id>/`, and sent upstream.
 
-## 12. Who builds what
+## 13. Who builds what
 
 | Area | Owner (project thread) |
 | --- | --- |

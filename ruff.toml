@@ -8,3 +8,5 @@ select = ["E", "F", "W", "B", "UP", "I", "PLW1510"]
 [lint.per-file-ignores]
 # Test helpers must set up the environment before importing gi and elite.
 "tests/core/*" = ["E402", "I001"]
+# The end-to-end check sets up its environment before importing gi and elite.
+"tests/smoke/*" = ["E402", "I001"]
