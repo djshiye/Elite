@@ -85,7 +85,7 @@ class CommittedDefaults(unittest.TestCase):
     def test_no_state_keys_in_committed_defaults(self):
         denied = set().union(*imp.DROP_KEYS.values())
         for ini in ROOT.glob("modules/*/defaults.ini"):
-            for path, keys in dfl.read_defaults_ini(ini.read_text()).items():
+            for keys in dfl.read_defaults_ini(ini.read_text()).values():
                 self.assertFalse(denied & set(keys), f"{ini}: {denied & set(keys)}")
 
     def test_every_defaults_ini_parses(self):
