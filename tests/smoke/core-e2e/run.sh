@@ -18,8 +18,20 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 WORK=/tmp/elite-e2e
 E=/usr/share/gnome-shell/extensions
-MAJOR="$(gnome-shell --version | sed 's/[^0-9]*\([0-9]*\).*/\1/')"
-echo "GNOME Shell $(gnome-shell --version | awk '{print $3}')"
+FULL="$(gnome-shell --version | awk '{print $3}')"
+MAJOR="${FULL%%.*}"
+echo "GNOME Shell $FULL"
+case "$MAJOR" in ''|*[!0-9]*) echo "Could not read the GNOME Shell version ($FULL)." >&2; exit 1 ;; esac
+# CI names the GNOME release each job is for, so a job never passes while testing another one.
+if [ -n "${ELITE_EXPECT_GNOME:-}" ] && [ "$MAJOR" != "$ELITE_EXPECT_GNOME" ]; then
+  echo "This job is for GNOME $ELITE_EXPECT_GNOME, but the system has GNOME Shell $FULL." >&2
+  exit 1
+fi
+# The test extensions declare the major and major.minor: GNOME Shell does not count a pre-release
+# such as "51.beta" as "51", and the test should still run there.
+MM="$(echo "$FULL" | cut -d. -f1-2)"
+VERSIONS="\"$MAJOR\""
+[ "$MM" = "$MAJOR" ] || VERSIONS="$VERSIONS, \"$MM\""
 
 rm -rf "$WORK" && mkdir -p "$WORK"
 id elitetest >/dev/null 2>&1 || useradd -m -s /bin/bash elitetest
@@ -31,10 +43,10 @@ mk() {  # uuid shell-versions enable-body name
   printf '%s\n' "import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';" \
     "export default class T extends Extension {" "  enable() { $3 }" "  disable() { this._s = null; }" "}" > "$E/$1/extension.js"
 }
-mk elite-real@example.org "\"$MAJOR\"" 'this._s = this.getSettings();' "Elite Real"
-mk elite-broken@example.org "\"$MAJOR\"" 'throw new Error("broken on purpose");' "Elite Broken"
+mk elite-real@example.org "$VERSIONS" 'this._s = this.getSettings();' "Elite Real"
+mk elite-broken@example.org "$VERSIONS" 'throw new Error("broken on purpose");' "Elite Broken"
 mk elite-old@example.org '"40"' 'this._s = 1;' "Elite Old"
-mk elite-clash@example.org "\"$MAJOR\"" 'this._s = 1;' "Elite Clash"
+mk elite-clash@example.org "$VERSIONS" 'this._s = 1;' "Elite Clash"
 cat > "$E/elite-real@example.org/prefs.js" <<'JS'
 import Adw from 'gi://Adw';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
@@ -44,8 +56,8 @@ export default class P extends ExtensionPreferences {
 JS
 # Installed after login by the check, to test "starts at the next login": an empty folder now.
 rm -rf "$E/elite-late@example.org" && install -d -o elitetest "$E/elite-late@example.org"
-printf '{"uuid": "elite-late@example.org", "name": "Elite Late", "description": "x", "shell-version": ["%s"], "version-name": "1.0"}\n' \
-  "$MAJOR" > "$WORK/late-metadata.json"
+printf '{"uuid": "elite-late@example.org", "name": "Elite Late", "description": "x", "shell-version": [%s], "version-name": "1.0"}\n' \
+  "$VERSIONS" > "$WORK/late-metadata.json"
 printf '%s\n' "import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';" \
   "export default class T extends Extension { enable() {} disable() {} }" > "$WORK/late-extension.js"
 
