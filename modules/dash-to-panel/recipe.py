@@ -8,6 +8,8 @@ from pathlib import Path
 
 import elite_build as eb
 
+TOOLS = ['glib-compile-schemas', 'msgfmt']
+
 UUID = "dash-to-panel@jderose9.github.com"
 MANIFEST = json.loads((Path(__file__).parent / "module.json").read_text())
 

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import elite_build as eb
 
+TOOLS = ['meson', 'ninja', 'sassc', 'msgfmt', 'glib-compile-schemas']
+
 UUID = "extension-list@tu.berry"
 
 
