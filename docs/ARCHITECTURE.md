@@ -282,8 +282,10 @@ publishes them to the Elite repository (GitHub Pages), as Dino's other projects 
 `pacman -Syu`, or GNOME Software). `elite update --check` asks PackageKit whether a newer `elite` is
 available (read-only, no password). `elite update` asks PackageKit to install it, which shows GNOME's
 own password prompt. On Arch, where PackageKit is not the norm and partial upgrades are unsupported,
-both report the command to run (`sudo pacman -Syu`). After an update, GNOME Shell keeps running the old
-extension code until the user logs out; `elite status` and the app say so.
+both report the command to run (`sudo pacman -Syu`). An Elite installed from a package file rather than
+from the repository (PackageKit reports apt's `local` or dnf's `@commandline` origin; on Arch, `pacman -Qm`
+lists it) can't receive updates, so both say exactly that instead of "up to date". After an update, GNOME
+Shell keeps running the old extension code until the user logs out; `elite status` and the app say so.
 
 ## 9. The `elite` command and library
 

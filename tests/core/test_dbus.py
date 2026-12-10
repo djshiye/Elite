@@ -8,6 +8,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from helpers import REPO  # noqa: F401  (environment first)
 
@@ -130,6 +131,32 @@ class DBus(unittest.TestCase):
         self.assertIn(["SetHints", [["interactive=true"]]], mine)
         self.assertEqual(mine[-1], ["UpdatePackages", [updates.PK_TRANSACTION_FLAG_ONLY_TRUSTED,
                                                        ["elite;0.2.0-1.fc45;noarch;elite"]]])
+
+    def test_installed_from_a_file_is_not_called_up_to_date(self):
+        # apt reports a package installed from a file as "manual:local": no repository, so no updates can come.
+        pk = updates.PackageKit(self.conn)
+        with mock.patch.object(updates, "PACKAGE_NAMES", ("elite-from-file",)):
+            self.assertIs(pk.elite_from_repository(), False)
+            info = updates.check(packagekit=pk, family="debian")
+            self.assertEqual((info.method, info.update_available, info.command), ("file", None, None))
+            self.assertEqual(info.message, updates.FROM_FILE)
+            before = len([c for c in self.calls() if c[0] == "UpdatePackages"])
+            result = updates.apply(packagekit=pk, family="debian")
+            self.assertEqual((result.method, result.update_available, result.message),
+                             ("file", None, updates.FROM_FILE))
+            self.assertEqual(len([c for c in self.calls() if c[0] == "UpdatePackages"]), before)
+
+    def test_from_a_repository_with_nothing_new_is_up_to_date(self):
+        pk = updates.PackageKit(self.conn)
+        with mock.patch.object(updates, "PACKAGE_NAMES", ("elite-in-repo",)):
+            self.assertIs(pk.elite_from_repository(), True)
+            info = updates.check(packagekit=pk, family="debian")
+            self.assertEqual((info.method, info.update_available, info.message),
+                             ("packagekit", False, "Elite is up to date."))
+        # A package PackageKit doesn't know at all: it can't say, so the plain answer stands.
+        with mock.patch.object(updates, "PACKAGE_NAMES", ("not-a-package",)):
+            self.assertIsNone(pk.elite_from_repository())
+            self.assertIs(updates.check(packagekit=pk, family="debian").update_available, False)
 
     def test_packagekit_refuses_untrusted(self):
         pk = updates.PackageKit(self.conn)

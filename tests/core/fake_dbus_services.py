@@ -47,6 +47,7 @@ TX_XML = """
   <interface name="org.freedesktop.PackageKit.Transaction">
     <method name="SetHints"><arg type="as" direction="in"/></method>
     <method name="GetUpdates"><arg type="t" direction="in"/></method>
+    <method name="Resolve"><arg type="t" direction="in"/><arg type="as" direction="in"/></method>
     <method name="UpdatePackages"><arg type="t" direction="in"/><arg type="as" direction="in"/></method>
     <signal name="Package"><arg type="u"/><arg type="s"/><arg type="s"/></signal>
     <signal name="ErrorCode"><arg type="u"/><arg type="s"/></signal>
@@ -116,6 +117,13 @@ def shell_set(conn, sender, path, iface, name, value):
 
 tx_count = [0]
 TRUSTED = 1 << 1
+# What Resolve reports per package name, as PackageKit's backends write it: Elite from a repository (dnf),
+# installed from a file (apt's "manual:local"), and from a repository with no update waiting (apt).
+RESOLVE = {
+    "elite": "elite;0.1.0-1.fc45;noarch;installed:elite",
+    "elite-from-file": "elite-from-file;0.1.0-1;all;manual:local",
+    "elite-in-repo": "elite-in-repo;0.1.0-1;all;manual:elite-stable-",
+}
 
 
 def pk_method(conn, sender, path, iface, method, params, inv):
@@ -138,6 +146,11 @@ def tx_method(conn, sender, path, iface, method, params, inv):
         if method == "GetUpdates":
             sig("Package", "(uss)", (2, "kernel;6.20.1-200.fc45;x86_64;updates", "Kernel"))
             sig("Package", "(uss)", (2, "elite;0.2.0-1.fc45;noarch;elite", "Elite"))
+            sig("Finished", "(uu)", (1, 10))
+        elif method == "Resolve":
+            for name in args[1]:
+                if name in RESOLVE:
+                    sig("Package", "(uss)", (1, RESOLVE[name], name))
             sig("Finished", "(uu)", (1, 10))
         elif method == "UpdatePackages":
             flags, ids = args
