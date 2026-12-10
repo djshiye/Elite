@@ -86,3 +86,15 @@ def test_json_store_refuses_damaged_or_linked_files(tmp_path):
     link.symlink_to(target)
     s = JsonStore(str(link), KEYS)
     assert not s.available
+
+
+def test_bookkeeping_writes_are_not_changes(gstore):
+    """Extensions write keys back with their default value, and write their own hidden state keys."""
+    gstore.settings.set_value("icon-size", gstore.settings.get_default_value("icon-size"))
+    gstore.settings.set_boolean("internal", True)          # hidden: internal bookkeeping
+    gstore.settings.set_int("old-size", 5)                 # hidden: deprecated
+    assert gstore.changed_keys() == []
+    assert gstore.is_default("icon-size")
+    gstore.settings.reset("icon-size")
+    gstore.settings.reset("internal")
+    gstore.settings.reset("old-size")

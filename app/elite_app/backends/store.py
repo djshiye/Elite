@@ -254,8 +254,11 @@ class GSettingsStore(Store):
         self.settings.reset(key)
 
     def is_default(self, key):
-        # Elite's defaults are schema overrides, so any user value is a change from them.
-        return self.settings.get_user_value(key) is None
+        # Elite's defaults are schema overrides, so the schema default is the Elite default. Extensions
+        # often write a key back with the value it already had (Dash to Panel on first start, its prefs
+        # window on opening): a user value equal to the default is not a change.
+        user = self.settings.get_user_value(key)
+        return user is None or user.equal(self.settings.get_default_value(key))
 
     def default_text(self, key) -> str:
         return self.settings.get_default_value(key).print_(False)
