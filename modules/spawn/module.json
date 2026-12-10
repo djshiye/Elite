@@ -1,0 +1,37 @@
+{
+  "manifest_version": 1,
+  "id": "spawn",
+  "name": "Spawn",
+  "summary": "A fast, tidy app menu with search that answers back. Replaces ArcMenu and brings its setup over in one click.",
+  "category": "panel",
+  "origin": "own",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://github.com/djshiye/spawn",
+  "icon": "view-app-grid-symbolic",
+  "version": "1.8.0",
+  "upstream": {
+    "repo": "https://github.com/djshiye/spawn",
+    "branch": "main",
+    "ref": "eeff2b951abe596f6212f4b2b7d0f938a5d59ccc",
+    "tree_sha256": "8fc337972453421a2d109882c0011fc4fa6d19ef0897b7eb2cb20437a6bed8ee"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "spawn@djshiye.github.io",
+    "schemas": [
+      "build/schemas/org.gnome.shell.extensions.spawn.gschema.xml"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "defaults": {
+    "dconf": "defaults.ini"
+  },
+  "enabled_by_default": true,
+  "replaces": [
+    "arcmenu@arcmenu.com"
+  ]
+}

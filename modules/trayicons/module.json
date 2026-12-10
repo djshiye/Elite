@@ -1,0 +1,38 @@
+{
+  "manifest_version": 1,
+  "id": "trayicons",
+  "name": "Tray Icons",
+  "summary": "App status icons and legacy tray icons in the top bar, with hide, reorder and an overflow drawer.",
+  "category": "panel",
+  "origin": "own",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://github.com/djshiye/trayicons",
+  "icon": "trayicons",
+  "version": "1.3",
+  "upstream": {
+    "repo": "https://github.com/djshiye/trayicons",
+    "branch": "main",
+    "ref": "59d771b816044aeaeaf2f162367e9ba6013f4ac2f0edf720879dcb6e6043dc26",
+    "tree_sha256": "2f67cab1dad67761f0b09cf57ca03781c409a609ba568763213e0c97a86f4b61"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "trayicons@djshiye.github.io",
+    "schemas": [
+      "trayicons@djshiye.github.io/schemas/org.gnome.shell.extensions.trayicons.gschema.xml"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "defaults": {
+    "dconf": "defaults.ini"
+  },
+  "enabled_by_default": true,
+  "replaces": [
+    "appindicatorsupport@rgcjonas.gmail.com",
+    "ubuntu-appindicators@ubuntu.com"
+  ]
+}
