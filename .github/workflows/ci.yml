@@ -102,6 +102,8 @@ jobs:
             gnome-shell gnome-shell-extension-prefs gnome-shell-extension-ubuntu-dock python3-gi \
             python3-dbusmock dbus dbus-user-session libglib2.0-bin dconf-service procps
       - name: End-to-end
+        env:
+          ELITE_EXPECT_GNOME: ${{ matrix.gnome }}  # stops at once if the image has another GNOME
         run: bash tests/smoke/core-e2e/run.sh
 
   # Skipped for draft pull requests: the package builds are the slow part, and a draft is
