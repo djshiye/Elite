@@ -1,0 +1,34 @@
+#!/bin/sh
+# Stands in front of one of Fedora Glass's root helpers in /usr/libexec (the real one is in
+# /usr/lib/elite/guarded/). When Elite replaces a standalone fedora-glass package, that old
+# package's removal script runs in the same transaction and calls these helpers to put every
+# user's original look back and switch the glass login screen off. Elite has taken over, so
+# in that one case the undo steps do nothing. Everything else (the app, Elite's own hooks,
+# Elite's own removal) reaches the real helper unchanged.
+set -u
+name="$(basename "$0")"
+real="/usr/lib/elite/guarded/$name"
+[ -x "$real" ] || { echo "elite: $real is missing" >&2; exit 1; }
+
+# Elite's own package hooks set this; its own removal must undo for real.
+if [ -z "${ELITE_HOOK_PHASE:-}" ]; then
+    # Called from a package manager's transaction? Walk up the process tree.
+    pid=$PPID in_pm=0 n=0
+    while [ "${pid:-0}" -gt 1 ] && [ $n -lt 32 ]; do
+        case "$(cat "/proc/$pid/comm" 2>/dev/null)" in
+            rpm|dnf|dnf5|dnf-3|yum|dpkg|apt|apt-get|aptitude|unattended-upgr|packagekitd|rpm-ostree) in_pm=1; break ;;
+        esac
+        pid="$(sed -n 's/^PPid:[[:space:]]*//p' "/proc/$pid/status" 2>/dev/null)"
+        n=$((n+1))
+    done
+    if [ "$in_pm" = 1 ]; then
+        # The undo steps of an old fedora-glass package: skip them (Elite carries on).
+        case "$name ${1:-}" in
+            "fedora-glass-undo-for-users "*|"fedora-glass-stop-watchers "*|\
+            "liquid-glass-login-screen undo"|"fedora-glass-login off")
+                echo "elite: kept your Fedora Glass look ($name ${1:-} skipped: Elite has taken over)" >&2
+                exit 0 ;;
+        esac
+    fi
+fi
+exec "$real" "$@"

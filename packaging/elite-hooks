@@ -1,0 +1,23 @@
+#!/bin/sh
+# Runs the package hooks of Elite's modules: /usr/lib/elite/elite-hooks PHASE
+#
+# PHASE is post-install, post-upgrade or pre-remove (removal only, never on an upgrade).
+# The RPM, .deb and Arch package all call this from their install scripts, so a module's
+# hooks (Wheelguard's udev reload and user service, Fedora Glass's watcher, login screen and
+# undo-for-users steps) are written once, in /usr/lib/elite/hooks/PHASE.d/, by the module's
+# own install step. Each runs as root in name order. A failing hook is reported and the
+# others still run: a package install or removal never fails because of one module.
+set -u
+phase="${1:-}"
+case "$phase" in post-install|post-upgrade|pre-remove) ;; *)
+    echo "usage: elite-hooks post-install|post-upgrade|pre-remove" >&2; exit 2 ;; esac
+dir="/usr/lib/elite/hooks/$phase.d"
+[ -d "$dir" ] || exit 0
+for h in "$dir"/*; do
+    [ -f "$h" ] && [ -x "$h" ] && ! [ -L "$h" ] || continue
+    # Only root-owned hooks that nobody else can change: they run as root.
+    [ "$(stat -c '%u' "$h")" = 0 ] || { echo "elite: skipped $h (not owned by root)" >&2; continue; }
+    case "$(stat -c '%A' "$h")" in ?????w????|????????w?) echo "elite: skipped $h (writable by others)" >&2; continue ;; esac
+    ELITE_HOOK_PHASE="$phase" "$h" || echo "elite: the $phase step $(basename "$h") failed; the rest went on" >&2
+done
+exit 0

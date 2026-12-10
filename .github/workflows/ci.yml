@@ -1,0 +1,118 @@
+# Checks on pull requests and pushes to main. One small job runs the unit tests and lints the
+# scripts; then the three packages are built in parallel (packages.yml). Installing each
+# package into a clean Fedora, Ubuntu and Arch (the slow part) only happens when packaging or
+# defaults changed, and on every release.
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces the run before it; pushes to main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      install_test: ${{ steps.changed.outputs.install_test }}
+      core_e2e: ${{ steps.changed.outputs.core_e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Test tools
+        # ruff runs through pipx (on the runner), pinned below; bump on purpose.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-gi dbus libglib2.0-bin
+
+      - name: Unit tests (defaults and packaging, then the core library)
+        run: |
+          python3 -I -m unittest discover -s tests -v
+          if [ -d tests/core ]; then /usr/bin/python3 -m unittest discover -s tests/core -t tests/core; fi
+
+      - name: Lint (ruff) and module manifests
+        run: |
+          pipx run ruff==0.17.6 check core tools tests
+          if [ -f tools/registry.py ]; then python3 -I tools/registry.py --check; fi
+
+      - name: Scripts parse and pass shellcheck
+        run: |
+          for f in install.sh packaging/*.sh packaging/elite-hooks packaging/deb/*.sh packaging/deb/postinst packaging/deb/prerm packaging/arch/*.sh packaging/arch/elite.install packaging/arch/PKGBUILD; do bash -n "$f"; done
+          shellcheck -S warning -s sh install.sh packaging/*.sh packaging/elite-hooks packaging/deb/*.sh packaging/deb/postinst packaging/deb/prerm packaging/arch/*.sh
+          python3 -I -m py_compile packaging/make-override.py tools/import-defaults.py core/elite/defaults.py
+          sh packaging/version.sh
+
+      - name: Does this change need the install tests?
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ -z "$BASE" ] || ! git cat-file -e "$BASE" 2>/dev/null; then
+            echo "install_test=true" >> "$GITHUB_OUTPUT"; echo "core_e2e=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed="$(git diff --name-only "$BASE" HEAD)"
+          if echo "$changed" | grep -qE '^(packaging/|install\.sh|VERSION|modules/[^/]+/(defaults|module\.json)|\.github/workflows/)'; then
+            echo "install_test=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "install_test=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$changed" | grep -qE '^(core/|tools/|schema/|tests/|\.github/workflows/ci\.yml)'; then
+            echo "core_e2e=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "core_e2e=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The core against a real headless GNOME Shell, on GNOME 50 and 51. Only when the core, tools,
+  # schema or tests changed, and not on drafts.
+  core-e2e:
+    needs: checks
+    if: needs.checks.outputs.core_e2e == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - gnome: "50"
+            image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db  # pinned; bump on purpose
+          - gnome: "51"
+            image: ubuntu:26.10  # TODO pin by digest once the first run has pulled it
+    container: ${{ matrix.image }}
+    name: core-e2e (GNOME ${{ matrix.gnome }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Packages (the list at the top of run.sh)
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            gnome-shell gnome-shell-extension-prefs gnome-shell-extension-ubuntu-dock python3-gi \
+            python3-dbusmock dbus dbus-user-session libglib2.0-bin dconf-service procps
+      - name: End-to-end
+        env:
+          ELITE_EXPECT_GNOME: ${{ matrix.gnome }}  # stops at once if the image has another GNOME
+        run: bash tests/smoke/core-e2e/run.sh
+
+  # Skipped for draft pull requests: the package builds are the slow part, and a draft is
+  # still changing. Marking it ready for review runs them.
+  packages:
+    needs: checks
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    uses: ./.github/workflows/packages.yml
+    with:
+      install_test: ${{ needs.checks.outputs.install_test == 'true' }}
+    permissions:
+      contents: read

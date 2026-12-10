@@ -22,7 +22,7 @@ def detect_shell_major() -> int | None:
     exe = shutil.which("gnome-shell")
     if not exe:
         return None
-    out = subprocess.run([exe, "--version"], capture_output=True, text=True).stdout
+    out = subprocess.run([exe, "--version"], capture_output=True, text=True, check=False).stdout
     m = re.search(r"(\d+)\.", out)
     return int(m.group(1)) if m else None
 

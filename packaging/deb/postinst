@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+# glib's dpkg trigger compiles the schemas and the override.
+if [ "$1" = configure ]; then
+    if [ -z "${2:-}" ]; then
+        /usr/lib/elite/elite-hooks post-install || :
+    else
+        /usr/lib/elite/elite-hooks post-upgrade || :
+    fi
+fi
+exit 0

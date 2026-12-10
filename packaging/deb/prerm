@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    /usr/lib/elite/elite-hooks pre-remove || :
+fi
+exit 0

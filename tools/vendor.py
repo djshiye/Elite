@@ -48,8 +48,9 @@ Build and install dispatch to modules/<id>/recipe.py:
                                  default is the tag, else the short commit id)
 `install` runs only the recipe's install(); it is a no-op otherwise, because
 packaging places built extension trees itself. `install --with-extension` also
-installs the extension: <prefix>/share/gnome-shell/extensions/<uuid>/ with NO schemas/ dir: schemas go to share/glib-2.0/schemas
-so Elite's gschema override applies, translations to share/locale.
+installs the extension: <prefix>/share/gnome-shell/extensions/<uuid>/ with NO
+schemas/ dir: schemas go to share/glib-2.0/schemas so Elite's gschema override
+applies, translations to share/locale.
 
 Safety: only https remotes on an allowlisted host are fetched, git runs without
 hooks or a shell, every fetched commit is checked against the pin, symlinks
@@ -89,7 +90,6 @@ DEFAULT_EXCLUDES = [
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import elite_build  # noqa: E402  (shared helpers for recipes)
 
-
 # ----------------------------------------------------------------- utilities
 
 class VendorError(Exception):
@@ -106,7 +106,7 @@ def git(*args: str, cwd: Path | None = None) -> str:
                GIT_ASKPASS="/bin/false", LC_ALL="C")
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
            "-c", "protocol.https.allow=always", "-c", "advice.detachedHead=false", *args]
-    res = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
+    res = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, check=False)
     if res.returncode != 0:
         raise VendorError(f"git {' '.join(args[:2])} failed: {res.stderr.strip()}")
     return res.stdout
@@ -543,7 +543,8 @@ def cmd_build_install(args) -> int:
             if shutil.which(tool) is None:
                 missing.setdefault(tool, []).append(mid)
     if missing:
-        fail("missing build tools: " + "; ".join(f"{t} (needed by {', '.join(ms)})" for t, ms in sorted(missing.items())))
+        needs = (f"{t} (needed by {', '.join(ms)})" for t, ms in sorted(missing.items()))
+        fail("missing build tools: " + "; ".join(needs))
     failed = []
     for mid in ids:
         try:
