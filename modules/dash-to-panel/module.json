@@ -1,0 +1,48 @@
+{
+  "manifest_version": 1,
+  "id": "dash-to-panel",
+  "name": "Dash to Panel",
+  "summary": "Merges the dash and top bar into one taskbar panel.",
+  "category": "panel",
+  "origin": "third-party",
+  "license": "GPL-2.0-or-later",
+  "authors": [
+    "Jason DeRose (@jderose9)",
+    "Charles Gagnon (@charlesg99)",
+    "Dash to Panel contributors"
+  ],
+  "homepage": "https://github.com/home-sweet-gnome/dash-to-panel",
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "upstream": {
+    "repo": "https://github.com/home-sweet-gnome/dash-to-panel",
+    "tag_pattern": "^v(\\d+)$",
+    "license_file": "COPYING",
+    "exclude": [
+      "media/design/AI/**",
+      "media/design/gif/**",
+      "media/design/png/**",
+      "media/sources/**"
+    ],
+    "tag": "v74",
+    "ref": "db578c4f0061686609ed0bd1422967dfee2554d6",
+    "tree_sha256": "6d455b8aac1a4ad1e7edd996abfe5d721fc06da631fd6a799a4784a5f13d1fc6",
+    "license_sha256": "e1aa57b16350b3f421e49bd8b9401252d2b667616def1718c72576286249ae4f"
+  },
+  "extension": {
+    "uuid": "dash-to-panel@jderose9.github.com",
+    "schemas": [
+      "org.gnome.shell.extensions.dash-to-panel"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true,
+  "replaces": [
+    "ubuntu-dock@ubuntu.com",
+    "dash-to-dock@micxgx.gmail.com"
+  ],
+  "version": "v74"
+}
