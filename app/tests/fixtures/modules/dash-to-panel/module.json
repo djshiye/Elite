@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "id": "dash-to-panel",
+  "name": "Dash to Panel",
+  "summary": "One taskbar for apps, windows and the system tray.",
+  "category": "panel",
+  "origin": "third-party",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://github.com/home-sweet-gnome/dash-to-panel",
+  "version": "68",
+  "upstream": {
+    "repo": "https://github.com/home-sweet-gnome/dash-to-panel",
+    "tag": "v68"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "dash-to-panel@jderose9.github.com",
+    "schemas": [
+      "org.gnome.shell.extensions.dash-to-panel"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}

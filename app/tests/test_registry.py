@@ -1,0 +1,58 @@
+import json
+
+import pytest
+
+from elite_app.registry import ManifestError, load_modules, parse_manifest
+
+from .conftest import HERE
+
+BASE = {"manifest_version": 1, "id": "demo", "name": "Demo", "summary": "s",
+        "extension": {"uuid": "demo@example.org", "schemas": ["org.example.demo"], "prefs": True}}
+
+
+def test_fixture_modules_load_in_order():
+    mods, problems = load_modules([HERE / "fixtures/modules"])
+    assert problems == []
+    assert [m.id for m in mods] == ["fedora-glass", "dash-to-panel", "just-perfection", "spawn", "clipperino",
+                                    "wheelguard", "extension-list", "deja-window", "trayicons"]
+    wg = next(m for m in mods if m.id == "wheelguard")
+    assert [t.type for t in wg.toggles] == ["extension", "systemd-user"]
+    assert wg.settings.backend == "json" and wg.desktop_id == "io.github.djshiye.Wheelguard.desktop"
+    dtp = next(m for m in mods if m.id == "dash-to-panel")
+    assert dtp.settings.schema == "org.gnome.shell.extensions.dash-to-panel"
+    assert "prefs-opened" in dtp.settings.hidden and dtp.has_extension_prefs
+
+
+def test_registry_file(tmp_path):
+    reg = tmp_path / "registry.json"
+    reg.write_text(json.dumps({"modules": [BASE]}))
+    mods, problems = load_modules([reg])
+    assert [m.id for m in mods] == ["demo"] and not problems
+
+
+@pytest.mark.parametrize("patch", [
+    {"id": "../etc"}, {"manifest_version": 2}, {"extension": {"uuid": "no-at-sign"}},
+    {"service": {"unit": "evil; rm -rf ~"}}, {"app": {"desktop_id": "../../x"}},
+    {"extension": {"uuid": "a@b", "schemas": ["bad schema"]}},
+])
+def test_bad_manifests_are_refused(patch):
+    with pytest.raises(ManifestError):
+        parse_manifest({**BASE, **patch}, "test", {})
+
+
+def test_bad_manifest_is_skipped_not_fatal(tmp_path):
+    (tmp_path / "good").mkdir()
+    (tmp_path / "good/module.json").write_text(json.dumps(BASE))
+    (tmp_path / "bad").mkdir()
+    (tmp_path / "bad/module.json").write_text("{not json")
+    mods, problems = load_modules([tmp_path])
+    assert [m.id for m in mods] == ["demo"] and len(problems) == 1
+
+
+def test_json_settings_path_must_stay_in_home():
+    pres = {"demo": {"json_settings": {"path": "/etc/passwd", "keys": []}}}
+    with pytest.raises(ManifestError):
+        parse_manifest(BASE, "test", pres)
+    pres = {"demo": {"json_settings": {"path": "~/.config/../../etc/x", "keys": []}}}
+    with pytest.raises(ManifestError):
+        parse_manifest(BASE, "test", pres)

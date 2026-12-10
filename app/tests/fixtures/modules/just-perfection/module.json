@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "id": "just-perfection",
+  "name": "Just Perfection",
+  "summary": "Fine-tune what GNOME Shell shows and how it behaves.",
+  "category": "appearance",
+  "origin": "third-party",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://gitlab.gnome.org/jrahmatzadeh/just-perfection",
+  "version": "34",
+  "upstream": {
+    "repo": "https://gitlab.gnome.org/jrahmatzadeh/just-perfection",
+    "tag": "v34"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "just-perfection-desktop@just-perfection",
+    "schemas": [
+      "org.gnome.shell.extensions.just-perfection"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}
