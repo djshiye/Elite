@@ -1,0 +1,35 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    # Off for new sessions, and stopped in running ones too (as the rpm does), so a
+    # logged-in person's watcher doesn't run on until they log out.
+    # Remember that it was on: `apt remove` then `apt install` passes the old version to
+    # postinst, which can't tell that from an upgrade, and would leave the watcher off.
+    # One you had turned off yourself is not remembered, so it stays off.
+    if systemctl --global is-enabled --quiet liquid-glass-watch.service >/dev/null 2>&1; then
+        mkdir -p /var/lib/fedora-glass && : > /var/lib/fedora-glass/watch-was-on || :
+    fi
+    systemctl --global disable liquid-glass-watch.service >/dev/null 2>&1 || :
+    /usr/libexec/fedora-glass-stop-watchers || :
+    # Removing the app (not an upgrade) puts each person's original look back, unless they
+    # turned that off in the app, and the normal login screen if the glass was on there.
+    /usr/libexec/fedora-glass-undo-for-users || :
+    /usr/libexec/liquid-glass-login-screen undo >/dev/null 2>&1 || :
+    # The glass login screen back to plain GNOME while its add-on still exists, so no
+    # setting is left pointing at a missing add-on. Not on an upgrade: the boot-time guard
+    # notices a changed add-on by itself.
+    # A failed off must never fail the removal, but leaves locked keys behind and no tool
+    # to take them away: say how to finish by hand.
+    if ! /usr/libexec/fedora-glass-login off >/dev/null; then
+        echo "fedora-glass: the glass login screen could not be switched off completely." >&2 || :
+        echo "fedora-glass: to finish by hand, delete /etc/dconf/db/*.d/90-fedora-glass-login, /etc/dconf/db/*.d/locks/90-fedora-glass-login, /etc/dconf/db/fedora-glass-login (if there) and /etc/fedora-glass, take the line system-db:fedora-glass-login out of /etc/dconf/profile/gdm (if there), then run: dconf update" >&2 || :
+    else
+        # Nothing of it is left: root's own folder for it (now only its lock file) goes too.
+        rm -f /var/lib/fedora-glass/login/.lock || :
+        rmdir /var/lib/fedora-glass/login /var/lib/fedora-glass 2>/dev/null || :
+    fi
+    # Byte code the package does not own (made for this PC's Python), so dpkg can take the
+    # folder away.
+    /usr/libexec/fedora-glass-bytecode drop >/dev/null 2>&1 || :
+fi
+exit 0

@@ -1,0 +1,47 @@
+{
+  "manifest_version": 1,
+  "id": "clipperino",
+  "name": "Clipperino",
+  "summary": "Clipboard history built into the shell. Press Super+Shift+V to search and paste anything you copied.",
+  "category": "tools",
+  "origin": "own",
+  "license": "MIT",
+  "homepage": "https://github.com/djshiye/clipperino",
+  "icon": "clipperino-symbolic",
+  "version": "2.0.2",
+  "upstream": {
+    "repo": "https://github.com/djshiye/clipperino",
+    "branch": "main",
+    "license_file": "LICENSE",
+    "exclude": [
+      "tests/**",
+      "data/branding/**",
+      "data/screenshots/**",
+      ".claude/**",
+      "build-aux/**",
+      "README.md",
+      "CHANGELOG.md"
+    ],
+    "ref": "85eba3960f2c92b8a31e04dde1d4c0dd471d3b26",
+    "tree_sha256": "4dffa02f91d87d45f5f16655b2901a9e2808ff8aec450a7afa360fe5cc4344f5",
+    "license_sha256": "23d55379348e2041e29c89475ec3508ebff64548568beb6628e73aa197b9c41f"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "clipperino@djshiye.github.io",
+    "schemas": [
+      "org.gnome.shell.extensions.clipperino"
+    ],
+    "prefs": true,
+    "installed_by": "package"
+  },
+  "settings_ui": "extension-prefs",
+  "defaults": {},
+  "enabled_by_default": true,
+  "replaces": [
+    "clipboard-indicator@tudmotu.com"
+  ]
+}

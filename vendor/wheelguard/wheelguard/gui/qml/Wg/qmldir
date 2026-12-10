@@ -1,0 +1,31 @@
+module Wg
+singleton Theme 1.0 Theme.qml
+WgIcon 1.0 WgIcon.qml
+WgCard 1.0 WgCard.qml
+WgSwitch 1.0 WgSwitch.qml
+WgSlider 1.0 WgSlider.qml
+WgSegmented 1.0 WgSegmented.qml
+WgButton 1.0 WgButton.qml
+WgSpinBox 1.0 WgSpinBox.qml
+WgExpander 1.0 WgExpander.qml
+WgScrollPage 1.0 WgScrollPage.qml
+StatusPill 1.0 StatusPill.qml
+StatusBanner 1.0 StatusBanner.qml
+WheelMonitor 1.0 WheelMonitor.qml
+ScrollProtectionPage 1.0 ScrollProtectionPage.qml
+PointerPage 1.0 PointerPage.qml
+ProfilesPage 1.0 ProfilesPage.qml
+SettingsPage 1.0 SettingsPage.qml
+ClicksPage 1.0 ClicksPage.qml
+WgScope 1.0 WgScope.qml
+MousePicker 1.0 MousePicker.qml
+WgToggleRow 1.0 WgToggleRow.qml
+WgSelect 1.0 WgSelect.qml
+BatteryGlyph 1.0 BatteryGlyph.qml
+MousePage 1.0 MousePage.qml
+WgFocusRing 1.0 WgFocusRing.qml
+HistoryChart 1.0 HistoryChart.qml
+WelcomeOverlay 1.0 WelcomeOverlay.qml
+WgTextField 1.0 WgTextField.qml
+MouseArt 1.0 MouseArt.qml
+KeyboardPage 1.0 KeyboardPage.qml
