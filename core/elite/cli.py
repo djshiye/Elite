@@ -208,6 +208,60 @@ def cmd_remove_user_copy(args) -> int:
     return EXIT_OK
 
 
+def cmd_takeover(args) -> int:
+    from . import takeover
+    from .registry import RegistryError
+    try:
+        mgr = _manager()
+        reg, path = mgr.registry, mgr.state_path
+        if args.restore or args.use_elite:
+            fn = takeover.restore if args.restore else takeover.use_elite
+            messages = fn(args.restore or args.use_elite, reg, state_path=path)
+            if args.restore:
+                messages.append(f"To use Elite's copy again: elite takeover --use-elite {args.restore}")
+            if args.json:
+                _print_json({"ok": True, "messages": messages})
+            else:
+                print("\n".join(messages))
+            return EXIT_OK
+        if args.seen:
+            takeover.mark_seen(state_path=path)
+            return EXIT_OK
+        if args.check or args.list:
+            found = takeover.separate_copies(reg, state_path=path) if args.check else takeover.records(state_path=path)
+            if args.json:
+                _print_json(found)
+            elif args.check:
+                print("\n".join(f"{c['name']} {c['version'] or ''}: {c['path']}" for c in found)
+                      or "No separate copies of Elite's extensions in your home folder.")
+            else:
+                lines = [f"{e['at']}  {mid}: {e['from']} -> {e['backup']}"
+                         + ("  (put back)" if e.get("restored_at") else "")
+                         for mid, entries in found.items() for e in entries]
+                print("\n".join(lines) or "Elite hasn't taken over any separate copies.")
+            return EXIT_OK
+        report = takeover.take_over(reg, state_path=path)
+    except takeover.TakeoverError as e:
+        return _fail(args, str(e))
+    except (OSError, ValueError, RegistryError) as e:
+        # At login this must never hold anything up: the copy simply stays in use until next time.
+        if args.login:
+            print(f"elite takeover: {e}", file=sys.stderr)
+            return EXIT_OK
+        raise
+    if args.json:
+        _print_json(report.to_dict())
+    else:
+        for m in report.moved:
+            print(f"{m.name}: moved your separate copy{(' ' + m.version) if m.version else ''} to {m.backup}; "
+                  f"Elite's {m.elite_version or ''} is used from now on.".replace("  ", " "))
+        for e in report.errors:
+            print(e["error"], file=sys.stderr)
+        if report.moved and not args.login:
+            print("Log out and back in to finish.")
+    return EXIT_OK if (report.ok or args.login) else EXIT_FAIL
+
+
 def cmd_setup(args) -> int:
     from . import setup
     if args.undo:
@@ -227,7 +281,20 @@ def cmd_setup(args) -> int:
                 print(st.red(f"{m.module_id}: {err}"), file=sys.stderr)
         if report.needs_relogin:
             print(st.dim("Log out and back in to finish."))
+        if not args.undo:
+            _announce_takeover()
     return EXIT_OK if report.ok else EXIT_FAIL
+
+
+def _announce_takeover() -> None:
+    """At login (`elite setup` runs from autostart), say once if Elite took over copies the person had."""
+    from . import takeover
+    from .registry import RegistryError
+    try:
+        mgr = _manager()
+        takeover.notify(mgr.registry, state_path=mgr.state_path)
+    except (OSError, ValueError, RegistryError) as e:
+        print(f"elite setup: couldn't check what Elite took over: {e}", file=sys.stderr)
 
 
 def cmd_update(args) -> int:
@@ -308,9 +375,21 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--yes", "-y", action="store_true", help="don't ask")
     sp.set_defaults(func=cmd_reset)
     sp = sub.add_parser("remove-user-copy", parents=[common],
-                        help="move a separate copy of a module in your home folder to the trash")
+                        help="use Elite's copy: move a separate copy of a module in your home folder to the "
+                             "backup")
     sp.add_argument("module")
     sp.set_defaults(func=cmd_remove_user_copy)
+    sp = sub.add_parser("takeover", parents=[common],
+                        help="use Elite's copy of its extensions: move separate copies in your home folder "
+                             "to a backup (runs by itself at login)")
+    g = sp.add_mutually_exclusive_group()
+    g.add_argument("--login", action="store_true", help="the login run, before GNOME Shell starts (never fails)")
+    g.add_argument("--check", action="store_true", help="only list separate copies, change nothing")
+    g.add_argument("--list", action="store_true", help="show what Elite took over and where the backups are")
+    g.add_argument("--restore", metavar="module", help="bring your own copy back, and keep it")
+    g.add_argument("--use-elite", metavar="module", help="go back to Elite's copy (from the next login)")
+    g.add_argument("--seen", action="store_true", help=argparse.SUPPRESS)
+    sp.set_defaults(func=cmd_takeover)
     sp = sub.add_parser("setup", parents=[common], help="first-login setup (runs by itself at login)")
     sp.add_argument("--force", action="store_true", help="set modules up again, even ones already done")
     sp.add_argument("--module", action="append", metavar="module", help="only this module (repeatable)")

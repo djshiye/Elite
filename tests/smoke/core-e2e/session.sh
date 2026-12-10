@@ -2,6 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Inside the test user's fresh D-Bus session (started by run.sh): start GNOME Shell headless, then run the checks.
 cd "$ELITE_E2E"
+# Before Elite, the person had their own copy of Elite Real on.
+gsettings set org.gnome.shell enabled-extensions "['elite-real@example.org']"
+# What elite-takeover.service does at a real login, before GNOME Shell starts.
+ELITE_REGISTRY="$ELITE_E2E/registry.json" PYTHONPATH="$ELITE_REPO/core" python3 -m elite takeover --login \
+  > "$ELITE_E2E/takeover.log" 2>&1
 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x800 > "$ELITE_E2E/shell.log" 2>&1 &
 SHELL_PID=$!
 for _ in $(seq 1 60); do

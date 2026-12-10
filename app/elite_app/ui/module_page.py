@@ -35,7 +35,8 @@ class ModulePage(Adw.NavigationPage):
         self.search.connect("search-changed", self._on_search)
         view.add_top_bar(self.search_bar)
 
-        self.banner = Adw.Banner(revealed=False)
+        self.banner = Adw.Banner(revealed=False, use_markup=False)
+        self.banner.connect("button-clicked", lambda *_: self.window.use_elite_copy(self.module))
         view.add_top_bar(self.banner)
 
         self.page = Adw.PreferencesPage()
@@ -219,8 +220,10 @@ class ModulePage(Adw.NavigationPage):
         self._syncing = False
         self.switch.set_sensitive(st.installed and st.state not in ("outdated",))
         self.pill.set_state(st.state)
-        if st.detail and st.state != "on":
-            self.banner.set_title(GLib.markup_escape_text(st.detail))
+        own = getattr(st, "own_copy", False) and hasattr(self.shell, "use_elite_copy")
+        self.banner.set_button_label("Use Elite's Copy" if own else None)
+        if st.detail and (st.state != "on" or own):
+            self.banner.set_title(st.detail)
             self.banner.set_revealed(True)
         else:
             self.banner.set_revealed(False)

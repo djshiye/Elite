@@ -61,6 +61,15 @@ printf '{"uuid": "elite-late@example.org", "name": "Elite Late", "description": 
 printf '%s\n' "import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';" \
   "export default class T extends Extension { enable() {} disable() {} }" > "$WORK/late-extension.js"
 
+# The person's own copy of Elite Real from before Elite (an older version, in their home folder): Elite
+# takes it over at login, before GNOME Shell starts, so only Elite's copy runs.
+HOME_EXT=/home/elitetest/.local/share/gnome-shell/extensions
+rm -rf /home/elitetest/.local/share/elite /home/elitetest/.local/state/elite "$HOME_EXT"
+install -d -o elitetest "$HOME_EXT/elite-real@example.org"
+sed 's/"version-name": "1.0"/"version-name": "0.9"/' "$E/elite-real@example.org/metadata.json" > "$HOME_EXT/elite-real@example.org/metadata.json"
+cp "$E/elite-real@example.org/extension.js" "$HOME_EXT/elite-real@example.org/"
+chown -R elitetest: /home/elitetest/.local
+
 cat > /usr/share/glib-2.0/schemas/org.gnome.shell.extensions.elite-real.gschema.xml <<'XML'
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>

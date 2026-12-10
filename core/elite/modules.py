@@ -72,6 +72,7 @@ class ModuleStatus:
     error: str | None = None
     shadowed: bool = False        # a copy in ~/.local/share/gnome-shell/extensions is used instead
     shadow_path: str | None = None
+    own_copy: bool = False        # ...because the person brought their own copy back (takeover.restore)
     needs_relogin: bool = False
     loaded_version: str | None = None
     disk_version: str | None = None
@@ -224,7 +225,11 @@ class Manager:
     def statuses(self) -> list[ModuleStatus]:
         up = self._shell_up()
         infos = self._infos(up)
-        return [self._status(m, up, infos) for m in self.registry.modules]
+        own = self._own_copies()
+        return [self._status(m, up, infos, own) for m in self.registry.modules]
+
+    def _own_copies(self) -> set[str]:
+        return set(State(self.state_path).load().own_copy)
 
     def status(self, module_id: str) -> ModuleStatus:
         m = self.module(module_id)
@@ -234,9 +239,9 @@ class Manager:
             infos = {m.extension.uuid: self._info(m.extension.uuid, up)}
             for uuid in m.replaces:
                 infos[uuid] = self._info(uuid, up)
-        return self._status(m, up, infos)
+        return self._status(m, up, infos, self._own_copies())
 
-    def _status(self, m: _registry.Module, up: bool, infos: dict) -> ModuleStatus:
+    def _status(self, m: _registry.Module, up: bool, infos: dict, own: set[str] = frozenset()) -> ModuleStatus:
         st = ModuleStatus(id=m.id, name=m.name, category=m.category, origin=m.origin, version=m.version,
                           parts=m.parts, installed=False, enabled=False, state=UNKNOWN,
                           has_settings=m.settings_ui != "none")
@@ -251,6 +256,7 @@ class Manager:
             st.installed = sys_dir is not None or bool(info) or (per_user and user_copy)
             if user_copy and not per_user:
                 st.shadowed, st.shadow_path = True, str(user_dir)
+                st.own_copy = m.id in own
             if up and info and info.get("state") != ExtensionState.UNINSTALLED:
                 state = info.get("state")
                 st.state = _SHELL_STATES.get(state, UNKNOWN) if isinstance(state, int) else UNKNOWN
@@ -261,6 +267,7 @@ class Manager:
                 if info.get("type") == ExtensionType.PER_USER and not per_user:
                     st.shadowed = True
                     st.shadow_path = str(info.get("path") or user_dir)
+                    st.own_copy = m.id in own
                 st.can_change = bool(info.get("canChange", True))
                 st.needs_relogin = (st.state == ACTIVE and not st.shadowed and st.loaded_version is not None
                                     and st.disk_version is not None and st.loaded_version != st.disk_version)
@@ -466,24 +473,28 @@ class Manager:
         return res
 
     def remove_user_copy(self, module_id: str) -> ChangeResult:
-        """Move a separate copy in ~/.local/share/gnome-shell/extensions to the trash (it hides Elite's)."""
+        """Use Elite's copy: move a separate copy in ~/.local/share/gnome-shell/extensions (which hides
+        Elite's) into Elite's backup folder, as the login takeover does, also if the person had brought it
+        back themselves."""
+        from . import takeover
         m = self.module(module_id)
         res = ChangeResult(m.id)
         if not m.extension:
             raise ModuleError(f"{m.name} has no extension.")
-        d = user_extension_dir(m.extension.uuid)
-        if not d.exists():
+        with State.locked(self.state_path) as st:
+            st.own_copy.pop(m.id, None)
+        if not os.path.lexists(user_extension_dir(m.extension.uuid)):
             res.messages.append(f"There is no separate copy of {m.name} in your home folder.")
             return res
-        from gi.repository import Gio, GLib
-        try:
-            Gio.File.new_for_path(str(d)).trash(None)
-        except GLib.Error as e:
-            raise ModuleError(f"The copy in {d} could not be moved to the trash: {e.message}") from e
+        report = takeover.take_over(self.registry, only=[m.id], state_path=self.state_path, seen=True)
+        if report.errors:
+            raise ModuleError(report.errors[0]["error"])
+        if not report.moved:
+            raise ModuleError(f"Elite's own copy of {m.name} isn't installed, so your copy stays. Reinstall Elite.")
         res.changed = True
         res.needs_relogin = True
-        res.messages.append(f"Moved your separate copy of {m.name} to the trash. Log out and back in to use "
-                            "Elite's.")
+        res.messages.append(f"Moved your separate copy of {m.name} to Elite's backup folder. Log out and back "
+                            "in to use Elite's.")
         return res
 
     # -- health -------------------------------------------------------------------------------------------
@@ -524,10 +535,14 @@ class Manager:
                 else:
                     issues.append(Issue("error", s.id, "not-installed", f"{s.name} is missing. Reinstall Elite."))
                 continue
-            if s.shadowed:
+            if s.shadowed and s.own_copy:
+                issues.append(Issue("info", s.id, "own-copy",
+                                    f"You use your own copy of {s.name}, not Elite's. Elite leaves it alone and "
+                                    "doesn't update it."))
+            elif s.shadowed:
                 issues.append(Issue("warning", s.id, "shadowed",
                                     f"A separate copy of {s.name} in your home folder is used instead of Elite's. "
-                                    "Remove it to use Elite's."))
+                                    "Elite moves it to its backup folder at your next login."))
             if s.state == ERROR:
                 why = f": {s.error}" if s.error else "."
                 issues.append(Issue("error", s.id, "error", f"{s.name} failed to start{why}"))

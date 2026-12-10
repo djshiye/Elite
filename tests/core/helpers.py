@@ -30,6 +30,8 @@ os.environ["GSETTINGS_BACKEND"] = "memory"
 # temporary folder before anything loads GLib, so no test touches the real home folder.
 for _name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
     os.environ[_name] = str(_TMP / "glib" / _name.lower())
+# Never reach a real desktop session from a test (a notification, say): a session bus that isn't there.
+os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={_TMP / 'no-session-bus'}"
 os.environ.pop("ELITE_REGISTRY", None)
 os.environ.pop("ELITE_DEV", None)
 

@@ -46,6 +46,31 @@ sh = mgr.shell
 check(sh.available(), "GNOME Shell is on the session bus")
 print("GNOME Shell", sh.shell_version())
 
+# Elite took over the person's own older copy of Elite Real before GNOME Shell started: Elite's copy runs, still on.
+REAL = "elite-real@example.org"
+home_copy = os.path.expanduser(f"~/.local/share/gnome-shell/extensions/{REAL}")
+with open(os.path.join(WORK, "takeover.log")) as fh:
+    print("takeover:", fh.read().strip())
+check(not os.path.lexists(home_copy), "the separate copy in the home folder was moved aside before login")
+backup_dir = os.path.expanduser("~/.local/share/elite/backup")
+saved = []
+for stamp in sorted(os.listdir(backup_dir)) if os.path.isdir(backup_dir) else []:
+    try:
+        with open(os.path.join(backup_dir, stamp, REAL, "metadata.json")) as fh:
+            saved.append(json.load(fh).get("version-name"))
+    except (OSError, ValueError):
+        saved.append(None)
+check(saved == ["0.9"], f"it is in Elite's backup folder ({saved})")
+info = sh.info(REAL)
+check(info.get("type") == 1 and info.get("version-name") == "1.0" and info.get("path", "").startswith("/usr/share/"),
+      f"GNOME Shell loaded Elite's copy, not the separate one ({info.get('path')})")
+check(info.get("state") == 1 and mgr.status("real").state == "active" and not mgr.status("real").shadowed,
+      "and it is on, as the separate copy was")
+code, out, _ = elite("takeover", "--check")
+check(code == 0 and out == "No separate copies of Elite's extensions in your home folder.", "nothing left to take over")
+code, out, _ = elite("takeover", "--list", "--json")
+check(code == 0 and json.loads(out)["real"][0]["version"] == "0.9", "Elite records what it took over")
+
 # Before Elite: the person has a clashing extension and Ubuntu's dock on.
 subprocess.run(["gsettings", "set", "org.gnome.shell", "enabled-extensions", f"['{CLASH}', '{DOCK}']"], check=True)
 settle()
@@ -102,8 +127,13 @@ check("Turned Elite Clash back on." in out and "Turned Ubuntu Dock back on." in 
 check(sh.info(CLASH).get("enabled") is True and sh.info(DOCK).get("enabled") is True,
       "the clashing extension and the dock are back on")
 
+# Elite Real is off now (just turned off above): first-login setup keeps it the way the person had it.
 code, out, _ = elite("setup", "--json")
-check(code == 0 and mgr.status("real").state == "active", "elite setup turns on the default modules")
+msgs = [msg for m in json.loads(out)["modules"] for msg in m["messages"]]
+check(code == 0 and mgr.status("real").state == "inactive" and "Elite Real stays off, as you had it." in msgs,
+      "elite setup keeps a module off that the person had off")
+code, out, _ = elite("setup", "--force", "--json")
+check(code == 0 and mgr.status("real").state == "active", "elite setup --force turns on the default modules")
 code, out, _ = elite("setup")
 check(out == "Elite is already set up.", "a second setup does nothing")
 code, out, _ = elite("setup", "--undo")

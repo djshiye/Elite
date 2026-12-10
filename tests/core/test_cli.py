@@ -108,6 +108,45 @@ class Cli(unittest.TestCase):
             self.run_cli("--version")
         self.assertEqual(cm.exception.code, 0)
 
+    def test_takeover(self):
+        install_extension(self.root, "panel@test.example", "0.9", user=True)
+        code, out, _ = self.run_cli("takeover", "--check", "--json")
+        self.assertEqual((code, [c["module_id"] for c in json.loads(out)]), (0, ["panel"]))
+        code, out, _ = self.run_cli("takeover")
+        self.assertEqual(code, 0)
+        self.assertIn("Test Panel: moved your separate copy 0.9", out)
+        self.assertIn("Log out and back in to finish.", out)
+        code, out, _ = self.run_cli("takeover", "--list", "--json")
+        self.assertEqual(list(json.loads(out)), ["panel"])
+        code, out, _ = self.run_cli("takeover", "--restore", "panel")
+        self.assertEqual(code, 0)
+        self.assertIn("is back", out)
+        self.assertIn("To use Elite's copy again: elite takeover --use-elite panel", out)
+        code, out, _ = self.run_cli("takeover", "--use-elite", "panel")
+        self.assertIn("next login", out)
+        code, _, err = self.run_cli("takeover", "--restore", "nope")
+        self.assertEqual(code, 1)
+        self.assertIn("no module", err)
+
+    def test_setup_at_login_announces_a_takeover_once(self):
+        from elite import setup, takeover
+        install_extension(self.root, "panel@test.example", "0.9", user=True)
+        self.run_cli("takeover", "--login")
+        sent = []
+        with mock.patch.object(setup, "run_setup", return_value=setup.SetupReport()), \
+                mock.patch.object(takeover, "_send_notification", side_effect=lambda *a: sent.append(a) or True):
+            self.assertEqual(self.run_cli("setup")[:2], (0, "Elite is already set up.\n"))
+            self.run_cli("setup")
+            self.run_cli("setup", "--json")
+        self.assertEqual([s for s, _ in sent], ["Elite took over Test Panel"])
+
+    def test_takeover_at_login_never_fails(self):
+        from elite import takeover
+        with mock.patch.object(takeover, "take_over", side_effect=OSError("disk full")):
+            code, _, err = self.run_cli("takeover", "--login")
+        self.assertEqual(code, 0)
+        self.assertIn("disk full", err)
+
 
 if __name__ == "__main__":
     unittest.main()

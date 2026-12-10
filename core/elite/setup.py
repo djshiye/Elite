@@ -4,9 +4,14 @@ Each module is set up once per user. For a module this user hasn't had before, i
   1. defaults the schema override can't express (elite.defaults, from the packaging part): relocatable dconf
      sections where empty, default settings files where absent;
   2. its setup_command, if any;
-  3. if enabled_by_default: turn it on (which turns off what it replaces, and starts its service).
+  3. turn it on (which turns off what it replaces, and starts its service), if enabled_by_default.
 A module the user later turns off stays off: setup never handles a module twice. A step that fails is
 retried at the next login, at most MAX_ATTEMPTS times.
+
+Someone who had the extension before Elite keeps it the way they had it: the UUIDs are the same, so
+org.gnome.shell's enabled-extensions and disabled-extensions still describe their choice. On there means
+steps 2 and 3 run whatever enabled_by_default says; off (listed in disabled-extensions, or a separate copy
+Elite took over that wasn't on) means only step 1 runs, and the module stays off.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from pathlib import Path
 
 from . import __version__
 from .modules import Manager, ModuleError, _optional_defaults
+from .shell import ShellError
 from .state import State, now_iso
 
 MAX_ATTEMPTS = 3
@@ -83,6 +89,15 @@ def _run_command(argv: tuple[str, ...]) -> None:
         raise ModuleError(f"{argv[0]} failed: {tail[0]}")
 
 
+def _had_before(mgr: Manager) -> tuple[set[str], set[str]]:
+    """The extensions this person already had on, and had off, before Elite set them up."""
+    try:
+        enabled, disabled = set(mgr.keys.enabled()), set(mgr.keys.disabled())
+    except ShellError:
+        return set(), set()
+    return enabled - disabled, disabled
+
+
 def run_setup(manager: Manager | None = None, *, force: bool = False, only: list[str] | None = None,
               run_command=_run_command, state_path: Path | None = None) -> SetupReport:
     """Set up every module this user hasn't had yet (or all of them with force=True)."""
@@ -102,7 +117,9 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
                                                             f"`elite setup --force --module {m.id}` to retry."]))
                 continue
             todo.append(m)
+        taken_over = set(st.taken_over)
     # The state lock is released here: enable() takes it again for its own records.
+    had_on, had_off = _had_before(mgr)
     defaults = _optional_defaults()
     results: dict[str, ModuleSetup] = {}
     for m in todo:
@@ -115,12 +132,18 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
                     defaults.apply_relocatable(m)
                 if m.default_files and hasattr(defaults, "install_files"):
                     defaults.install_files(m)
-            if m.setup_command:
-                run_command(m.setup_command)
-            if m.enabled_by_default:
-                res = mgr.enable(m.id)
-                r.needs_relogin = res.needs_relogin
-                r.messages += res.messages
+            uuid = m.extension.uuid if m.extension else None
+            kept_off = uuid is not None and not force and (
+                uuid in had_off or (m.id in taken_over and uuid not in had_on))
+            if kept_off:
+                r.messages.append(f"{m.name} stays off, as you had it.")
+            else:
+                if m.setup_command:
+                    run_command(m.setup_command)
+                if m.enabled_by_default or (uuid is not None and uuid in had_on):
+                    res = mgr.enable(m.id)
+                    r.needs_relogin = res.needs_relogin
+                    r.messages += res.messages
             r.done = True
         except (ModuleError, OSError, ValueError) as e:
             r.errors.append(str(e))

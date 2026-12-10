@@ -49,6 +49,12 @@ class EliteWindow(Adw.ApplicationWindow):
         from gi.repository import Gio
         m = Gio.Menu()
         m.append("Check for updates", "app.check-updates")
+        # Only when Elite took over copies the person had: where to see them again and put one back.
+        if self.takeover_entries():
+            show = Gio.SimpleAction.new("show-takeover", None)
+            show.connect("activate", lambda *_: self.show_takeover())
+            self.add_action(show)
+            m.append("Extensions You Already Had", "win.show-takeover")
         m.append("Keyboard shortcuts", "win.show-help-overlay")
         m.append("About Elite", "app.about")
         menu.set_menu_model(m)
@@ -164,6 +170,52 @@ class EliteWindow(Adw.ApplicationWindow):
             self.shell.set_module(module, on)
         except (RuntimeError, GLib.Error) as err:
             self.toast(f"Couldn't turn {module.name} {'on' if on else 'off'}: {getattr(err, 'message', None) or err}")
+        self.refresh_statuses()
+
+    # ------------------------------------------------------------- separate copies Elite took over
+    def _takeover_call(self, name) -> list[dict]:
+        fn = getattr(self.shell, name, None)
+        try:
+            return list(fn()) if fn else []
+        except Exception:  # noqa: BLE001 - a note, never a reason to fail
+            return []
+
+    def takeover_unseen(self) -> list[dict]:
+        """Copies Elite took over that the person hasn't looked at yet (the overview's one-time note)."""
+        return self._takeover_call("takeover_unseen")
+
+    def takeover_entries(self) -> list[dict]:
+        """One entry per module Elite took over: the unseen ones, and those that can still be put back."""
+        from .takeover import merge_entries
+        return merge_entries(self.takeover_unseen(), self._takeover_call("takeover_restorable"))
+
+    def show_takeover(self):
+        from .takeover import TakeoverDialog
+        entries = self.takeover_entries()
+        if not entries:
+            self.toast("Elite hasn't taken over any of your extensions.")
+            return
+        dialog = TakeoverDialog(self, entries)
+
+        def closed(*_):
+            fn = getattr(self.shell, "takeover_mark_seen", None)
+            if fn:
+                try:
+                    fn()
+                except Exception as err:  # noqa: BLE001
+                    self.toast(str(err))
+            self.overview.refresh()
+
+        dialog.connect("closed", closed)
+        dialog.present(self)
+
+    def use_elite_copy(self, module):
+        try:
+            self.shell.use_elite_copy(module)
+        except (RuntimeError, GLib.Error) as err:
+            self.toast(getattr(err, "message", None) or str(err))
+            return
+        self.toast(f"{module.name} uses Elite's copy from your next login")
         self.refresh_statuses()
 
     def on_settings_changed(self, _module):
