@@ -20,6 +20,15 @@ for ns in $(grep -rhoE "gi://[A-Za-z0-9]+" /usr/share/gnome-shell/extensions/ | 
         || { echo "missing typelib for gi://$ns" >&2; exit 1; }
 done
 echo "ok: every gi:// import has its typelib"
+# Every PySide6 module the installed Python code imports must load (Wheelguard needs QtDBus).
+if command -v rpm >/dev/null 2>&1 && rpm -q elite >/dev/null 2>&1; then files="$(rpm -ql elite)"
+elif command -v dpkg >/dev/null 2>&1 && dpkg -s elite >/dev/null 2>&1; then files="$(dpkg -L elite)"
+else files="$(pacman -Qlq elite)"; fi
+mods="$(echo "$files" | grep -E '\.py$' | xargs grep -hoE 'PySide6\.Qt[A-Za-z0-9]+' 2>/dev/null | sort -u)"
+for m in $mods; do
+    QT_QPA_PLATFORM=offscreen python3 -c "import $m" || { echo "cannot import $m" >&2; exit 1; }
+done
+echo "ok: PySide6 modules load:" $mods
 check() {   # schema key expected
     got="$(GSETTINGS_BACKEND=memory gsettings get "$1" "$2")"
     [ "$got" = "$3" ] || { echo "$1 $2: expected $3, got $got" >&2; exit 1; }
