@@ -202,7 +202,11 @@ def parse_manifest(data: dict, where: str = "manifest", presentation: dict | Non
         if not _UUID_RE.match(uuid):
             raise ManifestError(f"{where}: bad extension uuid")
         schemas = ext.get("schemas", [])
-        if not isinstance(schemas, list) or not all(isinstance(s, str) and _SCHEMA_RE.match(s) for s in schemas):
+        if not isinstance(schemas, list) or not all(isinstance(s, str) for s in schemas):
+            raise ManifestError(f"{where}: bad schema list")
+        # Schema ids, or the paths of their .gschema.xml files in the source tree.
+        schemas = [Path(s).name.removesuffix(".gschema.xml") if s.endswith(".gschema.xml") else s for s in schemas]
+        if not all(_SCHEMA_RE.match(s) for s in schemas):
             raise ManifestError(f"{where}: bad schema list")
         schema = schemas[0] if schemas else ""
         prefs = bool(ext.get("prefs", False))

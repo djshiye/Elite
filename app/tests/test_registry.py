@@ -56,3 +56,21 @@ def test_json_settings_path_must_stay_in_home():
     pres = {"demo": {"json_settings": {"path": "~/.config/../../etc/x", "keys": []}}}
     with pytest.raises(ManifestError):
         parse_manifest(BASE, "test", pres)
+
+
+def test_schema_given_as_a_source_path():
+    m = parse_manifest({**BASE, "extension": {"uuid": "a@b.c", "prefs": True,
+                        "schemas": ["build/schemas/org.gnome.shell.extensions.spawn.gschema.xml"]}}, "t", {})
+    assert m.settings.schema == "org.gnome.shell.extensions.spawn"
+
+
+def test_integration_branch_manifests_parse():
+    """The manifests the integration work ships (fedora-glass: extension + app + watcher service)."""
+    fg = {"manifest_version": 1, "id": "fedora-glass", "name": "Fedora Glass", "summary": "s",
+          "extension": {"uuid": "liquid-glass@djshiye.github.io", "schemas": [], "prefs": False, "installed_by": "app"},
+          "app": {"desktop_id": "io.github.djshiye.LiquidGlass.desktop"},
+          "service": {"unit": "liquid-glass-watch.service", "scope": "user"},
+          "setup_command": ["/usr/bin/fedora-glass", "apply"]}
+    m = parse_manifest(fg, "t")
+    assert [t.target for t in m.toggles] == ["liquid-glass@djshiye.github.io", "liquid-glass-watch.service"]
+    assert m.settings.backend == "json" and m.desktop_id == "io.github.djshiye.LiquidGlass.desktop"
