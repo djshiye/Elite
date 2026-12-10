@@ -30,8 +30,9 @@ sys.path.insert(0, str(ROOT / "core"))
 from elite import SUPPORTED_SHELLS  # noqa: E402
 from elite.registry import RegistryError, build_registry  # noqa: E402
 
-LAUNCHER = """#!/usr/bin/python3 -I
-# Elite command. -I: ignore PYTHONPATH, user site-packages and the current folder.
+LAUNCHER = """#!/usr/bin/python3 -IB
+# Elite command. -I: ignore PYTHONPATH, user site-packages and the current folder. -B: write no .pyc files
+# into /usr when root runs it, so removing the package leaves nothing behind.
 import sys
 
 sys.path.insert(0, {lib!r})

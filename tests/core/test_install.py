@@ -29,7 +29,7 @@ class Install(unittest.TestCase):
         usr = self.dest / "usr"
         launcher = usr / "bin" / "elite"
         self.assertEqual(stat.S_IMODE(launcher.stat().st_mode), 0o755)
-        self.assertTrue(launcher.read_text().startswith("#!/usr/bin/python3 -I\n"))
+        self.assertTrue(launcher.read_text().startswith("#!/usr/bin/python3 -IB\n"))
         self.assertIn("sys.path.insert(0, '/usr/share/elite/lib')", launcher.read_text())
         lib = usr / "share" / "elite" / "lib" / "elite"
         for name in ("__init__.py", "cli.py", "modules.py", "registry.py", "setup.py", "shell.py", "state.py",
