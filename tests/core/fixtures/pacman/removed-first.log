@@ -1,0 +1,17 @@
+[2026-12-10T17:52:43+0000] [PACMAN] Running 'pacman -U --noconfirm /pkgs/fedora-glass-1.7.15-1-any.pkg.tar.zst'
+[2026-12-10T17:52:43+0000] [ALPM] transaction started
+[2026-12-10T17:52:43+0000] [ALPM] installed fedora-glass (1.7.15-1)
+[2026-12-10T17:52:43+0000] [ALPM] transaction completed
+[2026-12-10T17:52:43+0000] [ALPM] running '35-systemd-update.hook'...
+[2026-12-10T17:52:43+0000] [PACMAN] Running 'pacman -R --noconfirm fedora-glass'
+[2026-12-10T17:52:43+0000] [ALPM] transaction started
+[2026-12-10T17:52:43+0000] [ALPM-SCRIPTLET] fedora-glass: the glass login screen is off (dummy)
+[2026-12-10T17:52:43+0000] [ALPM] removed fedora-glass (1.7.15-1)
+[2026-12-10T17:52:43+0000] [ALPM] transaction completed
+[2026-12-10T17:52:43+0000] [ALPM] running '35-systemd-update.hook'...
+[2026-12-10T17:52:43+0000] [PACMAN] Running 'pacman -S --noconfirm elite'
+[2026-12-10T17:52:43+0000] [ALPM] transaction started
+[2026-12-10T17:52:43+0000] [ALPM] installed elite (0.1.0-1)
+[2026-12-10T17:52:43+0000] [ALPM-SCRIPTLET] elite: set up (dummy)
+[2026-12-10T17:52:43+0000] [ALPM] transaction completed
+[2026-12-10T17:52:43+0000] [ALPM] running '35-systemd-update.hook'...

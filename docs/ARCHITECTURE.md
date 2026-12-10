@@ -201,6 +201,25 @@ records it in the state file. Only Elite's copy loads, from that very login.
   (`elite takeover --use-elite <id>`), which moves it to the backup again.
 - It never holds up a login: on any error the copy stays in use, and the next login tries again.
 
+**The glass login screen after the switch on Arch (`elite login-glass`).** On Fedora and Ubuntu, Elite's
+files land before the old `fedora-glass` package's removal script runs, so Elite's guard in front of
+Fedora Glass's helpers (`packaging/elite-guard`) keeps that script from undoing anything. On Arch, pacman
+removes the old package first, so its removal script turns the glass login screen off, and nothing records
+that it was on. The per-user look comes back by itself (`elite setup` runs `fedora-glass apply`); the login
+screen needs root, so Elite asks once:
+
+- `elite setup` reads pacman's log (`/var/log/pacman.log`, readable by anyone). When the transaction that
+  installed Elite also removed `fedora-glass`, and Fedora Glass's helper (`fedora-glass-login status`, no
+  root) says the glass login screen is off and can be turned on, it sends one notification, and the app's
+  overview shows a card with **Turn On** and **No Thanks**. Without a pacman log (Fedora, Ubuntu) nothing
+  happens.
+- **Turn On** runs Fedora Glass's own code without a window (`core/elite/glass_login_on.py`: its `Backend`
+  with `start=False`), so the look, the copy of the wallpaper, the password prompt and the trial are those
+  of Fedora Glass's own button. If that code can't run, the app opens Fedora Glass at its Lock page.
+  `tests/core/test_loginglass.py` checks the names it relies on against Fedora Glass's source.
+- The answer is kept in the state file (`login_glass`). Finding the glass already on counts as an answer,
+  so turning it off on purpose later never brings the reminder back.
+
 **First login (`elite setup`).** An autostart entry runs `elite setup` at each login; it only does work
 for modules it hasn't set up before for this user (state in `~/.local/state/elite/state.json`). For each
 new module, in order:
@@ -325,6 +344,7 @@ wrapper over the same calls, with `--json` output for scripts.
 | `elite reset <id> [--files] [--yes]` | Back to Elite's defaults. |
 | `elite setup [--force] [--undo]` | First-login setup (section 5). |
 | `elite takeover [--check \| --list \| --restore <id> \| --use-elite <id>]` | Move separate copies of Elite's extensions out of the home folder (section 5), list them, or put one back. |
+| `elite login-glass [--on \| --dismiss]` | Arch, after the switch from the `fedora-glass` package: show the reminder, turn the glass login screen back on, or stop the reminder (section 5). |
 | `elite update [--check] [--json]` | Check for, or start, an Elite update. |
 | `elite version` | Elite version and GNOME Shell version. |
 
