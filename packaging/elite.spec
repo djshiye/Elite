@@ -161,6 +161,26 @@ if [ $1 -eq 0 ]; then
     %{_prefix}/lib/elite/elite-hooks pre-remove || :
 fi
 
+# Taking over from standalone packages (they are Obsoleted above). Their removal scripts run
+# in the same transaction, after Elite's files are in: Fedora Glass's undo helpers are guarded
+# (packaging/elite-guard), and what they still switch off is switched back on here.
+%triggerun -- wheelguard
+# Wheelguard's %%postun deletes the mice you allowed; keep them.
+r=%{_sysconfdir}/udev/rules.d/71-wheelguard-allowed-mice.rules
+if [ -f "$r" ]; then install -Dpm644 "$r" %{_sharedstatedir}/elite/71-wheelguard-allowed-mice.rules || :; fi
+
+%triggerpostun -- wheelguard
+s=%{_sharedstatedir}/elite/71-wheelguard-allowed-mice.rules
+r=%{_sysconfdir}/udev/rules.d/71-wheelguard-allowed-mice.rules
+if [ -f "$s" ] && [ ! -e "$r" ]; then install -pm644 "$s" "$r" || :; fi
+rm -f "$s"; rmdir %{_sharedstatedir}/elite 2>/dev/null || :
+# Its %%preun turned its user service off for everyone: Elite's own steps turn it back on.
+%{_prefix}/lib/elite/elite-hooks post-upgrade || :
+
+%triggerpostun -- fedora-glass, liquid-glass
+# Its %%preun turned the glass watcher off for everyone: Elite's own steps turn it back on.
+%{_prefix}/lib/elite/elite-hooks post-upgrade || :
+
 %files -f elite.files
 %license %{_licensedir}/%{name}
 %doc %{_docdir}/%{name}

@@ -73,6 +73,26 @@ done
 find "$ext_root" -type d -exec chmod 755 {} +
 find "$ext_root" -type f -exec chmod 644 {} +
 
+# Fedora Glass's undo helpers get a guard in front: replacing a standalone fedora-glass
+# package must not undo everyone's look (see packaging/elite-guard).
+for name in fedora-glass-undo-for-users fedora-glass-stop-watchers liquid-glass-login-screen fedora-glass-login; do
+    f="$dest/usr/libexec/$name"
+    [ -f "$f" ] || continue
+    install -d "$dest/usr/lib/elite/guarded"
+    mv "$f" "$dest/usr/lib/elite/guarded/$name"
+    install -m755 packaging/elite-guard "$f"
+done
+
+# Taking over copies of the nine from the home folder, before GNOME Shell loads extensions:
+# core's user unit, on for everyone (gnome-session-pre.target comes before the session).
+for unit in data/elite-takeover.service core/data/elite-takeover.service; do
+    [ -f "$unit" ] || continue
+    install -Dm644 "$unit" "$dest/usr/lib/systemd/user/elite-takeover.service"
+    install -d "$dest/usr/lib/systemd/user/gnome-session-pre.target.wants"
+    ln -sf ../elite-takeover.service "$dest/usr/lib/systemd/user/gnome-session-pre.target.wants/elite-takeover.service"
+    break
+done
+
 # 3. Dino's settings as the defaults, checked against the schemas they belong to.
 python3 -I packaging/make-override.py modules "$schema_dir" "$schema_dir/90_elite.gschema.override"
 glib-compile-schemas --strict --dry-run "$schema_dir"

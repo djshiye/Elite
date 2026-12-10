@@ -18,6 +18,6 @@ for h in "$dir"/*; do
     # Only root-owned hooks that nobody else can change: they run as root.
     [ "$(stat -c '%u' "$h")" = 0 ] || { echo "elite: skipped $h (not owned by root)" >&2; continue; }
     case "$(stat -c '%A' "$h")" in ?????w????|????????w?) echo "elite: skipped $h (writable by others)" >&2; continue ;; esac
-    "$h" || echo "elite: the $phase step $(basename "$h") failed; the rest went on" >&2
+    ELITE_HOOK_PHASE="$phase" "$h" || echo "elite: the $phase step $(basename "$h") failed; the rest went on" >&2
 done
 exit 0
