@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "id": "spawn",
+  "name": "Spawn",
+  "summary": "A fast app menu and runner, with search that does more.",
+  "category": "panel",
+  "origin": "own",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/djshiye/spawn",
+  "version": "1.8.0",
+  "upstream": {
+    "repo": "https://github.com/djshiye/spawn",
+    "tag": "v1.8.0"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "spawn@djshiye.github.io",
+    "schemas": [
+      "org.gnome.shell.extensions.spawn"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}

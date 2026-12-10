@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Elite
+GenericName=Desktop Setup
+Comment=Turn on, set up and update your desktop's extensions in one place
+Exec=elite-app
+Icon=io.github.djshiye.Elite
+Terminal=false
+Categories=GNOME;GTK;Settings;DesktopSettings;
+Keywords=extensions;panel;glass;tray;clipboard;mouse;settings;
+StartupNotify=true
+DBusActivatable=false

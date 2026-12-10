@@ -1,0 +1,29 @@
+{
+  "manifest_version": 1,
+  "id": "fedora-glass",
+  "name": "Fedora Glass",
+  "summary": "Liquid glass for the whole desktop: panel, menus, overview and apps.",
+  "category": "appearance",
+  "origin": "own",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/djshiye/fedora-glass",
+  "version": "1.7.14",
+  "upstream": {
+    "repo": "https://github.com/djshiye/fedora-glass",
+    "tag": "v1.7.14"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "liquid-glass@djshiye.github.io",
+    "schemas": [],
+    "prefs": false
+  },
+  "settings_ui": "app",
+  "enabled_by_default": true,
+  "app": {
+    "desktop_id": "io.github.djshiye.LiquidGlass"
+  }
+}

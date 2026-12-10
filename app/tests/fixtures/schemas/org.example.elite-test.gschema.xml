@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <enum id="org.example.elite-test.side">
+    <value value="0" nick="LEFT"/>
+    <value value="1" nick="Right"/>
+  </enum>
+  <schema id="org.example.elite-test" path="/org/example/elite-test/">
+    <key name="show-icon" type="b"><default>true</default><summary>Show the icon</summary></key>
+    <key name="icon-size" type="i"><range min="8" max="64"/><default>16</default><summary>Icon size</summary></key>
+    <key name="opacity" type="d"><range min="0" max="1"/><default>0.5</default></key>
+    <key name="side" enum="org.example.elite-test.side"><default>'Right'</default><summary>Side</summary></key>
+    <key name="label" type="s"><default>'hi'</default></key>
+    <key name="tint" type="s"><default>'#336699'</default></key>
+    <key name="items" type="as"><default>[]</default></key>
+    <key name="map" type="a{si}"><default>{}</default></key>
+    <key name="old-size" type="i"><default>1</default><summary>Old size (Deprecated)</summary></key>
+    <key name="internal" type="b"><default>false</default></key>
+  </schema>
+</schemalist>

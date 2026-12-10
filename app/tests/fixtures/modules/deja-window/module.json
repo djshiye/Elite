@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "id": "deja-window",
+  "name": "Deja Window",
+  "summary": "Windows reopen where you left them: size, place and workspace.",
+  "category": "windows",
+  "origin": "third-party",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://github.com/ihpled/deja-window",
+  "version": "12",
+  "upstream": {
+    "repo": "https://github.com/ihpled/deja-window",
+    "tag": "v12"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "deja-window@mcast.gnomext.com",
+    "schemas": [
+      "org.gnome.shell.extensions.deja-window"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}

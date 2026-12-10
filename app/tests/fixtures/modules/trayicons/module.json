@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "id": "trayicons",
+  "name": "Tray Icons",
+  "summary": "A modern tray for app status icons, with hiding and an overflow drawer.",
+  "category": "panel",
+  "origin": "own",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/djshiye/trayicons",
+  "version": "1.3",
+  "upstream": {
+    "repo": "https://github.com/djshiye/trayicons",
+    "tag": "v1.3"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "trayicons@djshiye.github.io",
+    "schemas": [
+      "org.gnome.shell.extensions.trayicons"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}
