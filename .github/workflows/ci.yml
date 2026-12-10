@@ -51,8 +51,9 @@ jobs:
 
       - name: Scripts parse and pass shellcheck
         run: |
-          for f in install.sh packaging/*.sh packaging/elite-hooks packaging/deb/*.sh packaging/deb/postinst packaging/deb/prerm packaging/arch/*.sh packaging/arch/elite.install packaging/arch/PKGBUILD; do bash -n "$f"; done
-          shellcheck -S warning -s sh install.sh packaging/*.sh packaging/elite-hooks packaging/deb/*.sh packaging/deb/postinst packaging/deb/prerm packaging/arch/*.sh
+          for f in install.sh packaging/*.sh packaging/elite-hooks packaging/deb/*.sh packaging/deb/postinst packaging/deb/prerm packaging/deb/postrm packaging/elite-sign packaging/arch/*.sh packaging/arch/elite.install packaging/arch/PKGBUILD; do bash -n "$f"; done
+          shellcheck -S warning -s sh install.sh packaging/*.sh packaging/elite-hooks packaging/deb/*.sh packaging/deb/postinst packaging/deb/prerm packaging/deb/postrm packaging/arch/*.sh
+          shellcheck -S warning -s bash packaging/elite-sign
           python3 -I -m py_compile packaging/make-override.py tools/import-defaults.py core/elite/defaults.py
           sh packaging/version.sh
 

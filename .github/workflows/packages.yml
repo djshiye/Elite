@@ -84,14 +84,14 @@ jobs:
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
           su builder -c "git config --global --add safe.directory '$GITHUB_WORKSPACE' && cd '$GITHUB_WORKSPACE' && sh packaging/arch/build-pkg.sh out"
-          bsdtar -tf out/*.pkg.tar.zst | grep -E 'gnome-shell/extensions/[^/]+/metadata.json$|90_elite|usr/bin/elite$'
+          bsdtar -tf out/*.pkg.tar.xz | grep -E 'gnome-shell/extensions/[^/]+/metadata.json$|90_elite|usr/bin/elite$'
       - name: Install and read the defaults back
         if: inputs.install_test
         run: |
-          pacman -U --noconfirm out/*.pkg.tar.zst
+          pacman -U --noconfirm out/*.pkg.tar.xz
           sh packaging/ci-probe.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: arch
-          path: out/*.pkg.tar.zst
+          path: out/*.pkg.tar.xz
           if-no-files-found: error

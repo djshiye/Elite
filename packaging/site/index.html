@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>Elite: Dino's GNOME desktop in one package</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7fb; --card: #ffffffcc; --fg: #1d1f24; --muted: #5c6270; --accent: #3a6df0; --code: #eef1f7; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14161b; --card: #1e2128cc; --fg: #eceef3; --muted: #a2a8b6; --accent: #7fa2ff; --code: #262a33; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 32px 16px;
+         font: 16px/1.55 system-ui, -apple-system, "Cantarell", "Segoe UI", sans-serif; color: var(--fg);
+         background: radial-gradient(1200px 600px at 10% -10%, #7fa2ff33, transparent), radial-gradient(900px 500px at 110% 110%, #c77dff2e, transparent), var(--bg); }
+  main { width: min(720px, 100%); background: var(--card); backdrop-filter: blur(18px); border-radius: 20px; padding: 36px 40px;
+         box-shadow: 0 1px 0 #ffffff22 inset, 0 20px 60px #0000001f; }
+  h1 { margin: 0 0 4px; font-size: 2rem; letter-spacing: -0.02em; }
+  h2 { margin: 28px 0 8px; font-size: 1.05rem; }
+  p { margin: 8px 0; }
+  .lead { color: var(--muted); margin-bottom: 20px; }
+  pre { background: var(--code); border-radius: 12px; padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; margin: 8px 0; }
+  code { font-family: ui-monospace, "JetBrains Mono", "Source Code Pro", monospace; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  .fpr { font-size: 0.85rem; color: var(--muted); word-break: break-all; }
+  footer { margin-top: 28px; font-size: 0.9rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Elite</h1>
+  <p class="lead">Dino's GNOME desktop in one package: Fedora Glass, Dash to Panel, Just Perfection, Spawn,
+  Clipperino, Wheelguard, Extension List, Deja Window and Tray Icons, with one app to manage them.
+  For Fedora, Ubuntu and Arch with GNOME 50 or newer.</p>
+
+  <h2>Install</h2>
+  <p>Open a terminal and run:</p>
+  <pre><code>curl -fsSLO https://raw.githubusercontent.com/djshiye/Elite/main/install.sh
+sh install.sh</code></pre>
+  <p>Then log out and back in. Updates come with your normal system update
+  (<code>dnf upgrade</code>, <code>apt upgrade</code> or <code>pacman -Syu</code>).</p>
+
+  <h2>Signed by its maintainer</h2>
+  <p>Every package and repository index here is signed with Dino's own key, on Dino's own PC.
+  Your system refuses anything that key did not sign. The key's fingerprint:</p>
+  <p class="fpr"><code>D49A 3081 6825 7FDB F9D5 AE14 BD1A C1C6 F56A 7252</code></p>
+
+  <footer><a href="https://github.com/djshiye/Elite">Source on GitHub</a> ·
+  <a href="https://github.com/djshiye/Elite/blob/main/docs/INSTALL.md">Other ways to install</a> ·
+  <a href="https://github.com/djshiye/Elite/blob/main/docs/SIGNING.md">How the signing works</a></footer>
+</main>
+</body>
+</html>

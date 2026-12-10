@@ -1,7 +1,10 @@
-# Makes a DRAFT GitHub release with the three packages, when a version tag (v0.1.0) is
-# pushed or when run by hand from the Actions tab on main. Nothing is published: Dino looks
-# at the draft and presses Publish. Each package gets a build provenance attestation, which
-# install.sh checks (`gh attestation verify`) when the GitHub CLI is installed.
+# Makes a DRAFT GitHub release with the three packages, when a version tag (v0.1.0) is pushed
+# or when run by hand from the Actions tab on main (that run makes the tag itself).
+#
+# Nobody can install from a draft. The packages are not signed here: Dino signs them on his
+# own PC with `elite-sign` (docs/SIGNING.md), which checks this workflow's build provenance
+# attestation on each package, signs them, publishes the draft and starts the "Repository"
+# workflow (repo.yml) that serves them to dnf, apt and pacman. The signing key is never on GitHub.
 name: Release
 
 on:
@@ -60,32 +63,53 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write      # the draft release
+      contents: write      # the tag and the draft release
       id-token: write      # build provenance
       attestations: write  # build provenance: stored with the repository
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: in
-      - name: Stable names, so install.sh finds the right file for each system
+      - name: Fixed names and checksums
+        # Fixed names, so elite-sign always knows what to look for.
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
         run: |
           set -eu
+          case "$VERSION" in ''|*[!0-9.]*) echo "bad version: $VERSION"; exit 1 ;; esac
           mkdir out
-          cp in/fedora/*.rpm out/elite-fedora-44.noarch.rpm
-          cp in/ubuntu/*.deb out/elite-ubuntu-26.04_all.deb
-          cp in/arch/*.pkg.tar.zst out/elite-arch-any.pkg.tar.zst
-          (cd out && sha256sum * > SHA256SUMS)
+          cp in/fedora/elite-"$VERSION"-*.noarch.rpm out/elite.noarch.rpm
+          cp in/ubuntu/elite_"$VERSION"-1_all.deb out/elite.deb
+          cp in/arch/elite-"$VERSION"-1-any.pkg.tar.xz out/elite.pkg.tar.xz
+          (cd out && sha256sum -- elite.noarch.rpm elite.deb elite.pkg.tar.xz > SHA256SUMS)
           cat out/SHA256SUMS
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+      - name: Build provenance
+        # Signed proof (Sigstore, stored with the repository) that this workflow built each
+        # package from this commit. elite-sign checks it before it signs anything.
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
-          subject-path: "out/elite-*"
+          subject-path: |
+            out/elite.noarch.rpm
+            out/elite.deb
+            out/elite.pkg.tar.xz
       - name: Draft release
+        # The tag is made here, with this workflow's token, which starts no workflow: a tag
+        # made later, when the signer publishes the draft, would start this one again.
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.gate.outputs.version }}
         run: |
           set -eu
           tag="v$VERSION"
-          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && { echo "$tag already exists"; exit 1; }
-          gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Elite $VERSION" --notes "Install: \`curl -fsSLO https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh && sh install.sh\`"
+          if on_tag="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null)"; then
+            [ "$on_tag" = "$GITHUB_SHA" ] || { echo "$tag is at $on_tag, not at $GITHUB_SHA"; exit 1; }
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && { echo "release $tag already exists"; exit 1; }
+          # SHA256SUMS goes up last, on its own: the signer starts as soon as it sees it, and
+          # must then find every package it lists.
+          gh release create "$tag" out/elite.noarch.rpm out/elite.deb out/elite.pkg.tar.xz \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Elite $VERSION" \
+            --notes "How to install on Fedora, Ubuntu and Arch: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/INSTALL.md. After that, your normal system update (dnf upgrade, apt upgrade or pacman -Syu) brings each new version."
+          gh release upload "$tag" out/SHA256SUMS --repo "$GITHUB_REPOSITORY"

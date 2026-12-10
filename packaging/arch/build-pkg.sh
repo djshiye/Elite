@@ -19,7 +19,7 @@ sed -e "s/@VERSION@/$ver/" -e "s/@SHA256@/$sum/" -e "s/@SHELL@/$shell_major/g" \
 cp packaging/arch/elite.install "$work/"
 mkdir -p "$out"
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}"
-(cd "$work" && PKGEXT=.pkg.tar.zst PKGDEST="$out" \
+(cd "$work" && PKGEXT=.pkg.tar.xz PKGDEST="$out" \
     PACKAGER="Dino Klisura <115914552+djshiye@users.noreply.github.com>" \
     makepkg --nodeps --noconfirm --clean --cleanbuild >/dev/null)
-ls "$out"/elite-"$ver"-1-any.pkg.tar.zst
+ls "$out"/elite-"$ver"-1-any.pkg.tar.xz
