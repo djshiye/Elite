@@ -1,0 +1,140 @@
+import os
+import stat
+import sys
+import types
+import unittest
+from unittest import mock
+
+from helpers import FakeServices, FakeShell, fresh_dirs, install_extension, load_registry, reset_keys
+
+from elite import setup
+from elite.modules import Manager, ModuleError
+from elite.state import State
+
+DOCK = "ubuntu-dock@ubuntu.com"
+
+
+class Setup(unittest.TestCase):
+    def setUp(self):
+        self.root = fresh_dirs()
+        self.keys = reset_keys()
+        for uuid in ("panel@test.example", "tray@test.example", "mouse@test.example", "windows@test.example", DOCK):
+            install_extension(self.root, uuid)
+        self.shell = FakeShell(self.keys, self.root, session_mode=(DOCK,)).login()
+        self.services = FakeServices()
+        self.mgr = Manager(load_registry(), shell=self.shell, keys=self.keys, services=self.services)
+        self.commands = []
+        # A stand-in for the packaging part's elite.defaults, recording what setup asks of it.
+        self.defaults_calls = []
+        fake = types.ModuleType("elite.defaults")
+        fake.apply_relocatable = lambda m: self.defaults_calls.append(("relocatable", m.id))
+        fake.install_files = lambda m: self.defaults_calls.append(("files", m.id))
+        self._saved = sys.modules.get("elite.defaults")
+        sys.modules["elite.defaults"] = fake
+
+    def tearDown(self):
+        if self._saved is None:
+            sys.modules.pop("elite.defaults", None)
+        else:
+            sys.modules["elite.defaults"] = self._saved
+
+    def fake_apply(self, argv):
+        """What `fedora-glass apply` does: install the app's extension in the home folder."""
+        self.commands.append(tuple(argv))
+        install_extension(self.root, "glass@test.example", "1.7.14", user=True)
+        self.shell.login()
+
+    def run_setup(self, **kw):
+        return setup.run_setup(self.mgr, run_command=self.fake_apply, **kw)
+
+    def test_first_login_sets_everything_up_in_order(self):
+        report = self.run_setup()
+        self.assertTrue(report.ok, report.to_dict())
+        ids = [m.module_id for m in report.modules]
+        self.assertEqual(ids, ["glass", "mouse", "panel", "tray", "windows"])
+        self.assertEqual(self.commands, [("/usr/bin/true", "apply")])
+        self.assertEqual(self.defaults_calls, [("files", "glass"), ("relocatable", "panel")])
+        st = {s.id: s for s in self.mgr.statuses()}
+        for mid in ("glass", "mouse", "panel", "tray"):
+            self.assertEqual(st[mid].state, "active", mid)
+        self.assertEqual(st["windows"].state, "inactive")          # enabled_by_default: false
+        self.assertFalse(self.shell.info(DOCK)["enabled"])          # replaced by the panel
+        state = State().load()
+        self.assertEqual(sorted(state.set_up), ids)
+        self.assertEqual(state.replaced, {"panel": [DOCK]})
+
+    def test_second_login_does_nothing(self):
+        self.run_setup()
+        report = self.run_setup()
+        self.assertEqual(report.modules, [])
+
+    def test_a_module_turned_off_stays_off(self):
+        self.run_setup()
+        self.mgr.disable("tray")
+        self.run_setup()
+        self.assertFalse(self.mgr.status("tray").enabled)
+
+    def test_new_module_in_an_update_is_set_up_once(self):
+        self.run_setup()
+        with State.locked() as st:
+            del st.set_up["windows"]
+        report = self.run_setup()
+        self.assertEqual([m.module_id for m in report.modules], ["windows"])
+
+    def test_failures_retry_then_stop(self):
+        def broken(argv):
+            raise ModuleError("/usr/bin/true failed: no display")
+        for attempt in range(1, 4):
+            report = setup.run_setup(self.mgr, run_command=broken, only=["glass"])
+            self.assertFalse(report.ok)
+            self.assertEqual(State().load().failed["glass"]["attempts"], attempt)
+        report = setup.run_setup(self.mgr, run_command=broken, only=["glass"])
+        self.assertTrue(report.modules[0].skipped)
+        report = self.run_setup(force=True, only=["glass"])
+        self.assertTrue(report.ok)
+        self.assertNotIn("glass", State().load().failed)
+
+    def test_undo(self):
+        self.run_setup()
+        report = setup.undo(self.mgr)
+        self.assertTrue(report.ok)
+        self.assertTrue(self.shell.info(DOCK)["enabled"])
+        self.assertFalse(self.mgr.status("panel").enabled)
+        self.assertEqual(State().load().set_up, {})
+
+    def test_works_without_the_defaults_part(self):
+        sys.modules.pop("elite.defaults", None)
+        with mock.patch.dict(sys.modules, {"elite.defaults": None}):
+            report = self.run_setup()
+        self.assertTrue(report.ok)
+
+
+class CommandChecks(unittest.TestCase):
+    def test_real_system_program_is_accepted(self):
+        setup.check_command(["/usr/bin/env", "true"])
+
+    def test_refusals(self):
+        for argv, why in ((["/tmp/x"], "not under /usr"), (["/usr/../tmp/x"], "not under /usr"),
+                          (["/usr/bin/definitely-not-here"], "not installed"), (["/usr/bin"], "not a program")):
+            with self.assertRaisesRegex(ModuleError, why):
+                setup.check_command(argv)
+
+    def test_user_owned_or_writable_program_is_refused(self):
+        real = os.stat("/usr/bin/env")
+        fake = os.stat_result((real.st_mode | stat.S_IWOTH,) + tuple(real)[1:])
+        with mock.patch("elite.setup.os.stat", return_value=fake):
+            with self.assertRaisesRegex(ModuleError, "not a protected system file"):
+                setup.check_command(["/usr/bin/env"])
+        fake = os.stat_result(tuple(real)[:4] + (1000,) + tuple(real)[5:])
+        with mock.patch("elite.setup.os.stat", return_value=fake):
+            with self.assertRaisesRegex(ModuleError, "not a protected system file"):
+                setup.check_command(["/usr/bin/env"])
+
+    def test_command_failure_is_reported(self):
+        with self.assertRaisesRegex(ModuleError, "/usr/bin/false failed"):
+            setup._run_command(("/usr/bin/false",))
+        setup._run_command(("/usr/bin/true",))
+
+
+if __name__ == "__main__":
+    unittest.main()
