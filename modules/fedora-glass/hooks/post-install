@@ -1,0 +1,16 @@
+#!/bin/sh
+# Fedora Glass, after Elite is installed or upgraded. Every step may fail without failing the
+# package. Same steps as Fedora Glass's own packages, with no package manager specifics.
+
+# The dark/light watcher on for everyone's sessions.
+systemctl --global enable liquid-glass-watch.service >/dev/null 2>&1 || :
+
+# Glass on the login screen (only if someone turned it on): brought up to this version, so
+# no Apply or password is needed after an update.
+/usr/libexec/liquid-glass-login-screen refresh >/dev/null 2>&1 || :
+
+# Byte code no package shipped (left by old versions) is taken away. Elite's package ships
+# byte code built for the distro's own Python, so none is made here: on Arch, files no
+# package owns would block the next upgrade.
+/usr/libexec/fedora-glass-bytecode drop >/dev/null 2>&1 || :
+exit 0

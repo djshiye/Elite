@@ -1,0 +1,14 @@
+#!/usr/bin/python3
+"""Start the Elite control app (installed as /usr/bin/elite-app)."""
+import os
+import sys
+
+# Installed: the package lives in /usr/share/elite/app. From a checkout: next to this file.
+for root in (os.path.dirname(os.path.realpath(__file__)), "/usr/share/elite/app"):
+    if os.path.isfile(os.path.join(root, "elite_app", "__init__.py")):
+        sys.path.insert(0, root)
+        break
+
+from elite_app.application import main  # noqa: E402
+
+sys.exit(main())

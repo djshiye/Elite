@@ -1,0 +1,67 @@
+{
+  "manifest_version": 1,
+  "id": "fedora-glass",
+  "name": "Fedora Glass",
+  "summary": "Real glass for the whole desktop: panel, menus, quick settings, windows, overview and lock screen, tuned from liquid to frosted in its own app.",
+  "category": "appearance",
+  "origin": "own",
+  "license": "MIT AND Apache-2.0 AND GPL-3.0-only AND GPL-2.0-only AND CC-BY-SA-4.0",
+  "homepage": "https://github.com/djshiye/fedora-glass",
+  "icon": "io.github.djshiye.LiquidGlass",
+  "version": "1.7.15",
+  "upstream": {
+    "repo": "https://github.com/djshiye/fedora-glass",
+    "branch": "main",
+    "license_file": "LICENSE",
+    "exclude": [
+      "qa/**",
+      "tests/**",
+      "docs/**",
+      "pages/**",
+      "README.md",
+      "SECURITY.md",
+      "install.sh",
+      "uninstall.sh",
+      "packaging/RPM-GPG-KEY-*",
+      "packaging/*.repo",
+      "packaging/fedora-glass-sign"
+    ],
+    "ref": "0c4f0806f4bfc9474653b9028ab936e7ec498d45",
+    "tree_sha256": "94a18c55400129cd47d24008faa5c576dc9845a4bff3d26fb4f8c6a139ebe69c",
+    "license_sha256": "e3ec9e685a4300ee9fa86ebdb39afbd3eb98f3105d34a30d2161a6892f57cc8c"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "liquid-glass@djshiye.github.io",
+    "schemas": [],
+    "prefs": false,
+    "installed_by": "app"
+  },
+  "app": {
+    "desktop_id": "io.github.djshiye.LiquidGlass.desktop"
+  },
+  "service": {
+    "unit": "liquid-glass-watch.service",
+    "scope": "user"
+  },
+  "settings_ui": "app",
+  "defaults": {
+    "files": [
+      {
+        "src": "defaults/settings.json",
+        "dest": "liquid-glass/settings.json"
+      }
+    ]
+  },
+  "enabled_by_default": true,
+  "replaces": [
+    "blur-my-shell@aunetx"
+  ],
+  "setup_command": [
+    "/usr/bin/fedora-glass",
+    "apply"
+  ]
+}

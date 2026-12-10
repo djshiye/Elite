@@ -1,0 +1,73 @@
+"""Where an installed Elite comes from decides whether it can be updated (elite.updates)."""
+
+import subprocess
+import unittest
+from unittest import mock
+
+from helpers import REPO  # noqa: F401  (environment first)
+
+from elite import updates
+
+
+class FromRepository(unittest.TestCase):
+    def test_package_ids_from_the_real_backends(self):
+        cases = {
+            # apt (aptcc): "manual:" or "auto:", then origin-suite-component; "local" when no repository has it
+            "elite;0.1.0-1;all;manual:local": False,
+            "elite;0.1.0-1;all;auto:local": False,
+            "elite;0.1.0-1;all;manual:elite-stable-": True,
+            "elite;0.1.0-1;all;manual:Ubuntu-resolute-universe": True,
+            # dnf: "installed:" and the repository it came from; "@commandline" is a file
+            "elite;0.1.0-1.fc45;noarch;installed:@commandline": False,
+            "elite;0.1.0-1.fc45;noarch;installed": False,
+            "elite;0.1.0-1.fc45;noarch;installed:copr:copr.fedorainfracloud.org:djshiye:elite": True,
+            "elite;0.1.0-1.fc45;noarch;installed:elite": True,
+            # not installed, or a backend that writes only the repository
+            "elite;0.2.0-1.fc45;noarch;elite": True,
+            "elite;0.1.0-1.fc45;noarch;@commandline": False,
+            "elite;0.1.0-1.fc45;noarch;local": False,
+            "elite;0.1.0-1.fc45;noarch;": False,
+            "elite;0.1.0-1": False,
+        }
+        for pid, expected in cases.items():
+            with self.subTest(pid=pid):
+                self.assertIs(updates.from_repository(pid), expected)
+
+
+class Arch(unittest.TestCase):
+    def run_pacman(self, returncode, stdout):
+        return mock.patch.object(updates.subprocess, "run", return_value=subprocess.CompletedProcess(
+            ["pacman"], returncode, stdout=stdout, stderr=""))
+
+    def test_foreign_package_is_not_updated_by_pacman(self):
+        with mock.patch.object(updates.os, "access", return_value=True), self.run_pacman(0, "elite\n") as run:
+            info = updates.check(family="arch")
+            self.assertEqual((info.method, info.update_available, info.command), ("file", None, None))
+            self.assertEqual(info.message, updates.FROM_FILE_ARCH)
+            self.assertEqual(run.call_args.args[0], ["/usr/bin/pacman", "-Qmq", "elite"])
+            result = updates.apply(family="arch")
+            self.assertEqual(result.message, updates.FROM_FILE_ARCH)
+
+    def test_package_from_the_repositories_updates_with_the_system(self):
+        def fake(cmd, **_kw):
+            if cmd[0] == "/usr/bin/pacman":
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+            return subprocess.CompletedProcess(cmd, 2, stdout="", stderr="")   # checkupdates: nothing new
+        with mock.patch.object(updates.os, "access", return_value=True), \
+                mock.patch.object(updates.subprocess, "run", side_effect=fake):
+            info = updates.check(family="arch")
+            self.assertEqual((info.method, info.update_available, info.command),
+                             ("pacman", False, "sudo pacman -Syu"))
+            result = updates.apply(family="arch")
+            self.assertEqual(result.message, "On Arch, update Elite with the rest of the system: sudo pacman -Syu")
+
+    def test_pacman_missing_or_failing_changes_nothing(self):
+        with mock.patch.object(updates.os, "access", return_value=False):
+            self.assertFalse(updates._arch_foreign())
+        with mock.patch.object(updates.os, "access", return_value=True), \
+                mock.patch.object(updates.subprocess, "run", side_effect=OSError("no pacman")):
+            self.assertFalse(updates._arch_foreign())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,33 @@
+{
+  "manifest_version": 1,
+  "id": "wheelguard",
+  "name": "Wheelguard",
+  "summary": "Stops a bouncing scroll wheel, with Click-Lock and battery in the panel.",
+  "category": "input",
+  "origin": "own",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/djshiye/wheelguard",
+  "version": "1.14.0",
+  "upstream": {
+    "repo": "https://github.com/djshiye/wheelguard",
+    "tag": "v1.14.0"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "wheelguard@djshiye.github.io",
+    "schemas": [],
+    "prefs": false
+  },
+  "settings_ui": "app",
+  "enabled_by_default": true,
+  "app": {
+    "desktop_id": "io.github.djshiye.Wheelguard"
+  },
+  "service": {
+    "unit": "wheelguard.service",
+    "scope": "user"
+  }
+}

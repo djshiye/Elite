@@ -1,0 +1,60 @@
+{
+  "manifest_version": 1,
+  "id": "wheelguard",
+  "name": "Wheelguard",
+  "summary": "Stops stray scroll-wheel ticks and tunes gaming mice: DPI, polling rate, battery and Click-Lock, with a panel icon.",
+  "category": "input",
+  "origin": "own",
+  "license": "MIT",
+  "homepage": "https://github.com/djshiye/wheelguard",
+  "icon": "io.github.djshiye.Wheelguard",
+  "version": "1.14.0",
+  "upstream": {
+    "repo": "https://github.com/djshiye/wheelguard",
+    "branch": "main",
+    "license_file": "LICENSE",
+    "exclude": [
+      "tests/**",
+      "docs/**",
+      "tools/**",
+      "install.sh",
+      "ruff.toml",
+      "README.md",
+      "build-aux/*.spec",
+      "build-aux/*.repo",
+      "build-aux/dnf-repo.py",
+      "build-aux/verify-install.sh"
+    ],
+    "ref": "806c0a05b7e731ade83fb7c2cf0f0f7e36bbeaaa",
+    "tree_sha256": "ceabe7f0bfaca4a3fd1abb988480639d6405cdba756986053fb273cb8073adab",
+    "license_sha256": "6fcf1409e61e96e1502cdfc832602b107e319309752c9cbcc76958632d15334d"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "wheelguard@djshiye.github.io",
+    "schemas": [],
+    "prefs": false,
+    "installed_by": "package"
+  },
+  "app": {
+    "desktop_id": "io.github.djshiye.Wheelguard.desktop"
+  },
+  "service": {
+    "unit": "wheelguard.service",
+    "scope": "user"
+  },
+  "settings_ui": "app",
+  "defaults": {
+    "files": [
+      {
+        "src": "defaults/config.json",
+        "dest": "wheelguard/config.json"
+      }
+    ]
+  },
+  "enabled_by_default": true,
+  "replaces": []
+}

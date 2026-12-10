@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../../../schema/module.schema.json",
+  "manifest_version": 1,
+  "id": "mouse",
+  "name": "Test Mouse",
+  "summary": "Test Mouse for tests.",
+  "category": "input",
+  "origin": "own",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://example.org/mouse",
+  "version": "1.14.0",
+  "upstream": {
+    "repo": "https://example.org/mouse.git",
+    "ref": "0123456789abcdef0123456789abcdef01234567",
+    "tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "mouse@test.example",
+    "schemas": [],
+    "prefs": false
+  },
+  "app": {
+    "desktop_id": "org.example.Mouse.desktop"
+  },
+  "service": {
+    "unit": "test-mouse.service",
+    "scope": "user"
+  },
+  "settings_ui": "app",
+  "enabled_by_default": true
+}

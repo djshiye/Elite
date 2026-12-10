@@ -1,0 +1,37 @@
+{
+  "manifest_version": 1,
+  "id": "just-perfection",
+  "name": "Just Perfection",
+  "summary": "Tweaks and hides GNOME Shell UI elements and behaviour.",
+  "category": "appearance",
+  "origin": "third-party",
+  "license": "GPL-3.0-only",
+  "authors": [
+    "Javad Rahmatzadeh (@jrahmatzadeh)",
+    "Just Perfection contributors"
+  ],
+  "homepage": "https://gitlab.gnome.org/jrahmatzadeh/just-perfection",
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "upstream": {
+    "repo": "https://gitlab.gnome.org/jrahmatzadeh/just-perfection",
+    "tag_pattern": "^(\\d+)\\.(\\d+)$",
+    "license_file": "LICENSE",
+    "tag": "38.0",
+    "ref": "0abc2aba5d2469d91dac1cb445b11f7e2cfaaf24",
+    "tree_sha256": "31e62d7e324ce97a7347c96c1671f527345379c7473f78399a777eec39037909",
+    "license_sha256": "f5f06f66189ab078f4cfec20ca657fdaae3dc90d2060d6c11f4133fff0ebc2d1"
+  },
+  "extension": {
+    "uuid": "just-perfection-desktop@just-perfection",
+    "schemas": [
+      "org.gnome.shell.extensions.just-perfection"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true,
+  "version": "38.0"
+}

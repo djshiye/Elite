@@ -1,0 +1,21 @@
+#!/bin/sh
+# Wheelguard, after Elite is installed or upgraded. Every step may fail without failing the
+# package. Same steps as Wheelguard's own packages, with no package manager specifics.
+
+# The udev rules now, so the mouse, uinput and hidraw work without a reboot or replug.
+udevadm control --reload >/dev/null 2>&1 || :
+udevadm trigger --subsystem-match=input --subsystem-match=misc --subsystem-match=hidraw >/dev/null 2>&1 || :
+udevadm settle --timeout=5 >/dev/null 2>&1 || :
+
+# On for every future login (the shipped preset), and started for everyone logged in now.
+systemctl --global preset wheelguard.service >/dev/null 2>&1 || :
+for unit in $(systemctl list-units 'user@*.service' --state=running --no-legend --plain 2>/dev/null | cut -d' ' -f1); do
+    uid=${unit#user@}; uid=${uid%%.service}
+    user=$(id -nu "$uid" 2>/dev/null) || continue
+    if [ "${ELITE_HOOK_PHASE:-post-install}" = post-upgrade ]; then
+        systemctl --user -M "$user@" try-restart wheelguard.service >/dev/null 2>&1 || :
+    else
+        systemctl --user -M "$user@" start wheelguard.service >/dev/null 2>&1 || :
+    fi
+done
+exit 0

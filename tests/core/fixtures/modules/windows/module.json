@@ -1,0 +1,28 @@
+{
+  "$schema": "../../../../../schema/module.schema.json",
+  "manifest_version": 1,
+  "id": "windows",
+  "name": "Test Windows",
+  "summary": "Test Windows for tests.",
+  "category": "windows",
+  "origin": "third-party",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://example.org/windows",
+  "version": "18",
+  "upstream": {
+    "repo": "https://example.org/windows.git",
+    "ref": "0123456789abcdef0123456789abcdef01234567",
+    "tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "windows@test.example",
+    "schemas": [],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": false
+}

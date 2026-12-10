@@ -1,0 +1,88 @@
+/* Elite: libadwaita first, a few touches of its own. Works in light, dark and high contrast. */
+
+.tile {
+  border-radius: 9px;
+  color: white;
+  box-shadow: inset 0 1px alpha(white, 0.28), 0 1px 2px alpha(black, 0.18);
+}
+.tile-small { border-radius: 8px; }
+.tile-medium { border-radius: 12px; }
+.tile-large {
+  border-radius: 20px;
+  box-shadow: inset 0 1px alpha(white, 0.3), 0 6px 18px -6px alpha(black, 0.35);
+}
+.tile image { -gtk-icon-shadow: 0 1px 1px alpha(black, 0.18); }
+
+/* Status pills */
+.pill {
+  font-size: 0.8em;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+label.pill-on { background: alpha(@success_color, 0.16); color: @success_color; }
+label.pill-off { background: alpha(currentColor, 0.08); color: alpha(currentColor, 0.65); }
+label.pill-warn { background: alpha(@warning_color, 0.18); color: @warning_color; }
+label.pill-error { background: alpha(@error_color, 0.16); color: @error_color; }
+
+/* Sidebar */
+.dot { border-radius: 99px; min-width: 8px; min-height: 8px; }
+.dot-on { background: @success_color; }
+.dot-off { background: alpha(currentColor, 0.22); }
+.dot-warn { background: @warning_color; }
+.dot-error { background: @error_color; }
+.sidebar-heading {
+  font-size: 0.8em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.55;
+}
+.badge {
+  background: @accent_bg_color;
+  color: @accent_fg_color;
+  font-size: 0.8em;
+  font-weight: 700;
+  border-radius: 99px;
+  min-width: 18px;
+  padding: 0 5px;
+}
+
+/* Overview */
+.stat-card { padding: 14px 16px; }
+.stat-value { font-size: 1.45em; font-weight: 800; }
+.stat-icon { border-radius: 12px; }
+.stat-green { background: alpha(@success_color, 0.15); color: @success_color; }
+.stat-blue { background: alpha(@accent_color, 0.15); color: @accent_color; }
+.stat-purple { background: alpha(#9141ac, 0.15); color: #9141ac; }
+
+.module-card {
+  padding: 16px;
+  min-height: 96px;
+  transition: background 150ms ease, box-shadow 150ms ease;
+}
+.module-card:hover { background-color: mix(@card_bg_color, currentColor, 0.035); }
+.card-summary { font-size: 0.93em; }
+
+/* Module page */
+.hero { padding: 6px 2px 8px 2px; }
+.hero-switch { margin-left: 12px; }
+
+/* Updates */
+.update-hero-icon.accent { color: @accent_color; }
+.update-hero-icon.success { color: @success_color; }
+.version-chip {
+  font-size: 0.85em;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: alpha(@accent_color, 0.14);
+  color: @accent_color;
+}
+.command-label {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: alpha(currentColor, 0.07);
+}
+
+.reset-button { min-width: 28px; min-height: 28px; padding: 0; opacity: 0.75; }
+.reset-button:hover { opacity: 1; }

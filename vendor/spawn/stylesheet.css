@@ -1,0 +1,1853 @@
+/* Spawn base styles. Inherits the shell theme (popup-menu-content etc.) and uses the
+ * GNOME accent colour; the theme module (src/theme) layers the accent and optional custom colours
+ * on top at runtime from $XDG_RUNTIME_DIR/spawn/<token>/theme.css. This file is structural:
+ * spacing, radii, sizes and neutral hover tints. The accent is used ONLY for focus / selection.
+ *
+ * Selectors the theme module re-colours (keep these class names and pseudo classes):
+ *   .spawn-row (folder header buttons), and the visible faces of every other item (.spawn-row-surface of a
+ *   .spawn-pinned-row / -list-row / -category-row / -result-row / -shortcut-row, .spawn-tile-surface of a
+ *   .spawn-tile / .spawn-folder-tile, .spawn-card-surface, .spawn-nav-surface, .spawn-power-surface),
+ *   styled through the state of the button around them (".spawn-tile:focus .spawn-tile-surface")
+ *       :focus                    keyboard focus (accent tint)
+ *       :selected                 first search result / default pick (accent)
+ *       :checked                  active category (accent)
+ *       :active                   pressed
+ *   .spawn-search-box:focus  accent border;  .spawn-search-box radius comes from settings
+ *   .spawn-drop-target       drag & drop "drop onto" feedback
+ *   .spawn-separator         horizontal rule;   .spawn-accent  accent text
+ * Local-only classes: .spawn-drop-before / -after (reorder insertion mark, accent edge),
+ *   .spawn-vseparator, .spawn-folder-plate, .spawn-power-button, .spawn-nav-button,
+ *   .spawn-surface and the faces above (the visible face inside an item's button, whose own box is a
+ *   transparent hit area), .spawn-scroll-overlay (scroll view with overlay bars), .spawn-category-flat,
+ *   .spawn-no-card (right pane without the user card), .spawn-power-first / -last, .spawn-size-compact|comfortable|large
+ *   (pinned-item-size, on the grid container),
+ *   .spawn-popup-above (popup opens upward), .spawn-light (shell theme with dark text: set by
+ *   ui/menu.ts from the popup's computed foreground; every white-alpha tint below has a black-alpha
+ *   twin in the "light shell themes" block at the end).
+ *
+ * Metrics (UX audit): 4/8 spacing grid (2 and 1 px only as hairlines), 32 px minimum pointer
+ * targets (St min-height is content-box: min-height 20 + padding 6 + 6 = 32), one container edge
+ * and one 12 px inset in each pane, three type sizes (caption .85em, tile label .92em, body 1em; the
+ * 15 px search text is the primary input) and three text tones (primary, secondary, tertiary: dark
+ * menus white at .92 / .6 / .35, light menus black at .87 / .6 / .4; every text rule below uses one of them). The one off-grid value, 6 px
+ * row padding, exists only because 6 + 20 + 6 = 32. Pinned list rows are 6 + 28 + 6 = 40 px at
+ * Compact (the default icon-size-apps is 28), 48 at Comfortable and 56 at Large (pinned-item-size);
+ * every item (pinned row / tile, list, result and category row, shortcut, user card, nav and power
+ * button) has a transparent outer hit area that also covers the gap to its neighbours and the 8 px of
+ * the pane's edge (the panes have no horizontal padding; see "Pinned hit areas" below).
+ * Structure: .spawn-popup (boxpointer) > .popup-menu-content > .spawn-layout >
+ *   .spawn-left-pane | .spawn-vseparator | .spawn-right-pane
+ */
+
+.spawn-button {
+    -natural-hpadding: 8px;
+    -minimum-hpadding: 6px;
+}
+
+.spawn-button-box {
+    spacing: 6px;
+}
+
+.spawn-button-label {
+    font-weight: bold;
+}
+
+
+/* ---- popup shell ---- */
+
+.spawn-popup .popup-menu-content {
+    padding: 0;
+}
+
+/* The menu's 8 px inset is the panes' margin, not the content's padding: the folder scrim is a sibling of
+ * the panes and must reach the content's edge (a padded content left a bright 8 px frame around it). */
+.spawn-panes {
+    margin: 8px;
+}
+
+/* A popup opening upward (bottom panel): Orchis keeps a 14 px shadow margin BELOW the content,
+ * which is dead space between popup and panel (18 px gap against 4 px under a top panel). Move
+ * it above the content: the gap becomes the same 4 px (the boxpointer's own offset). */
+.spawn-popup-above .popup-menu-content {
+    margin: 14px 3px 0 3px;
+}
+
+.spawn-layout {
+    spacing: 0;
+}
+
+/* ---- left pane ---- */
+
+/* The pane has NO horizontal padding: the 8 px at each edge belong to the items (their transparent
+ * outer padding, see "Pinned hit areas"), so the pointer at the menu's inner edge still hits the
+ * nearest row. What is not a list item gets its 8 px as margin. */
+.spawn-left-pane {
+    padding: 8px 0 0 0;
+    spacing: 8px;
+}
+
+.spawn-left-pane .spawn-search-box {
+    margin-left: 8px;
+    margin-right: 8px;
+}
+
+.spawn-left-pane .spawn-section-title {
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+/* a title in a list never had the list's 4 px scroll bar room to its right */
+.spawn-result-list .spawn-section-title,
+.spawn-list .spawn-section-title {
+    padding-right: 16px;
+}
+
+.spawn-left-pane .spawn-result-list .spawn-section-title,
+.spawn-left-pane .spawn-list .spawn-section-title {
+    padding-right: 24px;
+}
+
+.spawn-left-pane .spawn-separator {
+    margin: 6px 16px;
+}
+
+.spawn-stack {
+    spacing: 0;
+}
+
+/* One container edge (the pane padding) and one 12 px inset for glyphs and section titles. */
+.spawn-search-box {
+    margin: 2px 0 8px 0;
+    min-height: 34px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+    transition-duration: 120ms;
+}
+
+.spawn-search-top {
+    margin-bottom: 6px;
+}
+
+.spawn-search-box StLabel.hint-text,
+.spawn-search-box .hint-text {
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.spawn-search-icon {
+    icon-size: 16px;
+    color: rgba(255, 255, 255, 0.6);
+    padding: 0 2px;
+}
+
+.spawn-nav {
+    spacing: 0;
+    padding: 2px 0 4px 0;
+}
+
+/* only one of Back / All Apps shows at a time: the pane's 8 px on both sides are the button's own */
+.spawn-nav-button {
+    padding: 0 8px;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.spawn-nav-surface {
+    border-radius: 8px;
+    min-height: 20px;
+    padding: 6px 12px;
+    transition-duration: 120ms;
+}
+
+.spawn-nav-button:hover .spawn-nav-surface {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* what follows the pointer while an app is dragged out of a list (the list row may be hidden by then) */
+.spawn-drag-chip {
+    spacing: 8px;
+    padding: 6px 14px 6px 10px;
+    border-radius: 10px;
+    background-color: -st-accent-color;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+.spawn-drag-chip-label {
+    color: -st-accent-fg-color;
+    font-weight: 600;
+}
+
+/* an app is dragged out of a list: Back reads "Drop to pin" and is marked as a drop target (the hover
+ * state, .spawn-drop-target on the surface, comes from the theme module) */
+.spawn-nav-button.spawn-drop-ready .spawn-nav-surface {
+    box-shadow: inset 0 0 0 1px st-transparentize(-st-accent-color, 0.45);
+}
+
+/* ---- right pane ---- */
+
+.spawn-right-pane {
+    margin: 2px 0 2px 4px;
+    padding: 0;
+    spacing: 0;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.04);
+}
+
+.spawn-vseparator {
+    width: 1px;
+    margin: 8px 6px;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* the pane's 8 px at top / sides and the 4 px spacing + 2 px list padding below are the card's own */
+.spawn-user-card {
+    padding: 8px 8px 6px 8px;
+}
+
+.spawn-card-surface {
+    border-radius: 8px;
+    padding: 8px 12px;
+    transition-duration: 120ms;
+}
+
+.spawn-user-card:hover .spawn-card-surface {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.spawn-user-card-box {
+    spacing: 8px;
+}
+
+/* The shell theme gives .user-icon a 64 px icon-size; the card wants the 40 px avatar. */
+.spawn-avatar-box .user-icon.spawn-avatar {
+    icon-size: 40px;
+}
+
+.spawn-light .spawn-search-box {
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+
+/* The shell theme pads the placeholder glyph (`.user-icon StIcon`, 12 px) for its own 64 px avatar, which leaves 16 px of
+ * glyph in 40 px and 8 px in the Grid footer's 32 px circle. A quarter of the circle on every side makes the glyph half
+ * the circle at both sizes, like GNOME's own menus. */
+.spawn-avatar-box .user-icon.spawn-avatar StIcon {
+    padding: 10px;
+}
+
+.spawn-grid-footer .spawn-avatar-box .user-icon.spawn-avatar StIcon {
+    padding: 8px;
+}
+
+/* the shell's placeholder avatar (no photo) is white on near-white in light themes: a visible disc */
+.spawn-light .spawn-avatar-box .user-icon.spawn-avatar {
+    background-color: rgba(0, 0, 0, 0.16);
+    color: rgba(0, 0, 0, 0.6);
+}
+
+.spawn-avatar-box .user-icon.spawn-avatar-square,
+.spawn-avatar-square.user-icon {
+    border-radius: 8px;
+}
+
+.spawn-user-name {
+    font-weight: bold;
+}
+
+.spawn-shortcuts-box {
+    spacing: 0;
+    padding: 0;
+}
+
+/* without the user card the list starts 8 px (pane) + 2 px below the pane's top edge */
+.spawn-no-card .spawn-shortcuts-box {
+    padding-top: 10px;
+}
+
+.spawn-shortcut-row {
+    padding: 0 8px 1px 8px;
+}
+
+.spawn-shortcuts-box .spawn-separator {
+    margin: 6px 16px 7px 16px;
+}
+
+.spawn-shortcut-icon {
+    icon-size: 16px;
+}
+
+.spawn-shortcut-label {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+/* 40x32 targets, at least 8 px apart (4 + 4 of transparent button padding), vertically centred on the
+ * search entry's centre line. Each button expands to an equal share of the row and centres its surface,
+ * so the buttons are spread evenly. The rule above them is its own widget so it keeps the pane's 8 px
+ * inset while the buttons reach the pane's edges (the first / last one carry the 8 px). */
+.spawn-power-bar,
+.spawn-power-row {
+    spacing: 0;
+    padding: 0;
+}
+
+.spawn-power-rule {
+    height: 1px;
+    margin: 4px 8px 0 8px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.spawn-power-button {
+    padding: 8px 4px 9px 4px;
+}
+
+.spawn-power-button.spawn-power-first {
+    padding-left: 8px;
+}
+
+.spawn-power-button.spawn-power-last {
+    padding-right: 8px;
+}
+
+/* Narrow pane (powerBar.ts / powerFit.ts): 4 px gaps, the surfaces' width is set inline. The edge rules
+ * come after and are more specific, so the first / last button keep their 8 px. */
+.spawn-power-compact .spawn-power-button {
+    padding-left: 2px;
+    padding-right: 2px;
+}
+
+.spawn-power-compact .spawn-power-button.spawn-power-first {
+    padding-left: 8px;
+}
+
+.spawn-power-compact .spawn-power-button.spawn-power-last {
+    padding-right: 8px;
+}
+
+.spawn-power-surface {
+    border-radius: 8px;
+    min-width: 40px;
+    min-height: 32px;
+    padding: 0;
+    transition-duration: 120ms;
+}
+
+/* "Menu" power style: icon + label button */
+.spawn-power-button.spawn-power-menu-button .spawn-power-surface {
+    min-width: 0;
+    padding: 0 12px;
+}
+
+.spawn-power-button:hover .spawn-power-surface {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Restart / Power Off: a quiet destructive tint (not the accent: that one means selection). */
+.spawn-power-button.spawn-power-destructive:hover .spawn-power-surface,
+.spawn-power-button.spawn-power-destructive:focus .spawn-power-surface {
+    background-color: rgba(224, 27, 36, 0.22);
+}
+
+.spawn-power-button.spawn-power-destructive:active .spawn-power-surface {
+    background-color: rgba(224, 27, 36, 0.4);
+}
+
+/* a red ring, not the accent: the ring should say "careful" as well as "focused" (more specific than the
+ * theme module's accent focus rules, which come later in the cascade) */
+.spawn-popup .spawn-power-button.spawn-power-destructive:focus .spawn-power-surface {
+    background-color: rgba(224, 27, 36, 0.22);
+    box-shadow: inset 0 0 0 2px rgb(224, 27, 36);
+}
+
+/* The confirmation of "Restart to Firmware Setup": a modal dialog of the shell (outside .spawn-popup); the
+ * Restart button gets the destructive red of the shell's own "Restart" / "Power Off" confirmations. */
+.spawn-firmware-dialog .destructive-action {
+    background-color: #c01c28;
+    color: #ffffff;
+}
+
+.spawn-firmware-dialog .destructive-action:hover,
+.spawn-firmware-dialog .destructive-action:focus {
+    background-color: #e01b24;
+}
+
+.spawn-firmware-dialog .destructive-action:active {
+    background-color: #a51d2d;
+}
+
+/* ---- horizontal separators / section titles ---- */
+
+.spawn-separator {
+    height: 1px;
+    margin: 6px 8px;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.spawn-section-title {
+    font-size: 0.85em;
+    font-weight: bold;
+    color: rgba(255, 255, 255, 0.6);
+    padding: 8px 12px 4px 12px;
+}
+
+.spawn-empty-label {
+    color: rgba(255, 255, 255, 0.6);
+    padding: 24px;
+}
+
+/* search with no results: icon, "No results for “query”", hint; centred a little above the middle */
+.spawn-empty-state {
+    spacing: 6px;
+    padding: 24px 24px 48px;
+}
+
+.spawn-empty-state.spawn-empty-compact {
+    padding: 16px 24px;
+}
+
+.spawn-empty-icon {
+    icon-size: 48px;
+    color: rgba(255, 255, 255, 0.35);
+    margin-bottom: 6px;
+}
+
+.spawn-empty-title {
+    color: rgba(255, 255, 255, 0.92);
+    font-weight: bold;
+}
+
+.spawn-empty-hint {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.85em;
+}
+
+/* nothing pinned: the "Browse All Apps" button sits a step below the hint */
+.spawn-pinned-empty .spawn-pinned-empty-button {
+    margin-top: 12px;
+}
+
+/* ... and reads as a button: a quiet tint like the undo banner's */
+.spawn-pinned-empty-button .spawn-nav-surface {
+    padding: 0 16px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.spawn-light .spawn-pinned-empty-button .spawn-nav-surface {
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+/* ---- pinned grid ---- */
+
+.spawn-pinned-box {
+    padding: 0;
+}
+
+/* Pinned hit areas (no dead zones). St hit-tests an actor's allocation, padding included, and not
+ * its margins or its container's spacing. So the grid / list container has NO padding and NO
+ * spacing, and every gap is transparent padding of the entry's own (outer) button; the visible
+ * tile / row is the .spawn-surface child (ui/widgets/interact.ts). The surface is drawn through the
+ * button's state (descendant selectors), so hover / pressed / focus / drag marks are unchanged.
+ *   grid:  gap between two tiles 2 + 4 + 2 = 8 -> 4 px on each side of every tile; the 8 px gutter
+ *          and the left pane's 8 px edge (the pane has no padding) belong to the first / last column
+ *          (16 px inline padding, tileGrid.ts);
+ *   list:  1 px pitch -> 1 px under every row; the pane's 8 px at each edge and the 4 px right inset
+ *          (scroll bar room) are the row's own padding (8 left, 12 right).
+ * Item sizes (pinned-item-size, src/ui/widgets/pinnedSize.ts): Compact is the original look. */
+.spawn-tile-grid {
+    padding: 0;
+    spacing: 0;
+}
+
+.spawn-tile-row {
+    spacing: 0;
+}
+
+/* pinned-apps-display = List: one full-width .spawn-pinned-row per entry (same pitch as .spawn-list,
+ * row inset 12 px so icons line up with the section title and the right pane). */
+.spawn-tile-grid.spawn-pinned-list {
+    padding: 0;
+    spacing: 0;
+}
+
+.spawn-pinned-row {
+    padding: 0 12px 1px 8px;
+}
+
+/* The visible row: 6 + 28 + 6 = 40 px at Compact; Comfortable 8 + 32 + 8 = 48, Large 8 + 40 + 8 = 56
+ * (min-height keeps the tier when `icon-size-apps` asks for a smaller icon). */
+.spawn-row-surface {
+    border-radius: 8px;
+    min-height: 20px;
+    padding: 6px 12px;
+    transition-duration: 120ms;
+}
+
+.spawn-size-comfortable .spawn-row-surface {
+    min-height: 32px;
+    padding: 8px 12px;
+}
+
+.spawn-size-large .spawn-row-surface {
+    min-height: 40px;
+    padding: 8px 12px;
+}
+
+.spawn-pinned-row:hover .spawn-row-surface,
+.spawn-list-row:hover .spawn-row-surface,
+.spawn-category-row:hover .spawn-row-surface,
+.spawn-result-row:hover .spawn-row-surface,
+.spawn-shortcut-row:hover .spawn-row-surface {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* List-mode folder row: the folder plate is as big as the row icon (2 + 11 + 2 + 11 + 2 = 28 at
+ * Compact, 2 + 13 + 2 + 13 + 2 = 32 at Comfortable, 4 + 15 + 2 + 15 + 4 = 40 at Large). */
+.spawn-folder-row .spawn-folder-plate {
+    padding: 2px;
+    border-radius: 6px;
+}
+
+.spawn-size-large .spawn-folder-row .spawn-folder-plate {
+    padding: 4px;
+    border-radius: 8px;
+}
+
+.spawn-folder-row .spawn-folder-plate-row {
+    spacing: 2px;
+}
+
+.spawn-folder-chevron {
+    color: rgba(255, 255, 255, 0.6);
+}
+
+/* The outer tile button: 4 px of the 8 px gap above and below (transparent, clickable). The first /
+ * last column also get the 8 px gutter at the grid edge as inline padding (ui/widgets/tileGrid.ts). */
+/* 3 px of the button's width are padding too: the visible tile is inset 3 px each side, so the 2 px between two
+ * buttons look like the 8 px between rows (4 + 4). The button, which is the hit area, keeps its size. */
+.spawn-tile {
+    padding: 4px 3px;
+}
+
+/* The visible tile: 8 + 48 + 8 + label + 8 = 87 px at Compact; Large has 12 px of padding. */
+.spawn-tile-surface {
+    border-radius: 12px;
+    padding: 8px 4px;
+    transition-duration: 120ms;
+}
+
+.spawn-size-large .spawn-tile-surface {
+    padding: 12px 4px;
+}
+
+.spawn-tile:hover .spawn-tile-surface {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.spawn-tile:dragging {
+    opacity: 90;
+}
+
+.spawn-tile-box {
+    spacing: 8px;
+}
+
+.spawn-tile-label {
+    font-size: 0.92em;
+    color: rgba(255, 255, 255, 0.92);
+    text-align: center;
+    padding: 0 2px;
+}
+
+/* multi-lined-labels: the label is a TwoLineLabel (ui/widgets/tileLabel.ts) that reports exactly two lines of
+ * height whatever the font and scale, so no fixed height is set here. */
+
+.spawn-folder-plate {
+    border-radius: 12px;
+    padding: 4px;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* 4 + 16 + 8 + 16 + 4 = 48: the plate is exactly as tall as an app icon */
+.spawn-folder-plate-row {
+    spacing: 8px;
+}
+
+.spawn-folder-tile:hover .spawn-folder-plate,
+.spawn-folder-row:hover .spawn-folder-plate {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+/* drag & drop feedback: "onto" uses .spawn-drop-target (theme module); reorder marks an edge */
+
+.spawn-drop-before {
+    box-shadow: inset 3px 0 0 st-transparentize(-st-accent-color, 0);
+}
+
+.spawn-drop-after {
+    box-shadow: inset -3px 0 0 st-transparentize(-st-accent-color, 0);
+}
+
+/* rows of a vertical list: the insertion mark is a top / bottom edge (dnd.ts puts the drop
+ * classes on the visible surface, not on the transparent outer button) */
+.spawn-row-surface.spawn-drop-before {
+    box-shadow: inset 0 3px 0 0 st-transparentize(-st-accent-color, 0);
+}
+
+.spawn-row-surface.spawn-drop-after {
+    box-shadow: inset 0 -3px 0 0 st-transparentize(-st-accent-color, 0);
+}
+
+/* ---- folder popup ----
+ * An open folder is a card over the menu (ui/widgets/folderView.ts): the scrim dims both panes, the
+ * card opens next to its folder and holds the header (title + pencil, close) and the app grid. Compact,
+ * like GNOME's popovers: 12 px card padding top / bottom, 4 px at the sides (the grid's own 8 px gutter
+ * makes the same 12 px inset to the first tile), 4 px between header and grid, a 32 px header, 16 px
+ * corners. Keep the 16 px margin, the paddings and the 32 px header in step with POPUP_MARGIN /
+ * CARD_CHROME_H / CARD_PAD_W / GRID_GUTTER there. The card holds the keyboard focus while no app is
+ * picked: it has no :focus style on purpose. */
+
+/* the folder whose card is open: drawn above the scrim (a clone, folderView.ts) with the pressed tint, like
+ * the item of an open submenu */
+.spawn-folder-tile.spawn-folder-open .spawn-tile-surface,
+.spawn-folder-row.spawn-folder-open .spawn-row-surface {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.spawn-light .spawn-folder-tile.spawn-folder-open .spawn-tile-surface,
+.spawn-light .spawn-folder-row.spawn-folder-open .spawn-row-surface {
+    background-color: rgba(0, 0, 0, 0.1);
+}
+
+.spawn-folder-scrim {
+    background-color: rgba(0, 0, 0, 0.5);
+    border-radius: 12px;
+}
+
+/* dragging an app over the scrim: no accent frame around the whole menu, just a little less dim
+ * (the header hint says what a drop there does) */
+.spawn-popup .spawn-folder-scrim.spawn-drop-target {
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0.36);
+}
+
+/* Opaque on purpose: nothing under the card may show through it (theme/css.ts keeps a custom menu
+ * colour opaque here too). */
+.spawn-folder-popup {
+    background-color: rgb(44, 44, 44); /* fallback: folderView.ts sets the real one from the menu's background */
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 12px 4px;
+    spacing: 4px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.spawn-folder-header {
+    min-height: 32px;
+    spacing: 4px;
+    margin: 0 8px;
+    border-radius: 8px;
+}
+
+.spawn-folder-header:drag {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+/* as wide as the close button, so the title is centred in the card */
+.spawn-folder-header-balance {
+    width: 28px;
+}
+
+/* a round 28 px button (the doubled class beats .spawn-row's padding, which comes later in this file) */
+.spawn-row.spawn-folder-close {
+    border-radius: 14px;
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
+    color: rgba(255, 255, 255, 0.6);
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.spawn-folder-close:hover,
+.spawn-folder-close:focus {
+    color: rgba(255, 255, 255, 1);
+}
+
+.spawn-row.spawn-folder-name {
+    border-radius: 8px;
+    min-height: 20px;
+    padding: 4px 8px;
+}
+
+.spawn-folder-name .spawn-row-box {
+    spacing: 6px;
+}
+
+/* body size, bold: a popover title, not a page heading */
+.spawn-folder-title {
+    font-weight: bold;
+}
+
+/* app tiles in the card: 8 + icon + 6 + label + 8, a little tighter than the pinned grid */
+.spawn-folder-popup .spawn-tile-box {
+    spacing: 6px;
+}
+
+/* quiet until the title is pointed at or focused: the rename affordance without the clutter */
+.spawn-folder-edit-icon {
+    color: rgba(255, 255, 255, 0.35);
+}
+
+.spawn-folder-name:hover .spawn-folder-edit-icon,
+.spawn-folder-name:focus .spawn-folder-edit-icon {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.spawn-folder-hint {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.85em;
+}
+
+.spawn-folder-rename {
+    margin: 2px 4px;
+    min-height: 28px;
+}
+
+/* ---- rows (lists, results, categories) ---- */
+
+.spawn-row {
+    border-radius: 8px;
+    min-height: 20px;
+    padding: 6px 12px;
+    transition-duration: 120ms;
+}
+
+.spawn-result-row .spawn-row-surface {
+    min-height: 28px;
+}
+
+.spawn-row:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.spawn-row-box {
+    spacing: 8px;
+}
+
+.spawn-row-label {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.spawn-row-description {
+    font-size: 0.85em;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+/* Search answers: a sample of a typed colour, or an emoji / character, where the row icon goes (the size is
+ * set inline from the row's icon size). The hairline keeps a sample visible on a background of its own colour. */
+.spawn-answer-swatch {
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.spawn-light .spawn-answer-swatch {
+    border-color: rgba(0, 0, 0, 0.22);
+}
+
+.spawn-answer-glyph {
+    text-align: center;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.spawn-light .spawn-answer-glyph {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+/* Plain lists (Frequent, a category's apps, search results, the runner): no container spacing or
+ * padding, so no dead pixel between two rows: the 1 px pitch and the 4 px right inset (scroll bar
+ * room) are the rows' own padding. A list row outside a .spawn-list (Frequent under the pinned
+ * grid) has none. */
+.spawn-list,
+.spawn-result-list,
+.spawn-result-section {
+    spacing: 0;
+    padding: 0;
+}
+
+.spawn-list .spawn-list-row,
+.spawn-result-row {
+    padding: 0 4px 1px 0;
+}
+
+/* in the left pane the rows also own the pane's 8 px at each edge (Frequent under the pinned grid has no
+ * .spawn-list: no pitch, no scroll bar room) */
+.spawn-left-pane .spawn-list-row {
+    padding: 0 8px;
+}
+
+.spawn-left-pane .spawn-list .spawn-list-row,
+.spawn-left-pane .spawn-result-row {
+    padding: 0 12px 1px 8px;
+}
+
+/* the 1 px between a title and its first row (was container spacing) */
+.spawn-result-section .spawn-section-title,
+.spawn-list .spawn-section-title {
+    padding-bottom: 5px;
+}
+
+/* "No results" / "Nothing here yet" stay centred where the 4 px list padding put them */
+.spawn-list .spawn-empty-label,
+.spawn-result-list .spawn-empty-label {
+    margin-right: 4px;
+}
+
+.spawn-category-apps-box .spawn-empty-label {
+    margin-left: 4px;
+}
+
+/* the left pane has no padding: the same centre as before from the label's own margins (the list
+ * area was 8 px in from the pane's edges, 4 more on the right where a list had scroll bar room) */
+.spawn-left-pane .spawn-empty-label {
+    margin: 0 8px;
+}
+
+.spawn-left-pane .spawn-list .spawn-empty-label,
+.spawn-left-pane .spawn-result-list .spawn-empty-label {
+    margin: 0 12px 0 8px;
+}
+
+/* the apps of a category: 2 px of the old separator margin + 4 px inset, or 8 + 4 without the column */
+.spawn-left-pane .spawn-category-apps-box .spawn-empty-label {
+    margin: 0 8px 0 6px;
+}
+
+.spawn-left-pane .spawn-category-flat .spawn-category-apps-box .spawn-empty-label {
+    margin-left: 12px;
+}
+
+/* ---- all apps ---- */
+
+.spawn-category-list {
+    spacing: 0;
+}
+
+/* 8 (pane) + 134 (the column) + 6 (4 + the separator's 2 px margin, now the rows' own) at least; the column takes the
+ * width of its longest name up to 184 px (Adwaita Sans is wider than Cantarell: "Sound & Video" needs ~150 px). */
+.spawn-category-column {
+    min-width: 148px;
+    max-width: 184px;
+}
+
+.spawn-category-column-box {
+    spacing: 0;
+    padding: 0;
+}
+
+.spawn-category-row {
+    padding: 0 6px 1px 8px;
+}
+
+/* the column is only 134 px wide ("Sound & Video" needs it): rows keep the narrower 8 px inset */
+.spawn-category-row .spawn-row-surface {
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+.spawn-category-row .spawn-row-box {
+    spacing: 8px;
+}
+
+/* the first search result is a soft accent tint too: Return activates it */
+.spawn-layout .spawn-result-row:selected .spawn-row-surface {
+    background-color: st-transparentize(-st-accent-color, 0.6);
+    color: white;
+}
+
+/* the active category is a quiet accent tint (the theme module's solid :checked is for toggles) */
+.spawn-category-column .spawn-category-row:checked .spawn-row-surface {
+    background-color: st-transparentize(-st-accent-color, 0.7);
+    color: white;
+}
+
+.spawn-category-icon {
+    icon-size: 16px;
+}
+
+.spawn-category-apps-box {
+    spacing: 0;
+    padding: 0;
+}
+
+/* 2 px of the separator's margin + 4 px apps inset on the left, the pane's 8 px on the right; the flat
+ * all-apps list (no category column) is 8 + 4 px from the pane's edge */
+.spawn-left-pane .spawn-category-apps-box .spawn-list-row {
+    padding: 0 8px 0 6px;
+}
+
+.spawn-left-pane .spawn-category-flat .spawn-category-apps-box .spawn-list-row {
+    padding-left: 12px;
+}
+
+/* the 1 px line is the only dead column between the category column and its apps */
+.spawn-category-list .spawn-vseparator {
+    margin: 4px 0;
+}
+
+/* overlay scroll bars sit at the scroll view's edge, which is now the pane's edge: keep them where
+ * they were (their 6 px margin plus the pane's 8 px) */
+.spawn-left-pane .spawn-scroll-overlay StScrollBar,
+.spawn-right-pane .spawn-scroll-overlay StScrollBar {
+    margin-right: 14px;
+}
+
+.spawn-category-column.spawn-scroll-overlay StScrollBar {
+    margin-right: 8px;
+}
+
+/* ---- tooltip ---- */
+
+.spawn-tooltip {
+    max-width: 320px;
+}
+
+/* ---- context menu ---- */
+
+.spawn-context-menu {
+    min-width: 12em;
+}
+
+/* The shell theme draws the menu's shadow; a custom one is clipped by the popup's actor into a hard-edged
+ * rectangle. Only the hairline border is ours. */
+.spawn-context-menu .popup-menu-content {
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* ---- panel button context menu (src/ui/buttonMenu.ts) ----
+ * Orchis paints an expanded submenu (Power Options) near-white with dark text inside a dark menu:
+ * give it a quiet tint of the menu instead, with the menu's own light text, and make the open
+ * header row a tinted "active" row rather than white. */
+
+.spawn-button-menu .popup-sub-menu {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    box-shadow: none;
+    border: none;
+    color: inherit;
+}
+
+.spawn-button-menu .popup-sub-menu .popup-menu-item {
+    color: inherit;
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.spawn-button-menu .popup-sub-menu .popup-menu-item:hover,
+.spawn-button-menu .popup-sub-menu .popup-menu-item:focus,
+.spawn-button-menu .popup-sub-menu .popup-menu-item:active {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: inherit;
+}
+
+.spawn-button-menu .popup-submenu-menu-item:open {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    box-shadow: none;
+}
+
+.spawn-light.spawn-button-menu .popup-sub-menu,
+.spawn-light .spawn-button-menu .popup-sub-menu {
+    background-color: rgba(0, 0, 0, 0.05);
+}
+
+.spawn-light.spawn-button-menu .popup-sub-menu .popup-menu-item:hover,
+.spawn-light.spawn-button-menu .popup-sub-menu .popup-menu-item:focus,
+.spawn-light.spawn-button-menu .popup-sub-menu .popup-menu-item:active,
+.spawn-light .spawn-button-menu .popup-sub-menu .popup-menu-item:hover,
+.spawn-light .spawn-button-menu .popup-sub-menu .popup-menu-item:focus,
+.spawn-light .spawn-button-menu .popup-sub-menu .popup-menu-item:active {
+    background-color: rgba(0, 0, 0, 0.1);
+}
+
+.spawn-light.spawn-button-menu .popup-submenu-menu-item:open,
+.spawn-light .spawn-button-menu .popup-submenu-menu-item:open {
+    background-color: rgba(0, 0, 0, 0.08);
+}
+
+/* ---- light shell themes ----
+ * ui/menu.ts adds .spawn-light to the popup (and the context menu) when the shell theme's popup
+ * foreground is dark. Everything above that is a white tint gets its black twin here; the dark
+ * values stay the defaults so Orchis Dark is unchanged. */
+
+.spawn-light .spawn-search-box StLabel.hint-text,
+.spawn-light .spawn-search-box .hint-text,
+.spawn-light .spawn-search-icon {
+    color: rgba(0, 0, 0, 0.6);
+}
+
+.spawn-light .spawn-nav-button,
+.spawn-light .spawn-shortcut-label,
+.spawn-light .spawn-tile-label,
+.spawn-light .spawn-row-label,
+.spawn-light .spawn-layout .spawn-result-row:selected .spawn-row-surface,
+.spawn-light .spawn-category-column .spawn-category-row:checked .spawn-row-surface {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+.spawn-light .spawn-nav-button:hover .spawn-nav-surface,
+.spawn-light .spawn-user-card:hover .spawn-card-surface,
+.spawn-light .spawn-power-button:hover .spawn-power-surface,
+.spawn-light .spawn-tile:hover .spawn-tile-surface,
+.spawn-light .spawn-pinned-row:hover .spawn-row-surface,
+.spawn-light .spawn-list-row:hover .spawn-row-surface,
+.spawn-light .spawn-category-row:hover .spawn-row-surface,
+.spawn-light .spawn-result-row:hover .spawn-row-surface,
+.spawn-light .spawn-shortcut-row:hover .spawn-row-surface,
+.spawn-light .spawn-row:hover {
+    background-color: rgba(0, 0, 0, 0.08);
+}
+
+/* the generic light hover above is as specific as the destructive one: restate the red */
+.spawn-light .spawn-power-button.spawn-power-destructive:hover .spawn-power-surface,
+.spawn-light .spawn-power-button.spawn-power-destructive:focus .spawn-power-surface {
+    background-color: rgba(224, 27, 36, 0.22);
+}
+
+.spawn-light .spawn-right-pane {
+    background-color: rgba(0, 0, 0, 0.04);
+}
+
+.spawn-light .spawn-vseparator,
+.spawn-light .spawn-separator,
+.spawn-light .spawn-folder-plate {
+    background-color: rgba(0, 0, 0, 0.1);
+}
+
+.spawn-light .spawn-folder-tile:hover .spawn-folder-plate,
+.spawn-light .spawn-folder-row:hover .spawn-folder-plate {
+    background-color: rgba(0, 0, 0, 0.16);
+}
+
+.spawn-light .spawn-folder-chevron {
+    color: rgba(0, 0, 0, 0.6);
+}
+
+.spawn-light .spawn-power-rule {
+    background-color: rgba(0, 0, 0, 0.1);
+}
+
+.spawn-light .spawn-folder-header:drag {
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+.spawn-light .spawn-folder-scrim {
+    background-color: rgba(0, 0, 0, 0.28);
+}
+
+.spawn-popup.spawn-light .spawn-folder-scrim.spawn-drop-target,
+.spawn-light .spawn-popup .spawn-folder-scrim.spawn-drop-target {
+    background-color: rgba(0, 0, 0, 0.12);
+}
+
+.spawn-light .spawn-folder-popup {
+    background-color: rgb(252, 252, 253);
+    border-color: rgba(0, 0, 0, 0.1);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.24);
+}
+
+.spawn-light .spawn-row.spawn-folder-close {
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+.spawn-light .spawn-row.spawn-folder-close:hover {
+    background-color: rgba(0, 0, 0, 0.12);
+}
+
+.spawn-light .spawn-folder-name:hover .spawn-folder-edit-icon,
+.spawn-light .spawn-folder-name:focus .spawn-folder-edit-icon {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+.spawn-light .spawn-folder-close {
+    color: rgba(0, 0, 0, 0.6);
+}
+
+.spawn-light .spawn-folder-close:hover,
+.spawn-light .spawn-folder-close:focus {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+.spawn-light .spawn-section-title,
+.spawn-light .spawn-empty-label,
+.spawn-light .spawn-empty-hint,
+.spawn-light .spawn-row-description,
+.spawn-light .spawn-folder-hint {
+    color: rgba(0, 0, 0, 0.6);
+}
+
+.spawn-light .spawn-empty-title {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+.spawn-light .spawn-empty-icon,
+.spawn-light .spawn-folder-edit-icon {
+    color: rgba(0, 0, 0, 0.4);
+}
+
+.spawn-light.spawn-context-menu .popup-menu-content {
+    border-color: rgba(0, 0, 0, 0.12);
+}
+
+/* ---- standalone runner (ui/runner.ts) ----
+ * A PopupMenu on the shell's dummy cursor, tagged .spawn-popup too so the theme module's colours
+ * apply. Same tokens as the menu: 8 px popup padding, 8 px row radius, 34 px search box, accent for
+ * focus / the first result. */
+
+/* the dummy cursor has no extent, so the boxpointer arrow would point at nothing */
+.spawn-runner {
+    -arrow-rise: 0px;
+}
+
+.spawn-runner-content {
+    spacing: 0;
+}
+
+.spawn-runner-search {
+    margin: 0;
+}
+
+.spawn-runner-scroll {
+    margin-top: 8px;
+}
+
+.spawn-runner .spawn-result-row:selected .spawn-row-surface {
+    background-color: st-transparentize(-st-accent-color, 0.6);
+    color: white;
+}
+
+.spawn-light.spawn-runner .spawn-result-row:selected .spawn-row-surface {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+/* ---- undo banner (ui/widgets/undoBanner.ts) ----
+ * The in-menu toast after "Delete Folder": message + a focusable Undo button. Same tokens as the
+ * rest of the left pane: 4/8 px grid, 8 px radius, 12 px text inset, neutral tint; the Undo button is
+ * a .spawn-nav-button, so hover / focus / pressed (accent ring) come from the item rules. */
+
+.spawn-undo-banner {
+    /* the left pane has no side padding (items own it), so the banner takes the pane's 8 px as margin */
+    margin: 0 8px;
+    spacing: 8px;
+    padding: 4px 4px 4px 12px;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Undo reads as a button, like the libadwaita toast: an accent label on a pill that tints on hover / focus; Dismiss is a round close button */
+.spawn-undo-banner .spawn-undo-button,
+.spawn-undo-banner .spawn-undo-dismiss {
+    padding: 0;
+}
+
+.spawn-undo-surface {
+    border-radius: 999px;
+    padding: 6px 14px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.spawn-undo-text {
+    font-weight: 700;
+}
+
+.spawn-undo-dismiss-surface {
+    border-radius: 999px;
+    min-height: 0;
+    padding: 7px;
+}
+
+.spawn-undo-banner .spawn-undo-button:hover .spawn-undo-surface,
+.spawn-undo-banner .spawn-undo-dismiss:hover .spawn-undo-dismiss-surface {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.spawn-light .spawn-undo-surface {
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+.spawn-light .spawn-undo-banner .spawn-undo-button:hover .spawn-undo-surface,
+.spawn-light .spawn-undo-banner .spawn-undo-dismiss:hover .spawn-undo-dismiss-surface {
+    background-color: rgba(0, 0, 0, 0.12);
+}
+
+/* High Contrast: plain text colour and an outline instead of the accent */
+.spawn-hc .spawn-undo-text {
+    color: rgba(255, 255, 255, 1);
+}
+
+.spawn-hc.spawn-light .spawn-undo-text {
+    color: rgba(0, 0, 0, 1);
+}
+
+.spawn-hc .spawn-undo-surface {
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6);
+}
+
+.spawn-hc.spawn-light .spawn-undo-surface {
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.6);
+}
+
+.spawn-undo-label {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.spawn-light .spawn-undo-banner {
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+.spawn-light .spawn-undo-label {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+/* ---- "New" markers (ui/widgets/newBadge.ts) ----
+ * A pill after the name of a recently installed app (row) or on the icon's corner (tile), and a dot after a
+ * category that contains one. Quiet accent tint with plain text (4.5:1 on the popup: the solid accent is only
+ * for focus / selection); the dot is the solid accent, white on the active category's accent tint. */
+.spawn-new-badge {
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 99px;
+    font-size: 0.85em;
+    font-weight: bold;
+    background-color: st-transparentize(-st-accent-color, 0.65);
+    color: white;
+}
+
+.spawn-new-dot {
+    margin-left: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: -st-accent-color;
+}
+
+.spawn-category-column .spawn-category-row:checked .spawn-new-dot {
+    background-color: white;
+}
+
+.spawn-light .spawn-new-badge {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+.spawn-light .spawn-category-column .spawn-category-row:checked .spawn-new-dot {
+    background-color: rgba(0, 0, 0, 0.7);
+}
+
+/* ---- category quick links (ui/widgets/categoryLinks.ts) ----
+ * Rows of the start view's left pane: ordinary .spawn-list-row buttons (the rows own the pane's 8 px at both
+ * edges and 1 px of pitch below them), with a rule on the list's side. */
+.spawn-left-pane .spawn-links .spawn-list-row {
+    padding: 0 8px 1px 8px;
+}
+
+.spawn-left-pane .spawn-links .spawn-separator {
+    margin: 2px 16px 6px 16px;
+}
+
+/* ---- eject / unmount button of a device row (ui/widgets/placeRow.ts) ----
+ * Sits inside the row's face; hover and focus draw on the button itself (the row's face is styled by the
+ * row button's own state). */
+.spawn-eject-button {
+    padding: 0 4px;
+    border-radius: 6px;
+    color: rgba(255, 255, 255, 0.6);
+    transition-duration: 120ms;
+}
+
+.spawn-eject-button:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: white;
+}
+
+.spawn-eject-button:focus {
+    background-color: st-transparentize(-st-accent-color, 0.7);
+    box-shadow: inset 0 0 0 2px -st-accent-color;
+    color: white;
+}
+
+.spawn-light .spawn-eject-button {
+    color: rgba(0, 0, 0, 0.6);
+}
+
+.spawn-light .spawn-eject-button:hover {
+    background-color: rgba(0, 0, 0, 0.1);
+    color: rgba(0, 0, 0, 0.87);
+}
+
+.spawn-light .spawn-eject-button:focus {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+/* ---- keyboard focus and reduced motion (accessibility) ----
+ * Every focusable item shows a 2 px ring, not only a tint (a 25 % tint alone is 1.4:1 against the popup).
+ * The theme module (src/theme/css.ts) writes the same rules in the accent colour chosen in Appearance, after
+ * this file, so it wins; these are the base for when it is missing and for widgets it does not list.
+ * -st-accent-color is the shell's own accent (GNOME 47+). */
+.spawn-pinned-row:focus .spawn-row-surface,
+.spawn-list-row:focus .spawn-row-surface,
+.spawn-category-row:focus .spawn-row-surface,
+.spawn-result-row:focus .spawn-row-surface,
+.spawn-shortcut-row:focus .spawn-row-surface,
+.spawn-tile:focus .spawn-tile-surface,
+.spawn-user-card:focus .spawn-card-surface,
+.spawn-nav-button:focus .spawn-nav-surface,
+.spawn-power-button:focus .spawn-power-surface,
+.spawn-row:focus {
+    background-color: st-transparentize(-st-accent-color, 0.75);
+    box-shadow: inset 0 0 0 2px -st-accent-color;
+}
+
+.spawn-search-box:focus {
+    border-color: -st-accent-color;
+    box-shadow: inset 0 0 0 1px -st-accent-color;
+}
+
+/* GNOME Settings > Accessibility > Reduce Animation: ui/widgets/a11y.ts puts this class on the menu and the
+ * runner while it is on (the ease() calls check the same setting). */
+.spawn-reduce-motion .spawn-row-surface,
+.spawn-reduce-motion .spawn-tile-surface,
+.spawn-reduce-motion .spawn-card-surface,
+.spawn-reduce-motion .spawn-user-card,
+.spawn-reduce-motion .spawn-nav-surface,
+.spawn-reduce-motion .spawn-power-surface,
+.spawn-reduce-motion .spawn-search-box,
+.spawn-reduce-motion .spawn-eject-button,
+.spawn-reduce-motion .spawn-row {
+    transition-duration: 0ms;
+}
+
+/* ---- the row a context menu belongs to (ui/contextMenu.ts) ----
+ * Stays lit while its menu is open: the pointer is on the menu then, so :hover would not hold it. Same tint as :hover. */
+.spawn-context-source .spawn-row-surface,
+.spawn-context-source .spawn-tile-surface,
+.spawn-context-source .spawn-card-surface {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.spawn-context-source .spawn-folder-plate {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.spawn-light .spawn-context-source .spawn-row-surface,
+.spawn-light .spawn-context-source .spawn-tile-surface,
+.spawn-light .spawn-context-source .spawn-card-surface {
+    background-color: rgba(0, 0, 0, 0.08);
+}
+
+.spawn-light .spawn-context-source .spawn-folder-plate {
+    background-color: rgba(0, 0, 0, 0.16);
+}
+
+/* ---- Grid layout (layout-style Grid, ui/layout/gridChrome.ts) ----
+ * One column: search entry, header ("Pinned" + the "All apps" pill), the pinned grid in pages, page dots,
+ * footer (user card, folder shortcuts, power). Quiet on purpose: no extra sections, one accent (focus only). */
+.spawn-grid-column {
+    padding-top: 10px;
+    spacing: 0;
+}
+
+.spawn-grid-column .spawn-search-box {
+    margin: 0 16px 6px 16px;
+    min-height: 38px;
+}
+
+.spawn-grid-header {
+    padding: 8px 12px 6px 24px;
+}
+
+.spawn-grid-title {
+    font-weight: bold;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.spawn-grid-header-button.spawn-nav-button {
+    padding: 0;
+}
+
+.spawn-grid-pill.spawn-nav-surface {
+    padding: 4px 8px 4px 12px;
+    min-height: 0;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.spawn-grid-pill-box {
+    spacing: 4px;
+    font-size: 0.9em;
+    font-weight: bold;
+}
+
+.spawn-grid-dots {
+    /* a fixed height: the row is there with one page too (no jump when a second page appears) */
+    height: 24px;
+    padding: 0;
+    spacing: 2px;
+}
+
+.spawn-grid-dot {
+    padding: 6px 3px;
+}
+
+.spawn-grid-dot-face {
+    width: 7px;
+    height: 7px;
+    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.3);
+    transition-duration: 150ms;
+}
+
+.spawn-grid-dot:hover .spawn-grid-dot-face {
+    background-color: rgba(255, 255, 255, 0.6);
+}
+
+.spawn-grid-dot-current .spawn-grid-dot-face,
+.spawn-grid-dot-current:hover .spawn-grid-dot-face {
+    width: 18px;
+    background-color: rgba(255, 255, 255, 0.92);
+}
+
+/* a dragged app rests on a page edge / dot: the page it is about to turn to lights up */
+.spawn-grid-dot-armed .spawn-grid-dot-face,
+.spawn-grid-dot-armed:hover .spawn-grid-dot-face {
+    width: 12px;
+    background-color: -st-accent-color;
+}
+
+.spawn-grid-footer {
+    margin: 4px 8px 0 8px;
+    padding: 8px 0 0 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    spacing: 0;
+}
+
+.spawn-grid-footer .spawn-user-card {
+    padding: 0;
+}
+
+.spawn-grid-footer .spawn-card-surface {
+    padding: 6px 12px 6px 6px;
+}
+
+.spawn-grid-footer .spawn-avatar-box .user-icon.spawn-avatar {
+    icon-size: 32px;
+}
+
+.spawn-grid-footer .spawn-user-name {
+    font-weight: bold;
+}
+
+.spawn-grid-places {
+    spacing: 0;
+}
+
+.spawn-grid-footer .spawn-power-button,
+.spawn-grid-footer .spawn-power-button.spawn-power-first,
+.spawn-grid-footer .spawn-power-button.spawn-power-last,
+.spawn-grid-footer .spawn-power-compact .spawn-power-button {
+    padding: 2px;
+}
+
+.spawn-grid-footer .spawn-power-surface {
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 18px;
+}
+
+.spawn-grid-footer .spawn-power-rule {
+    height: 0;
+    margin: 0;
+}
+
+.spawn-grid-footer-rule {
+    width: 1px;
+    height: 20px;
+    margin: 0 8px;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.spawn-light .spawn-grid-title {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+.spawn-light .spawn-grid-pill.spawn-nav-surface {
+    background-color: rgba(0, 0, 0, 0.05);
+}
+
+.spawn-light .spawn-grid-dot-face {
+    background-color: rgba(0, 0, 0, 0.25);
+}
+
+.spawn-light .spawn-grid-dot:hover .spawn-grid-dot-face {
+    background-color: rgba(0, 0, 0, 0.5);
+}
+
+.spawn-light .spawn-grid-dot-current .spawn-grid-dot-face,
+.spawn-light .spawn-grid-dot-current:hover .spawn-grid-dot-face {
+    background-color: rgba(0, 0, 0, 0.8);
+}
+
+.spawn-light .spawn-grid-dot-armed .spawn-grid-dot-face,
+.spawn-light .spawn-grid-dot-armed:hover .spawn-grid-dot-face {
+    background-color: -st-accent-color;
+}
+
+.spawn-light .spawn-grid-footer {
+    border-top-color: rgba(0, 0, 0, 0.08);
+}
+
+.spawn-light .spawn-grid-footer-rule {
+    background-color: rgba(0, 0, 0, 0.1);
+}
+
+.spawn-reduce-motion .spawn-grid-dot-face {
+    transition-duration: 0ms;
+}
+
+/* the paged pinned grid has no scroll bar: the page dots say where you are */
+.spawn-grid-paged StScrollBar {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    opacity: 0;
+}
+
+/* ---- Grid layout: All apps (ui/layout/gridApps.ts) ----
+ * The tiles are the pinned grid's (.spawn-tile in a .spawn-tile-grid); what is new is the quiet letter heading over each
+ * group, the title button in the header and the card over the view (letter picker, category menu). */
+.spawn-grid-apps-box {
+    padding: 0 0 8px 0;
+    spacing: 0;
+}
+
+/* a heading is a button: its face starts where the header's title does (16 + 8 px), the gap above is its own padding */
+.spawn-grid-letter.spawn-nav-button {
+    padding: 10px 0 0 16px;
+}
+
+.spawn-grid-letter-face.spawn-nav-surface {
+    min-height: 16px;
+    padding: 2px 8px;
+    border-radius: 8px;
+}
+
+.spawn-grid-letter-label {
+    font-size: 0.85em;
+    font-weight: bold;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+/* the All apps title: plain title text, a button; the icon is the hint */
+.spawn-grid-header-menu {
+    padding-left: 16px;
+}
+
+.spawn-grid-title-button.spawn-nav-button {
+    padding: 0;
+}
+
+.spawn-grid-title-face.spawn-nav-surface {
+    min-height: 0;
+    padding: 2px 6px 2px 8px;
+    border-radius: 8px;
+}
+
+.spawn-grid-title-box {
+    spacing: 4px;
+}
+
+.spawn-grid-title-icon {
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.spawn-grid-title-button:hover .spawn-grid-title-icon,
+.spawn-grid-title-button:focus .spawn-grid-title-icon {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+/* the overlay: a soft scrim over the view and a card, opaque like the folder card (gridApps.ts sets the colour) */
+.spawn-grid-scrim {
+    background-color: rgba(0, 0, 0, 0.32);
+}
+
+.spawn-grid-card {
+    background-color: rgb(44, 44, 44);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 10px;
+    spacing: 4px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.spawn-grid-card-categories {
+    margin: 2px 0 0 12px;
+    padding: 6px 0;
+    min-width: 240px;
+    spacing: 0;
+}
+
+.spawn-grid-key-row {
+    spacing: 4px;
+}
+
+.spawn-grid-key.spawn-nav-button {
+    padding: 0;
+}
+
+.spawn-grid-key-face.spawn-nav-surface {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    border-radius: 10px;
+    font-weight: bold;
+}
+
+.spawn-grid-key-off .spawn-grid-key-face.spawn-nav-surface {
+    color: rgba(255, 255, 255, 0.25);
+}
+
+/* the current category, as the category column marks it */
+.spawn-grid-card .spawn-category-row:checked .spawn-row-surface {
+    background-color: st-transparentize(-st-accent-color, 0.7);
+    color: white;
+}
+
+.spawn-grid-card .spawn-category-row:checked .spawn-new-dot {
+    background-color: white;
+}
+
+.spawn-light .spawn-grid-letter-label {
+    color: rgba(0, 0, 0, 0.6);
+}
+
+.spawn-light .spawn-grid-title-icon {
+    color: rgba(0, 0, 0, 0.6);
+}
+
+.spawn-light .spawn-grid-title-button:hover .spawn-grid-title-icon,
+.spawn-light .spawn-grid-title-button:focus .spawn-grid-title-icon {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+.spawn-light .spawn-grid-scrim {
+    background-color: rgba(0, 0, 0, 0.2);
+}
+
+.spawn-light .spawn-grid-card {
+    background-color: rgb(252, 252, 253);
+    border-color: rgba(0, 0, 0, 0.1);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.24);
+}
+
+.spawn-light .spawn-grid-key-off .spawn-grid-key-face.spawn-nav-surface {
+    color: rgba(0, 0, 0, 0.3);
+}
+
+.spawn-light .spawn-grid-card .spawn-category-row:checked .spawn-row-surface {
+    color: rgba(0, 0, 0, 0.87);
+}
+
+/* ---- High contrast (GNOME Settings > Accessibility > High Contrast) ----
+ * ui/util.ts applyTone() puts `spawn-hc` next to `spawn-light` on the menu, the context menus and the runner while the
+ * switch is on. Outlines are inset box-shadows, so nothing changes size. Hover is a 2 px outline at 60 %, a selected / checked item
+ * 2 px at 85 %, keyboard focus a solid 3 px one; every rule sits under `.spawn-hc`, which also beats the theme module's
+ * accent and custom colours. */
+.spawn-hc .spawn-pinned-row:hover .spawn-row-surface,
+.spawn-hc .spawn-list-row:hover .spawn-row-surface,
+.spawn-hc .spawn-category-row:hover .spawn-row-surface,
+.spawn-hc .spawn-result-row:hover .spawn-row-surface,
+.spawn-hc .spawn-shortcut-row:hover .spawn-row-surface,
+.spawn-hc .spawn-tile:hover .spawn-tile-surface,
+.spawn-hc .spawn-user-card:hover .spawn-card-surface,
+.spawn-hc .spawn-nav-button:hover .spawn-nav-surface,
+.spawn-hc .spawn-power-button:hover .spawn-power-surface,
+.spawn-hc .spawn-row:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6);
+}
+
+.spawn-hc .spawn-pinned-row:selected .spawn-row-surface,
+.spawn-hc .spawn-list-row:selected .spawn-row-surface,
+.spawn-hc .spawn-category-row:selected .spawn-row-surface,
+.spawn-hc .spawn-result-row:selected .spawn-row-surface,
+.spawn-hc .spawn-shortcut-row:selected .spawn-row-surface,
+.spawn-hc .spawn-tile:selected .spawn-tile-surface,
+.spawn-hc .spawn-user-card:selected .spawn-card-surface,
+.spawn-hc .spawn-nav-button:selected .spawn-nav-surface,
+.spawn-hc .spawn-power-button:selected .spawn-power-surface,
+.spawn-hc .spawn-row:selected,
+.spawn-hc .spawn-pinned-row:checked .spawn-row-surface,
+.spawn-hc .spawn-list-row:checked .spawn-row-surface,
+.spawn-hc .spawn-category-row:checked .spawn-row-surface,
+.spawn-hc .spawn-result-row:checked .spawn-row-surface,
+.spawn-hc .spawn-shortcut-row:checked .spawn-row-surface,
+.spawn-hc .spawn-tile:checked .spawn-tile-surface,
+.spawn-hc .spawn-user-card:checked .spawn-card-surface,
+.spawn-hc .spawn-nav-button:checked .spawn-nav-surface,
+.spawn-hc .spawn-power-button:checked .spawn-power-surface,
+.spawn-hc .spawn-row:checked {
+    background-color: rgba(255, 255, 255, 0.22);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
+
+.spawn-hc .spawn-pinned-row:focus .spawn-row-surface,
+.spawn-hc .spawn-list-row:focus .spawn-row-surface,
+.spawn-hc .spawn-category-row:focus .spawn-row-surface,
+.spawn-hc .spawn-result-row:focus .spawn-row-surface,
+.spawn-hc .spawn-shortcut-row:focus .spawn-row-surface,
+.spawn-hc .spawn-tile:focus .spawn-tile-surface,
+.spawn-hc .spawn-user-card:focus .spawn-card-surface,
+.spawn-hc .spawn-nav-button:focus .spawn-nav-surface,
+.spawn-hc .spawn-power-button:focus .spawn-power-surface,
+.spawn-hc .spawn-row:focus {
+    background-color: rgba(255, 255, 255, 0.22);
+    box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 1);
+}
+
+/* light shell themes: black on white */
+.spawn-light.spawn-hc .spawn-pinned-row:hover .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-list-row:hover .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-category-row:hover .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-result-row:hover .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-shortcut-row:hover .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-tile:hover .spawn-tile-surface,
+.spawn-light.spawn-hc .spawn-user-card:hover .spawn-card-surface,
+.spawn-light.spawn-hc .spawn-nav-button:hover .spawn-nav-surface,
+.spawn-light.spawn-hc .spawn-power-button:hover .spawn-power-surface,
+.spawn-light.spawn-hc .spawn-row:hover {
+    background-color: rgba(0, 0, 0, 0.14);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.6);
+}
+
+.spawn-light.spawn-hc .spawn-pinned-row:selected .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-list-row:selected .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-category-row:selected .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-result-row:selected .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-shortcut-row:selected .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-tile:selected .spawn-tile-surface,
+.spawn-light.spawn-hc .spawn-user-card:selected .spawn-card-surface,
+.spawn-light.spawn-hc .spawn-nav-button:selected .spawn-nav-surface,
+.spawn-light.spawn-hc .spawn-power-button:selected .spawn-power-surface,
+.spawn-light.spawn-hc .spawn-row:selected,
+.spawn-light.spawn-hc .spawn-pinned-row:checked .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-list-row:checked .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-category-row:checked .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-result-row:checked .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-shortcut-row:checked .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-tile:checked .spawn-tile-surface,
+.spawn-light.spawn-hc .spawn-user-card:checked .spawn-card-surface,
+.spawn-light.spawn-hc .spawn-nav-button:checked .spawn-nav-surface,
+.spawn-light.spawn-hc .spawn-power-button:checked .spawn-power-surface,
+.spawn-light.spawn-hc .spawn-row:checked {
+    background-color: rgba(0, 0, 0, 0.22);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.85);
+}
+
+.spawn-light.spawn-hc .spawn-pinned-row:focus .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-list-row:focus .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-category-row:focus .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-result-row:focus .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-shortcut-row:focus .spawn-row-surface,
+.spawn-light.spawn-hc .spawn-tile:focus .spawn-tile-surface,
+.spawn-light.spawn-hc .spawn-user-card:focus .spawn-card-surface,
+.spawn-light.spawn-hc .spawn-nav-button:focus .spawn-nav-surface,
+.spawn-light.spawn-hc .spawn-power-button:focus .spawn-power-surface,
+.spawn-light.spawn-hc .spawn-row:focus {
+    background-color: rgba(0, 0, 0, 0.22);
+    box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 1);
+}
+
+/* the cards, the search entry and the context menus: a 1 px outline */
+.spawn-hc .popup-menu-content,
+.spawn-hc .spawn-folder-popup,
+.spawn-hc .spawn-grid-card,
+.spawn-hc .spawn-search-box {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 1);
+}
+
+.spawn-light.spawn-hc .popup-menu-content,
+.spawn-light.spawn-hc .spawn-folder-popup,
+.spawn-light.spawn-hc .spawn-grid-card,
+.spawn-light.spawn-hc .spawn-search-box {
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 1);
+}
+
+.spawn-hc .spawn-search-box:focus {
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 1);
+}
+
+.spawn-light.spawn-hc .spawn-search-box:focus {
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 1);
+}
+
+/* separators at full strength, dimmed texts at 90 % or more */
+.spawn-hc .spawn-separator,
+.spawn-hc .spawn-vseparator,
+.spawn-hc .spawn-power-rule,
+.spawn-hc .spawn-grid-footer-rule {
+    background-color: rgba(255, 255, 255, 1);
+}
+
+.spawn-light.spawn-hc .spawn-separator,
+.spawn-light.spawn-hc .spawn-vseparator,
+.spawn-light.spawn-hc .spawn-power-rule,
+.spawn-light.spawn-hc .spawn-grid-footer-rule {
+    background-color: rgba(0, 0, 0, 1);
+}
+
+.spawn-hc .spawn-section-title,
+.spawn-hc .spawn-empty-label,
+.spawn-hc .spawn-empty-hint,
+.spawn-hc .spawn-empty-icon,
+.spawn-hc .spawn-row-description,
+.spawn-hc .spawn-folder-hint,
+.spawn-hc .spawn-folder-chevron,
+.spawn-hc .spawn-folder-edit-icon,
+.spawn-hc .spawn-search-box .hint-text,
+.spawn-hc .spawn-search-icon,
+.spawn-hc .spawn-grid-letter-label,
+.spawn-hc .spawn-grid-title-icon {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.spawn-light.spawn-hc .spawn-section-title,
+.spawn-light.spawn-hc .spawn-empty-label,
+.spawn-light.spawn-hc .spawn-empty-hint,
+.spawn-light.spawn-hc .spawn-empty-icon,
+.spawn-light.spawn-hc .spawn-row-description,
+.spawn-light.spawn-hc .spawn-folder-hint,
+.spawn-light.spawn-hc .spawn-folder-chevron,
+.spawn-light.spawn-hc .spawn-folder-edit-icon,
+.spawn-light.spawn-hc .spawn-search-box .hint-text,
+.spawn-light.spawn-hc .spawn-search-icon,
+.spawn-light.spawn-hc .spawn-grid-letter-label,
+.spawn-light.spawn-hc .spawn-grid-title-icon {
+    color: rgba(0, 0, 0, 0.92);
+}
+
+/* ---- Large text (ui/util.ts applyTextScale tags the menu "spawn-large-text" from a text-scaling-factor of 1.25) ----
+ * The px minimum heights above are the icon tiers (icon + padding): they would cut the text of a 200 % font, so here
+ * the rows' minimum follows the font (em). The 100 % menu does not carry the class and is not touched. */
+.spawn-large-text .spawn-row-surface {
+    min-height: 1.4em;
+}
+
+.spawn-large-text .spawn-size-comfortable .spawn-row-surface {
+    min-height: 2em;
+}
+
+.spawn-large-text .spawn-size-large .spawn-row-surface {
+    min-height: 2.4em;
+}
+
+.spawn-large-text .spawn-nav-surface {
+    min-height: 1.4em;
+}
+
+.spawn-large-text .spawn-grid-letter-face.spawn-nav-surface {
+    min-height: 1.4em;
+}

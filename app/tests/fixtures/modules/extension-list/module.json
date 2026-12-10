@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "id": "extension-list",
+  "name": "Extension List",
+  "summary": "Turn extensions on and off from the top bar.",
+  "category": "tools",
+  "origin": "third-party",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://github.com/tuberry/extension-list",
+  "version": "51",
+  "upstream": {
+    "repo": "https://github.com/tuberry/extension-list",
+    "tag": "v51"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "extension-list@tu.berry",
+    "schemas": [
+      "org.gnome.shell.extensions.extension-list"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}

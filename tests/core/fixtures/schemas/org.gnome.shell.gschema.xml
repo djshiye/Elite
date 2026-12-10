@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The subset of GNOME Shell's org.gnome.shell schema that Elite uses, for tests. -->
+<schemalist>
+  <schema id="org.gnome.shell" path="/org/gnome/shell/">
+    <key name="enabled-extensions" type="as"><default>[]</default></key>
+    <key name="disabled-extensions" type="as"><default>[]</default></key>
+    <key name="disable-user-extensions" type="b"><default>false</default></key>
+  </schema>
+  <schema id="org.gnome.shell.extensions.elite-test" path="/org/gnome/shell/extensions/elite-test/">
+    <key name="panel-size" type="i"><default>32</default></key>
+    <key name="panel-position" type="s"><default>'BOTTOM'</default></key>
+    <child name="advanced" schema="org.gnome.shell.extensions.elite-test.advanced"/>
+  </schema>
+  <schema id="org.gnome.shell.extensions.elite-test.advanced" path="/org/gnome/shell/extensions/elite-test/advanced/">
+    <key name="animate" type="b"><default>true</default></key>
+  </schema>
+</schemalist>

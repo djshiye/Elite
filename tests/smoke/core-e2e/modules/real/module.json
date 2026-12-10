@@ -1,0 +1,33 @@
+{
+  "manifest_version": 1,
+  "id": "real",
+  "name": "Elite Real",
+  "summary": "Real-shell test module.",
+  "category": "panel",
+  "origin": "own",
+  "license": "Apache-2.0",
+  "homepage": "https://example.org",
+  "version": "1.0",
+  "upstream": {
+    "repo": "https://example.org/x.git",
+    "ref": "0123456789abcdef0123456789abcdef01234567",
+    "tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "elite-real@example.org",
+    "schemas": [
+      "org.gnome.shell.extensions.elite-real"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true,
+  "replaces": [
+    "elite-clash@example.org",
+    "ubuntu-dock@ubuntu.com"
+  ]
+}
