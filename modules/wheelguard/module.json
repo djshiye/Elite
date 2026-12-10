@@ -13,7 +13,8 @@
     "repo": "https://github.com/djshiye/wheelguard",
     "branch": "main",
     "ref": "806c0a05b7e731ade83fb7c2cf0f0f7e36bbeaaa",
-    "tree_sha256": "1bdcc13454c46b8b80b1feff81f84116fca6065a3f9015d9ee2d4ece8759c8c8"
+    "tree_sha256": "1bdcc13454c46b8b80b1feff81f84116fca6065a3f9015d9ee2d4ece8759c8c8",
+    "license_file": "LICENSE"
   },
   "shell_versions": [
     "50",

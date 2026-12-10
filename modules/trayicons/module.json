@@ -13,7 +13,8 @@
     "repo": "https://github.com/djshiye/trayicons",
     "branch": "main",
     "ref": "59d771b816044aeaeaf2f162367e9ba6013f4ac2f0edf720879dcb6e6043dc26",
-    "tree_sha256": "2f67cab1dad67761f0b09cf57ca03781c409a609ba568763213e0c97a86f4b61"
+    "tree_sha256": "2f67cab1dad67761f0b09cf57ca03781c409a609ba568763213e0c97a86f4b61",
+    "license_file": "LICENSE"
   },
   "shell_versions": [
     "50",

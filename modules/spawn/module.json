@@ -13,7 +13,8 @@
     "repo": "https://github.com/djshiye/spawn",
     "branch": "main",
     "ref": "eeff2b951abe596f6212f4b2b7d0f938a5d59ccc",
-    "tree_sha256": "8fc337972453421a2d109882c0011fc4fa6d19ef0897b7eb2cb20437a6bed8ee"
+    "tree_sha256": "8fc337972453421a2d109882c0011fc4fa6d19ef0897b7eb2cb20437a6bed8ee",
+    "license_file": "LICENSE"
   },
   "shell_versions": [
     "50",
