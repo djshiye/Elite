@@ -1,0 +1,653 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Spawn settings. Key names and value formats mirror ArcMenu's schema
+     (GPL-2.0-or-later) where the meaning is the same; see docs/SETTINGS.md. -->
+<schemalist gettext-domain="spawn">
+  <enum id="org.gnome.shell.extensions.spawn.menu-position">
+    <value value="0" nick="Left"/>
+    <value value="1" nick="Center"/>
+    <value value="2" nick="Right"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.menu-button-click-action">
+    <value value="0" nick="Menu"/>
+    <value value="1" nick="None"/>
+    <value value="2" nick="ContextMenu"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.pinned-apps-display">
+    <value value="0" nick="List"/>
+    <value value="1" nick="Grid"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.layout-style">
+    <value value="0" nick="Classic"/>
+    <value value="1" nick="Grid"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.pinned-item-size">
+    <value value="0" nick="Compact"/>
+    <value value="1" nick="Comfortable"/>
+    <value value="2" nick="Large"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.menu-button-appearance">
+    <value value="0" nick="Icon"/>
+    <value value="1" nick="Text"/>
+    <value value="2" nick="Icon_Text"/>
+    <value value="3" nick="Text_Icon"/>
+    <value value="4" nick="None"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.avatar-style">
+    <value value="0" nick="Round"/>
+    <value value="1" nick="Square"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.default-menu-view">
+    <value value="0" nick="Pinned_Apps"/>
+    <value value="1" nick="Categories_List"/>
+    <value value="2" nick="Frequent_Apps"/>
+    <value value="3" nick="All_Programs"/>
+    <value value="4" nick="Pinned_And_Frequent_Apps"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.all-apps-button-action">
+    <value value="0" nick="Categories_List"/>
+    <value value="1" nick="All_Programs"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.searchbar-location">
+    <value value="0" nick="Bottom"/>
+    <value value="1" nick="Top"/>
+    <value value="2" nick="Auto"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.power-display-style">
+    <value value="0" nick="Default"/>
+    <value value="1" nick="In_Line"/>
+    <value value="2" nick="Menu"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.menu-item-icon-style">
+    <value value="0" nick="Full_Color"/>
+    <value value="1" nick="Symbolic"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.menuitem-location">
+    <value value="0" nick="Bottom"/>
+    <value value="1" nick="Top"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.runner-position">
+    <value value="0" nick="Top"/>
+    <value value="1" nick="Centered"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.spawn.runner-default-view">
+    <value value="0" nick="Default"/>
+    <value value="1" nick="Pinned_Apps"/>
+    <value value="2" nick="Frequent_Apps"/>
+  </enum>
+
+  <schema id="org.gnome.shell.extensions.spawn.folder">
+    <key name="name" type="s">
+      <default>''</default>
+      <summary>Folder display name</summary>
+    </key>
+    <key name="pinned-apps" type="aa{ss}">
+      <default>[]</default>
+      <summary>Apps in the folder</summary>
+      <description>Pinned apps inside the folder, items are {'id': 'x.desktop'}</description>
+    </key>
+  </schema>
+
+  <schema id="org.gnome.shell.extensions.spawn" path="/org/gnome/shell/extensions/spawn/">
+    <key name="dev-mode" type="b">
+      <default>false</default>
+      <summary>Enable the in-process D-Bus Dev interface (headless testing only) (internal)</summary>
+    </key>
+    <key name="multi-monitor" type="b">
+      <default>false</default>
+      <summary>Show a button on every monitor</summary>
+      <description>Show a menu button on every monitor panel (Dash to Panel / App Icons Taskbar)</description>
+    </key>
+    <key name="hide-activities-button" type="b">
+      <default>false</default>
+      <summary>Hide the Activities button</summary>
+      <description>Hide the Activities button in the top panel (previous visibility is restored)</description>
+    </key>
+    <key name="activate-on-launch" type="b">
+      <default>false</default>
+      <summary>Switch to an open window when launching</summary>
+      <description>Activate an existing window instead of opening a new one when launching an app</description>
+    </key>
+    <key name="keep-open-on-ctrl-click" type="b">
+      <default>true</default>
+      <summary>Keep the menu open on Ctrl+click</summary>
+      <description>Keep the menu open when activating an item with Ctrl held</description>
+    </key>
+    <key name="show-tooltips" type="b">
+      <default>true</default>
+      <summary>Show tooltips</summary>
+    </key>
+    <key name="super-key-toggle" type="b">
+      <default>true</default>
+      <summary>Super key opens the menu</summary>
+      <description>Super key toggles the menu (intercepted in memory only; mutter overlay-key is never written)</description>
+    </key>
+    <key name="spawn-hotkey" type="as">
+      <default>[]</default>
+      <summary>Menu keyboard shortcut</summary>
+      <description>Custom accelerator(s) that toggle the menu, e.g. ["&lt;Super>space"]; empty = off</description>
+    </key>
+    <key name="runner-hotkey" type="as">
+      <default>[]</default>
+      <summary>Runner keyboard shortcut</summary>
+      <description>Accelerator(s) that toggle the standalone runner (a search-only popup, independent of the panel button), e.g. ["&lt;Alt>space"]; empty = off. The D-Bus method ToggleRunner does the same</description>
+    </key>
+    <key name="runner-position" enum="org.gnome.shell.extensions.spawn.runner-position">
+      <default>'Top'</default>
+      <summary>Runner position</summary>
+      <description>Top: at the top of the work area of the monitor under the pointer. Centered: vertically centred on it</description>
+    </key>
+    <key name="runner-menu-width" type="i">
+      <range min="300" max="2000"/>
+      <default>500</default>
+      <summary>Runner width in px</summary>
+    </key>
+    <key name="runner-menu-height" type="i">
+      <range min="300" max="1000"/>
+      <default>400</default>
+      <summary>Runner maximum height in px</summary>
+      <description>The runner grows with its results up to this height; Centered is centred on it</description>
+    </key>
+    <key name="runner-default-view" enum="org.gnome.shell.extensions.spawn.runner-default-view">
+      <default>'Default'</default>
+      <summary>What the runner shows before anything is typed</summary>
+      <description>Default: nothing (just the search box). Pinned_Apps / Frequent_Apps: that list of apps</description>
+    </key>
+    <key name="runner-run-commands" type="b">
+      <default>false</default>
+      <summary>Run what is typed in the runner</summary>
+      <description>When the text typed in the runner is a command that exists, a last row offers to run it (never through a shell)</description>
+    </key>
+    <key name="position-in-panel" enum="org.gnome.shell.extensions.spawn.menu-position">
+      <default>'Left'</default>
+      <summary>Position of the menu button in the panel</summary>
+    </key>
+    <key name="menu-button-position-offset" type="i">
+      <default>0</default>
+      <summary>Button position offset</summary>
+      <description>Number of panel items to skip from the chosen edge</description>
+    </key>
+    <key name="menu-button-appearance" enum="org.gnome.shell.extensions.spawn.menu-button-appearance">
+      <default>'Icon'</default>
+      <summary>What the menu button shows</summary>
+    </key>
+    <key name="menu-button-text" type="s">
+      <default>'Apps'</default>
+      <summary>Label text when the appearance includes text</summary>
+    </key>
+    <key name="menu-button-icon" type="s">
+      <default>'icon-apps-symbolic.svg'</default>
+      <summary>Button icon</summary>
+      <description>Button icon: bundled file name (data/icons), absolute path, or icon name</description>
+    </key>
+    <key name="menu-button-icon-size" type="i">
+      <range min="8" max="64"/>
+      <default>20</default>
+      <summary>Button icon size in px</summary>
+    </key>
+    <key name="menu-button-padding" type="i">
+      <range min="-1" max="64"/>
+      <default>-1</default>
+      <summary>Button horizontal padding</summary>
+      <description>Button horizontal padding in px (-1 = theme default)</description>
+    </key>
+    <key name="menu-button-left-click-action" enum="org.gnome.shell.extensions.spawn.menu-button-click-action">
+      <default>'Menu'</default>
+      <summary>Left click action</summary>
+    </key>
+    <key name="menu-button-right-click-action" enum="org.gnome.shell.extensions.spawn.menu-button-click-action">
+      <default>'ContextMenu'</default>
+      <summary>Right click action</summary>
+    </key>
+    <key name="menu-button-middle-click-action" enum="org.gnome.shell.extensions.spawn.menu-button-click-action">
+      <default>'Menu'</default>
+      <summary>Middle click action</summary>
+    </key>
+    <key name="layout-style" enum="org.gnome.shell.extensions.spawn.layout-style">
+      <default>'Classic'</default>
+      <summary>Menu layout</summary>
+      <description>Classic: two panes (apps on the left; user, folders and power on the right). Grid: one column with the search entry, the pinned apps as an icon grid in pages, and the user, folders and power buttons in a row at the bottom</description>
+    </key>
+    <key name="pinned-apps-display" enum="org.gnome.shell.extensions.spawn.pinned-apps-display">
+      <default>'List'</default>
+      <summary>Pinned apps view</summary>
+      <description>Show pinned apps and folders as a list (ArcMenu style) or as an icon grid</description>
+    </key>
+    <key name="pinned-item-size" enum="org.gnome.shell.extensions.spawn.pinned-item-size">
+      <default>'Compact'</default>
+      <summary>Pinned item size</summary>
+      <description>Size of the pinned apps and folders (and the contents of an open folder): Compact (40 px list rows), Comfortable (48 px) or Large (56 px); the grid tiles scale the same way. The whole row or tile, including the space between items, is clickable</description>
+    </key>
+    <key name="context-menu-items" type="aa{ss}">
+      <default>[
+          {'id': 'org.gnome.Extensions.desktop'},
+          {'id': 'Spawn_Settings', 'name': 'Spawn Settings', 'icon': 'Spawn_SpawnIcon'},
+          {'id': 'Spawn_PanelExtensionSettings', 'name': 'Panel Extension Settings', 'icon': 'application-x-addon-symbolic'},
+          {'id': 'Spawn_Separator', 'name': 'Separator', 'icon': 'list-remove-symbolic'},
+          {'id': 'Spawn_PowerOptions', 'name': 'Power Options', 'icon': 'system-shutdown-symbolic'},
+          {'id': 'Spawn_ActivitiesOverview', 'name': 'Activities Overview', 'icon': 'view-fullscreen-symbolic'},
+          {'id': 'Spawn_ShowDesktop', 'name': 'Show Desktop', 'icon': 'computer-symbolic'}
+        ]</default>
+      <summary>Panel button context menu</summary>
+      <description>Items of the menu shown on the panel button's context-menu click (apps, Spawn_* actions, separators)</description>
+    </key>
+    <key name="default-menu-view" enum="org.gnome.shell.extensions.spawn.default-menu-view">
+      <default>'Pinned_Apps'</default>
+      <summary>View shown when the menu opens</summary>
+    </key>
+    <key name="all-apps-button-action" enum="org.gnome.shell.extensions.spawn.all-apps-button-action">
+      <default>'Categories_List'</default>
+      <summary>What the All Apps button shows</summary>
+    </key>
+    <key name="max-frequent-apps" type="i">
+      <range min="1" max="50"/>
+      <default>8</default>
+      <summary>Max apps in the Frequent view / Pinned_And_Frequent_Apps</summary>
+    </key>
+    <key name="menu-height" type="i">
+      <range min="360" max="1600"/>
+      <default>600</default>
+      <summary>Menu height in px</summary>
+    </key>
+    <key name="menu-width-adjustment" type="i">
+      <range min="-350" max="800"/>
+      <default>0</default>
+      <summary>Extra width added to the menu in px</summary>
+    </key>
+    <key name="left-panel-width" type="i">
+      <range min="320" max="1200"/>
+      <default>420</default>
+      <summary>Left pane width in px</summary>
+    </key>
+    <key name="right-panel-width" type="i">
+      <range min="180" max="600"/>
+      <default>205</default>
+      <summary>Right pane width in px</summary>
+    </key>
+    <key name="vert-separator" type="b">
+      <default>false</default>
+      <summary>Draw a vertical separator between the panes</summary>
+    </key>
+    <key name="multi-lined-labels" type="b">
+      <default>true</default>
+      <summary>Allow app labels to wrap onto several lines in the grid</summary>
+    </key>
+    <key name="scrollbars-visible" type="b">
+      <default>true</default>
+      <summary>Show scrollbars</summary>
+    </key>
+    <key name="scrollbars-overlay" type="b">
+      <default>true</default>
+      <summary>Overlay scrollbars</summary>
+    </key>
+    <key name="scrollview-fade-effect" type="b">
+      <default>true</default>
+      <summary>Fade effect at the edges of scroll views</summary>
+    </key>
+    <key name="show-user-avatar" type="b">
+      <default>true</default>
+      <summary>Show the user avatar card in the right pane</summary>
+    </key>
+    <key name="avatar-style" enum="org.gnome.shell.extensions.spawn.avatar-style">
+      <default>'Round'</default>
+      <summary>Avatar shape</summary>
+    </key>
+    <key name="icon-size-apps" type="i">
+      <range min="-1" max="128"/>
+      <default>-1</default>
+      <summary>Icon size of application items (-1 = default)</summary>
+    </key>
+    <key name="icon-size-shortcuts" type="i">
+      <range min="-1" max="128"/>
+      <default>-1</default>
+      <summary>Icon size of shortcut items (-1 = default, 0 = hidden)</summary>
+    </key>
+    <key name="icon-size-categories" type="i">
+      <range min="-1" max="128"/>
+      <default>-1</default>
+      <summary>Icon size of category items (-1 = default, 0 = hidden)</summary>
+    </key>
+    <key name="icon-size-buttons" type="i">
+      <range min="-1" max="128"/>
+      <default>-1</default>
+      <summary>Icon size of button items (-1 = default)</summary>
+    </key>
+    <key name="icon-size-misc" type="i">
+      <range min="-1" max="128"/>
+      <default>-1</default>
+      <summary>Icon size of the search box icons and the Back / All Apps buttons (-1 = default)</summary>
+    </key>
+    <key name="icon-size-grid" type="a{si}">
+      <default>{'width': -1, 'height': -1, 'size': -1}</default>
+      <summary>Pinned grid icon size</summary>
+      <description>Icon size of pinned-app grid tiles (keys width/height/size, -1 = default)</description>
+    </key>
+    <key name="icon-style-categories" enum="org.gnome.shell.extensions.spawn.menu-item-icon-style">
+      <default>'Symbolic'</default>
+      <summary>Category icon style</summary>
+    </key>
+    <key name="icon-style-shortcuts" enum="org.gnome.shell.extensions.spawn.menu-item-icon-style">
+      <default>'Symbolic'</default>
+      <summary>Shortcut icon style</summary>
+    </key>
+    <key name="icon-style-buttons" enum="org.gnome.shell.extensions.spawn.menu-item-icon-style">
+      <default>'Symbolic'</default>
+      <summary>Button icon style</summary>
+    </key>
+    <key name="pinned-apps" type="aa{ss}">
+      <default>[
+          {'id': 'firefox.desktop'},
+          {'id': 'org.gnome.Nautilus.desktop'},
+          {'id': 'org.gnome.Software.desktop'},
+          {'id': 'org.gnome.Settings.desktop'},
+          {'id': 'org.gnome.Ptyxis.desktop'}
+        ]</default>
+      <summary>Pinned apps and folders</summary>
+      <description>Pinned apps and folders; folder entries are {id: &lt;uuid>, name, isFolder: "true"} with contents in folders/&lt;uuid>/</description>
+    </key>
+    <key name="directory-shortcuts" type="aa{ss}">
+      <default>[
+          {'id': 'Spawn_Home', 'name': 'Home', 'icon': 'Spawn_Home'},
+          {'id': 'Spawn_Documents', 'name': 'Documents', 'icon': 'Spawn_Documents'},
+          {'id': 'Spawn_Downloads', 'name': 'Downloads', 'icon': 'Spawn_Downloads'},
+          {'id': 'Spawn_Music', 'name': 'Music', 'icon': 'Spawn_Music'},
+          {'id': 'Spawn_Pictures', 'name': 'Pictures', 'icon': 'Spawn_Pictures'},
+          {'id': 'Spawn_Videos', 'name': 'Videos', 'icon': 'Spawn_Videos'}
+        ]</default>
+      <summary>Directory shortcuts</summary>
+      <description>Directory shortcuts in the right pane (Spawn_* ids or custom {id: path, name, icon})</description>
+    </key>
+    <key name="application-shortcuts" type="aa{ss}">
+      <default>[
+          {'id': 'Spawn_Software', 'name': 'Software'},
+          {'id': 'org.gnome.Settings.desktop'},
+          {'id': 'org.gnome.Ptyxis.desktop'},
+          {'id': 'Spawn_ActivitiesOverview', 'name': 'Activities Overview', 'icon': 'view-fullscreen-symbolic'}
+        ]</default>
+      <summary>Application shortcuts</summary>
+      <description>Application shortcuts in the right pane (Spawn_* ids, .desktop ids, separators)</description>
+    </key>
+    <key name="power-options" type="a(ib)">
+      <default>[(0, true), (1, true), (2, true), (3, true), (4, false), (5, false), (6, false), (7, false), (8, false)]</default>
+      <summary>Power buttons</summary>
+      <description>Power buttons: (id, enabled); ids 0 LogOut 1 Lock 2 Restart 3 PowerOff 4 Suspend 5 HybridSleep 6 Hibernate 7 SwitchUser 8 RestartToFirmwareSetup (off by default)</description>
+    </key>
+    <key name="power-display-style" enum="org.gnome.shell.extensions.spawn.power-display-style">
+      <default>'Default'</default>
+      <summary>How power buttons are displayed</summary>
+    </key>
+    <!-- Sidebar extras: category quick links under/above the left pane, external devices + bookmarks in the right pane -->
+    <key name="arcmenu-extra-categories-links" type="a(ib)">
+      <default>[(0, false), (1, false), (2, false), (3, false), (4, false)]</default>
+      <summary>Category quick links</summary>
+      <description>Quick links on the start view: (id, enabled), in display order; ids 0 Favourites (GNOME favourites) 1 Frequent 2 All apps 3 Pinned 4 Recent files. The link of the current start view is never shown</description>
+    </key>
+    <key name="arcmenu-extra-categories-links-location" enum="org.gnome.shell.extensions.spawn.menuitem-location">
+      <default>'Bottom'</default>
+      <summary>Where the category quick links are shown</summary>
+      <description>Top: above the list; Bottom: below it, above the Back / All Apps button</description>
+    </key>
+    <key name="show-external-devices" type="b">
+      <default>false</default>
+      <summary>Show external devices and network locations</summary>
+      <description>Mounted drives and network locations in the right pane, with an eject / unmount button</description>
+    </key>
+    <key name="show-bookmarks" type="b">
+      <default>false</default>
+      <summary>Show file manager bookmarks</summary>
+      <description>The bookmarks of ~/.config/gtk-3.0/bookmarks (the Files sidebar) in the right pane</description>
+    </key>
+    <key name="search-hidden" type="b">
+      <default>false</default>
+      <summary>Hide the search entry until the user types</summary>
+    </key>
+    <key name="hidden-apps" type="as">
+      <default>[]</default>
+      <summary>Apps hidden from the menu</summary>
+      <description>Desktop ids ("org.gnome.Nautilus.desktop") of apps removed from All Apps, the categories and Frequent. Pinned apps stay pinned</description>
+    </key>
+    <key name="search-hidden-apps" type="b">
+      <default>true</default>
+      <summary>Search can find hidden apps</summary>
+      <description>Hidden apps still appear in search results while this is on</description>
+    </key>
+    <key name="show-new-apps-badge" type="b">
+      <default>true</default>
+      <summary>Mark recently installed apps as New</summary>
+      <description>A small "New" badge on apps first seen in the last three days, cleared when the app is launched</description>
+    </key>
+    <key name="known-apps" type="as">
+      <default>[]</default>
+      <summary>Apps Spawn has already seen (internal)</summary>
+      <description>Every installed desktop id Spawn has seen. Empty on first run, when it is filled with the apps installed at that moment so nothing is New</description>
+    </key>
+    <key name="new-apps" type="a{sx}">
+      <default>{}</default>
+      <summary>Recently installed apps (internal)</summary>
+      <description>Desktop id mapped to the unix time Spawn first saw the app; entries go after three days, when the app is launched or when it is uninstalled</description>
+    </key>
+    <key name="search-entry-location" enum="org.gnome.shell.extensions.spawn.searchbar-location">
+      <default>'Bottom'</default>
+      <summary>Search entry position (top or bottom of the left pane)</summary>
+      <description>Auto puts the search entry nearest the panel the menu opens from</description>
+    </key>
+    <key name="max-search-results" type="i">
+      <range min="1" max="50"/>
+      <default>5</default>
+      <summary>Maximum results shown per provider</summary>
+    </key>
+    <key name="highlight-search-result-terms" type="b">
+      <default>false</default>
+      <summary>Highlight matched terms in results</summary>
+    </key>
+    <key name="show-search-result-details" type="b">
+      <default>false</default>
+      <summary>Show the description line of search results</summary>
+    </key>
+    <key name="search-provider-open-windows" type="b">
+      <default>false</default>
+      <summary>Search open windows</summary>
+    </key>
+    <key name="search-provider-recent-files" type="b">
+      <default>false</default>
+      <summary>Search recent files</summary>
+    </key>
+    <key name="search-provider-shell" type="b">
+      <default>false</default>
+      <summary>Include GNOME Shell search providers</summary>
+      <description>Include GNOME Shell search providers (e.g. Calculator, Characters)</description>
+    </key>
+    <key name="search-calculator" type="b">
+      <default>true</default>
+      <summary>Calculate in the search box</summary>
+      <description>Typing an arithmetic expression such as 2+2 or 15% of 80 shows the answer; activating it copies it</description>
+    </key>
+    <key name="search-unit-conversion" type="b">
+      <default>true</default>
+      <summary>Convert units in the search box</summary>
+      <description>Typing a conversion such as 5 km in miles shows the answer; activating it copies it</description>
+    </key>
+    <key name="search-smart-answers" type="b">
+      <default>true</default>
+      <summary>Answer time zones, dates, number bases, colours and subnets in the search box</summary>
+      <description>Typing for example "time in tokyo", "days until 25 dec", "0xFF", "#3584e4" or "192.168.1.0/24" shows the answer; activating it copies it. Worked out on this computer, without the network</description>
+    </key>
+    <key name="search-quick-tools" type="b">
+      <default>true</default>
+      <summary>Offer quick tools in the search box</summary>
+      <description>Passwords, UUIDs, hashes, Base64, random numbers, this computer's own addresses ("my ip") and emoji or characters by name ("emoji smile"); activating a result copies it. Worked out on this computer, without the network</description>
+    </key>
+    <key name="search-quick-toggles" type="b">
+      <default>true</default>
+      <summary>Switch quick settings from the search box</summary>
+      <description>Typing "dark mode", "night light", "do not disturb", "wifi off" or "bluetooth on" offers the switch; activating it flips it</description>
+    </key>
+    <key name="search-settings-panels" type="b">
+      <default>true</default>
+      <summary>Search GNOME Settings panels</summary>
+      <description>Find the panels of GNOME Settings (Wi-Fi, Bluetooth, Display...) and open them</description>
+    </key>
+    <key name="search-app-actions" type="b">
+      <default>true</default>
+      <summary>Search app actions</summary>
+      <description>Find the actions of an app, such as New Private Window of Firefox, and run them</description>
+    </key>
+    <key name="search-power-actions" type="b">
+      <default>false</default>
+      <summary>Power actions in the search</summary>
+      <description>Typing lock, log out, restart, power off and the like shows the matching power actions, with the same confirmation as the power buttons</description>
+    </key>
+    <key name="show-hidden-recent-files" type="b">
+      <default>false</default>
+      <summary>Show hidden files in recent-file results</summary>
+    </key>
+    <key name="apps-show-extra-details" type="b">
+      <default>false</default>
+      <summary>Larger icon and extra detail for app results</summary>
+    </key>
+    <key name="apps-show-generic-names" type="b">
+      <default>false</default>
+      <summary>Show GenericName instead of Name where available</summary>
+    </key>
+    <key name="search-entry-border-radius" type="(bi)">
+      <default>(true, 25)</default>
+      <summary>Search entry border radius</summary>
+      <description>Search entry border radius: (enabled, px)</description>
+    </key>
+    <key name="override-menu-theme" type="b">
+      <default>false</default>
+      <summary>Use custom menu colours</summary>
+      <description>Use the custom colours below instead of the shell theme and GNOME accent</description>
+    </key>
+    <key name="menu-background-color" type="s">
+      <default>"rgba(48,48,49,0.98)"</default>
+      <summary>Menu background colour</summary>
+    </key>
+    <key name="menu-foreground-color" type="s">
+      <default>"rgb(223,223,223)"</default>
+      <summary>Menu foreground colour</summary>
+    </key>
+    <key name="menu-border-color" type="s">
+      <default>"rgb(60,60,60)"</default>
+      <summary>Menu border colour</summary>
+    </key>
+    <key name="menu-border-width" type="i">
+      <default>1</default>
+      <summary>Menu border width in px</summary>
+    </key>
+    <key name="menu-border-radius" type="i">
+      <default>14</default>
+      <summary>Menu border radius in px</summary>
+    </key>
+    <key name="menu-font-size" type="i">
+      <default>11</default>
+      <summary>Menu font size in pt</summary>
+    </key>
+    <key name="menu-separator-color" type="s">
+      <default>"rgba(255,255,255,0.1)"</default>
+      <summary>Separator colour</summary>
+    </key>
+    <key name="menu-item-hover-bg-color" type="s">
+      <default>"rgb(21,83,158)"</default>
+      <summary>Item hover background</summary>
+    </key>
+    <key name="menu-item-hover-fg-color" type="s">
+      <default>"rgb(255,255,255)"</default>
+      <summary>Item hover foreground</summary>
+    </key>
+    <key name="menu-item-active-bg-color" type="s">
+      <default>"rgb(25,98,163)"</default>
+      <summary>Item active background</summary>
+    </key>
+    <key name="menu-item-active-fg-color" type="s">
+      <default>"rgb(255,255,255)"</default>
+      <summary>Item active foreground</summary>
+    </key>
+    <key name="menu-button-fg-color" type="(bs)">
+      <default>(false, "rgb(242,242,242)")</default>
+      <summary>Panel button foreground colour</summary>
+      <description>Panel button foreground: (enabled, colour)</description>
+    </key>
+    <key name="menu-button-bg-color" type="(bs)">
+      <default>(false, "rgba(242,242,242,0.2)")</default>
+      <summary>Panel button background colour</summary>
+      <description>Panel button background: (enabled, colour)</description>
+    </key>
+    <key name="menu-button-border-radius" type="(bi)">
+      <default>(false, 20)</default>
+      <summary>Panel button border radius</summary>
+      <description>Panel button border radius: (enabled, px)</description>
+    </key>
+    <key name="menu-button-border-width" type="(bi)">
+      <default>(false, 3)</default>
+      <summary>Panel button border width</summary>
+      <description>Panel button border width: (enabled, px)</description>
+    </key>
+    <key name="menu-button-border-color" type="(bs)">
+      <default>(false, "transparent")</default>
+      <summary>Panel button border colour</summary>
+      <description>Panel button border colour: (enabled, colour)</description>
+    </key>
+    <key name="menu-button-hover-bg-color" type="(bs)">
+      <default>(false, "rgba(242,242,242,0.15)")</default>
+      <summary>Panel button hover background colour</summary>
+      <description>Panel button hover background: (enabled, colour)</description>
+    </key>
+    <key name="menu-button-hover-fg-color" type="(bs)">
+      <default>(false, "rgb(242,242,242)")</default>
+      <summary>Panel button hover foreground colour</summary>
+      <description>Panel button hover foreground: (enabled, colour)</description>
+    </key>
+    <key name="menu-button-active-bg-color" type="(bs)">
+      <default>(false, "rgba(242,242,242,0.2)")</default>
+      <summary>Panel button active background colour</summary>
+      <description>Panel button active background: (enabled, colour)</description>
+    </key>
+    <key name="menu-button-active-fg-color" type="(bs)">
+      <default>(false, "rgb(242,242,242)")</default>
+      <summary>Panel button active foreground colour</summary>
+      <description>Panel button active foreground: (enabled, colour)</description>
+    </key>
+    <!-- appearance-presets: theme presets, menu placement and the runner font -->
+    <key name="menu-themes" type="aas">
+      <!-- Order of the strings in a theme (ArcMenu's format, copied verbatim by the import):
+           [name, background, text, border colour, border width, corner radius, font size,
+            separator colour, hover background, hover text, pressed background, pressed text] -->
+      <default>[['ArcMenu Style', 'rgba(48,48,49,0.98)', 'rgb(223,223,223)', 'rgb(60,60,60)', '1', '14', '11',
+                    'rgba(255,255,255,0.1)', 'rgb(21,83,158)', 'rgb(255,255,255)', 'rgb(25,98,163)', 'rgb(255,255,255)'],
+                ['Simply Dark', 'rgba(28,28,28,0.98)', 'rgb(211,218,227)', 'rgb(63,62,64)', '1', '14', '11',
+                    'rgb(63,62,64)', 'rgba(238,238,236,0.08)', 'rgb(255,255,255)', 'rgba(228,228,226,0.15)', 'rgb(255,255,255)'],
+                ['Dark Blue', 'rgb(30,37,41)', 'rgb(189,230,251)', 'rgb(41,50,55)', '1', '14', '11',
+                    'rgba(99,99,98,0.56)', 'rgba(189,230,251,0.08)', 'rgb(189,230,251)', 'rgba(189,230,251,0.15)', 'rgb(189,230,251)'],
+                ['Light Blue', 'rgb(245,247,250)', 'rgb(18,51,84)', 'rgba(18,51,84,0.2)', '1', '14', '11',
+                    'rgba(18,51,84,0.15)', 'rgba(18,51,84,0.08)', 'rgb(18,51,84)', 'rgba(18,51,84,0.15)', 'rgb(18,51,84)']]</default>
+      <summary>Menu colour presets</summary>
+      <description>Saved colour themes. Applying one writes the menu colour keys; this list itself is never changed by that</description>
+    </key>
+    <key name="menu-position-alignment" type="i">
+      <default>50</default>
+      <range min="0" max="100"/>
+      <summary>Menu alignment under a centred button</summary>
+      <description>0 = the menu extends to the left of the button, 50 = centred on it, 100 = to the right. Only used while the button is centred in the panel</description>
+    </key>
+    <key name="menu-arrow-rise" type="(bi)">
+      <default>(false, 6)</default>
+      <summary>Menu distance from the panel</summary>
+      <description>Menu distance from the panel (the arrow rise of the popup): (enabled, px, 0 to 50; the shell theme's own rise is about 4)</description>
+    </key>
+    <key name="runner-font-size" type="i">
+      <default>0</default>
+      <range min="0" max="30"/>
+      <summary>Runner font size in pt</summary>
+      <description>Font size of the standalone runner in pt; 0 uses the menu font</description>
+    </key>
+    <key name="prefs-visible-page" type="i">
+      <default>0</default>
+      <summary>Preferences page that was last open</summary>
+    </key>
+    <key name="migration-done" type="b">
+      <default>false</default>
+      <summary>ArcMenu settings imported</summary>
+      <description>ArcMenu import has been performed (prefs shows a notice instead of the prompt)</description>
+    </key>
+  </schema>
+</schemalist>

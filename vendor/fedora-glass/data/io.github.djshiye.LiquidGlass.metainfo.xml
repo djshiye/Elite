@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What software centres show about Fedora Glass. Installed to /usr/share/metainfo by the
+     Fedora, Ubuntu and Arch packages. The id is the name of the .desktop file without
+     ".desktop". Add the new version at the top of <releases> with each release. -->
+<component type="desktop-application">
+  <id>io.github.djshiye.LiquidGlass</id>
+  <name>Fedora Glass</name>
+  <summary>A glass look for GNOME and your apps, from clear to frosted</summary>
+  <summary xml:lang="de">Ein Glas-Look für GNOME und Ihre Apps, von klar bis milchig</summary>
+  <summary xml:lang="es">Un aspecto de cristal para GNOME y tus aplicaciones, de transparente a esmerilado</summary>
+  <summary xml:lang="fr">Un style verre pour GNOME et vos applications, du transparent au dépoli</summary>
+  <summary xml:lang="it">Un aspetto in vetro per GNOME e le tue app, da trasparente a satinato</summary>
+  <summary xml:lang="pt_BR">Um visual de vidro para o GNOME e seus aplicativos, do transparente ao fosco</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT AND Apache-2.0 AND GPL-3.0-only AND GPL-2.0-only AND CC-BY-SA-4.0</project_license>
+  <developer id="io.github.djshiye">
+    <name>Dino Klisura</name>
+  </developer>
+  <description>
+    <p>
+      Fedora Glass gives GNOME Shell, GTK and Qt apps a glass look, drawn by its own GNOME Shell
+      extension: the top bar, menus, the overview, the lock screen and the windows. A customizer
+      app tunes it from clear liquid glass to calm frost.
+    </p>
+    <p xml:lang="de">
+      Fedora Glass gibt GNOME Shell sowie GTK- und Qt-Apps einen Glas-Look, gezeichnet von einer eigenen GNOME-Shell-Erweiterung: obere Leiste, Menüs, Übersicht, Sperrbildschirm und Fenster. Eine Anpassungs-App stellt ihn von klarem Flüssigglas bis zu ruhigem Milchglas ein.
+    </p>
+    <p xml:lang="es">
+      Fedora Glass da a GNOME Shell y a las aplicaciones GTK y Qt un aspecto de cristal, dibujado por su propia extensión de GNOME Shell: la barra superior, los menús, la vista de actividades, la pantalla de bloqueo y las ventanas. Una aplicación de personalización lo ajusta desde el cristal líquido transparente hasta el esmerilado suave.
+    </p>
+    <p xml:lang="fr">
+      Fedora Glass donne à GNOME Shell et aux applications GTK et Qt un style verre, dessiné par sa propre extension de GNOME Shell : la barre supérieure, les menus, la vue d’ensemble, l’écran de verrouillage et les fenêtres. Une application de personnalisation permet de le régler, du verre liquide transparent au verre dépoli.
+    </p>
+    <p xml:lang="it">
+      Fedora Glass dà a GNOME Shell e alle app GTK e Qt un aspetto in vetro, disegnato da una propria estensione di GNOME Shell: la barra superiore, i menu, la panoramica, la schermata di blocco e le finestre. Un’app di personalizzazione lo regola dal vetro liquido trasparente al satinato.
+    </p>
+    <p xml:lang="pt_BR">
+      O Fedora Glass dá ao GNOME Shell e aos aplicativos GTK e Qt um visual de vidro, desenhado por uma extensão própria do GNOME Shell: a barra superior, os menus, a visão geral, a tela de bloqueio e as janelas. Um aplicativo de personalização ajusta o efeito, do vidro líquido transparente ao vidro fosco.
+    </p>
+    <p>
+      It changes only your own user settings, can put your original look back at any time, and
+      works with Dash to Panel, Dash to Dock, ArcMenu and Spawn, or on stock GNOME with none of
+      them.
+    </p>
+    <p xml:lang="de">
+      Es ändert nur Ihre eigenen Benutzereinstellungen, kann Ihren ursprünglichen Stil jederzeit wiederherstellen und arbeitet mit Dash to Panel, Dash to Dock, ArcMenu und Spawn zusammen – oder auf einem unveränderten GNOME ganz ohne sie.
+    </p>
+    <p xml:lang="es">
+      Solo cambia tus propios ajustes de usuario, puede devolver tu aspecto original en cualquier momento y funciona con Dash to Panel, Dash to Dock, ArcMenu y Spawn, o en un GNOME sin modificar y sin ninguno de ellos.
+    </p>
+    <p xml:lang="fr">
+      Il ne modifie que vos propres réglages d’utilisateur, peut rétablir votre style d’origine à tout moment et fonctionne avec Dash to Panel, Dash to Dock, ArcMenu et Spawn, ou sur un GNOME standard sans aucun d’eux.
+    </p>
+    <p xml:lang="it">
+      Modifica solo le tue impostazioni utente, può ripristinare il tuo aspetto originale in qualsiasi momento e funziona con Dash to Panel, Dash to Dock, ArcMenu e Spawn, oppure su un GNOME standard senza nessuno di essi.
+    </p>
+    <p xml:lang="pt_BR">
+      Ele altera apenas as suas próprias configurações de usuário, pode devolver o seu visual original a qualquer momento e funciona com Dash to Panel, Dash to Dock, ArcMenu e Spawn, ou em um GNOME padrão sem nenhum deles.
+    </p>
+    <ul>
+      <li>Looks, colours, accent and dark or light, with a live preview</li>
+      <li xml:lang="de">Stile, Farben, Akzent sowie Dunkel oder Hell, mit Live-Vorschau</li>
+      <li xml:lang="es">Estilos, colores, acento y modo oscuro o claro, con vista previa en vivo</li>
+      <li xml:lang="fr">Styles, couleurs, accent et mode sombre ou clair, avec aperçu en direct</li>
+      <li xml:lang="it">Stili, colori, accento e scuro o chiaro, con anteprima dal vivo</li>
+      <li xml:lang="pt_BR">Visuais, cores, destaque e escuro ou claro, com visualização ao vivo</li>
+      <li>Motion styles for opening, closing and minimizing windows</li>
+      <li xml:lang="de">Bewegungsstile zum Öffnen, Schließen und Minimieren von Fenstern</li>
+      <li xml:lang="es">Estilos de movimiento al abrir, cerrar y minimizar ventanas</li>
+      <li xml:lang="fr">Styles d’animation pour ouvrir, fermer et réduire les fenêtres</li>
+      <li xml:lang="it">Stili di movimento per aprire, chiudere e minimizzare le finestre</li>
+      <li xml:lang="pt_BR">Estilos de movimento ao abrir, fechar e minimizar janelas</li>
+      <li>Mouse pointer styles, including glass ones</li>
+      <li xml:lang="de">Mauszeigerstile, auch aus Glas</li>
+      <li xml:lang="es">Estilos de puntero del ratón, también de cristal</li>
+      <li xml:lang="fr">Styles de pointeur de souris, y compris en verre</li>
+      <li xml:lang="it">Stili del puntatore del mouse, anche in vetro</li>
+      <li xml:lang="pt_BR">Estilos de ponteiro do mouse, inclusive de vidro</li>
+      <li>Optional glass on the login screen</li>
+      <li xml:lang="de">Optional Glas auf dem Anmeldebildschirm</li>
+      <li xml:lang="es">Cristal opcional en la pantalla de inicio de sesión</li>
+      <li xml:lang="fr">Verre facultatif sur l’écran de connexion</li>
+      <li xml:lang="it">Vetro facoltativo sulla schermata di accesso</li>
+      <li xml:lang="pt_BR">Vidro opcional na tela de login</li>
+      <li>Restore original and Remove in one click</li>
+      <li xml:lang="de">Original wiederherstellen und Entfernen mit einem Klick</li>
+      <li xml:lang="es">Restaurar el original y quitar con un solo clic</li>
+      <li xml:lang="fr">Rétablir l’original et retirer en un clic</li>
+      <li xml:lang="it">Ripristina originale e rimuovi con un clic</li>
+      <li xml:lang="pt_BR">Restaurar o original e remover com um clique</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.djshiye.LiquidGlass.desktop</launchable>
+  <provides>
+    <binary>fedora-glass</binary>
+  </provides>
+  <url type="homepage">https://github.com/djshiye/fedora-glass</url>
+  <url type="bugtracker">https://github.com/djshiye/fedora-glass/issues</url>
+  <url type="vcs-browser">https://github.com/djshiye/fedora-glass</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The customizer, with a live preview of the glass</caption>
+      <image type="source" width="1616" height="1036">https://raw.githubusercontent.com/djshiye/fedora-glass/main/docs/screenshots/app.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Glass on the top bar, menus and windows</caption>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/djshiye/fedora-glass/main/docs/screenshots/desktop.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>The edge of a glass pane, close up</caption>
+      <image type="source" width="900" height="560">https://raw.githubusercontent.com/djshiye/fedora-glass/main/docs/screenshots/glass-edge.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <categories>
+    <category>Settings</category>
+    <category>DesktopSettings</category>
+  </categories>
+  <keywords>
+    <keyword>theme</keyword>
+    <keyword>glass</keyword>
+    <keyword>blur</keyword>
+    <keyword>transparency</keyword>
+    <keyword>appearance</keyword>
+  </keywords>
+  <releases>
+    <release version="1.7.14" date="2026-12-04">
+      <description>
+        <p>Every app window now has the same title bar: apps that run on X11 get the same height and buttons as GNOME's own apps, and the settings app's window buttons are flat like GNOME's.</p>
+        <p>New: pick a style for the minimize, maximize and close buttons in Panel and windows: Round, Rounded, Square or Dots.</p>
+      </description>
+    </release>
+    <release version="1.7.13" date="2026-12-03">
+      <description>
+        <p>Alt+` switches between an app's windows again. On the lock screen, hidden notifications stay hidden even if a lock widget fails. Apply now leaves your own Flatpak rules and a GTK theme you pick later as they are, and sudo fedora-glass is refused with a plain message.</p>
+        <p>The glass's thin edge line is even and smooth at 125 %, gradients no longer band, and the panel and menus take less GPU work. The workspace switcher and the window-size label get glass. The settings app preview now shows what Apply gives, with clearer Home tiles, a Glass quality setting and a Custom look state. New: Copy bug report in About, and one quiet note after an update.</p>
+      </description>
+    </release>
+    <release version="1.7.12" date="2026-12-01">
+      <description>
+        <p>Alt+Tab without window previews is now built in and on by default: Alt+Tab shows one icon per app and never opens the list of window previews. Switch it off on the Pointer and desktop page. It replaces the separate "Alt-Tab: No Window Previews" extension, which Apply switches off for you.</p>
+      </description>
+    </release>
+    <release version="1.7.11" date="2026-11-28">
+      <description>
+        <p>A large bug-fix pass with 90 fixes. Sandboxed apps can no longer reach outside their sandbox through Fedora Glass. The glass login card sits right on GNOME 51.1. The taskbar lift and glide work straight after login, and weather frost comes back after unlock.</p>
+        <p>The settings app preview now matches what Apply gives, with dates in your language. Many smaller fixes to controls, texts, translations, packages and the installer.</p>
+      </description>
+    </release>
+    <release version="1.7.10" date="2026-11-23">
+      <description>
+        <p>Pop-ups inside apps are now solid. Menus, dropdown lists, popovers, dialogs, tooltips and toasts no longer show the window's text through them, in GTK and Qt apps alike. They keep their glass rim and shadow.</p>
+        <p>Apps that follow the Fedora Glass colours get two new colours for their own pop-ups.</p>
+      </description>
+    </release>
+    <release version="1.7.9" date="2026-11-20">
+      <description>
+        <p>A big clean-up release. A pause from Quick Settings now holds over the first lock of a session, Reduce Motion is respected, and menus shown during a window animation draw the right glass straight away. Light menus lose the grey frame at their edge, and links and tinted glass stay readable with any accent colour.</p>
+        <p>The speed card is fairer on fast screens, VS Code follows your Dark or Light choice again, and the settings app is clearer and easier to use with the keyboard.</p>
+        <p>An old copy installed from source is cleaned up at login, so updates always reach you. Over fifty smaller fixes make Apply, Restore, the lock screen and the login screen sturdier.</p>
+      </description>
+    </release>
+    <release version="1.7.8" date="2026-11-17">
+      <description>
+        <p>Lighter on your PC. While a game or a full-screen video plays and the glass rests, Fedora Glass now runs nothing at all on each frame. Dragging windows does about half the work and leaves far less for GNOME to clean up, which keeps its short pauses short.</p>
+        <p>The glass shader works out the rounded edge once per pane instead of on every pixel of the edge. The glass looks exactly the same.</p>
+        <p>Applying a look with nothing changed takes half the time, and the app's Mouse pointer page and sliders respond faster.</p>
+      </description>
+    </release>
+    <release version="1.7.7" date="2026-11-17">
+      <description>
+        <p>A fairer speed check: it now draws the glass as if a video played behind all of it, at each level's own pace, instead of copying everything behind every pane on every frame. Fast PCs score green again, and lighter glass scores faster than full glass as it should. The check also no longer slows down level by level.</p>
+        <p>NVIDIA graphics: the glass draws again. The driver refused one of its shaders, so no glass was drawn anywhere.</p>
+        <p>With the glass paused or in safe mode, app windows turn solid instead of showing the windows below sharp through them.</p>
+      </description>
+    </release>
+    <release version="1.7.6" date="2026-11-17">
+      <description>
+        <p>Steadier with Dash to Panel: when Dash to Panel rebuilds its panels and the rebuild stops half way, the taskbar hover highlight no longer lands on panels that are gone. That left stray pieces behind and filled GNOME's log with warnings on every window open or close.</p>
+      </description>
+    </release>
+    <release version="1.7.5" date="2026-11-16">
+      <description>
+        <p>Smoother desktop: GNOME cleans up its memory every 10 seconds, and the desktop stands still for a moment while it does. The glass used to leave a lot behind for that clean-up, which made the stop two to three times as long. It now leaves a fraction of that, so the stop is about half as long.</p>
+        <p>Also: frozen glass comes to rest when the pointer stops by it, Restore original is safer when files were deleted by hand, and the settings app has clearer weather and Apply messages.</p>
+      </description>
+    </release>
+    <release version="1.7.4" date="2026-11-16">
+      <description>
+        <p>Weather frost looks seamless in light frost: on cool and cold days a dark rectangle could show inside the glass, because its rounded edge stayed clear while the rest misted over. The edge now mists over too.</p>
+      </description>
+    </release>
+    <release version="1.7.3" date="2026-11-16">
+      <description>
+        <p>Updating no longer stops the glass: after the update to 1.7.2 the glass could stop at the next login with "The glass effects hit an error and stopped" until you logged out once more. The glass now starts right after an update.</p>
+      </description>
+    </release>
+    <release version="1.7.2" date="2026-11-16">
+      <description>
+        <p>Steadier and lighter: GNOME Shell no longer risks freezing when Apply or Restore restarts other extensions, menus open more smoothly, and the glass does less work while you drag windows.</p>
+        <p>The lock screen's password card is the right size on slow machines, removing the package undoes the look for every user, and the app's sliders, messages and Undo are friendlier.</p>
+      </description>
+    </release>
+    <release version="1.7.1" date="2026-11-15">
+      <description>
+        <p>Weather frost fixes: the dark smudges behind text on the frost are gone, the panel's glass no longer shrinks to a thin strip as it frosts, and taskbar previews no longer freeze too bright.</p>
+        <p>The glass now freezes over in three seconds instead of jumping, and GNOME's weather is found even when it starts late.</p>
+      </description>
+    </release>
+    <release version="1.7.0" date="2026-11-14">
+      <description>
+        <p>New: a glass login screen with the same frosted wallpaper, clock and glass card as the lock screen. It is off until you turn it on, and turns itself off if the login screen ever has trouble.</p>
+        <p>New: Weather frost. The glass mists over when it is cool outside, frosts when it is cold and freezes over below freezing, with glowing ice and cold vapour drifting off the menus. It is off until you turn it on and uses only GNOME's own weather.</p>
+        <p>Long user lists on the login screen, dark and light switches missed while logged out, and the tint of looks switched in by Day and night are fixed.</p>
+      </description>
+    </release>
+    <release version="1.6.0" date="2026-11-12">
+      <description>
+        <p>New: the box shown when you drag a window to a screen edge is glass, Day and night switches between two saved looks with GNOME's light and dark style, apps can have their own glass strength, saved looks can be updated, and there is an Edge reflections slider.</p>
+        <p>More apps get the look: Kitty, Ghostty, Alacritty, Foot, WezTerm and VSCodium, and Flatpak or Snap installs of Obsidian, VS Code, qBittorrent, Ptyxis and Firefox are found.</p>
+        <p>Apply and the switch between dark and light are faster, sliders are smoother, Style set to Dark or Light is followed by all apps, and several smaller bugs are fixed.</p>
+      </description>
+    </release>
+    <release version="1.5.28" date="2026-11-12">
+      <description>
+        <p>The taskbar no longer flashes as the pointer passes its middle, and the pointer's light turns smoothly across menus and the taskbar.</p>
+        <p>Slack, Discord, VS Code and other apps that draw their own window get glass behind their title bar again, instead of a see-through bar showing the desktop.</p>
+      </description>
+    </release>
+    <release version="1.5.27" date="2026-11-11">
+      <description>
+        <p>The taskbar no longer flickers when you drag along it, and a new How liquid slider makes the press effect firmer or more liquid.</p>
+      </description>
+    </release>
+    <release version="1.5.26" date="2026-11-11">
+      <description>
+        <p>Apps without glass get a solid window, the app shows when the glass is paused and can resume it, and a wallpaper-matched look follows a new wallpaper by itself.</p>
+      </description>
+    </release>
+    <release version="1.5.25" date="2026-11-11">
+      <description>
+        <p>One restart is enough after an update, a correct wallpaper notice when light and dark switch, looks save to USB sticks, and more wallpapers work with Match my wallpaper.</p>
+      </description>
+    </release>
+    <release version="1.5.24" date="2026-11-11">
+      <description>
+        <p>Now in German, French, Spanish, Italian and Brazilian Portuguese, following your system language.</p>
+      </description>
+    </release>
+    <release version="1.5.23" date="2026-11-11">
+      <description>
+        <p>Sturdier: a failed Apply or a damaged settings file never changes your look, a lighter background helper, faster window drags, and many app fixes.</p>
+        <p>New: saved and shared looks, plain-language changes, one step back, wallpaper colours, Firefox colours, lighter glass on battery, apps without glass, and a Glass switch in Quick Settings.</p>
+      </description>
+    </release>
+    <release version="1.5.22" date="2026-11-10">
+      <description>
+        <p>A preview big enough to judge the glass, close up by default, and a little less memory.</p>
+      </description>
+    </release>
+    <release version="1.5.21" date="2026-11-10">
+      <description>
+        <p>A simpler app: a sidebar of pages, search for settings, and a faster start.</p>
+      </description>
+    </release>
+    <release version="1.5.20" date="2026-11-10">
+      <description>
+        <p>Mouse pointer styles, clearer app, safer backups, and signing that checks where a release was built.</p>
+      </description>
+    </release>
+    <release version="1.5.19" date="2026-11-10">
+      <description>
+        <p>Less memory, cheaper glass, lighter window drags and less idle CPU.</p>
+      </description>
+    </release>
+    <release version="1.5.18" date="2026-11-09">
+      <description>
+        <p>Full-screen games get direct display again, and hidden window glass frees its memory.</p>
+      </description>
+    </release>
+  </releases>
+</component>

@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.djshiye.Wheelguard</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Wheelguard</name>
+  <summary>Scroll bounce filter and advanced settings for your mouse</summary>
+  <description>
+    <p>
+      Wheelguard drops the bouncing, wrong-direction scroll-wheel ticks of a faulty encoder on
+      GNOME, with a live view of the wheel. It also edits the on-board settings of the
+      Endgame Gear XM2w 4k v2 (DPI, polling rate, lift-off distance, button filtering, sleep timers and
+      battery), the Logitech G Pro X Superlight (DPI stages, polling rate, battery) and the Razer
+      DeathAdder V4 Pro (DPI stages, polling rate up to 8000 Hz, sleep timer, low-battery warning,
+      battery), and the GNOME pointer settings. Not affiliated with Endgame Gear, Logitech or Razer.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.djshiye.Wheelguard.desktop</launchable>
+  <url type="homepage">https://github.com/djshiye/wheelguard</url>
+  <developer id="io.github.djshiye"><name>djshiye</name></developer>
+  <content_rating type="oars-1.1"/>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Scroll protection with the live wheel monitor</caption>
+      <image type="source" width="1008" height="708">https://raw.githubusercontent.com/djshiye/wheelguard/main/docs/screenshots/scroll-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The mouse's own settings: battery, DPI stages and more</caption>
+      <image type="source" width="1008" height="708">https://raw.githubusercontent.com/djshiye/wheelguard/main/docs/screenshots/mouse-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Pointer settings and Click-Lock</caption>
+      <image type="source" width="1008" height="708">https://raw.githubusercontent.com/djshiye/wheelguard/main/docs/screenshots/pointer-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Per-game profiles</caption>
+      <image type="source" width="1008" height="708">https://raw.githubusercontent.com/djshiye/wheelguard/main/docs/screenshots/profiles-light.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="1.14.0" date="2026-12-03">
+      <description>
+        <ul>
+          <li>The panel icon keeps the same size when you hover it, so the icons around it no longer move</li>
+          <li>Resting the pointer on the panel icon shows the mouse battery in a small tooltip under it</li>
+          <li>New setting: show the battery percentage beside the panel icon all the time, at a fixed width (off by default)</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.13.2" date="2026-11-27">
+      <description>
+        <ul>
+          <li>Fix: with the Double-click fix on, letting go just before the Click-Lock hold time could still start Click-Lock, and in Hold mode the button stayed down</li>
+          <li>Fix: settings are never written to a different mouse than the one the Mouse page showed</li>
+          <li>Fix: keyboard settings are never sent to another device that took the keyboard's place after an unplug</li>
+          <li>Fix: while another program holds the mouse, Wheelguard waits between retries again instead of retrying four times a second</li>
+          <li>Sturdier service and clearer errors for unusual mouse replies</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.13.1" date="2026-11-23">
+      <description>
+        <ul>
+          <li>Fix: with the Fedora Glass theme on, popups are now solid. The mouse picker, dropdown lists, the key and macro editors, the welcome card and the Apply bar no longer show the page through them</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.13.0" date="2026-11-17">
+      <description>
+        <ul>
+          <li>New: the Keyboard page also works with the Glorious GMMK 3 and GMMK 3 Pro, wired (100%, 75% and 65%, ANSI and ISO), including how long the keyboard waits before standby. Its controls start off until you turn them on, because they haven't been tried on a real board yet</li>
+          <li>New: the GMMK 3 Pro Wireless (while connected by its cable) and the GMMK Numpad, with their controls off until you turn them on</li>
+          <li>New: the GMMK 3 HE and GMMK 3 Pro HE: polling up to 8000 Hz, standby, key remapping, actuation point and rapid trigger, with their controls off until you turn them on</li>
+          <li>New: the GMBK 75% and GMMK Eternal 96%: polling, standby and key remapping, with their controls off until you turn them on</li>
+          <li>New, read-only for now: Glorious mice on the Mouse page and in the panel. The Model O3 and D3 (wired and wireless) show the battery, charging and the sleep timer; the Model O, O-, O Pro, D, D- and D Pro Wireless, Series One Pro, Model O2 Pro and D2 Pro (also 4K/8K) and Series 2 Pro Wireless show the battery and charging, because their protocol can't read the other settings back. Nothing is changed on these mice until they have been tried on real hardware</li>
+          <li>Wheelguard only opens a Glorious mouse's settings channel, never one that carries its clicks or keys</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.12.0" date="2026-11-17">
+      <description>
+        <ul>
+          <li>New: the Keyboard page also works with the Glorious GMMK 2 (65% and 96%, ANSI and ISO), drawn as each board looks. Its controls start off until you turn them on, because they haven't been tried on a real board yet</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.11.0" date="2026-11-17">
+      <description>
+        <ul>
+          <li>New: a Keyboard page for the Glorious GMMK Pro (stock firmware, ANSI and ISO): polling rate, debounce, profiles and layers, remapping keys, and macros, all stored on the keyboard. Its lighting is in RGBeast</li>
+          <li>The keyboard's controls start off until you turn them on, because they haven't been tried on a real board yet. The Fn key and the knob always keep their own jobs</li>
+          <li>Wheelguard only opens the keyboard's two settings channels, never the one that carries what you type</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.10.0" date="2026-11-12">
+      <description>
+        <ul>
+          <li>New: Scroll speed. A slider on the Scroll protection page sets how far one notch of the wheel scrolls, from 50% to 300%, for the mouse Wheelguard protects (GNOME has no setting for it)</li>
+          <li>Click-Lock works for left-handed use: with GNOME's left-handed switch on, it watches the right button of the mouse, which is then your main button</li>
+          <li>The Double-click fix now also covers the two thumb buttons (Back and Forward), and the Clicks page counts them</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.9.1" date="2026-11-12">
+      <description>
+        <ul>
+          <li>The background service does about 30% less work for every report of the mouse, so it uses less processor time while the mouse moves (most at 4000 and 8000 Hz polling)</li>
+          <li>Looking for the mouse no longer opens the computer's other input devices (keyboards, touchpads): Wheelguard reads what the kernel shows about them and opens only the mouse</li>
+          <li>A mouse that was asleep when Wheelguard started at login is picked up by itself: the panel's battery and DPI stages, the low-battery alerts and the profiles' DPI switch no longer wait for the popup or the Mouse page to be opened</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.9.0" date="2026-11-11">
+      <description>
+        <ul>
+          <li>Fifteen more Logitech G mice are recognised: G Pro Wireless, G Pro Hero, G305, G102 / G203, G303 Shroud Edition, G403 Hero, G502 Hero, G502 Lightspeed, G502 X, G502 X Lightspeed, G502 X Plus, G604, G703 Hero, G705 and G903 Hero</li>
+          <li>They are protected automatically, and the Mouse page and panel show their battery, DPI stages and polling rate; changing settings stays off until each model has been tested</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.8.0" date="2026-11-11">
+      <description>
+        <ul>
+          <li>Ten more Razer mice are recognised: DeathAdder V3 Pro and V3 HyperSpeed, Viper V2 Pro, V3 Pro, V3 Pro SE, V3 HyperSpeed and Mini Signature Edition, Basilisk V3 Pro and V3 Pro 35K, Cobra Pro</li>
+          <li>They are protected automatically, and the Mouse page and panel show their battery, DPI stages, polling rate and sleep timer; changing settings stays off until each model has been tested</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.7.2" date="2026-11-11">
+      <description>
+        <ul>
+          <li>Battery for any wireless mouse: the panel icon, tray and low-battery alerts now show the battery Linux reports for a mouse Wheelguard has no driver for (read-only, through UPower)</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.7.1" date="2026-11-11">
+      <description>
+        <ul>
+          <li>Automatic now protects the mice you allowed, so a mouse stays protected after Allow this mouse even when you switch between mice; a supported mouse still comes first</li>
+          <li>Remove access is offered for an allowed mouse that Automatic is protecting</li>
+          <li>Friendlier wording when Wheelguard finds a mouse it doesn't know yet</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.7.0" date="2026-11-11">
+      <description>
+        <ul>
+          <li>Allow this mouse: one button and your administrator password let Wheelguard protect a mouse it doesn't know, so scroll protection, Click-Lock and the Double-click fix work with any wheel mouse</li>
+          <li>Take the access back any time with Remove access</li>
+          <li>New Clicks page for Click-Lock and the Double-click fix, and a Settings page; choose the mouse to protect from the status pill at the top of the window</li>
+          <li>Pause: a shortcut (Super+Alt+P) or the Pause button makes Wheelguard let go of the mouse until you resume</li>
+          <li>Per-game profiles no longer change your saved settings, and work for games started from Lutris, Heroic or Wine</li>
+          <li>The Mouse page is split into sections, and follows the mouse being protected when two are connected</li>
+          <li>Click-Lock ends when the screen locks even with the app closed; "ignore drags" follows your DPI</li>
+          <li>The Double-click fix shows which button needed it</li>
+          <li>After an update the app offers to restart itself or the service</li>
+          <li>Fixed: a clock change could stretch or shorten the filter's timing</li>
+          <li>Fixed: on a high-resolution scroll wheel, a held partial step came out as a whole notch</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.6.2" date="2026-11-10">
+      <description>
+        <ul>
+          <li>Fixed: scroll protection didn't find the Logitech G Pro X Superlight behind its receiver and kept saying "Waiting for mouse"</li>
+          <li>When only a mouse Wheelguard doesn't support is connected, the app now says so instead of "can't see the mouse"</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.6.1" date="2026-11-09">
+      <description>
+        <ul>
+          <li>Fixed: when the computer was busy, a click could get lost, or the left button could stay pressed and swallow the next click</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.6.0" date="2026-11-09">
+      <description>
+        <ul>
+          <li>Per-game profiles: pick an app, such as a game, and Wheelguard switches scroll protection, Click-Lock and the DPI stage while it is in front, then back to your settings</li>
+          <li>Double-click fix: ignores the extra click a worn mouse button sends, for every mouse</li>
+          <li>Scroll protection works with any mouse that has a wheel; pick it in the new Mouse box</li>
+          <li>Wheel health: a 7 and 30 day chart of how often the wheel needed blocking, with a warning if it starts bouncing more</li>
+          <li>Click-Lock lets go by itself after 10 minutes (adjustable), and when the computer sleeps or the screen locks</li>
+          <li>Click-Lock in Repeat mode no longer starts while you are dragging</li>
+          <li>Low-battery alerts at 20% and 5%, with an amber dot on the panel icon</li>
+          <li>Keyboard shortcuts for Click-Lock and the next DPI stage, added from the About page</li>
+          <li>A drawing of your mouse on the Mouse page that lights up the button you are editing</li>
+          <li>A short welcome for new users that checks the mouse, permissions and protection strength</li>
+          <li>The status pill shows your mouse's real name and how it is connected</li>
+          <li>Calmer panel popup when the mouse is asleep; hover the icon to see the battery</li>
+          <li>Copy diagnostics: one click on About copies a privacy-safe report for bug reports</li>
+          <li>Works with screen readers and the keyboard, and follows GNOME's Large Text and Reduce Animation settings</li>
+          <li>The mouse is picked up the moment it wakes or is plugged in</li>
+          <li>The background service runs in a tight sandbox: read-only system and home folder, no network</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.5.1" date="2026-11-09">
+      <description>
+        <ul>
+          <li>Fixed: a click at the moment Wheelguard took over the mouse could leave the button stuck</li>
+          <li>Fixed: clicks and scrolls made while Wheelguard was starting could happen twice</li>
+          <li>Fixed: a broken config file or bad request could stop the scroll filter</li>
+          <li>Fixed: mouse settings could be saved only partly (Endgame sleep timer) or to an empty DPI stage (Logitech)</li>
+          <li>Fixed: the panel popup could show controls after the app had closed</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.5.0" date="2026-11-09">
+      <description>
+        <ul>
+          <li>Click-Lock: hold the left button and Wheelguard keeps clicking (or keeps it pressed) until your next click</li>
+          <li>Switch it, pick the mode and set the hold time from the panel popup or the Pointer page</li>
+          <li>New mice: Logitech G Pro X Superlight (first generation) and Razer DeathAdder V4 Pro</li>
+          <li>Fixed: the left button could stay pressed after the mouse woke up or reconnected</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.4.0" date="2026-11-04">
+      <description>
+        <ul>
+          <li>One package for every Fedora release, independent of the Python version</li>
+          <li>Signed packages from a DNF repository that keeps itself configured</li>
+          <li>The panel icon works on GNOME 51 (Fedora 45)</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.3.1" date="2026-11-04"/>
+    <release version="1.3.0" date="2026-10-21"/>
+    <release version="1.2.1" date="2026-10-20"/>
+    <release version="1.2.0" date="2026-10-20"/>
+    <release version="1.1.0" date="2026-10-20"/>
+  </releases>
+</component>
