@@ -43,6 +43,9 @@ Build and install dispatch to modules/<id>/recipe.py:
                                  files such as udev, polkit or systemd units)
     source(root: Path, shell: int) -> Path             (optional)
     TOOLS = ["msgfmt", ...]                            (optional: checked up front)
+    version(src: Path) -> str                          (optional: the version people
+                                 see, read from the vendored tree at sync time;
+                                 default is the tag, else the short commit id)
 `install` runs only the recipe's install(); it is a no-op otherwise, because
 packaging places built extension trees itself. `install --with-extension` also
 installs the extension: <prefix>/share/gnome-shell/extensions/<uuid>/ with NO schemas/ dir: schemas go to share/glib-2.0/schemas
@@ -416,10 +419,16 @@ def sync_one(mid: str, to: str | None, shell: int | None, accept_license_change:
     pin.update({"tag": tag, "ref": ref, "tree_sha256": new_hash, "license_sha256": lic_hash})
     if not tag:
         pin.pop("tag", None)
+    version = tag or ref[:12]
+    recipe_path = MODULES / mid / "recipe.py"
+    if recipe_path.is_file():
+        recipe = load_recipe(mid)
+        if hasattr(recipe, "version"):
+            version = str(recipe.version(dest) or version)
     if variants:
-        pin["version"] = tag or ref[:12]
+        pin["version"] = version
     else:
-        m["version"] = tag or ref[:12]
+        m["version"] = version
     save_manifest(mid, m)
     print(f"{mid}{' [' + key + ']' if key else ''}: {'updated to' if changed else 'refreshed at'} "
           f"{tag or ref[:12]} ({ref})")
