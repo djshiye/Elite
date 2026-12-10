@@ -127,6 +127,15 @@ class EnableDisable(Base):
         issues = [i for i in self.mgr.health() if i.module_id == "windows"]
         self.assertEqual([i.code for i in issues], ["relogin"])
 
+    def test_already_listed_but_installed_during_this_session_waits_for_login(self):
+        # What Fedora Glass's app does at first login: installs its extension and lists it as enabled itself.
+        self.shell.known.discard("windows@test.example")
+        self.keys.enable("windows@test.example")
+        res = self.mgr.enable("windows")
+        self.assertTrue(res.needs_relogin)
+        self.assertEqual(res.messages, ["Test Windows starts the next time you log in."])
+        self.assertEqual(self.status("windows").state, "waiting-for-login")
+
     def test_global_extensions_switch_is_turned_back_on(self):
         self.keys.set_user_extensions_enabled(False)
         self.assertIn("extensions-off", [i.code for i in self.mgr.health()])

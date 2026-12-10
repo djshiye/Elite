@@ -326,10 +326,14 @@ class Manager:
         if m.extension:
             uuid = m.extension.uuid
             self._ensure_extensions_allowed(up, res)
-            was_on = self._is_on(uuid, up)
+            info = self._info(uuid, up)
+            was_on = self._is_on(uuid, up, {uuid: info} if up else None)
+            # Installed after the Shell started (Fedora Glass's app does this at first login, and already lists
+            # it as enabled): GNOME only loads it at the next login, whatever the enabled list says.
+            unknown_to_shell = up and not info
             now = self._turn_on(uuid, up)
             res.changed = res.changed or not was_on
-            if not now and not was_on:
+            if not now and (not was_on or unknown_to_shell):
                 res.needs_relogin = True
                 if up:
                     res.messages.append(f"{m.name} starts the next time you log in.")
@@ -342,9 +346,11 @@ class Manager:
                 self.services.enable(m.service.unit)
             except ServiceError as e:
                 raise ModuleError(f"{m.name}'s background service could not start: {e}") from e
-        if res.changed and not res.needs_relogin:
+        if res.needs_relogin:
+            pass  # "starts the next time you log in" says it all
+        elif res.changed:
             res.messages.append(f"{m.name} is on.")
-        elif not res.changed:
+        else:
             res.messages.append(f"{m.name} was already on.")
         return res
 
