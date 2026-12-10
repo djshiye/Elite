@@ -42,6 +42,7 @@ Build and install dispatch to modules/<id>/recipe.py:
     install(src: Path, destdir: Path, shell: int, prefix: str)   (optional: system
                                  files such as udev, polkit or systemd units)
     source(root: Path, shell: int) -> Path             (optional)
+    TOOLS = ["msgfmt", ...]                            (optional: checked up front)
 `install` runs only the recipe's install(); it is a no-op otherwise, because
 packaging places built extension trees itself. `install --with-extension` also
 installs the extension: <prefix>/share/gnome-shell/extensions/<uuid>/ with NO schemas/ dir: schemas go to share/glib-2.0/schemas
@@ -526,7 +527,30 @@ def cmd_build_install(args) -> int:
     if shell is None:
         fail("could not detect the GNOME Shell version; pass --shell <major>")
     ids = [i for i in module_ids() if (MODULES / i / "recipe.py").is_file()] if args.id == "all" else [args.id]
+    # Preflight: name every missing build tool at once, before building anything.
+    missing = {}
     for mid in ids:
+        for tool in getattr(load_recipe(mid), "TOOLS", []):
+            if shutil.which(tool) is None:
+                missing.setdefault(tool, []).append(mid)
+    if missing:
+        fail("missing build tools: " + "; ".join(f"{t} (needed by {', '.join(ms)})" for t, ms in sorted(missing.items())))
+    failed = []
+    for mid in ids:
+        try:
+            build_install_one(args, mid, shell)
+        except (VendorError, subprocess.CalledProcessError, SystemExit, OSError) as e:
+            if len(ids) == 1:
+                raise
+            failed.append(mid)
+            print(f"vendor.py: {mid} failed: {e}", file=sys.stderr)
+    if failed:
+        fail(f"{len(failed)} of {len(ids)} modules failed: {', '.join(failed)}")
+    return 0
+
+
+def build_install_one(args, mid: str, shell: int) -> None:
+    if True:
         m = load_manifest(mid)
         check_shell(mid, m, shell)
         recipe = load_recipe(mid)
@@ -536,7 +560,7 @@ def cmd_build_install(args) -> int:
             out.mkdir(parents=True, exist_ok=True)
             tree = recipe.build(src, out, shell)
             print(f"built {mid} -> {tree}" if tree else f"{mid}: nothing to build")
-            continue
+            return
         destdir = args.destdir.resolve()
         if hasattr(recipe, "install"):
             recipe.install(src, destdir, shell, args.prefix)
@@ -548,7 +572,6 @@ def cmd_build_install(args) -> int:
             print(f"installed {mid} -> {target}")
         else:
             print(f"{mid}: no system files to install")
-    return 0
 
 
 def main() -> None:

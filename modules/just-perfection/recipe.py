@@ -7,6 +7,8 @@ from pathlib import Path
 
 import elite_build as eb
 
+TOOLS = ['glib-compile-resources', 'glib-compile-schemas', 'msgfmt']
+
 UUID = "just-perfection-desktop@just-perfection"
 
 

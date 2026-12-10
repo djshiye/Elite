@@ -7,6 +7,8 @@ from pathlib import Path
 
 import elite_build as eb
 
+TOOLS = ['glib-compile-schemas']
+
 UUID = "deja-window@mcast.gnomext.com"
 
 
