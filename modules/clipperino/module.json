@@ -28,9 +28,7 @@
     "installed_by": "package"
   },
   "settings_ui": "extension-prefs",
-  "defaults": {
-    "dconf": "defaults.ini"
-  },
+  "defaults": {},
   "enabled_by_default": true,
   "replaces": []
 }
