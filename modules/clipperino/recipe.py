@@ -6,6 +6,10 @@ import shutil
 UUID = "clipperino@djshiye.github.io"
 
 
+# GSettings schema files, relative to vendor/<id>/, installed to the system schemas folder.
+SCHEMA_FILES = ["extension/schemas/org.gnome.shell.extensions.clipperino.gschema.xml"]
+
+
 def build(src: Path, out: Path, shell: int) -> None:
     shutil.copytree(src / "extension", out / UUID, symlinks=False, ignore=shutil.ignore_patterns("schemas"))
 

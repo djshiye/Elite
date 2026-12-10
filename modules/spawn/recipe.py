@@ -7,6 +7,10 @@ import shutil
 UUID = "spawn@djshiye.github.io"
 
 
+# GSettings schema files, relative to vendor/<id>/, installed to the system schemas folder.
+SCHEMA_FILES = ["build/schemas/org.gnome.shell.extensions.spawn.gschema.xml"]
+
+
 def build(src: Path, out: Path, shell: int) -> None:
     built = src / "build"
     if not (built / "extension.js").is_file():

@@ -22,9 +22,10 @@
   "extension": {
     "uuid": "trayicons@djshiye.github.io",
     "schemas": [
-      "trayicons@djshiye.github.io/schemas/org.gnome.shell.extensions.trayicons.gschema.xml"
+      "org.gnome.shell.extensions.trayicons"
     ],
-    "prefs": true
+    "prefs": true,
+    "installed_by": "package"
   },
   "settings_ui": "extension-prefs",
   "defaults": {

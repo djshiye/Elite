@@ -22,7 +22,8 @@
   "extension": {
     "uuid": "wheelguard@djshiye.github.io",
     "schemas": [],
-    "prefs": false
+    "prefs": false,
+    "installed_by": "package"
   },
   "app": {
     "desktop_id": "io.github.djshiye.Wheelguard.desktop"

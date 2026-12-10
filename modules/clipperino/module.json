@@ -22,9 +22,10 @@
   "extension": {
     "uuid": "clipperino@djshiye.github.io",
     "schemas": [
-      "extension/schemas/org.gnome.shell.extensions.clipperino.gschema.xml"
+      "org.gnome.shell.extensions.clipperino"
     ],
-    "prefs": true
+    "prefs": true,
+    "installed_by": "package"
   },
   "settings_ui": "extension-prefs",
   "defaults": {

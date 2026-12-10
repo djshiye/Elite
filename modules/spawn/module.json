@@ -22,9 +22,10 @@
   "extension": {
     "uuid": "spawn@djshiye.github.io",
     "schemas": [
-      "build/schemas/org.gnome.shell.extensions.spawn.gschema.xml"
+      "org.gnome.shell.extensions.spawn"
     ],
-    "prefs": true
+    "prefs": true,
+    "installed_by": "package"
   },
   "settings_ui": "extension-prefs",
   "defaults": {
