@@ -1,0 +1,12 @@
+# glib2's pacman hook compiles the schemas and the override.
+post_install() {
+    /usr/lib/elite/elite-hooks post-install || :
+}
+
+post_upgrade() {
+    /usr/lib/elite/elite-hooks post-upgrade || :
+}
+
+pre_remove() {
+    /usr/lib/elite/elite-hooks pre-remove || :
+}

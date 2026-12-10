@@ -1,0 +1,24 @@
+#!/bin/sh
+# After installing the package in CI: proves the package's settings work end to end. The
+# distro's own trigger must have compiled the schemas with Elite's override, so GSettings
+# reads Dino's values as the defaults, and every extension must be in place.
+set -eu
+test -x /usr/bin/elite
+test -x /usr/lib/elite/elite-hooks
+test -f /etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop
+n=0
+for d in /usr/share/gnome-shell/extensions/*/; do
+    test -f "$d/metadata.json" && n=$((n+1))
+done
+echo "extensions installed: $n"
+[ "$n" -ge 8 ]
+check() {   # schema key expected
+    got="$(GSETTINGS_BACKEND=memory gsettings get "$1" "$2")"
+    [ "$got" = "$3" ] || { echo "$1 $2: expected $3, got $got" >&2; exit 1; }
+    echo "ok: $1 $2 = $got"
+}
+check org.gnome.shell.extensions.dash-to-panel panel-sizes "'{\"SAM-H1AK500000\":44,\"DP-2\":44,\"DP-1\":44}'"
+check org.gnome.shell.extensions.spawn pinned-apps-display "'List'"
+check org.gnome.shell.extensions.trayicons icon-size 18
+check org.gnome.shell.extensions.just-perfection support-notifier-type 0
+check org.gnome.shell.extensions.deja-window show-indicator false

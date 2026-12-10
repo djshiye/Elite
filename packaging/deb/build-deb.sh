@@ -1,0 +1,38 @@
+#!/bin/sh
+# Builds the Ubuntu/Debian package: packaging/deb/build-deb.sh OUT_DIR [SHELL_MAJOR]
+# Run from the source folder. Needs dpkg-deb, python3 and the build tools tools/vendor.py
+# uses (glib-compile-schemas, glib-compile-resources, msgfmt, meson, sassc). No network.
+set -eu
+out="$(realpath -m "$1")"
+ver="$(sh packaging/version.sh)"
+shell_major="${2:-$(sh packaging/shell-major.sh)}"
+root="$(mktemp -d)"
+chmod 755 "$root"
+trap 'rm -rf "$root"' EXIT
+sh packaging/install-tree.sh "$root" "$shell_major"
+
+doc="$root/usr/share/doc/elite"
+install -d "$doc"
+install -m644 README.md docs/INSTALL.md "$doc/"
+# Debian keeps licence texts in copyright; the full Apache text sits beside it.
+install -m644 LICENSE "$doc/LICENSE"
+cat > "$doc/copyright" <<'TXT'
+Elite is licensed Apache-2.0 (see LICENSE). The extensions it carries keep their own
+licences (GPL-2.0-or-later, GPL-3.0-or-later, MIT): see each module's LICENSE under
+/usr/share/elite/modules and /usr/share/common-licenses on Debian and Ubuntu.
+TXT
+
+install -d "$root/DEBIAN"
+size="$(du -sk --exclude=DEBIAN "$root" | cut -f1)"
+sed -e "s/@VERSION@/$ver-1/" -e "s/@SIZE@/$size/" -e "s/@SHELL@/$shell_major/" \
+    packaging/deb/control.in > "$root/DEBIAN/control"
+install -m755 packaging/deb/postinst packaging/deb/prerm "$root/DEBIAN/"
+# Everything Elite puts in /etc is a conffile: your edits survive upgrades.
+(cd "$root" && find etc -type f 2>/dev/null | LC_ALL=C sort | sed 's|^|/|') > "$root/DEBIAN/conffiles"
+[ -s "$root/DEBIAN/conffiles" ] || rm "$root/DEBIAN/conffiles"
+(cd "$root" && find . -path ./DEBIAN -prune -o -type f -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' md5sum) > "$root/DEBIAN/md5sums"
+mkdir -p "$out"
+deb="$out/elite_${ver}-1_all.deb"
+SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}" \
+    dpkg-deb --root-owner-group -Zxz --build "$root" "$deb" >/dev/null
+echo "$deb"

@@ -1,0 +1,190 @@
+"""Tests for Elite's out-of-box defaults: import, override, and the per-user setup steps.
+
+    python3 -I -m unittest discover -s tests -v
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def load(name: str, rel: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT / rel)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+imp = load("import_defaults", "tools/import-defaults.py")
+ovr = load("make_override", "packaging/make-override.py")
+dfl = load("elite_defaults", "core/elite/defaults.py")
+
+
+class ImportDefaults(unittest.TestCase):
+    SNAP = """[dash-to-panel]
+panel-sizes='{"DP-1":44}'
+extension-version=74
+prefs-opened=false
+
+[deja-window]
+show-indicator=false
+known-window-titles=['Secret meeting']
+window-app-states='{}'
+
+[arcmenu]
+menu-layout='arcmenu'
+
+[spawn/folders/abc]
+name='Games'
+
+[spawn/other/x]
+name='nope'
+### enabled
+['a@b']
+### wheelguard
+{"enabled": false}
+### glass
+{"radius": 15}
+"""
+
+    def test_keeps_preferences_drops_state_and_foreign_sections(self):
+        blocks = imp.split_snapshot(self.SNAP)
+        kept, dropped = imp.filter_dconf(imp.parse_dconf(blocks["dconf"]))
+        self.assertEqual(kept["dash-to-panel"], {"panel-sizes": "'{\"DP-1\":44}'"})
+        self.assertEqual(kept["deja-window"], {"show-indicator": "false"})
+        self.assertIn("spawn/folders/abc", kept)
+        self.assertNotIn("spawn/other/x", kept)      # only the listed sub-paths
+        self.assertNotIn("arcmenu", kept)
+        self.assertTrue(any("known-window-titles" in d for d in dropped))
+
+    def test_writes_module_files(self):
+        with tempfile.TemporaryDirectory() as t:
+            snap = Path(t) / "snap.txt"
+            snap.write_text(self.SNAP)
+            out = Path(t) / "modules"
+            imp.main([str(snap), "--out", str(out)])
+            spawn = (out / "spawn/defaults.ini").read_text()
+            self.assertIn("# path: /org/gnome/shell/extensions/spawn/", spawn)
+            self.assertIn("[folders/abc]", spawn)
+            self.assertEqual(json.loads((out / "wheelguard/defaults/config.json").read_text()),
+                             {"enabled": False})
+            self.assertEqual(json.loads((out / "fedora-glass/defaults/settings.json").read_text()),
+                             {"radius": 15})
+            self.assertNotIn("Secret", "".join(p.read_text() for p in out.rglob("*.ini")))
+
+
+class CommittedDefaults(unittest.TestCase):
+    """The repository is public: the defaults in it must hold preferences only."""
+
+    def test_no_state_keys_in_committed_defaults(self):
+        denied = set().union(*imp.DROP_KEYS.values())
+        for ini in ROOT.glob("modules/*/defaults.ini"):
+            for path, keys in dfl.read_defaults_ini(ini.read_text()).items():
+                self.assertFalse(denied & set(keys), f"{ini}: {denied & set(keys)}")
+
+    def test_every_defaults_ini_parses(self):
+        inis = list(ROOT.glob("modules/*/defaults.ini"))
+        self.assertGreaterEqual(len(inis), 6)
+        for ini in inis:
+            self.assertTrue(dfl.read_defaults_ini(ini.read_text()))
+
+    def test_json_defaults_parse(self):
+        for f in ROOT.glob("modules/*/defaults/*.json"):
+            json.loads(f.read_text())
+
+
+class Parser(unittest.TestCase):
+    def test_needs_a_safe_path(self):
+        for bad in ("", "# path: /etc/\n[/]\na=1\n", "# path: /org/gnome/shell/extensions/../x/\n"):
+            with self.assertRaises(ValueError):
+                dfl.read_defaults_ini(bad)
+
+    def test_refuses_climbing_sections(self):
+        with self.assertRaises(ValueError):
+            dfl.read_defaults_ini("# path: /org/gnome/shell/extensions/a/\n[../b]\nk=1\n")
+
+    def test_sections_become_absolute(self):
+        got = dfl.read_defaults_ini("# path: /org/gnome/shell/extensions/a/\n[/]\nk=1\n[f/x]\nn='y'\n")
+        self.assertEqual(got, {"/org/gnome/shell/extensions/a/": {"k": "1"},
+                               "/org/gnome/shell/extensions/a/f/x/": {"n": "'y'"}})
+
+
+class Override(unittest.TestCase):
+    def test_fixed_paths_only_and_unknown_keys_left_out(self):
+        schemas = {"/org/gnome/shell/extensions/a/": ("org.a", {"k"})}
+        defaults = {"/org/gnome/shell/extensions/a/": {"k": "1", "gone": "2"},
+                    "/org/gnome/shell/extensions/a/f/x/": {"n": "'y'"}}
+        override, skipped = ovr.build(defaults, schemas)
+        self.assertEqual(override, {"org.a": {"k": "1"}})
+        self.assertEqual(skipped, ["org.a gone"])
+        self.assertEqual(ovr.fmt(override), "[org.a]\nk=1\n")
+
+
+class FakeDconf:
+    def __init__(self, fixed, existing=()):
+        self.fixed, self.existing, self.loaded = set(fixed), set(existing), {}
+
+    def fixed_paths(self):
+        return self.fixed
+
+    def is_empty(self, path):
+        return path not in self.existing
+
+    def load(self, path, body):
+        self.loaded[path] = body
+
+
+class Setup(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.dir = Path(self.t.name) / "mod"
+        self.dir.mkdir()
+        (self.dir / "defaults.ini").write_text(
+            "# path: /org/gnome/shell/extensions/s/\n[/]\nk=1\n[folders/a]\nname='A'\n[folders/b]\nname='B'\n")
+        (self.dir / "defaults").mkdir()
+        (self.dir / "defaults/config.json").write_text('{"x": 1}\n')
+        self.home = Path(self.t.name) / "config"
+        os.environ["XDG_CONFIG_HOME"] = str(self.home)
+        self.mod = {"dir": str(self.dir), "defaults": {
+            "dconf": "defaults.ini", "files": [{"src": "defaults/config.json", "dest": "app/config.json"}]}}
+
+    def tearDown(self):
+        os.environ.pop("XDG_CONFIG_HOME", None)
+        self.t.cleanup()
+
+    def test_relocatable_only_where_empty(self):
+        fake = FakeDconf(fixed={"/org/gnome/shell/extensions/s/"},
+                         existing={"/org/gnome/shell/extensions/s/folders/b/"})
+        loaded = dfl.apply_relocatable(self.mod, dconf=fake)
+        self.assertEqual(loaded, ["/org/gnome/shell/extensions/s/folders/a/"])
+        self.assertEqual(fake.loaded["/org/gnome/shell/extensions/s/folders/a/"], "[/]\nname='A'\n")
+
+    def test_files_copied_once_never_over_the_users(self):
+        self.assertEqual(dfl.install_files(self.mod), ["app/config.json"])
+        dest = self.home / "app/config.json"
+        self.assertEqual(json.loads(dest.read_text()), {"x": 1})
+        self.assertEqual(dest.stat().st_mode & 0o777, 0o600)
+        dest.write_text('{"mine": true}')
+        self.assertEqual(dfl.install_files(self.mod), [])
+        self.assertEqual(json.loads(dest.read_text()), {"mine": True})
+
+    def test_files_refuse_paths_outside(self):
+        for f in ({"src": "../../etc/passwd", "dest": "x"}, {"src": "defaults/config.json", "dest": "/tmp/x"},
+                  {"src": "defaults/config.json", "dest": "../x"}):
+            self.mod["defaults"]["files"] = [f]
+            with self.assertRaises(ValueError):
+                dfl.install_files(self.mod)
+
+    def test_no_defaults_is_fine(self):
+        self.assertEqual(dfl.apply_relocatable({"dir": str(self.dir)}, dconf=FakeDconf(())), [])
+        self.assertEqual(dfl.install_files({"dir": str(self.dir)}), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

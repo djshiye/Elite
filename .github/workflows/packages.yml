@@ -1,0 +1,97 @@
+# Builds the Fedora RPM, the Ubuntu .deb and the Arch package side by side, each in a clean,
+# pinned container of that system, with no network during the build itself (every module's
+# source is in vendor/). Each job checks what is inside its package and, when asked, installs
+# it and reads Dino's settings back through GSettings, which proves the schemas, the override
+# and the distro's compile trigger all work. Called by CI and by Release.
+name: Packages
+
+on:
+  workflow_call:
+    inputs:
+      install_test:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  fedora:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e  # pinned; bump on purpose
+    steps:
+      - name: Build tools
+        run: dnf install -y --setopt=install_weak_deps=False rpm-build git gnome-shell python3 glib2 glib2-devel gettext meson sassc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          ver="$(sh packaging/version.sh)"
+          mkdir -p /tmp/src
+          git archive --format=tar.gz --prefix="elite-$ver/" -o "/tmp/src/elite-$ver.tar.gz" HEAD
+          rpmbuild -bb --define "_topdir /tmp/rpm" --define "_sourcedir /tmp/src" packaging/elite.spec
+          mkdir -p out && cp /tmp/rpm/RPMS/noarch/elite-*.rpm out/
+          rpm -qlp out/*.rpm | grep -E 'gnome-shell/extensions/[^/]+/metadata.json$|90_elite|/usr/bin/elite$'
+      - name: Install and read the defaults back
+        if: inputs.install_test
+        run: |
+          dnf install -y out/*.rpm
+          sh packaging/ci-probe.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: fedora
+          path: out/*.rpm
+          if-no-files-found: error
+
+  ubuntu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db  # pinned; bump on purpose
+    steps:
+      - name: Build tools
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates dpkg-dev python3 libglib2.0-bin libglib2.0-dev-bin gettext meson sassc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sh packaging/deb/build-deb.sh out
+          dpkg-deb -c out/*.deb | grep -E 'gnome-shell/extensions/[^/]+/metadata.json$|90_elite|/usr/bin/elite$'
+      - name: Install and read the defaults back
+        if: inputs.install_test
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./out/*.deb
+          sh packaging/ci-probe.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ubuntu
+          path: out/*.deb
+          if-no-files-found: error
+
+  arch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: archlinux@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d  # pinned; bump on purpose
+    steps:
+      - name: Build tools
+        run: pacman -Syu --noconfirm --needed base-devel git python glib2 glib2-devel gettext meson sassc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Build
+        # makepkg refuses root: build as a plain user.
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c "git config --global --add safe.directory '$GITHUB_WORKSPACE' && cd '$GITHUB_WORKSPACE' && sh packaging/arch/build-pkg.sh out"
+          bsdtar -tf out/*.pkg.tar.zst | grep -E 'gnome-shell/extensions/[^/]+/metadata.json$|90_elite|usr/bin/elite$'
+      - name: Install and read the defaults back
+        if: inputs.install_test
+        run: |
+          pacman -U --noconfirm out/*.pkg.tar.zst
+          sh packaging/ci-probe.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: arch
+          path: out/*.pkg.tar.zst
+          if-no-files-found: error

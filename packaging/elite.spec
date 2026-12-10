@@ -1,0 +1,125 @@
+# Elite for Fedora. Built from a `git archive` of the repository (prefix elite-<version>/);
+# every module's source is in vendor/, so the build needs no network (mock and COPR included).
+
+# The one source of truth for the version is the VERSION file. It is read when the spec is
+# parsed (run rpmbuild from the repository root, or pass --define "elite_version X").
+%{!?elite_version:%global elite_version %{lua:
+local f = io.open("VERSION") or io.open(rpm.expand("%{_sourcedir}") .. "/VERSION")
+assert(f, "no VERSION file: run rpmbuild from the repository root or define elite_version")
+local v = f:read("*l"):gsub("%s", "")
+f:close()
+assert(v:match("^[0-9][0-9.]*$"), "VERSION must be digits and dots")
+print(v)}}
+
+# The GNOME Shell this build is for. Extension List ships one build per GNOME version, so the
+# package depends on that major. Override with --define "shell_major 51".
+%{!?shell_major:%global shell_major %(rpm -q --qf '%%{VERSION}' gnome-shell 2>/dev/null | cut -d. -f1)}
+
+Name:           elite
+Version:        %{elite_version}
+Release:        1%{?dist}
+Summary:        Dino's GNOME desktop in one package: nine extensions and the app to run them
+
+License:        Apache-2.0 AND GPL-2.0-or-later AND GPL-3.0-or-later
+URL:            https://github.com/djshiye/Elite
+Source0:        %{name}-%{version}.tar.gz
+BuildArch:      noarch
+
+# gnome-shell tells the build which GNOME it is for (shell_major above)
+BuildRequires:  gnome-shell
+BuildRequires:  python3
+BuildRequires:  glib2
+BuildRequires:  glib2-devel
+BuildRequires:  gettext
+BuildRequires:  meson >= 1.10
+BuildRequires:  sassc
+
+# No upper bound on GNOME: it would hold back a Fedora upgrade. A new GNOME major gets a
+# rebuild (Extension List), and `elite` warns about an extension built for an older one.
+Requires:       gnome-shell >= %{shell_major}
+Requires:       glib2
+Requires:       dconf
+Requires:       python3
+Requires:       python3-gobject
+Requires:       gtk4
+Requires:       libadwaita
+# Fedora Glass (its own package's list)
+Requires:       gnome-shell-extension-user-theme
+Requires:       python3-pyside6
+Requires:       /usr/bin/gresource
+Requires:       /usr/bin/glib-compile-resources
+Requires:       polkit
+Requires:       util-linux-core
+Requires:       /usr/bin/setsid
+Requires:       /usr/bin/dbus-run-session
+Recommends:     adw-gtk3-theme
+Recommends:     kvantum
+# Wheelguard
+Requires:       python3-evdev
+Requires:       hicolor-icon-theme
+
+%description
+Elite installs Dino's GNOME setup in one go: Fedora Glass, Dash to Panel, Just Perfection,
+Spawn, Clipperino, Wheelguard, Extension List, Deja Window and Tray Icons, plus the Elite app
+to turn each one on or off, change its settings and keep it up to date.
+
+Out of the box every extension starts with Dino's own settings. They are installed as
+defaults, so your own changes stay yours and "Reset" goes back to them. At your first login
+after installing, Elite turns the extensions on for you (once); log out and back in if they
+do not show up straight away.
+
+%prep
+%autosetup -n %{name}-%{version}
+
+%build
+# Nothing here: tools/vendor.py builds each module straight into the tree in %%install.
+
+%install
+sh packaging/install-tree.sh %{buildroot} %{shell_major}
+install -d %{buildroot}%{_docdir}/%{name} %{buildroot}%{_licensedir}/%{name}
+install -pm644 README.md docs/INSTALL.md %{buildroot}%{_docdir}/%{name}/
+install -pm644 LICENSE %{buildroot}%{_licensedir}/%{name}/
+# The file list: every file the tree holds (what the app and service modules add varies with
+# them), plus the folders that are Elite's own. Docs, licence and the autostart file are
+# listed by hand in %%files.
+(cd %{buildroot}
+ find . \( -type f -o -type l \) ! -path './etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop' ! -path '.%{_docdir}/*' ! -path '.%{_licensedir}/*' \
+     | sed -e 's|^\.||' -e 's|.*|"&"|'
+ find .%{_datadir}/elite .%{_datadir}/gnome-shell/extensions/* -type d | sed -e 's|^\.||' -e 's|.*|%%dir "&"|'
+ if [ -d .%{_prefix}/lib/elite ]; then find .%{_prefix}/lib/elite -type d | sed -e 's|^\.||' -e 's|.*|%%dir "&"|'; fi
+) > elite.files
+
+%check
+test -x %{buildroot}%{_bindir}/elite
+test -f %{buildroot}%{_datadir}/elite/registry.json
+test -f %{buildroot}%{_datadir}/glib-2.0/schemas/90_elite.gschema.override
+test -f %{buildroot}%{_sysconfdir}/xdg/autostart/io.github.djshiye.Elite.Setup.desktop
+# every installed extension is complete and carries no schemas/ of its own
+n=0
+for d in %{buildroot}%{_datadir}/gnome-shell/extensions/*/; do
+    test -f "$d/metadata.json"; test -f "$d/extension.js"; test ! -e "$d/schemas"; n=$((n+1))
+done
+test "$n" -ge 8
+glib-compile-schemas --strict --dry-run %{buildroot}%{_datadir}/glib-2.0/schemas
+
+%post
+# glib's file trigger compiles the schemas and the override.
+if [ $1 -eq 1 ]; then
+    %{_prefix}/lib/elite/elite-hooks post-install || :
+else
+    %{_prefix}/lib/elite/elite-hooks post-upgrade || :
+fi
+
+%preun
+if [ $1 -eq 0 ]; then
+    %{_prefix}/lib/elite/elite-hooks pre-remove || :
+fi
+
+%files -f elite.files
+%license %{_licensedir}/%{name}
+%doc %{_docdir}/%{name}
+%config(noreplace) %{_sysconfdir}/xdg/autostart/io.github.djshiye.Elite.Setup.desktop
+
+%changelog
+* Thu Dec 10 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.0-1
+- First package: the nine extensions, the Elite app, and Dino's settings as the defaults

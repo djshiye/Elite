@@ -1,0 +1,20 @@
+{
+  "enabled": false,
+  "lock_ms": 400,
+  "pre_ms": 90,
+  "hold_ms": 35,
+  "vendor": "3367",
+  "product": "1970",
+  "retry_s": 2,
+  "clicklock": false,
+  "clicklock_ms": 5000,
+  "clicklock_mode": "repeat",
+  "clicklock_rate": 10,
+  "clicklock_max_s": 600,
+  "clicklock_ignore_drag": true,
+  "clicklock_drag_counts": 400,
+  "clicklock_button": "left",
+  "debounce_ms": 0,
+  "scroll_speed": 100,
+  "mouse": "auto"
+}
