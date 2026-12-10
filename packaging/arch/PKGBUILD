@@ -8,9 +8,9 @@ pkgdesc="Dino's GNOME desktop in one package: nine extensions and the app to run
 arch=('any')
 url="https://github.com/djshiye/Elite"
 license=('Apache-2.0' 'GPL-2.0-or-later' 'GPL-3.0-or-later' 'MIT')
-# Elite core and app (gnome-menus: Spawn's app list), then Fedora Glass, then Wheelguard. glib2 brings the pacman hook that
+# Elite core and app (gnome-menus, accountsservice, gnome-desktop-4, libsoup3: typelibs Spawn imports), then Fedora Glass, then Wheelguard. glib2 brings the pacman hook that
 # compiles the schemas. No upper bound on GNOME: it would block a system upgrade.
-depends=('gnome-shell>=@SHELL@' 'glib2' 'dconf' 'python' 'python-gobject' 'gtk4' 'libadwaita' 'gnome-menus' 'gjs'
+depends=('gnome-shell>=@SHELL@' 'glib2' 'dconf' 'python' 'python-gobject' 'gtk4' 'libadwaita' 'gnome-menus' 'accountsservice' 'gnome-desktop-4' 'libsoup3' 'gjs'
          'gnome-shell-extensions' 'pyside6' 'qt6-declarative' 'glib2-devel' 'polkit' 'util-linux' 'dbus'
          'python-evdev' 'hicolor-icon-theme')
 makedepends=('python' 'glib2' 'glib2-devel' 'gettext' 'meson' 'ninja' 'sassc')

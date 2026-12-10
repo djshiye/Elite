@@ -9,7 +9,7 @@ elif command -v rpm >/dev/null 2>&1 && rpm -q gnome-shell >/dev/null 2>&1; then
     v="$(rpm -q --qf '%{VERSION}' gnome-shell)"
 elif command -v dnf >/dev/null 2>&1; then
     v="$(dnf -q repoquery --latest-limit=1 --qf '%{version}\n' gnome-shell 2>/dev/null | head -1)"
-elif command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${Version}' gnome-shell >/dev/null 2>&1; then
+elif command -v dpkg-query >/dev/null 2>&1 && [ "$(dpkg-query -W -f='${db:Status-Status}' gnome-shell 2>/dev/null)" = installed ]; then
     v="$(dpkg-query -W -f='${Version}' gnome-shell)"
 elif command -v apt-cache >/dev/null 2>&1; then
     v="$(apt-cache policy gnome-shell | sed -n 's/^ *Candidate: *//p')"

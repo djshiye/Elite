@@ -48,8 +48,12 @@ Requires:       python3
 Requires:       python3-gobject
 Requires:       gtk4
 Requires:       libadwaita
-# Spawn (its app list reads GMenu through gi://GMenu)
+# Spawn (gi://GMenu for its app list, gi://AccountsService for the user card,
+# gi://GnomeDesktop and gi://Soup), listed rather than left to gnome-shell's own dependencies
 Requires:       gnome-menus
+Requires:       accountsservice-libs
+Requires:       gnome-desktop4
+Requires:       libsoup3
 Requires:       gjs
 # Fedora Glass (its own package's list)
 Requires:       gnome-shell-extension-user-theme
@@ -90,7 +94,7 @@ install -pm644 LICENSE %{buildroot}%{_licensedir}/%{name}/
 # The file list: every file the tree holds (what the app and service modules add varies with
 # them), plus the folders that are Elite's own. Docs and licence are listed by hand in %%files.
 (cd %{buildroot}
- find . \( -type f -o -type l \) ! -path './etc/*' ! -path '.%{_docdir}/*' ! -path '.%{_licensedir}/*' \
+ find . \( -type f -o -type l \) ! -path './etc/*' ! -path '.%{_docdir}/%{name}/*' ! -path '.%{_licensedir}/%{name}/*' \
      | sed -e 's|^\.||' -e 's|.*|"&"|'
  # Files in /etc are configuration: your edits survive an upgrade.
  find ./etc \( -type f -o -type l \) | sed -e 's|^\.||' -e 's|.*|%%config(noreplace) "&"|'
@@ -98,6 +102,7 @@ install -pm644 LICENSE %{buildroot}%{_licensedir}/%{name}/
  # (BuildRequires below pull in the usual owners: filesystem, glib2, gnome-shell, hicolor,
  # polkit, systemd), so removing Elite leaves nothing behind.
  find . -mindepth 1 -type d | sed 's|^\.||' | while read -r d; do
+     case "$d" in %{_docdir}/%{name}|%{_licensedir}/%{name}) continue ;; esac   # %%doc and %%license own these
      rpm -qf "$d" >/dev/null 2>&1 || printf '%%%%dir "%%s"\n' "$d"
  done
 ) > elite.files
