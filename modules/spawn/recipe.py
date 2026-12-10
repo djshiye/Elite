@@ -28,3 +28,9 @@ def build(src: Path, out: Path, shell: int) -> Path:
     shutil.copytree(src, dest, symlinks=False,
                     ignore=shutil.ignore_patterns("gschemas.compiled", ".built", "*.d.ts", "LICENSE"))
     return dest
+
+
+def version(src: Path) -> str:
+    """The version people know it by (version-name in its metadata.json), for module.json."""
+    import json
+    return str(json.loads((src / "metadata.json").read_text())["version-name"])

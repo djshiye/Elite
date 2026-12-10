@@ -8,7 +8,7 @@
   "license": "GPL-2.0-or-later",
   "homepage": "https://github.com/djshiye/trayicons",
   "icon": "trayicons",
-  "version": "59d771b81604",
+  "version": "1.3",
   "upstream": {
     "repo": "https://github.com/djshiye/trayicons",
     "branch": "main",

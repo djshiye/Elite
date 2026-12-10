@@ -20,3 +20,9 @@ def install(src: Path, destdir: Path, shell: int, prefix: str = "/usr") -> None:
     destdir.mkdir(parents=True, exist_ok=True)
     subprocess.run(["sh", str(src / "packaging/install-tree.sh"), str(src), str(destdir)],
                    check=True, cwd=src, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"})
+
+
+def version(src: Path) -> str:
+    """The version people know it by (version-name in its metadata.json), for module.json."""
+    import json
+    return str(json.loads((src / "fedoraglass/data/extension/liquid-glass@djshiye.github.io/metadata.json").read_text())["version-name"])

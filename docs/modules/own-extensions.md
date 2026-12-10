@@ -8,7 +8,7 @@ To change one of these extensions, change it upstream, then sync Elite. Never ed
 
 | Module | Upstream | Version pinned | What it is | License |
 |---|---|---|---|---|
-| Fedora Glass | [djshiye/fedora-glass](https://github.com/djshiye/fedora-glass) | 1.7.14 | Python app (PySide6) + Shell extension + GDM login extension + GTK/Shell theme | MIT, Apache-2.0, GPL-3.0, GPL-2.0, CC-BY-SA-4.0 |
+| Fedora Glass | [djshiye/fedora-glass](https://github.com/djshiye/fedora-glass) | 1.7.15 | Python app (PySide6) + Shell extension + GDM login extension + GTK/Shell theme | MIT, Apache-2.0, GPL-3.0, GPL-2.0, CC-BY-SA-4.0 |
 | Spawn | [djshiye/spawn](https://github.com/djshiye/spawn) | 1.8.0 | Shell extension, TypeScript | GPL-2.0-or-later |
 | Tray Icons | [djshiye/trayicons](https://github.com/djshiye/trayicons) | 1.3 | Shell extension, GJS | GPL-2.0-or-later |
 | Clipperino | [djshiye/clipperino](https://github.com/djshiye/clipperino) | 2.0.2 | Shell extension, GJS | MIT |
@@ -64,6 +64,7 @@ Elite turns these off while the module is on (`replaces` in module.json):
 
 ## Updating
 
-Each pin is a full commit id plus a hash of the copied tree. The weekly sync workflow checks
-the upstream branches and opens a pull request when one moved; merging it is the update.
-Spawn's sync also runs its release build (npm with install scripts off).
+Each pin is a full commit id plus hashes of the copied tree and the license file
+(`tools/vendor.py sync <id>`, `verify`, `audit`). Spawn's sync runs its release build
+(`prepare()` in its recipe, npm with install scripts off) and vendors only the compiled
+extension. A changed upstream license stops sync until a person accepts it.

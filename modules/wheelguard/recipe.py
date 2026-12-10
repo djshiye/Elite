@@ -62,3 +62,9 @@ def install(src: Path, destdir: Path, shell: int, prefix: str = "/usr") -> None:
     _put(aux / f"{APP_ID}.svg", root / f"share/icons/hicolor/scalable/apps/{APP_ID}.svg", 0o644)
     _put(aux / f"{APP_ID}.metainfo.xml", root / f"share/metainfo/{APP_ID}.metainfo.xml", 0o644)
     _put(src / "LICENSE", root / "share/licenses/wheelguard/LICENSE", 0o644)
+
+
+def version(src: Path) -> str:
+    """The version people know it by (version-name in its metadata.json), for module.json."""
+    import json
+    return str(json.loads((src / "build-aux/gnome-extension/metadata.json").read_text())["version-name"])

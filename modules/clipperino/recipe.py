@@ -19,3 +19,9 @@ def install(src: Path, destdir: Path, shell: int, prefix: str = "/usr") -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(src / icon, target)
     target.chmod(0o644)
+
+
+def version(src: Path) -> str:
+    """The version people know it by (version-name in its metadata.json), for module.json."""
+    import json
+    return str(json.loads((src / "extension/metadata.json").read_text())["version-name"])
