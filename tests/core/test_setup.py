@@ -7,6 +7,7 @@ from unittest import mock
 
 from helpers import FakeServices, FakeShell, fresh_dirs, install_extension, load_registry, reset_keys
 
+import elite
 from elite import setup
 from elite.modules import Manager, ModuleError
 from elite.state import State
@@ -31,6 +32,11 @@ class Setup(unittest.TestCase):
         fake.install_files = lambda m: self.defaults_calls.append(("files", m.id))
         self._saved = sys.modules.get("elite.defaults")
         sys.modules["elite.defaults"] = fake
+        # `from . import defaults` reads the package attribute before sys.modules, and once another
+        # test has imported the real elite.defaults that attribute is the real module.
+        patcher = mock.patch.object(elite, "defaults", fake, create=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         if self._saved is None:
