@@ -52,3 +52,8 @@ def test_core_fixture_registry_converts():
     reg = core_registry.from_dict(core_registry.build_registry(fixtures, "50"))
     mods = [parse_manifest(m.to_dict(), m.id, {}) for m in reg.modules]
     assert len(mods) == len(reg.modules) > 0
+
+
+def test_installed_from_a_file():
+    r = report_from_core(core_updates.UpdateInfo("file", "1.0", None, message="from a file"))
+    assert r.unknown and r.method == "file" and not r.command

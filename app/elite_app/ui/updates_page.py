@@ -72,7 +72,8 @@ class UpdatesPage(Adw.NavigationPage):
         icon.add_css_class("update-hero-icon")
         icon.add_css_class("accent" if r.has_update else ("dim-label" if r.unknown else "success"))
         title = Gtk.Label(label="An update is ready" if r.has_update else
-                          ("Updates come with your system" if r.unknown else "Elite is up to date"))
+                          ("Can't check for updates" if r.unknown and r.method == "file" else
+                           "Updates come with your system" if r.unknown else "Elite is up to date"))
         title.add_css_class("title-1")
         when = up.checked_at.format("%H:%M") if up.checked_at else ""
         if r.has_update and r.bundle.available and r.bundle.available != "?":

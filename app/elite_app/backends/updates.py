@@ -43,6 +43,7 @@ class Report:
     command: str = ""
     message: str = ""          # a sentence from the core library, when it gives one
     unknown: bool = False      # it couldn't tell whether an update is waiting
+    method: str = ""           # core: packagekit, pacman, none, or file (installed from a package file)
 
     @property
     def pending(self) -> list[UpdateInfo]:

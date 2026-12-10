@@ -71,6 +71,13 @@ class DemoUpdater(GObject.Object):
         self.check()
 
     def _done(self):
+        if os.environ.get("ELITE_DEMO_UPDATES") == "file":
+            r = Report(bundle=UpdateInfo("elite", "1.0.0", ""), unknown=True, method="file",
+                       message="Elite was installed from a package file, not from a package repository, so there is "
+                               "nowhere to check for updates. To update, install the newer Elite package the same way.")
+            self.report, self.checked_at, self.busy = r, GLib.DateTime.new_now_local(), False
+            self.emit("finished", "check", "")
+            return False
         if os.environ.get("ELITE_DEMO_UPDATES") == "arch":
             r = Report(bundle=UpdateInfo("elite", "1.0.0", ""), command="sudo pacman -Syu", unknown=True,
                        message="Elite updates come with your system updates (sudo pacman -Syu).")

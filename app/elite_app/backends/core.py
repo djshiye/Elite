@@ -169,4 +169,5 @@ def report_from_core(info) -> Report:
     r.command = info.command or ""
     r.message = info.message or ""
     r.unknown = info.update_available is None
+    r.method = getattr(info, "method", "") or ""
     return r
