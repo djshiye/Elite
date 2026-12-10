@@ -60,7 +60,7 @@ def test_installed_from_a_file():
 
 
 def test_takeover_rows():
-    from elite_app.ui.takeover import merge_entries, summary
+    from elite_app.bridge.notices import merge_entries, summary
     unseen = [{"module_id": "spawn", "version": "1.8", "at": "2"}, {"module_id": "deja-window", "at": "1"}]
     restorable = [{"module_id": "spawn", "version": "1.8", "at": "2"}, {"module_id": "trayicons", "at": "0"}]
     rows = merge_entries(unseen, restorable)
@@ -98,30 +98,19 @@ def test_login_glass_bridge():
 
 
 def test_login_glass_card():
-    from gi.repository import Gtk
-    if not Gtk.init_check():
-        pytest.skip("no display")
-    from types import SimpleNamespace
-
-    from elite_app.ui.loginglass import DONE_TITLE, TITLE, WAITING, LoginGlassCard
-    clicks = []
-    win = SimpleNamespace(dismiss_login_glass=lambda: clicks.append("no"), turn_on_login_glass=lambda: clicks.append("on"))
-    card = LoginGlassCard(win, Gtk.Box())
-    assert not card.get_visible()
-    card.ask()
-    shown = lambda: [b.get_label() or card.on_label.get_label() for b in (card.no, card.turn_on, card.done) if b.get_visible()]  # noqa: E731
-    assert card.get_visible() and card.title.get_label() == TITLE and not card.note.get_visible()
-    assert shown() == ["No Thanks", "Turn On"]
-    card.turn_on.emit("clicked")
-    card.no.emit("clicked")
-    assert clicks == ["on", "no"]
-    card.busy()
-    assert card.note.get_label() == WAITING and not card.turn_on.get_sensitive() and not card.no.get_sensitive()
-    card.ask("Not changed: the password wasn't given.")
-    assert card.turn_on.get_sensitive() and card.note.get_visible() and not card.note.has_css_class("warning")
-    card.ask("Nothing was changed: it could not be set up", warn=True)
-    assert card.note.has_css_class("warning")
-    card.finished("The glass login screen is on trial.")
-    assert card.title.get_label() == DONE_TITLE and shown() == ["Done"] and not card.note.get_visible()
-    card.done.emit("clicked")
-    assert not card.get_visible()
+    """What the card shows for each answer from elite.loginglass (the Qt bridge drives it from these)."""
+    from elite_app.bridge.notices import (LOGIN_GLASS_FALLBACK, LOGIN_GLASS_TITLE, LOGIN_GLASS_WHY, login_glass_card,
+                                          login_glass_outcome)
+    assert login_glass_card(None) is None
+    card = login_glass_card({"switched_at": "2026-12-10T17:52:42+0000", "notified": True})
+    assert card["title"] == LOGIN_GLASS_TITLE and card["why"] == LOGIN_GLASS_WHY and card["how"] and card["tip"]
+    on = login_glass_outcome({"ok": True, "message": "The glass login screen is on trial."})
+    assert (on["phase"], on["message"], on["warn"]) == ("on", "The glass login screen is on trial.", False)
+    cancel = login_glass_outcome({"ok": False, "failed": False, "message": "Not changed: the password wasn't given."})
+    assert (cancel["phase"], cancel["note"], cancel["warn"]) == ("", "Not changed: the password wasn't given.", False)
+    fail = login_glass_outcome({"ok": False, "failed": True, "message": "Nothing was changed: it could not be set up"})
+    assert (fail["phase"], fail["warn"]) == ("failed", True) and fail["note"].startswith("Nothing was changed")
+    fallback = login_glass_outcome({"ok": False, "failed": True, "fallback": True, "message": "x"})
+    assert fallback["fallback"] is True and fallback["note"] == LOGIN_GLASS_FALLBACK and fallback["warn"] is True
+    crashed = login_glass_outcome(RuntimeError("the helper is missing"))
+    assert (crashed["phase"], crashed["note"]) == ("failed", "Nothing was changed: the helper is missing")

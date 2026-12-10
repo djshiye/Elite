@@ -1,0 +1,446 @@
+"""The Bridge QML's Store reads: modules, values, statuses, updates, the two notices, and its actions.
+
+Runs on demo backends and small stand-ins: settings in memory (conftest), JSON settings and the app's
+own state in temp folders, extension schemas compiled from vendor/. Nothing opens, logs out or installs.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from types import SimpleNamespace
+
+import pytest
+from gi.repository import Gio, GLib, GObject
+
+from elite_app import demo
+from elite_app.backends.updates import Report, UpdateInfo
+from elite_app.bridge import notices
+from elite_app.bridge.store import RELEASES, Bridge
+from elite_app.registry import load_modules
+
+from ._bridge_fixtures import compile_schemas, reset_schemas, spin
+
+ORDER = ["fedora-glass", "just-perfection", "dash-to-panel", "spawn", "trayicons", "clipperino", "deja-window",
+         "wheelguard", "extension-list"]
+DEMO_ENV = ("ELITE_DEMO_TAKEOVER", "ELITE_DEMO_LOGIN_GLASS", "ELITE_DEMO_UPDATES", "ELITE_DEMO_OWN_COPY",
+            "ELITE_DEMO_FIRST_RUN")
+
+
+@pytest.fixture(scope="module")
+def schemas(tmp_path_factory):
+    return compile_schemas(tmp_path_factory.mktemp("bridge-store-schemas"))
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch, schemas):
+    cfg = tmp_path / "config"
+    (cfg / "liquid-glass").mkdir(parents=True)
+    (cfg / "liquid-glass/settings.json").write_text(json.dumps({"frost": 0.4, "radius": 20, "tint": "#8fa8c8"}))
+    (cfg / "wheelguard").mkdir()
+    (cfg / "wheelguard/config.json").write_text(json.dumps({"enabled": True, "lock_ms": 300, "scroll_speed": 120}))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(cfg))
+    monkeypatch.setenv("ELITE_SCHEMA_DIR", str(schemas))
+    monkeypatch.setenv("ELITE_DEMO", "1")            # app modules never run their apply command here
+    monkeypatch.setenv("ELITE_DEMO_LOGIN_GLASS_WAIT", "0")
+    for name in DEMO_ENV:
+        monkeypatch.delenv(name, raising=False)
+    yield tmp_path
+    spin()
+    reset_schemas(schemas)
+
+
+def make(tmp_path, shell=None, updater=None, *, demo_mode=True, problems=()):
+    mods, found = load_modules([demo.FIXTURES / "modules"])
+    assert not found
+    b = Bridge(mods, shell if shell is not None else demo.DemoShell(),
+               updater if updater is not None else demo.DemoUpdater(), problems,
+               demo=demo_mode, gnome_major="50", state_dir=tmp_path / "state")
+    b.toasts = []
+    b.message.connect(b.toasts.append)
+    return b
+
+
+# ---------------------------------------------------------------- what QML reads
+def test_shape(env):
+    b = make(env)
+    assert [m["id"] for m in b.modules] == ORDER
+    assert set(b.statuses) == set(ORDER) == set(b.values)
+    assert set(b.statuses["spawn"]) == {"state", "on", "detail", "version", "ownCopy", "installed"}
+    assert b.statuses["extension-list"]["state"] == "off" and b.statuses["spawn"]["on"] is True
+    assert b.values["wheelguard"]["lock_ms"] == 300 and b.values["fedora-glass"]["frost"] == 0.4
+    assert b.values["dash-to-panel"]["panel-sizes"] == 48 and b.values["dash-to-panel"]["panel-positions"] == "BOTTOM"
+    assert b.demo is True and b.gnomeVersion == "50" and b.distro in {"fedora", "ubuntu", "arch", "other"}
+    assert b.firstRun is False and b.updatePhase == "idle" and b.takeover == []
+    assert b.loginGlass.isNull()                              # JavaScript's null, as Store.qml compares
+    assert all(m["available"] for m in b.modules)
+
+
+def test_settings_unavailable_are_sentences(env, monkeypatch):
+    monkeypatch.delenv("ELITE_SCHEMA_DIR")
+    b = make(env)
+    spawn = next(m for m in b.modules if m["id"] == "spawn")
+    assert spawn["available"] is False and spawn["problem"].endswith("to edit them here.")
+    assert spawn["sections"] == [] and b.values["spawn"] == {}
+    assert b.setValue("spawn", "pinned-apps", []) == "That setting isn’t here."
+    assert b.setValue("nope", "x", 1) == "That module isn’t installed."
+
+
+# ---------------------------------------------------------------- settings
+def test_set_reset_and_undo(env):
+    b = make(env)
+    seen = []
+    b.valueChanged.connect(lambda mid, key: seen.append((mid, key)))
+    rev = b.revision
+    assert b.setValue("dash-to-panel", "panel-sizes", 36.0) == ""
+    assert b.values["dash-to-panel"]["panel-sizes"] == 36 and ("dash-to-panel", "panel-sizes") in seen
+    assert b.revision > rev
+    assert b.setValue("dash-to-panel", "panel-sizes", 500) == "That value is out of range."
+    assert b.setValue("dash-to-panel", "panel-positions", "MIDDLE") == "Not one of the choices."
+    assert b.setValue("wheelguard", "lock_ms", "soon") == "Expected a number."
+    assert b.reset("dash-to-panel", "panel-sizes") == "" and b.values["dash-to-panel"]["panel-sizes"] == 48
+
+    assert b.setValue("wheelguard", "lock_ms", 450) == ""
+    before = dict(b.values["wheelguard"])
+    changed = b._changed_keys("wheelguard")
+    assert "lock_ms" in changed
+    saved = b.resetModule("wheelguard")
+    assert saved == {k: before[k] for k in changed} and b._changed_keys("wheelguard") == []
+    assert b.restore("wheelguard", saved) == "" and b.values["wheelguard"] == before
+    on_disk = json.loads((env / "config/wheelguard/config.json").read_text())
+    assert on_disk["lock_ms"] == 450
+
+
+def test_changes_from_elsewhere_show(env, schemas):
+    b = make(env)
+    from elite_app.backends.store import find_schema
+    s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas]), None, None)
+    s.set_int("panel-size", 64)                       # Dash to Panel's own window, or gsettings
+    assert spin(lambda: b.values["dash-to-panel"]["panel-sizes"] == 64)
+    cfg = env / "config/wheelguard/config.json"
+    data = json.loads(cfg.read_text())
+    data["lock_ms"] = 999
+    tmp = cfg.with_name("config.json.new")
+    tmp.write_text(json.dumps(data))
+    os.replace(tmp, cfg)                               # the module's own app saving its file
+    assert spin(lambda: b.values["wheelguard"]["lock_ms"] == 999, timeout=6)
+
+
+# ---------------------------------------------------------------- on and off
+class FailingShell(demo.DemoShell):
+    def set_module(self, module, on):
+        raise RuntimeError("the extension isn't installed yet")
+
+
+def test_on_and_off(env):
+    b = make(env)
+    assert b.setEnabled("extension-list", True) == ""
+    assert b.statuses["extension-list"] == {"state": "on", "on": True, "detail": "", "version": "51",
+                                            "ownCopy": False, "installed": True}
+    assert b.setEnabled("nope", True) == "That module isn’t installed."
+    b = make(env, FailingShell())
+    assert b.setEnabled("spawn", False) == "Couldn’t turn Spawn off: The extension isn't installed yet."
+
+
+# ---------------------------------------------------------------- updates
+class FakeUpdater(GObject.Object):
+    __gsignals__ = {"finished": (GObject.SignalFlags.RUN_FIRST, None, (str, str))}
+    available, busy = True, False
+
+    def __init__(self, error=""):
+        super().__init__()
+        self.report, self.checked_at, self.error = None, None, error
+
+    def check(self):
+        self.report = Report(bundle=UpdateInfo("elite", "1.0.0", "1.1.0"), method="packagekit")
+        GLib.idle_add(lambda: self.emit("finished", "check", "") and False)
+
+    def install(self):
+        GLib.idle_add(lambda: self.emit("finished", "install", self.error) and False)
+
+
+def test_demo_update_check_and_install(env):
+    b = make(env)
+    b.checkUpdates()
+    assert b.updatePhase == "checking"
+    assert spin(lambda: b.updatePhase == "idle")
+    assert b.update == {"method": "", "installed": "1.0.0", "update_available": True, "available": "1.1.0",
+                        "command": "", "message": "Elite 1.1.0 is available."}
+    assert b.checkedAt and b.updatesAvailable is True
+    b.installUpdate()
+    assert b.updatePhase == "installing"
+    assert spin(lambda: b.updatePhase == "installed")
+    assert b.toasts and b.updateError == ""
+
+
+@pytest.mark.parametrize("how,method,available,command", [("file", "file", None, ""),
+                                                          ("arch", "pacman", None, "sudo pacman -Syu")])
+def test_demo_update_methods(env, monkeypatch, how, method, available, command):
+    monkeypatch.setenv("ELITE_DEMO_UPDATES", how)
+    b = make(env)
+    b.checkUpdates()
+    assert spin(lambda: b.updatePhase == "idle" and b.update["method"])
+    u = b.update
+    assert (u["method"], u["update_available"], u["command"]) == (method, available, command) and u["message"]
+
+
+def test_failed_install_says_why(env):
+    b = make(env, updater=FakeUpdater("PackageKit UpdatePackages failed: Cannot download packages whilst offline"))
+    b.installUpdate()
+    assert spin(lambda: b.updatePhase == "failed")
+    assert b.updateError == "PackageKit UpdatePackages failed: Cannot download packages whilst offline"
+
+
+def test_core_updater(env):
+    core_updates = pytest.importorskip("elite.updates") if _core_on_path() else pytest.skip("no core library")
+    from elite_app.backends.core import CoreUpdater
+    calls = []
+
+    def check():
+        calls.append("check")
+        return core_updates.UpdateInfo("packagekit", "1.0.0", True, "1.1.0", message="Elite 1.1.0 is available.")
+
+    def apply():
+        calls.append("apply")
+        raise RuntimeError("PackageKit UpdatePackages failed: offline")
+
+    b = make(env, updater=CoreUpdater(SimpleNamespace(updates=SimpleNamespace(check=check, apply=apply))))
+    b.checkUpdates()
+    assert spin(lambda: b.updatePhase == "idle" and b.update["method"] == "packagekit")
+    assert b.update["update_available"] is True and b.update["message"] == "Elite 1.1.0 is available."
+    b.installUpdate()
+    assert spin(lambda: b.updatePhase == "failed")
+    assert b.updateError == "PackageKit UpdatePackages failed: offline" and calls == ["check", "apply"]
+
+
+def _core_on_path() -> bool:
+    import sys
+    from pathlib import Path
+    core = Path(os.environ.get("ELITE_CORE_DIR") or Path(__file__).resolve().parents[2] / "core")
+    if not (core / "elite/updates.py").is_file():
+        return False
+    if str(core) not in sys.path:
+        sys.path.insert(0, str(core))
+    return True
+
+
+# ---------------------------------------------------------------- takeover
+def test_takeover_note_and_putting_back(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("ELITE_DEMO_TAKEOVER", "1")
+    b = make(env)
+    assert [t[0] for t in b.takeover] == ["dash-to-panel", "just-perfection", "extension-list", "deja-window", "spawn"]
+    assert b.takeover[0] == ["dash-to-panel", "72"] and b.takeoverSeen is False
+    assert b.takeoverSummary == "Elite took over 5 extensions you already had. Your settings were kept."
+    row = b.takeoverEntries[0]
+    assert row == {"id": "dash-to-panel", "name": "Dash to Panel", "yours": "72", "elite": "68",
+                   "versions": "Your copy 72  →  Elite’s 68", "canRestore": True, "back": False}
+    b.markTakeoverSeen()
+    assert b.takeoverSeen is True
+    assert b.putBackOwnCopy("spawn") == "" and b.takeoverBusy == ["spawn"]   # moving folders: off the UI thread
+    assert spin(lambda: b.putBack.get("spawn") is True and not b.takeoverBusy)
+    assert "Your own copy of Spawn is back" in b.toasts[-1]
+    assert spin(lambda: b.statuses["spawn"]["ownCopy"] is True)
+    assert b.useEliteCopy("spawn") == ""
+    assert spin(lambda: "spawn" not in b.putBack and b.statuses["spawn"]["ownCopy"] is False)
+    assert b.toasts[-1] == "Spawn uses Elite’s copy from your next login"
+    assert b.putBackOwnCopy("nope") == "That can’t be put back here."
+
+
+def test_takeover_failure_is_a_sentence(env, monkeypatch):
+    monkeypatch.setenv("ELITE_DEMO_TAKEOVER", "1")
+
+    class Broken(demo.DemoShell):
+        def put_back_own_copy(self, module):
+            raise RuntimeError("the saved copy is gone")
+
+    b = make(env, Broken())
+    assert b.putBackOwnCopy("spawn") == ""
+    assert spin(lambda: not b.takeoverBusy and b.toasts)
+    assert b.toasts[-1] == "The saved copy is gone." and "spawn" not in b.putBack
+
+
+def test_backup_folder(env, monkeypatch, tmp_path):
+    opened = []
+    monkeypatch.setattr(Gio.AppInfo, "launch_default_for_uri", lambda uri, ctx: opened.append(uri) or True)
+    shell = demo.DemoShell()
+    shell.takeover_backup_folder = lambda: tmp_path / "missing"
+    b = make(env, shell)
+    assert b.openBackupFolder() == "The folder with your saved copies isn’t there any more." and not opened
+    (tmp_path / "backup").mkdir()
+    shell.takeover_backup_folder = lambda: tmp_path / "backup"
+    assert b.openBackupFolder() == "" and opened == [GLib.filename_to_uri(str(tmp_path / "backup"), None)]
+
+
+# ---------------------------------------------------------------- the glass login screen (Arch)
+@pytest.mark.parametrize("how,phase,note,warn", [
+    ("1", "on", "", False),
+    ("cancel", "", "Not changed: the password wasn't given.", False),
+    ("fail", "failed", "Nothing was changed: it could not be set up, so the normal login screen stays", True),
+    ("fallback", "failed", notices.LOGIN_GLASS_FALLBACK, True),
+])
+def test_login_glass(env, monkeypatch, how, phase, note, warn):
+    monkeypatch.setenv("ELITE_DEMO_LOGIN_GLASS", how)
+    b = make(env)
+    b.start()
+    assert spin(lambda: isinstance(b.loginGlass, dict))
+    assert b.loginGlass == {"title": notices.LOGIN_GLASS_TITLE, "why": notices.LOGIN_GLASS_WHY,
+                            "how": notices.LOGIN_GLASS_HOW, "tip": notices.LOGIN_GLASS_TIP}
+    b.loginGlassTurnOn()
+    assert b.loginGlassPhase == "working" and b.loginGlassNote == notices.LOGIN_GLASS_WAITING
+    assert spin(lambda: b.loginGlassPhase != "working")
+    assert (b.loginGlassPhase, b.loginGlassNote, b.loginGlassWarn) == (phase, note, warn)
+    if phase == "on":
+        assert b.loginGlassMessage.startswith("The glass login screen is on trial") and b.loginGlassMessage in b.toasts
+
+
+def test_login_glass_errors_and_dismiss(env, monkeypatch):
+    monkeypatch.setenv("ELITE_DEMO_LOGIN_GLASS", "1")
+
+    class Broken(demo.DemoShell):
+        def login_glass_turn_on(self):
+            raise RuntimeError("the helper is missing")
+
+    b = make(env, Broken())
+    b.start()
+    assert spin(lambda: isinstance(b.loginGlass, dict))
+    b.loginGlassTurnOn()
+    assert spin(lambda: b.loginGlassPhase == "failed")
+    assert b.loginGlassNote == "Nothing was changed: the helper is missing" and b.loginGlassWarn is True
+    assert b.loginGlassDismiss() == "" and b.loginGlass.isNull() and b.toasts[-1] == notices.LOGIN_GLASS_LATER
+
+
+# ---------------------------------------------------------------- welcome
+def test_welcome_is_remembered(env):
+    b = make(env, demo_mode=False)
+    assert b.firstRun is True
+    b.dismissWelcome()
+    f = env / "state/app.json"
+    assert b.firstRun is False and json.loads(f.read_text()) == {"welcomed": True}
+    assert oct(f.stat().st_mode & 0o777) == "0o600"
+    assert make(env, demo_mode=False).firstRun is False
+
+
+def test_welcome_in_demo_writes_nothing(env, monkeypatch):
+    monkeypatch.setenv("ELITE_DEMO_FIRST_RUN", "1")
+    b = make(env)
+    assert b.firstRun is True
+    b.dismissWelcome()
+    assert b.firstRun is False and not (env / "state").exists()
+
+
+def test_welcome_file_that_is_a_link(env, tmp_path):
+    (env / "state").mkdir()
+    (tmp_path / "elsewhere.json").write_text('{"welcomed": false}')
+    (env / "state/app.json").symlink_to(tmp_path / "elsewhere.json")
+    assert make(env, demo_mode=False).firstRun is False      # unreadable: no welcome, nothing followed
+
+
+# ---------------------------------------------------------------- what list items stand for
+def test_known_icons(env, schemas):
+    b = make(env, demo_mode=False)
+    from elite_app.backends.store import find_schema
+    s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.trayicons", [schemas]), None, None)
+    icons = [json.dumps({"key": f"app{i}", "title": f"App {i}", "iconName": "x", "active": True}) for i in range(250)]
+    s.set_strv("known-icons", ["x" * 5000] + icons)
+    assert spin(lambda: len(b.knownIconsRaw) == 200)
+    assert b.knownIconsRaw[0] == icons[0]                     # the over-long entry is dropped
+
+
+def test_demo_lists(env):
+    b = make(env)
+    b.start()
+    assert spin(lambda: len(b.otherExtensions) == len(demo.DEMO_OTHER_EXTENSIONS))
+    assert b.knownIconsRaw == list(demo.DEMO_KNOWN_ICONS) and b.installedApps == [dict(a) for a in demo.DEMO_INSTALLED_APPS]
+    b.logOut()                                                # demo: nothing happens
+
+
+def test_problems_become_messages(env):
+    b = make(env, problems=["modules/x/module.json: bad id"])
+    b.start()
+    assert "Skipped a module: modules/x/module.json: bad id" in b.toasts
+
+
+def test_links_are_checked(env, monkeypatch):
+    opened = []
+    monkeypatch.setattr(Gio.AppInfo, "launch_default_for_uri", lambda uri, ctx: opened.append(uri) or True)
+    b = make(env)
+    for url in ("http://github.com/djshiye/Elite", "https://evil.example/", "file:///etc/passwd", "javascript:x", 5):
+        assert b.openLink(url) == "Elite only opens its own project pages."
+    assert opened == []
+    assert b.openLink(RELEASES) == "" and b.openLink("https://github.com/home-sweet-gnome/dash-to-panel") == ""
+    assert opened == [RELEASES, "https://github.com/home-sweet-gnome/dash-to-panel"]
+
+
+# ---------------------------------------------------------------- from QML itself
+PAGE = """
+import QtQuick
+Item {
+    property var out: ({})
+    // Values read from the bridge's properties are live views in Qt 6: copy what is kept.
+    function snap(x) { return JSON.parse(JSON.stringify(x)) }
+    Component.onCompleted: {
+        var r = {}
+        r.count = Bridge.modules.length
+        r.firstRow = Bridge.modules[2].sections[0].rows[0].key
+        r.size = Bridge.setValue("dash-to-panel", "panel-sizes", 36)
+        r.sizeNow = snap(Bridge.values["dash-to-panel"]["panel-sizes"])
+        r.radius = Bridge.setValue("spawn", "search-entry-border-radius", [false, 12])
+        r.radiusNow = snap(Bridge.values["spawn"]["search-entry-border-radius"])
+        r.zoom = Bridge.setValue("dash-to-panel", "animate-appicon-hover-animation-zoom", {SIMPLE: 1.5, RIPPLE: 1, PLANK: 2})
+        r.power = Bridge.setValue("spawn", "power-options", [[0, false], [1, true]])
+        r.grid = Bridge.setValue("spawn", "icon-size-grid", {width: 64.0, height: 64, size: -1})
+        r.bad = Bridge.setValue("spawn", "search-entry-border-radius", [false])
+        var saved = Bridge.resetModule("spawn")
+        r.savedKeys = Object.keys(saved).sort()
+        r.afterReset = snap(Bridge.values["spawn"]["search-entry-border-radius"])
+        r.restore = Bridge.restore("spawn", saved)
+        r.afterRestore = snap(Bridge.values["spawn"]["search-entry-border-radius"])
+        r.loginGlassNull = Bridge.loginGlass === null
+        r.loginGlassFalsy = !Bridge.loginGlass
+        r.unknown = Bridge.update.update_available === true || Bridge.update.update_available === false
+        r.status = Bridge.statuses["spawn"].state
+        out = r
+    }
+}
+"""
+
+
+def test_called_from_qml(env, tmp_path):
+    pytest.importorskip("PySide6.QtQml")
+    from PySide6.QtCore import QUrl
+    from PySide6.QtQml import QQmlApplicationEngine
+
+    from ._bridge_fixtures import gui_app
+    gui_app()
+    b = make(env)
+    engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("Bridge", b)
+    page = tmp_path / "Page.qml"
+    page.write_text(PAGE)
+    engine.load(QUrl.fromLocalFile(str(page)))
+    r = engine.rootObjects()[0].property("out").toVariant()
+    assert r["count"] == 9 and r["firstRow"] == "panel-positions"
+    assert r["size"] == "" and r["sizeNow"] == 36
+    assert r["radius"] == "" and r["radiusNow"] == [False, 12]
+    assert r["zoom"] == "" and r["power"] == "" and r["grid"] == ""
+    assert r["bad"] == "Expected 2 values together."
+    assert r["savedKeys"] == ["icon-size-grid", "power-options", "search-entry-border-radius"]
+    assert r["afterReset"] == [True, 25] and r["restore"] == "" and r["afterRestore"] == [False, 12]
+    assert r["loginGlassNull"] is True and r["loginGlassFalsy"] is True
+    assert r["unknown"] is False and r["status"] == "on"
+    assert b.values["dash-to-panel"]["animate-appicon-hover-animation-zoom"] == {"SIMPLE": 1.5, "RIPPLE": 1.0, "PLANK": 2.0}
+    assert b.values["spawn"]["power-options"] == [[0, False], [1, True]]
+    assert b.values["spawn"]["icon-size-grid"] == {"width": 64, "height": 64, "size": -1}
+
+
+def test_fallback_backends(env):
+    """The app's own backends (no core library): GNOME Shell over D-Bus, the elite command. Read only:
+    nothing here turns anything on or runs an update."""
+    from elite_app.backends.shell import ShellBackend
+    from elite_app.backends.updates import Updater
+    b = make(env, ShellBackend(), Updater(), demo_mode=False)
+    assert set(b.statuses) == set(ORDER)
+    assert {s["state"] for s in b.statuses.values()} <= {"on", "off", "error", "outdated", "not-installed",
+                                                         "needs-relogin", "unknown"}
+    assert b.takeover == [] and b.takeoverSeen is True and b.loginGlass.isNull()
+    assert isinstance(b.updatesAvailable, bool) and b.backupFolder == ""

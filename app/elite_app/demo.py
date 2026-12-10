@@ -169,3 +169,39 @@ class DemoUpdater(GObject.Object):
         self.busy = False
         self.emit("finished", "check", "")
         return False
+
+
+# ---- Data the Qt app's lists name ids with (demo mode only) -------------------------------------------
+# What Tray Icons records about icons it has seen (its known-icons key), the other extensions GNOME Shell
+# lists, and installed apps, as on a Fedora desktop with these apps. The real app reads all three live.
+DEMO_KNOWN_ICONS = (
+    '{"key":"Slack_status_icon_1","title":"Slack","iconName":"slack","active":true}',
+    '{"key":"Claude_status_icon_1","title":"Claude","iconName":"claude-desktop","active":true}',
+    '{"key":"steam","title":"Steam","iconName":"steam","active":true}',
+    '{"key":"discord_status_icon_1","title":"Discord","iconName":"discord","active":true}',
+    '{"key":"zoom","title":"Zoom","iconName":"Zoom","active":false}',
+    '{"key":"spotify-client","title":"Spotify","iconName":"spotify-client","active":true}',
+    '{"key":"ext:wheelguard@djshiye.github.io","title":"Wheelguard","iconName":"input-mouse-symbolic","active":true}',
+    '{"key":"ext:clipperino@djshiye.github.io","title":"Clipperino","iconName":"edit-paste-symbolic","active":true}',
+    '{"key":"ext:extension-list@tu.berry","title":"Extension List","iconName":"application-x-addon-symbolic","active":true}',
+    '{"key":"nm-applet","title":"Network","iconName":"nm-signal-75","active":false}',
+)
+DEMO_OTHER_EXTENSIONS = (
+    {"uuid": "background-logo@fedorahosted.org", "name": "Background Logo"},
+    {"uuid": "launch-new-instance@gnome-shell-extensions.gcampax.github.com", "name": "Launch new instance"},
+    {"uuid": "places-menu@gnome-shell-extensions.gcampax.github.com", "name": "Places Status Indicator"},
+    {"uuid": "apps-menu@gnome-shell-extensions.gcampax.github.com", "name": "Apps Menu"},
+    {"uuid": "window-list@gnome-shell-extensions.gcampax.github.com", "name": "Window List"},
+)
+DEMO_INSTALLED_APPS = (
+    {"id": "org.gnome.Nautilus.desktop", "name": "Files", "icon": "org.gnome.Nautilus"},
+    {"id": "org.mozilla.firefox.desktop", "name": "Firefox", "icon": "org.mozilla.firefox"},
+    {"id": "org.gnome.Settings.desktop", "name": "Settings", "icon": "org.gnome.Settings"},
+    {"id": "org.gnome.Software.desktop", "name": "Software", "icon": "org.gnome.Software"},
+    {"id": "org.gnome.TextEditor.desktop", "name": "Text Editor", "icon": "org.gnome.TextEditor"},
+    {"id": "org.gnome.Calculator.desktop", "name": "Calculator", "icon": "org.gnome.Calculator"},
+    {"id": "com.slack.Slack.desktop", "name": "Slack", "icon": "slack"},
+    {"id": "steam.desktop", "name": "Steam", "icon": "steam"},
+    {"id": "spotify.desktop", "name": "Spotify", "icon": "spotify-client"},
+    {"id": "org.gnome.Extensions.desktop", "name": "Extensions", "icon": "org.gnome.Extensions"},
+)

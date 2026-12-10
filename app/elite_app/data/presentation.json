@@ -1,6 +1,15 @@
 {
   "fedora-glass": {
     "accent": "#2a7fd4",
+    "group": "Look",
+    "order": 1,
+    "tile": ["#4BA8FF", "#1F6FE5"],
+    "appName": "Fedora Glass",
+    "percentDoubles": true,
+    "rows": {
+      "radius": {"unit": "px"},
+      "panel_margin": {"unit": "px"}
+    },
     "json_settings": {
       "path": "~/.config/liquid-glass/settings.json",
       "lock": true,
@@ -31,6 +40,55 @@
   },
   "dash-to-panel": {
     "accent": "#3a5ccc",
+    "group": "Panel",
+    "order": 3,
+    "tile": ["#7C7CF4", "#4F4AD1"],
+    "drop": ["primary-monitor", "panel-position", "panel-size"],
+    "adapters": {
+      "panel-positions": {"adapter": "per-monitor", "fallback": "panel-position", "group": "Panel", "kind": "choice", "title": "Position", "subtitle": "", "choices": [["TOP", "Top"], ["BOTTOM", "Bottom"], ["LEFT", "Left"], ["RIGHT", "Right"]]},
+      "panel-sizes": {"adapter": "per-monitor", "fallback": "panel-size", "group": "Panel", "kind": "int", "title": "Size", "subtitle": "How thick the panel is", "min": 16, "max": 128, "step": 1, "unit": "px"}
+    },
+    "rows": {
+      "multi-monitors": {"title": "Panel on every screen", "subtitle": ""},
+      "panel-element-positions-monitors-sync": {"title": "Same layout on every screen", "subtitle": ""},
+      "global-border-radius": {"title": "Corner radius", "subtitle": "Rounds the panel’s buttons and highlights", "min": 0, "max": 24, "unit": "px"},
+      "panel-top-bottom-margins": {"title": "Margin above and below", "subtitle": "Space between the panel and the screen edge", "min": 0, "max": 32, "unit": "px"},
+      "panel-side-margins": {"title": "Side margins", "subtitle": "", "min": 0, "max": 64, "unit": "px"},
+      "panel-top-bottom-padding": {"title": "Padding above and below", "subtitle": "", "min": 0, "max": 16, "unit": "px"},
+      "panel-side-padding": {"title": "Side padding", "subtitle": "", "min": 0, "max": 32, "unit": "px"},
+      "show-favorites": {"title": "Pinned apps", "subtitle": ""},
+      "show-running-apps": {"title": "Running apps", "subtitle": ""},
+      "group-apps": {"title": "Group windows of the same app", "subtitle": "One icon per app, with a dot for each window"},
+      "isolate-workspaces": {"title": "Only apps on this workspace", "subtitle": ""},
+      "isolate-monitors": {"title": "Only apps on this screen", "subtitle": ""},
+      "appicon-style": {"title": "Icon style", "subtitle": "", "choices": {"NORMAL": "Color", "SYMBOLIC": "Symbolic", "GRAYSCALE": "Gray"}},
+      "appicon-margin": {"title": "Space between icons", "subtitle": "", "min": 0, "max": 24, "unit": "px"},
+      "appicon-padding": {"title": "Space inside icons", "subtitle": "", "min": 0, "max": 16, "unit": "px"},
+      "dot-position": {"title": "Running dots", "subtitle": "Which edge of the icon the dots sit on"},
+      "dot-style-focused": {"title": "Dots for the app in front", "subtitle": ""},
+      "dot-style-unfocused": {"title": "Dots for other apps", "subtitle": ""},
+      "focus-highlight": {"title": "Highlight the app in front", "subtitle": ""},
+      "show-window-previews": {"title": "Window previews on hover", "subtitle": ""},
+      "show-tooltip": {"title": "App names on hover", "subtitle": ""},
+      "click-action": {"title": "Click a running app", "subtitle": "", "choices": {"RAISE": "Bring it to the front", "MINIMIZE": "Minimize", "LAUNCH": "Open a new window", "CYCLE": "Cycle through windows", "CYCLE-MIN": "Cycle, then minimize", "QUIT": "Quit", "TOGGLE-SHOWPREVIEW": "Show or hide previews", "TOGGLE-CYCLE": "Previews, then cycle", "TOGGLE-SPREAD": "Spread its windows"}},
+      "middle-click-action": {"title": "Middle-click an app", "subtitle": "", "choices": {"RAISE": "Bring it to the front", "MINIMIZE": "Minimize", "LAUNCH": "Open a new window", "CYCLE": "Cycle through windows", "CYCLE-MIN": "Cycle, then minimize", "QUIT": "Quit", "TOGGLE-SHOWPREVIEW": "Show or hide previews", "TOGGLE-CYCLE": "Previews, then cycle", "TOGGLE-SPREAD": "Spread its windows"}},
+      "scroll-icon-action": {"title": "Scroll over an app", "subtitle": "", "choices": {"NOTHING": "Nothing", "SWITCH_WORKSPACE": "Switch workspace", "CYCLE_WINDOWS": "Cycle windows", "PASS_THROUGH": "Pass it to the app", "CHANGE_VOLUME": "Change volume"}},
+      "scroll-panel-action": {"title": "Scroll over the panel", "subtitle": "", "choices": {"NOTHING": "Nothing", "SWITCH_WORKSPACE": "Switch workspace", "CYCLE_WINDOWS": "Cycle windows", "PASS_THROUGH": "Pass it to the app", "CHANGE_VOLUME": "Change volume"}},
+      "intellihide": {"title": "Hide when a window comes close", "subtitle": "Also called Intellihide"},
+      "show-activities-button": {"title": "Activities button", "subtitle": ""},
+      "show-showdesktop-hover": {"title": "Peek at the desktop on hover", "subtitle": "Over the slim button at the far end"},
+      "trans-use-custom-opacity": {"title": "Set the panel’s opacity", "subtitle": ""},
+      "trans-panel-opacity": {"title": "Opacity", "subtitle": "", "min": 0, "max": 1, "step": 0.01, "percent": true},
+      "trans-use-dynamic-opacity": {"title": "More solid when a window comes close", "subtitle": ""},
+      "trans-use-custom-bg": {"title": "Set the panel’s color", "subtitle": ""},
+      "trans-bg-color": {"title": "Panel color", "subtitle": ""},
+      "trans-dynamic-anim-target": {"min": 0, "max": 1, "step": 0.01, "percent": true},
+      "trans-gradient-top-opacity": {"min": 0, "max": 1, "step": 0.01, "percent": true},
+      "trans-gradient-bottom-opacity": {"min": 0, "max": 1, "step": 0.01, "percent": true},
+      "trans-border-width": {"min": 0, "max": 8, "unit": "px"},
+      "trans-dynamic-anim-time": {"min": 0, "max": 1000, "unit": "ms"},
+      "trans-dynamic-distance": {"min": 0, "max": 200, "unit": "px"}
+    },
     "hidden": ["panel-element-positions", "panel-positions", "panel-lengths", "panel-anchors", "panel-sizes",
                "intellihide-persisted-state", "target-prefs-page", "prefs-opened", "extension-version",
                "app-hotkey-1", "app-hotkey-2", "app-hotkey-3", "app-hotkey-4", "app-hotkey-5", "app-hotkey-6", "app-hotkey-7", "app-hotkey-8", "app-hotkey-9", "app-hotkey-10",
@@ -40,7 +98,7 @@
                "app-ctrl-hotkey-kp-1", "app-ctrl-hotkey-kp-2", "app-ctrl-hotkey-kp-3", "app-ctrl-hotkey-kp-4", "app-ctrl-hotkey-kp-5", "app-ctrl-hotkey-kp-6", "app-ctrl-hotkey-kp-7", "app-ctrl-hotkey-kp-8", "app-ctrl-hotkey-kp-9", "app-ctrl-hotkey-kp-10",
                "app-shift-hotkey-kp-1", "app-shift-hotkey-kp-2", "app-shift-hotkey-kp-3", "app-shift-hotkey-kp-4", "app-shift-hotkey-kp-5", "app-shift-hotkey-kp-6", "app-shift-hotkey-kp-7", "app-shift-hotkey-kp-8", "app-shift-hotkey-kp-9", "app-shift-hotkey-kp-10"],
     "groups": [
-      {"title": "Panel", "keys": ["panel-position", "panel-size", "multi-monitors", "primary-monitor", "panel-element-positions-monitors-sync", "global-border-radius", "panel-top-bottom-margins", "panel-side-margins", "panel-top-bottom-padding", "panel-side-padding"]},
+      {"title": "Panel", "keys": ["panel-positions", "panel-sizes", "multi-monitors", "panel-element-positions-monitors-sync", "global-border-radius", "panel-top-bottom-margins", "panel-side-margins", "panel-top-bottom-padding", "panel-side-padding"]},
       {"title": "App icons", "keys": ["show-favorites", "show-running-apps", "group-apps", "isolate-workspaces", "isolate-monitors", "appicon-style", "appicon-margin", "appicon-padding", "dot-position", "dot-style-focused", "dot-style-unfocused", "focus-highlight"]},
       {"title": "Behavior", "keys": ["show-window-previews", "show-tooltip", "click-action", "middle-click-action", "scroll-icon-action", "scroll-panel-action", "intellihide", "show-activities-button", "show-showdesktop-hover"]},
       {"title": "Transparency", "keys": ["trans-use-custom-opacity", "trans-panel-opacity", "trans-use-dynamic-opacity", "trans-use-custom-bg", "trans-bg-color"]}
@@ -48,6 +106,45 @@
   },
   "just-perfection": {
     "accent": "#7a54c8",
+    "group": "Look",
+    "order": 2,
+    "tile": ["#B57BF2", "#8645D6"],
+    "rows": {
+      "startup-status": {"title": "Show after login", "subtitle": ""},
+      "overlay-key": {"title": "Super key opens the overview", "subtitle": ""},
+      "double-super-to-appgrid": {"title": "Press Super twice for the app grid", "subtitle": ""},
+      "window-demands-attention-focus": {"title": "Focus windows that need attention", "subtitle": "Instead of a “Window is ready” notification"},
+      "window-maximized-on-create": {"title": "Open windows maximized", "subtitle": ""},
+      "workspace-wrap-around": {"title": "Wrap around workspaces", "subtitle": "After the last workspace comes the first"},
+      "switcher-popup-delay": {"title": "Delay before switchers show", "subtitle": "Alt+Tab and the other switchers"},
+      "type-to-search": {"subtitle": "Start typing in the overview to search"},
+      "theme": {"subtitle": "Partly overrides the Shell theme for a minimal desktop"},
+      "panel-in-overview": {"title": "Panel in the overview"},
+      "activities-button": {"subtitle": "Opens the overview"},
+      "clock-menu": {"title": "Clock", "subtitle": "The date and time in the panel"},
+      "search": {"title": "Search in the overview", "subtitle": ""},
+      "dash": {"subtitle": "Pinned and open apps in the overview"},
+      "workspace": {"title": "Workspace thumbnails", "subtitle": "In the overview"},
+      "workspace-popup": {"title": "Workspace pop-up", "subtitle": "When you switch workspaces"},
+      "osd": {"title": "Volume and brightness pop-ups", "subtitle": ""},
+      "background-menu": {"title": "Desktop right-click menu", "subtitle": ""},
+      "window-picker-icon": {"title": "App icons on window thumbnails", "subtitle": "In the overview"},
+      "show-apps-button": {"title": "Show Apps button", "subtitle": "At the end of the dash"},
+      "keyboard-layout": {"subtitle": "In the panel"},
+      "accessibility-menu": {"subtitle": "In the panel"},
+      "quick-settings": {"subtitle": "In the panel"},
+      "power-icon": {"subtitle": "In the panel"},
+      "panel-notification-icon": {"title": "Notification icon", "subtitle": "In the panel"},
+      "world-clock": {"title": "World clocks", "subtitle": "In the clock menu"},
+      "weather": {"subtitle": "In the clock menu"},
+      "events-button": {"title": "Events", "subtitle": "In the clock menu"},
+      "calendar": {"subtitle": "In the clock menu"},
+      "panel-button-padding-size": {"title": "Panel button padding"},
+      "panel-indicator-padding-size": {"title": "Panel indicator padding"},
+      "clock-menu-position-offset": {"title": "Clock position offset", "subtitle": "0 is the start of that area"},
+      "notification-banner-position": {"title": "Notification position", "subtitle": ""},
+      "osd-position": {"title": "Pop-up position", "subtitle": "Where volume and brightness pop-ups show"}
+    },
     "hidden": ["support-notifier-type", "support-notifier-showed-version"],
     "groups": [
       {"title": "Show and hide", "keys": ["panel", "panel-in-overview", "activities-button", "clock-menu", "search", "dash", "workspace", "workspace-popup", "osd", "background-menu", "window-picker-icon", "show-apps-button", "power-icon", "keyboard-layout", "accessibility-menu", "quick-settings", "panel-notification-icon", "world-clock", "weather", "events-button", "calendar"]},
@@ -58,6 +155,12 @@
   },
   "spawn": {
     "accent": "#d9572b",
+    "group": "Panel",
+    "order": 4,
+    "tile": ["#FF8F47", "#EB5A1E"],
+    "rows": {
+      "hidden-apps": {"title": "Apps hidden from the menu", "subtitle": "Pinned apps stay pinned", "items": "apps", "addLabel": "Hide an app"}
+    },
     "hidden": ["dev-mode", "prefs-visible-page", "migration-done", "known-apps", "new-apps"],
     "groups": [
       {"title": "Menu", "keys": ["layout-style", "default-menu-view", "pinned-apps-display", "pinned-item-size", "menu-height", "show-user-avatar", "avatar-style", "show-tooltips", "activate-on-launch"]},
@@ -68,6 +171,15 @@
   },
   "clipperino": {
     "accent": "#1f9e8a",
+    "group": "Tools",
+    "order": 6,
+    "tile": ["#2FCCAE", "#119379"],
+    "rows": {
+      "max-history": {"title": "History size", "subtitle": "Older unpinned entries go first", "unit": "items"},
+      "expire-days": {"title": "Delete unpinned entries after", "subtitle": "", "special": {"0": "Never"}, "unit": "days"},
+      "paste-on-select": {"title": "Paste when you pick an entry", "subtitle": "Into the app you were using"},
+      "pause-recording": {"subtitle": "Copied things aren’t added while this is on"}
+    },
     "groups": [
       {"title": "History", "keys": ["max-history", "expire-days", "record-images", "pause-recording"]},
       {"title": "Using it", "keys": ["toggle-history", "paste-on-select"]}
@@ -75,6 +187,21 @@
   },
   "wheelguard": {
     "accent": "#5e6b7a",
+    "group": "Tools",
+    "order": 8,
+    "tile": ["#8A93A3", "#545C6B"],
+    "appName": "Wheelguard",
+    "percentDoubles": true,
+    "rows": {
+      "lock_ms": {"unit": "ms"},
+      "pre_ms": {"unit": "ms"},
+      "hold_ms": {"unit": "ms"},
+      "debounce_ms": {"unit": "ms"},
+      "clicklock_ms": {"unit": "ms"},
+      "scroll_speed": {"unit": "%"},
+      "clicklock_max_s": {"unit": "s"},
+      "clicklock_rate": {"unit": "/s"}
+    },
     "json_settings": {
       "path": "~/.config/wheelguard/config.json",
       "keys": [
@@ -94,14 +221,61 @@
     }
   },
   "extension-list": {
-    "accent": "#c7417a"
+    "accent": "#c7417a",
+    "group": "Tools",
+    "order": 9,
+    "tile": ["#FA6FA2", "#D6336C"],
+    "rows": {
+      "enable-filter": {"title": "Hide ignored extensions", "subtitle": ""},
+      "enable-tooltip": {"title": "Tooltips on the toolbar", "subtitle": ""},
+      "extension-button": {"title": "Extension manager button", "subtitle": ""},
+      "filter-button": {"title": "Filter button", "subtitle": ""},
+      "homepage-button": {"title": "Homepage buttons", "subtitle": ""},
+      "ignore-button": {"title": "Ignore buttons", "subtitle": ""},
+      "ignore-menu": {"title": "Menu for the ignore list", "subtitle": ""},
+      "remove-button": {"title": "Remove buttons", "subtitle": ""},
+      "extension-appid": {"title": "Extension manager app", "subtitle": "Opened by the extension manager button", "items": "apps"},
+      "ignore-list": {"title": "Ignored extensions", "subtitle": "Left out of the menu while Hide ignored extensions is on", "items": "extensions", "addLabel": "Ignore an extension"},
+      "button-icon": {"title": "Button on each row", "subtitle": "", "choices": {"0": "Settings", "1": "Remove", "2": "Web page"}}
+    }
   },
   "deja-window": {
     "accent": "#2f8f5b",
+    "group": "Tools",
+    "order": 7,
+    "tile": ["#4CC77A", "#1F8D49"],
+    "rows": {
+      "functionality-enabled": {"title": "Remember where windows go", "subtitle": "Puts each app’s windows back where you left them"},
+      "show-indicator": {"title": "Icon in the top bar", "subtitle": "Quick access to Deja Window and its on/off switch"}
+    },
     "hidden": ["window-app-configs", "window-app-states", "known-wm-classes", "known-window-titles", "prefs-highlight-target", "capture-state-request", "window-global-defaults"]
   },
   "trayicons": {
     "accent": "#c48a12",
+    "group": "Panel",
+    "order": 5,
+    "tile": ["#FFC53D", "#E59400"],
+    "rows": {
+      "tray-position": {"title": "Panel area", "subtitle": "Which part of the panel holds the tray"},
+      "tray-index": {"title": "Place in that area", "subtitle": "0 puts the tray first"},
+      "icon-size": {"title": "Icon size", "subtitle": "", "unit": "px"},
+      "icon-spacing": {"title": "Space around icons", "subtitle": "", "unit": "px"},
+      "icon-style": {"title": "Icon style", "subtitle": "", "choices": {"original": "As the app draws it", "symbolic": "Monochrome", "desaturate": "Gray"}},
+      "icon-opacity": {"title": "Opacity", "subtitle": "", "unit": "%"},
+      "icon-brightness": {"title": "Brightness", "subtitle": "", "unit": "%"},
+      "icon-contrast": {"title": "Contrast", "subtitle": "", "unit": "%"},
+      "group-style": {"title": "Tray background", "subtitle": "", "choices": {"none": "None", "glass": "Glass pill"}},
+      "left-click-action": {"title": "Left click", "subtitle": "", "choices": {"activate": "Opens the app", "menu": "Shows its menu"}},
+      "middle-click-action": {"title": "Middle click", "subtitle": "", "choices": {"secondary": "Second action", "menu": "Shows its menu", "none": "Nothing"}},
+      "scroll-enabled": {"title": "Pass scrolling to the app", "subtitle": ""},
+      "show-tooltips": {"title": "App names on hover", "subtitle": ""},
+      "hide-passive": {"title": "Hide idle icons", "subtitle": "Apps mark an icon idle when nothing is going on"},
+      "attention-highlight": {"title": "Highlight icons that need you", "subtitle": ""},
+      "legacy-tray": {"title": "Older X11 tray icons", "subtitle": "Some Wine and Java apps still use them"},
+      "icon-order": {"title": "Icon order", "subtitle": "First to last, as they sit in the panel. You can also drag them there.", "items": "trayicons-known", "ordered": true, "addLabel": "Add to icon order"},
+      "hidden-icons": {"title": "Hidden icons", "subtitle": "Kept out of the panel, even while their app runs", "items": "trayicons-known", "addLabel": "Hide an icon"},
+      "collapsed-icons": {"title": "Icons in the drawer", "subtitle": "Tucked behind an arrow in the panel", "items": "trayicons-known", "addLabel": "Add to the drawer"}
+    },
     "hidden": ["known-icons", "replaced-trays", "overflow-expanded"],
     "groups": [
       {"title": "Placement", "keys": ["tray-position", "tray-index", "icon-size", "icon-spacing"]},
