@@ -48,6 +48,9 @@ Requires:       python3
 Requires:       python3-gobject
 Requires:       gtk4
 Requires:       libadwaita
+# Spawn (its app list reads GMenu through gi://GMenu)
+Requires:       gnome-menus
+Requires:       gjs
 # Fedora Glass (its own package's list)
 Requires:       gnome-shell-extension-user-theme
 Requires:       python3-pyside6

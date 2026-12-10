@@ -12,6 +12,14 @@ for d in /usr/share/gnome-shell/extensions/*/; do
 done
 echo "extensions installed: $n"
 [ "$n" -ge 8 ]
+# Every typelib an installed extension imports (gi://Name) must be present: Spawn needs GMenu.
+for ns in $(grep -rhoE "gi://[A-Za-z0-9]+" /usr/share/gnome-shell/extensions/ | sort -u | cut -d/ -f3); do
+    case "$ns" in Meta|Shell|St|Clutter|Cogl|Mtk|Gvc|Mtk*) continue ;; esac  # gnome-shell's private ones
+    ls /usr/lib*/girepository-1.0/"$ns"-*.typelib /usr/lib/*/girepository-1.0/"$ns"-*.typelib >/dev/null 2>&1 \
+        || ls /usr/lib*/gnome-shell/"$ns"-*.typelib /usr/lib/*/gnome-shell/"$ns"-*.typelib /usr/lib*/mutter-*/"$ns"-*.typelib /usr/lib/*/mutter-*/"$ns"-*.typelib >/dev/null 2>&1 \
+        || { echo "missing typelib for gi://$ns" >&2; exit 1; }
+done
+echo "ok: every gi:// import has its typelib"
 check() {   # schema key expected
     got="$(GSETTINGS_BACKEND=memory gsettings get "$1" "$2")"
     [ "$got" = "$3" ] || { echo "$1 $2: expected $3, got $got" >&2; exit 1; }
