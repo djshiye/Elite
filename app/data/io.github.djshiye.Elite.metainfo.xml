@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.djshiye.Elite</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Elite</name>
+  <summary>Your desktop setup, in one app</summary>
+  <description>
+    <p>Elite brings Fedora Glass, Dash to Panel, Just Perfection, Spawn, Clipperino, Wheelguard,
+    Extension List, Deja Window and Tray Icons together. Turn each one on or off, change any of
+    its settings, go back to your Elite setup in one click, and install updates for all of them at once.</p>
+  </description>
+  <launchable type="desktop-id">io.github.djshiye.Elite.desktop</launchable>
+  <url type="homepage">https://github.com/djshiye/Elite</url>
+  <url type="bugtracker">https://github.com/djshiye/Elite/issues</url>
+  <developer id="io.github.djshiye"><name>Dino</name></developer>
+  <requires><display_length compare="ge">360</display_length></requires>
+  <supports><control>pointing</control><control>keyboard</control><control>touch</control></supports>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="0.1.0" date="2026-12-10"/></releases>
+</component>

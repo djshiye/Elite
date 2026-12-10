@@ -1,0 +1,113 @@
+{
+  "fedora-glass": {
+    "accent": "#2a7fd4",
+    "json_settings": {
+      "path": "~/.config/liquid-glass/settings.json",
+      "lock": true,
+      "apply": ["fedora-glass", "apply"],
+      "keys": [
+        {"group": "Look", "key": "scheme", "type": "choice", "title": "Style", "subtitle": "Follow GNOME, or stay dark or light", "default": "auto", "choices": [["auto", "Follow system"], ["dark", "Dark"], ["light", "Light"]]},
+        {"group": "Look", "key": "frost", "type": "double", "title": "Frost", "subtitle": "Clear liquid glass at the left, frosted at the right", "default": 0.45, "min": 0, "max": 1, "step": 0.01},
+        {"group": "Look", "key": "tint", "type": "color", "title": "Glass tint", "default": "#8fa8c8"},
+        {"group": "Look", "key": "tint_strength", "type": "double", "title": "Tint strength", "default": 0.06, "min": 0, "max": 1, "step": 0.01},
+        {"group": "Look", "key": "radius", "type": "int", "title": "Corner radius", "subtitle": "In pixels", "default": 18, "min": 0, "max": 32},
+        {"group": "Look", "key": "highlight", "type": "double", "title": "Rim light", "default": 0.7, "min": 0, "max": 1, "step": 0.01},
+        {"group": "Liquid", "key": "refraction", "type": "double", "title": "Refraction", "subtitle": "How strongly the rim bends what's behind it", "default": 0.6, "min": 0, "max": 1, "step": 0.01},
+        {"group": "Liquid", "key": "dispersion", "type": "double", "title": "Dispersion", "subtitle": "Rainbow split along the rim", "default": 0.3, "min": 0, "max": 1, "step": 0.01},
+        {"group": "Liquid", "key": "vibrancy", "type": "double", "title": "Vibrancy", "default": 0.85, "min": 0, "max": 1, "step": 0.01},
+        {"group": "Liquid", "key": "liquid_motion", "type": "bool", "title": "Liquid motion", "subtitle": "Glass springs a little when pressed and when a menu opens", "default": true},
+        {"group": "Liquid", "key": "menu_grow", "type": "bool", "title": "Menus grow from their button", "default": true},
+        {"group": "Where the glass goes", "key": "glass_panel", "type": "bool", "title": "Top bar", "default": true},
+        {"group": "Where the glass goes", "key": "glass_menus", "type": "bool", "title": "Menus and quick settings", "default": true},
+        {"group": "Where the glass goes", "key": "glass_overview", "type": "bool", "title": "Overview", "default": true},
+        {"group": "Where the glass goes", "key": "blur_app_windows", "type": "bool", "title": "Behind app windows", "default": true},
+        {"group": "Where the glass goes", "key": "lock_glass", "type": "bool", "title": "Lock screen", "default": true},
+        {"group": "Panel", "key": "panel_style", "type": "choice", "title": "Panel style", "default": "floating", "choices": [["floating", "Floating"], ["docked", "Docked to the edge"]]},
+        {"group": "Panel", "key": "panel_margin", "type": "int", "title": "Panel margin", "subtitle": "Gap around a floating panel, in pixels", "default": 8, "min": 0, "max": 32},
+        {"group": "Performance and access", "key": "glass_quality", "type": "choice", "title": "Glass quality", "subtitle": "Automatic steps down by itself when frames drop", "default": "auto", "choices": [["auto", "Automatic"], ["full", "Full"], ["lighter", "Lighter"], ["lightest", "Lightest"]]},
+        {"group": "Performance and access", "key": "reduce_transparency", "type": "bool", "title": "Reduce transparency", "subtitle": "Nearly solid surfaces, for readability", "default": false}
+      ]
+    }
+  },
+  "dash-to-panel": {
+    "accent": "#3a5ccc",
+    "hidden": ["panel-element-positions", "panel-positions", "panel-lengths", "panel-anchors", "panel-sizes",
+               "intellihide-persisted-state", "target-prefs-page", "prefs-opened", "extension-version",
+               "app-hotkey-1", "app-hotkey-2", "app-hotkey-3", "app-hotkey-4", "app-hotkey-5", "app-hotkey-6", "app-hotkey-7", "app-hotkey-8", "app-hotkey-9", "app-hotkey-10",
+               "app-ctrl-hotkey-1", "app-ctrl-hotkey-2", "app-ctrl-hotkey-3", "app-ctrl-hotkey-4", "app-ctrl-hotkey-5", "app-ctrl-hotkey-6", "app-ctrl-hotkey-7", "app-ctrl-hotkey-8", "app-ctrl-hotkey-9", "app-ctrl-hotkey-10",
+               "app-shift-hotkey-1", "app-shift-hotkey-2", "app-shift-hotkey-3", "app-shift-hotkey-4", "app-shift-hotkey-5", "app-shift-hotkey-6", "app-shift-hotkey-7", "app-shift-hotkey-8", "app-shift-hotkey-9", "app-shift-hotkey-10",
+               "app-hotkey-kp-1", "app-hotkey-kp-2", "app-hotkey-kp-3", "app-hotkey-kp-4", "app-hotkey-kp-5", "app-hotkey-kp-6", "app-hotkey-kp-7", "app-hotkey-kp-8", "app-hotkey-kp-9", "app-hotkey-kp-10",
+               "app-ctrl-hotkey-kp-1", "app-ctrl-hotkey-kp-2", "app-ctrl-hotkey-kp-3", "app-ctrl-hotkey-kp-4", "app-ctrl-hotkey-kp-5", "app-ctrl-hotkey-kp-6", "app-ctrl-hotkey-kp-7", "app-ctrl-hotkey-kp-8", "app-ctrl-hotkey-kp-9", "app-ctrl-hotkey-kp-10",
+               "app-shift-hotkey-kp-1", "app-shift-hotkey-kp-2", "app-shift-hotkey-kp-3", "app-shift-hotkey-kp-4", "app-shift-hotkey-kp-5", "app-shift-hotkey-kp-6", "app-shift-hotkey-kp-7", "app-shift-hotkey-kp-8", "app-shift-hotkey-kp-9", "app-shift-hotkey-kp-10"],
+    "groups": [
+      {"title": "Panel", "keys": ["panel-position", "panel-size", "multi-monitors", "primary-monitor", "panel-element-positions-monitors-sync", "global-border-radius", "panel-top-bottom-margins", "panel-side-margins", "panel-top-bottom-padding", "panel-side-padding"]},
+      {"title": "App icons", "keys": ["show-favorites", "show-running-apps", "group-apps", "isolate-workspaces", "isolate-monitors", "appicon-style", "appicon-margin", "appicon-padding", "dot-position", "dot-style-focused", "dot-style-unfocused", "focus-highlight"]},
+      {"title": "Behavior", "keys": ["show-window-previews", "show-tooltip", "click-action", "middle-click-action", "scroll-icon-action", "scroll-panel-action", "intellihide", "show-activities-button", "show-showdesktop-hover"]},
+      {"title": "Transparency", "keys": ["trans-use-custom-opacity", "trans-panel-opacity", "trans-use-dynamic-opacity", "trans-use-custom-bg", "trans-bg-color"]}
+    ]
+  },
+  "just-perfection": {
+    "accent": "#7a54c8",
+    "hidden": ["support-notifier-type", "support-notifier-showed-version"],
+    "groups": [
+      {"title": "Show and hide", "keys": ["panel", "panel-in-overview", "activities-button", "clock-menu", "search", "dash", "workspace", "workspace-popup", "osd", "background-menu", "window-picker-icon", "show-apps-button", "power-icon", "keyboard-layout", "accessibility-menu", "quick-settings", "panel-notification-icon", "world-clock", "weather", "events-button", "calendar"]},
+      {"title": "Behavior", "keys": ["startup-status", "animation", "type-to-search", "overlay-key", "double-super-to-appgrid", "window-demands-attention-focus", "window-maximized-on-create", "workspace-wrap-around", "switcher-popup-delay", "theme"]},
+      {"title": "Sizes", "keys": ["panel-size", "panel-icon-size", "panel-button-padding-size", "panel-indicator-padding-size", "panel-corner-size", "dash-icon-size", "workspace-switcher-size"]},
+      {"title": "Positions", "keys": ["top-panel-position", "clock-menu-position", "clock-menu-position-offset", "notification-banner-position", "osd-position"]}
+    ]
+  },
+  "spawn": {
+    "accent": "#d9572b",
+    "hidden": ["dev-mode", "prefs-visible-page", "migration-done", "known-apps", "new-apps"],
+    "groups": [
+      {"title": "Menu", "keys": ["layout-style", "default-menu-view", "pinned-apps-display", "pinned-item-size", "menu-height", "show-user-avatar", "avatar-style", "show-tooltips", "activate-on-launch"]},
+      {"title": "Panel button", "keys": ["position-in-panel", "menu-button-appearance", "menu-button-text", "menu-button-icon-size", "hide-activities-button", "super-key-toggle", "spawn-hotkey"]},
+      {"title": "Search", "keys": ["search-entry-location", "max-search-results", "search-calculator", "search-unit-conversion", "search-smart-answers", "search-provider-recent-files", "search-provider-open-windows", "search-settings-panels"]},
+      {"title": "Runner", "keys": ["runner-hotkey", "runner-position", "runner-default-view", "runner-run-commands", "runner-menu-width", "runner-menu-height"]}
+    ]
+  },
+  "clipperino": {
+    "accent": "#1f9e8a",
+    "groups": [
+      {"title": "History", "keys": ["max-history", "expire-days", "record-images", "pause-recording"]},
+      {"title": "Using it", "keys": ["toggle-history", "paste-on-select"]}
+    ]
+  },
+  "wheelguard": {
+    "accent": "#5e6b7a",
+    "json_settings": {
+      "path": "~/.config/wheelguard/config.json",
+      "keys": [
+        {"group": "Scroll protection", "key": "enabled", "type": "bool", "title": "Scroll protection", "subtitle": "Drop the stray ticks a worn wheel sends", "default": true},
+        {"group": "Scroll protection", "key": "lock_ms", "type": "int", "title": "Direction lock", "subtitle": "Milliseconds a scroll direction stays locked", "default": 300, "min": 0, "max": 2000},
+        {"group": "Scroll protection", "key": "pre_ms", "type": "int", "title": "Look-ahead", "subtitle": "Milliseconds to wait before trusting a reversal", "default": 60, "min": 0, "max": 2000},
+        {"group": "Scroll protection", "key": "hold_ms", "type": "int", "title": "Hold", "default": 25, "min": 0, "max": 2000},
+        {"group": "Scroll protection", "key": "scroll_speed", "type": "int", "title": "Scroll speed", "subtitle": "Percent of each wheel notch (100 = unchanged)", "default": 100, "min": 50, "max": 300},
+        {"group": "Clicks", "key": "debounce_ms", "type": "int", "title": "Double-click fix", "subtitle": "Ignore a second press this many milliseconds after a release (0 = off)", "default": 0, "min": 0, "max": 150},
+        {"group": "Click-Lock", "key": "clicklock", "type": "bool", "title": "Click-Lock", "subtitle": "Hold a button to keep it pressed for you", "default": false},
+        {"group": "Click-Lock", "key": "clicklock_ms", "type": "int", "title": "Hold to start", "subtitle": "Milliseconds", "default": 5000, "min": 500, "max": 30000, "step": 100},
+        {"group": "Click-Lock", "key": "clicklock_rate", "type": "int", "title": "Clicks per second", "default": 10, "min": 1, "max": 30},
+        {"group": "Click-Lock", "key": "clicklock_max_s", "type": "int", "title": "Stop by itself after", "subtitle": "Seconds", "default": 600, "min": 10, "max": 3600, "step": 10},
+        {"group": "Click-Lock", "key": "clicklock_button", "type": "choice", "title": "Button", "default": "left", "choices": [["left", "Left"], ["right", "Right"]]},
+        {"group": "Click-Lock", "key": "clicklock_ignore_drag", "type": "bool", "title": "Ignore drags", "default": true}
+      ]
+    }
+  },
+  "extension-list": {
+    "accent": "#c7417a"
+  },
+  "deja-window": {
+    "accent": "#2f8f5b",
+    "hidden": ["window-app-configs", "window-app-states", "known-wm-classes", "known-window-titles", "prefs-highlight-target", "capture-state-request", "window-global-defaults"]
+  },
+  "trayicons": {
+    "accent": "#c48a12",
+    "hidden": ["known-icons", "replaced-trays", "overflow-expanded"],
+    "groups": [
+      {"title": "Placement", "keys": ["tray-position", "tray-index", "icon-size", "icon-spacing"]},
+      {"title": "Look", "keys": ["icon-style", "icon-opacity", "icon-brightness", "icon-contrast", "group-style"]},
+      {"title": "Behavior", "keys": ["left-click-action", "middle-click-action", "scroll-enabled", "show-tooltips", "hide-passive", "attention-highlight", "legacy-tray"]},
+      {"title": "Icons", "keys": ["icon-order", "hidden-icons", "collapsed-icons"]}
+    ]
+  }
+}

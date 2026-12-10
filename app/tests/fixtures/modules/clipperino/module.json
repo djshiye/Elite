@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "id": "clipperino",
+  "name": "Clipperino",
+  "summary": "Clipboard history one shortcut away.",
+  "category": "tools",
+  "origin": "own",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/djshiye/clipperino",
+  "version": "2.0.2",
+  "upstream": {
+    "repo": "https://github.com/djshiye/clipperino",
+    "tag": "v2.0.2"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "clipperino@djshiye.github.io",
+    "schemas": [
+      "org.gnome.shell.extensions.clipperino"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "../../../../../schema/module.schema.json",
+  "manifest_version": 1,
+  "id": "glass",
+  "name": "Test Glass",
+  "summary": "Test Glass for tests.",
+  "category": "appearance",
+  "origin": "own",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://example.org/glass",
+  "version": "1.7.14",
+  "upstream": {
+    "repo": "https://example.org/glass.git",
+    "branch": "main",
+    "ref": "0123456789abcdef0123456789abcdef01234567",
+    "tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "glass@test.example",
+    "schemas": [],
+    "prefs": false,
+    "installed_by": "app"
+  },
+  "app": {
+    "desktop_id": "org.example.Glass.desktop"
+  },
+  "settings_ui": "app",
+  "defaults": {
+    "files": [
+      {
+        "src": "defaults/settings.json",
+        "dest": "test-glass/settings.json"
+      }
+    ]
+  },
+  "enabled_by_default": true,
+  "replaces": [
+    "blur-my-shell@aunetx"
+  ],
+  "setup_command": [
+    "/usr/bin/true",
+    "apply"
+  ]
+}
