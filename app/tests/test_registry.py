@@ -88,3 +88,11 @@ def test_install_layout(tmp_path):
     assert (root / "share/applications/io.github.djshiye.Elite.desktop").is_file()
     assert (root / "bin/elite-app").stat().st_mode & 0o111
     assert not any("__pycache__" in str(f) or "/tests/" in str(f) for f in files)
+
+
+def test_default_files_resolve_inside_the_module(tmp_path):
+    d = {**BASE, "defaults": {"files": [{"src": "defaults/settings.json", "dest": "demo/settings.json"},
+                                        {"src": "../../etc/passwd", "dest": "x.json"},
+                                        {"src": "ok.json", "dest": "../outside.json"}]}}
+    m = parse_manifest(d, "t", {}, tmp_path)
+    assert m.default_files == ((str((tmp_path / "defaults/settings.json").resolve()), "demo/settings.json"),)

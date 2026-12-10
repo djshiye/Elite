@@ -46,7 +46,7 @@ def load_modules_from_core(core):
     pres, mods, problems = load_presentation(), [], []
     for m in reg.modules:
         try:
-            mods.append(parse_manifest(m.to_dict(), m.id, pres))
+            mods.append(parse_manifest(m.to_dict(), m.id, pres, m.dir))
         except ManifestError as err:
             problems.append(str(err))
     mods.sort(key=lambda m: (m.order, m.name.lower()))

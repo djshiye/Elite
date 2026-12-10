@@ -97,6 +97,8 @@ class Module:
     upstream_repo: str = ""
     order: int = 100
     source: str = field(default="", compare=False)
+    # Settings files Elite installs as the module's defaults: (absolute src, dest relative to ~/.config)
+    default_files: tuple[tuple[str, str], ...] = ()
 
     @property
     def has_prefs(self) -> bool:
@@ -181,7 +183,25 @@ def _json_settings(d: dict, where: str, hidden, groups) -> SettingsSpec:
 
 
 # ------------------------------------------------------------ manifest v1
-def parse_manifest(data: dict, where: str = "manifest", presentation: dict | None = None) -> Module:
+def _default_files(data: dict, module_dir) -> tuple[tuple[str, str], ...]:
+    """defaults.files resolved against the module's folder; anything that leaves it is ignored."""
+    files = (data.get("defaults") or {}).get("files") if isinstance(data.get("defaults"), dict) else None
+    if not module_dir or not isinstance(files, list):
+        return ()
+    base = Path(module_dir).resolve()
+    out = []
+    for f in files:
+        if not (isinstance(f, dict) and isinstance(f.get("src"), str) and isinstance(f.get("dest"), str)):
+            continue
+        src = (base / f["src"]).resolve()
+        dest = f["dest"]
+        if src.is_relative_to(base) and not dest.startswith("/") and ".." not in Path(dest).parts:
+            out.append((str(src), dest))
+    return tuple(out)
+
+
+def parse_manifest(data: dict, where: str = "manifest", presentation: dict | None = None,
+                   module_dir: str | Path | None = None) -> Module:
     if not isinstance(data, dict):
         raise ManifestError(f"{where}: not a JSON object")
     mv = data.get("manifest_version", 1)
@@ -261,6 +281,7 @@ def parse_manifest(data: dict, where: str = "manifest", presentation: dict | Non
         homepage=opt("homepage"), license=opt("license"),
         upstream_repo=up.get("repo", "") if isinstance(up.get("repo"), str) else "",
         order=SORT_ORDER.index(mid) if mid in SORT_ORDER else 100,
+        default_files=_default_files(data, module_dir or data.get("module_dir")),
     )
 
 
@@ -295,9 +316,9 @@ def load_modules(paths: list[Path] | None = None) -> tuple[list[Module], list[st
     problems: list[str] = []
     presentation = load_presentation()
 
-    def take(data, where):
+    def take(data, where, module_dir=None):
         try:
-            m = parse_manifest(data, where, presentation)
+            m = parse_manifest(data, where, presentation, module_dir)
         except ManifestError as err:
             problems.append(str(err))
             return
@@ -315,7 +336,7 @@ def load_modules(paths: list[Path] | None = None) -> tuple[list[Module], list[st
                     f = sub / "module.json"
                     try:
                         if f.is_file() and f.stat().st_size < 256 * 1024:
-                            take(json.loads(f.read_text(encoding="utf-8")), str(f))
+                            take(json.loads(f.read_text(encoding="utf-8")), str(f), sub)
                     except (OSError, ValueError) as err:
                         problems.append(f"{f}: {err}")
         except (OSError, ValueError) as err:

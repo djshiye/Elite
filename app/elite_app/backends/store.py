@@ -14,6 +14,7 @@ so resetting a GSettings key brings back the Elite default, not upstream's.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import fcntl
 import json
 import math
@@ -303,6 +304,16 @@ def _locked(path: Path, enabled: bool):
         os.close(fd)
 
 
+def _read_json(path: Path) -> dict:
+    try:
+        if path.stat().st_size > 4 * 1024 * 1024:
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def config_path(path: str) -> Path:
     """``~/.config/x`` honours $XDG_CONFIG_HOME, as the module apps themselves do."""
     if path.startswith("~/.config/") and os.environ.get("XDG_CONFIG_HOME"):
@@ -313,10 +324,17 @@ def config_path(path: str) -> Path:
 class JsonStore(Store):
     MAX_BYTES = 4 * 1024 * 1024
 
-    def __init__(self, path: str, keys, lock=False, apply=(), hidden=frozenset()):
+    def __init__(self, path: str, keys, lock=False, apply=(), hidden=frozenset(), defaults_file: str | None = None):
         super().__init__()
         self.path = config_path(path)
         self.keys = {k.key: k for k in keys if k.key not in hidden}
+        # Elite's defaults for an app module are the settings file it installs (Dino's own setup);
+        # the defaults in presentation.json only stand in for keys that file doesn't have.
+        if defaults_file:
+            shipped = _read_json(Path(defaults_file))
+            for name, k in list(self.keys.items()):
+                if name in shipped:
+                    self.keys[name] = dataclasses.replace(k, default=shipped[name])
         self.lock = lock
         self.apply = tuple(apply)
         self._apply_source = 0
@@ -466,5 +484,7 @@ def open_store(module, shell_path: str | None = None) -> Store:
         return GSettingsStore.open(s.schema, module.uuid, shell_path, s.hidden, s.groups)
     if s.backend == "json":
         apply = () if os.environ.get("ELITE_DEMO") == "1" else s.apply  # demo: never touch the desktop
-        return JsonStore(s.path, s.keys, s.lock, apply, s.hidden)
+        rel = s.path[len("~/.config/"):] if s.path.startswith("~/.config/") else None
+        shipped = next((src for src, dest in module.default_files if dest == rel), None)
+        return JsonStore(s.path, s.keys, s.lock, apply, s.hidden, shipped)
     return UnavailableStore("")

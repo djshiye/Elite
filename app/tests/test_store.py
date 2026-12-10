@@ -98,3 +98,18 @@ def test_bookkeeping_writes_are_not_changes(gstore):
     gstore.settings.reset("icon-size")
     gstore.settings.reset("internal")
     gstore.settings.reset("old-size")
+
+
+def test_json_defaults_come_from_the_shipped_file(tmp_path):
+    """For app modules, Elite's defaults are the settings file it installs, not upstream's."""
+    shipped = tmp_path / "defaults.json"
+    shipped.write_text(json.dumps({"frost": 0.8, "scheme": "dark"}))
+    f = tmp_path / "settings.json"
+    f.write_text(json.dumps({"frost": 0.8, "scheme": "dark"}))     # as elite setup copies it
+    s = JsonStore(str(f), KEYS, defaults_file=str(shipped))
+    assert s.changed_keys() == []
+    s.set("frost", 0.3)
+    assert s.changed_keys() == ["frost"]
+    s.reset("frost")
+    assert json.loads(f.read_text())["frost"] == 0.8               # back to the shipped value
+    assert s.get("on") is True                                      # not in the file: presentation default
