@@ -1,0 +1,44 @@
+{
+  "$schema": "../../../../../schema/module.schema.json",
+  "manifest_version": 1,
+  "id": "tray",
+  "name": "Test Tray",
+  "summary": "Test Tray for tests.",
+  "category": "panel",
+  "origin": "own",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://example.org/tray",
+  "upstream": {
+    "repo": "https://example.org/tray.git",
+    "variants": {
+      "50": {
+        "tag": "50.2",
+        "ref": "0123456789abcdef0123456789abcdef01234567",
+        "tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "version": "50.2"
+      },
+      "51": {
+        "tag": "51.1",
+        "ref": "1111111111111111111111111111111111111111",
+        "tree_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "version": "51.1"
+      }
+    }
+  },
+  "shell_versions": [
+    "50",
+    "51"
+  ],
+  "extension": {
+    "uuid": "tray@test.example",
+    "schemas": [],
+    "prefs": false
+  },
+  "settings_ui": "none",
+  "enabled_by_default": true,
+  "replaces": [
+    "ubuntu-appindicators@ubuntu.com",
+    "appindicatorsupport@rgcjonas.gmail.com"
+  ],
+  "icon": "user-available-symbolic"
+}

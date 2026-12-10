@@ -132,16 +132,16 @@ registry, never from the user's home.
 | `license` | yes | SPDX expression of the module's own license. |
 | `authors` | no | List of names, shown on the About page. |
 | `homepage` | yes | `https://` URL. |
-| `icon` | no | File in the module folder (`.svg` or `.png`). The app falls back to a category icon. |
+| `icon` | no | A themed icon name (`io.github.djshiye.Wheelguard`) or a file in the module folder (`.svg` or `.png`). The app falls back to a category icon. |
 | `version` | yes¹ | The upstream version shipped, as people know it (`74`, `1.8.0`). |
 | `upstream.repo` | yes | `https://` URL of the source repository. |
-| `upstream.tag` | no | Release tag the pin came from, for people. |
-| `upstream.ref` | yes¹ | Full 40-character commit SHA. This, not the tag, is what is pinned. |
+| `upstream.tag`, `upstream.branch` | no | Release tag or branch the pin came from, for people. |
+| `upstream.ref` | yes¹ | Full commit id: 40 hex characters, or 64 for SHA-256 repositories (Elite and Tray Icons are). This, not the tag, is what is pinned. |
 | `upstream.tree_sha256` | yes¹ | SHA-256 over `vendor/<id>/` (computed by `tools/vendor.py`). CI fails if the vendored files and this hash differ. |
 | `upstream.variants` | no | For upstreams that ship one release per GNOME major: an object keyed by major (`"50"`, `"51"`), each holding its own `tag`, `ref`, `tree_sha256` and `version`, vendored in `vendor/<id>/<major>/`. Replaces the top-level `ref`/`tree_sha256`/`version`. Only majors Elite supports are vendored. |
 | `upstream.paths` | no | Runtime paths copied from upstream (for `tools/vendor.py`). |
 | `shell_versions` | yes | GNOME Shell majors the module supports. Must include every major Elite supports (section 7). |
-| `extension` | no² | `uuid`, `schemas` (GSettings schema ids, may be empty) and `prefs` (whether it has a preferences window). |
+| `extension` | no² | `uuid`, `schemas` (GSettings schema ids, may be empty), `prefs` (whether it has a preferences window) and optional `installed_by`: `package` (default: the Elite package installs it system-wide) or `app` (the module's app installs it in the user's home folder through `setup_command`, as Fedora Glass does; Elite then treats that copy as the real one). |
 | `app` | no² | `desktop_id` of the module's app, e.g. `io.github.djshiye.LiquidGlass.desktop`. |
 | `service` | no² | `unit` and `scope`. Only `"user"` scope is allowed: Elite never starts system services. |
 | `settings_ui` | yes | What the app's Settings button opens: `extension-prefs` (the extension's own window), `app` (launches `app.desktop_id`) or `none`. |

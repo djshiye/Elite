@@ -1,0 +1,244 @@
+"""Elite updates come only from the signed package repository, through the system package manager.
+
+* Fedora and Ubuntu: PackageKit (the service GNOME Software uses). Checking needs no password; installing
+  shows GNOME's own password prompt, and only signed ("trusted") packages are accepted.
+* Arch: pacman. PackageKit isn't the norm there and partial upgrades are unsupported, so Elite reports the
+  command to run (`sudo pacman -Syu`) and checks with `checkupdates` when pacman-contrib is installed.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from dataclasses import asdict, dataclass
+
+import gi
+
+gi.require_version("Gio", "2.0")
+gi.require_version("GLib", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+from . import PACKAGE_NAMES, __version__  # noqa: E402
+
+PK_NAME = "org.freedesktop.PackageKit"
+PK_PATH = "/org/freedesktop/PackageKit"
+PK_IFACE = "org.freedesktop.PackageKit"
+PK_TX_IFACE = "org.freedesktop.PackageKit.Transaction"
+
+# PackageKit enums (pk-enum.h); bitfields are 1 << value.
+PK_FILTER_NONE = 1 << 1
+PK_TRANSACTION_FLAG_ONLY_TRUSTED = 1 << 1
+PK_EXIT_SUCCESS = 1
+PK_EXIT_CANCELLED = 3
+PK_INFO_BLOCKED = 11
+
+CHECK_TIMEOUT_S = 120
+UPDATE_TIMEOUT_S = 1800
+_CHECKUPDATES = "/usr/bin/checkupdates"
+
+
+@dataclass
+class UpdateInfo:
+    method: str                    # "packagekit", "pacman" or "none"
+    installed: str                 # Elite's installed version
+    update_available: bool | None  # None: couldn't tell
+    available: str | None = None   # the newer version, when known
+    command: str | None = None     # what to run in a terminal instead, when Elite can't do it
+    message: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+class UpdateError(Exception):
+    pass
+
+
+def _os_release() -> dict[str, str]:
+    out = {}
+    for path in ("/etc/os-release", "/usr/lib/os-release"):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                for line in fh:
+                    if "=" in line and not line.startswith("#"):
+                        k, v = line.rstrip("\n").split("=", 1)
+                        out[k] = v.strip().strip('"')
+            break
+        except OSError:
+            continue
+    return out
+
+
+def _family() -> str:
+    osr = _os_release()
+    ids = {osr.get("ID", "")} | set(osr.get("ID_LIKE", "").split())
+    if "arch" in ids:
+        return "arch"
+    if ids & {"fedora", "rhel", "centos"}:
+        return "fedora"
+    if ids & {"debian", "ubuntu"}:
+        return "debian"
+    return "other"
+
+
+def _manual_command(family: str) -> str | None:
+    return {
+        "arch": "sudo pacman -Syu",
+        "fedora": "sudo dnf upgrade --refresh elite",
+        "debian": "sudo apt update && sudo apt install --only-upgrade elite",
+    }.get(family)
+
+
+def _version_from_id(package_id: str) -> str:
+    # "name;version;arch;data"
+    parts = package_id.split(";")
+    return parts[1] if len(parts) > 1 else ""
+
+
+class PackageKit:
+    """Just enough of PackageKit's D-Bus API: GetUpdates and UpdatePackages on fresh transactions."""
+
+    def __init__(self, connection: Gio.DBusConnection | None = None):
+        self._conn = connection
+
+    @property
+    def connection(self) -> Gio.DBusConnection:
+        if self._conn is None:
+            try:
+                self._conn = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            except GLib.Error as e:
+                raise UpdateError(f"no system bus: {e.message}") from e
+        return self._conn
+
+    def _bus_call(self, method: str, params, reply: str):
+        return self.connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                         method, params, GLib.VariantType.new(reply), Gio.DBusCallFlags.NONE,
+                                         5000, None).unpack()[0]
+
+    def available(self) -> bool:
+        """Running, or startable on demand."""
+        try:
+            if self._bus_call("NameHasOwner", GLib.Variant("(s)", (PK_NAME,)), "(b)"):
+                return True
+            return PK_NAME in self._bus_call("ListActivatableNames", None, "(as)")
+        except (GLib.Error, UpdateError):
+            return False
+
+    def _transaction(self, method: str, params: GLib.Variant, timeout_s: int, interactive: bool) -> dict:
+        conn = self.connection
+        try:
+            (tid,) = conn.call_sync(PK_NAME, PK_PATH, PK_IFACE, "CreateTransaction", None,
+                                    GLib.VariantType.new("(o)"), Gio.DBusCallFlags.NONE, 10000, None).unpack()
+        except GLib.Error as e:
+            raise UpdateError(f"PackageKit is not answering: {e.message}") from e
+
+        loop = GLib.MainLoop.new(None, False)
+        result = {"packages": [], "exit": None, "error": None}
+
+        def on_signal(_c, _s, _p, _i, signal, params):
+            v = params.unpack()
+            if signal == "Package":
+                result["packages"].append((v[0], v[1]))
+            elif signal == "ErrorCode":
+                result["error"] = v[1]
+            elif signal == "Finished":
+                result["exit"] = v[0]
+                loop.quit()
+
+        sub = conn.signal_subscribe(PK_NAME, PK_TX_IFACE, None, tid, None, Gio.DBusSignalFlags.NONE, on_signal)
+        timer = GLib.timeout_add_seconds(timeout_s, lambda: (loop.quit(), False)[1])
+        try:
+            hints = ["interactive=true" if interactive else "interactive=false"]
+            conn.call_sync(PK_NAME, tid, PK_TX_IFACE, "SetHints", GLib.Variant("(as)", (hints,)), None,
+                           Gio.DBusCallFlags.NONE, 10000, None)
+            conn.call_sync(PK_NAME, tid, PK_TX_IFACE, method, params, None, Gio.DBusCallFlags.NONE, 10000, None)
+            loop.run()
+        except GLib.Error as e:
+            raise UpdateError(f"PackageKit {method} failed: {e.message}") from e
+        finally:
+            conn.signal_unsubscribe(sub)
+            if result["exit"] is not None:
+                GLib.source_remove(timer)
+        if result["exit"] is None:
+            raise UpdateError(f"PackageKit took longer than {timeout_s} seconds")
+        if result["exit"] != PK_EXIT_SUCCESS:
+            if result["exit"] == PK_EXIT_CANCELLED:
+                raise UpdateError("The update was cancelled.")
+            raise UpdateError(result["error"] or "PackageKit could not finish")
+        return result
+
+    def elite_updates(self) -> list[str]:
+        """Package ids of Elite packages with an update waiting (from the cached repository data)."""
+        res = self._transaction("GetUpdates", GLib.Variant("(t)", (PK_FILTER_NONE,)), CHECK_TIMEOUT_S, False)
+        return [pid for info, pid in res["packages"]
+                if pid.split(";")[0] in PACKAGE_NAMES and info != PK_INFO_BLOCKED]
+
+    def update(self, package_ids: list[str]) -> None:
+        self._transaction("UpdatePackages", GLib.Variant("(tas)", (PK_TRANSACTION_FLAG_ONLY_TRUSTED, package_ids)),
+                          UPDATE_TIMEOUT_S, True)
+
+
+def check(*, packagekit: PackageKit | None = None, family: str | None = None) -> UpdateInfo:
+    fam = family or _family()
+    if fam == "arch":
+        info = UpdateInfo("pacman", __version__, None, command=_manual_command(fam))
+        if os.access(_CHECKUPDATES, os.X_OK):
+            try:
+                res = subprocess.run([_CHECKUPDATES], capture_output=True, text=True, timeout=CHECK_TIMEOUT_S,
+                                     stdin=subprocess.DEVNULL, check=False)
+                # exit 0: updates listed, 2: none, anything else: couldn't check
+                if res.returncode in (0, 2):
+                    newer = [ln.split() for ln in res.stdout.splitlines() if ln.split()[:1] == ["elite"]]
+                    info.update_available = bool(newer)
+                    if newer and len(newer[0]) >= 4:
+                        info.available = newer[0][3].split("-")[0]
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        info.message = _message(info)
+        return info
+    pk = packagekit or PackageKit()
+    if not pk.available():
+        info = UpdateInfo("none", __version__, None, command=_manual_command(fam))
+        info.message = _message(info)
+        return info
+    try:
+        ids = pk.elite_updates()
+    except UpdateError as e:
+        info = UpdateInfo("packagekit", __version__, None, command=_manual_command(fam), message=str(e))
+        return info
+    info = UpdateInfo("packagekit", __version__, bool(ids),
+                      available=_version_from_id(ids[0]).split("-")[0] if ids else None)
+    info.message = _message(info)
+    return info
+
+
+def apply(*, packagekit: PackageKit | None = None, family: str | None = None) -> UpdateInfo:
+    """Install a waiting Elite update through PackageKit. On Arch, only reports the command to run."""
+    fam = family or _family()
+    if fam == "arch":
+        info = check(family=fam)
+        info.message = "On Arch, update Elite with the rest of the system: sudo pacman -Syu"
+        return info
+    pk = packagekit or PackageKit()
+    if not pk.available():
+        info = UpdateInfo("none", __version__, None, command=_manual_command(fam))
+        info.message = f"Run this in a terminal to update Elite: {info.command}" if info.command else \
+            "Update Elite with your system's package manager."
+        return info
+    ids = pk.elite_updates()
+    if not ids:
+        return UpdateInfo("packagekit", __version__, False, message="Elite is up to date.")
+    pk.update(ids)
+    new = _version_from_id(ids[0]).split("-")[0]
+    return UpdateInfo("packagekit", __version__, False, available=new,
+                      message=f"Elite {new} is installed. Log out and back in to finish.")
+
+
+def _message(info: UpdateInfo) -> str:
+    if info.update_available:
+        return f"Elite {info.available} is available." if info.available else "An Elite update is available."
+    if info.update_available is False:
+        return "Elite is up to date."
+    if info.command:
+        return f"Elite updates come with your system updates ({info.command})."
+    return "Elite updates come with your system updates."

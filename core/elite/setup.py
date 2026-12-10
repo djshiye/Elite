@@ -1,0 +1,159 @@
+"""First-login setup: `elite setup`, run by an autostart entry at each login.
+
+Each module is set up once per user. For a module this user hasn't had before, in order:
+  1. defaults the schema override can't express (elite.defaults, from the packaging part): relocatable dconf
+     sections where empty, default settings files where absent;
+  2. its setup_command, if any;
+  3. if enabled_by_default: turn it on (which turns off what it replaces, and starts its service).
+A module the user later turns off stays off: setup never handles a module twice. A step that fails is
+retried at the next login, at most MAX_ATTEMPTS times.
+"""
+
+from __future__ import annotations
+
+import os
+import stat
+import subprocess
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from . import __version__
+from .modules import Manager, ModuleError, _optional_defaults
+from .state import State, now_iso
+
+MAX_ATTEMPTS = 3
+COMMAND_TIMEOUT = 120
+
+
+@dataclass
+class ModuleSetup:
+    module_id: str
+    done: bool = False
+    skipped: bool = False
+    needs_relogin: bool = False
+    messages: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SetupReport:
+    modules: list[ModuleSetup] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return all(not m.errors for m in self.modules)
+
+    @property
+    def needs_relogin(self) -> bool:
+        return any(m.needs_relogin for m in self.modules)
+
+    def to_dict(self) -> dict:
+        return {"ok": self.ok, "needs_relogin": self.needs_relogin, "modules": [asdict(m) for m in self.modules]}
+
+
+def check_command(argv: tuple[str, ...] | list[str], *, require_root_owned: bool = True) -> None:
+    """Refuse anything but an existing, root-owned, not group/world-writable program under /usr."""
+    if not argv:
+        raise ModuleError("empty setup command")
+    prog = argv[0]
+    if not prog.startswith("/usr/") or ".." in prog.split("/"):
+        raise ModuleError(f"setup command {prog!r} is not under /usr")
+    real = os.path.realpath(prog)
+    try:
+        st = os.stat(real)
+    except OSError:
+        raise ModuleError(f"setup command {prog!r} is not installed") from None
+    if not stat.S_ISREG(st.st_mode) or not os.access(real, os.X_OK):
+        raise ModuleError(f"setup command {prog!r} is not a program")
+    if require_root_owned and (st.st_uid != 0 or st.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
+        raise ModuleError(f"setup command {prog!r} is not a protected system file")
+
+
+def _run_command(argv: tuple[str, ...]) -> None:
+    check_command(argv, require_root_owned=os.environ.get("ELITE_DEV") != "1")
+    try:
+        res = subprocess.run(list(argv), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                             timeout=COMMAND_TIMEOUT, check=False)
+    except subprocess.TimeoutExpired:
+        raise ModuleError(f"{argv[0]} took longer than {COMMAND_TIMEOUT} seconds") from None
+    except OSError as e:
+        raise ModuleError(f"{argv[0]} could not run: {e}") from None
+    if res.returncode != 0:
+        tail = (res.stderr or res.stdout).strip().splitlines()[-1:] or [f"exit code {res.returncode}"]
+        raise ModuleError(f"{argv[0]} failed: {tail[0]}")
+
+
+def run_setup(manager: Manager | None = None, *, force: bool = False, only: list[str] | None = None,
+              run_command=_run_command, state_path: Path | None = None) -> SetupReport:
+    """Set up every module this user hasn't had yet (or all of them with force=True)."""
+    mgr = manager or Manager(state_path=state_path)
+    path = state_path or mgr.state_path
+    report = SetupReport()
+    with State.locked(path) as st:
+        todo = []
+        for m in mgr.registry.modules:
+            if only and m.id not in only:
+                continue
+            if not force and m.id in st.set_up:
+                continue
+            if not force and int((st.failed.get(m.id) or {}).get("attempts", 0)) >= MAX_ATTEMPTS:
+                report.modules.append(ModuleSetup(m.id, skipped=True,
+                                                  messages=["Skipped after failing several times; run "
+                                                            f"`elite setup --force --module {m.id}` to retry."]))
+                continue
+            todo.append(m)
+    # The state lock is released here: enable() takes it again for its own records.
+    defaults = _optional_defaults()
+    results: dict[str, ModuleSetup] = {}
+    for m in todo:
+        r = ModuleSetup(m.id)
+        results[m.id] = r
+        report.modules.append(r)
+        try:
+            if defaults is not None:
+                if m.schemas and hasattr(defaults, "apply_relocatable"):
+                    defaults.apply_relocatable(m)
+                if m.default_files and hasattr(defaults, "install_files"):
+                    defaults.install_files(m)
+            if m.setup_command:
+                run_command(m.setup_command)
+            if m.enabled_by_default:
+                res = mgr.enable(m.id)
+                r.needs_relogin = res.needs_relogin
+                r.messages += res.messages
+            r.done = True
+        except (ModuleError, OSError, ValueError) as e:
+            r.errors.append(str(e))
+    with State.locked(path) as st:
+        for mid, r in results.items():
+            if r.done:
+                st.set_up[mid] = {"elite_version": __version__, "at": now_iso()}
+                st.failed.pop(mid, None)
+            else:
+                prev = st.failed.get(mid) or {}
+                st.failed[mid] = {"attempts": int(prev.get("attempts", 0)) + 1, "at": now_iso(),
+                                  "error": r.errors[-1][:300] if r.errors else ""}
+    return report
+
+
+def undo(manager: Manager | None = None, *, state_path: Path | None = None) -> SetupReport:
+    """Turn off every module setup turned on and bring back what they replaced. Settings are kept."""
+    mgr = manager or Manager(state_path=state_path)
+    path = state_path or mgr.state_path
+    report = SetupReport()
+    with State.locked(path) as st:
+        ids = [mid for mid in st.set_up if mid in mgr.registry.ids()]
+    for mid in ids:
+        r = ModuleSetup(mid)
+        report.modules.append(r)
+        try:
+            res = mgr.disable(mid)
+            r.messages += res.messages
+            r.done = True
+        except ModuleError as e:
+            r.errors.append(str(e))
+    with State.locked(path) as st:
+        for r in report.modules:
+            if r.done:
+                st.set_up.pop(r.module_id, None)
+    return report
