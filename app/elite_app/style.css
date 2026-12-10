@@ -55,6 +55,9 @@ label.pill-error { background: alpha(@error_color, 0.16); color: @error_color; }
 .stat-blue { background: alpha(@accent_color, 0.15); color: @accent_color; }
 .stat-purple { background: alpha(#9141ac, 0.15); color: #9141ac; }
 
+.notice-card { padding: 16px 18px; }
+.notice-card label.warning { color: @warning_color; }
+
 .module-card {
   padding: 16px;
   min-height: 96px;

@@ -207,8 +207,9 @@ def restorable(*, state_path: Path | None = None) -> list[dict]:
     return sorted(out, key=lambda e: e.get("at") or "")
 
 
-def _send_notification(summary: str, body: str) -> bool:
-    """A desktop notification from the Elite app. False when nothing could show it.
+def _send_notification(summary: str, body: str, note_id: str = "takeover") -> bool:
+    """A desktop notification from the Elite app. False when nothing could show it. note_id keeps
+    different notes apart (a newer one with the same id replaces the older one).
 
     Sent as the app (org.gtk.Notifications, what GApplication uses), so it stays in the notification
     list after this short-lived command ends, shows Elite's name and icon, and opens the app when
@@ -223,7 +224,7 @@ def _send_notification(summary: str, body: str) -> bool:
             "priority": GLib.Variant("s", "normal")}
     try:
         bus.call_sync("org.gtk.Notifications", "/org/gtk/Notifications", "org.gtk.Notifications",
-                      "AddNotification", GLib.Variant("(ssa{sv})", (APP_ID, "takeover", note)),
+                      "AddNotification", GLib.Variant("(ssa{sv})", (APP_ID, note_id, note)),
                       None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
         return True
     except GLib.Error:

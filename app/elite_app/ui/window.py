@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 from gi.repository import Adw, GLib, GObject, Gtk
 
 from ..backends.updates import Updater
@@ -98,6 +100,7 @@ class EliteWindow(Adw.ApplicationWindow):
         self.listbox.select_row(self.rows["overview"])
         for p in problems[:3]:
             GLib.idle_add(lambda p=p: self.toast(f"Skipped a module: {p}") and False)
+        self._check_login_glass()
 
     # ------------------------------------------------------------- helpers
     @staticmethod
@@ -217,6 +220,51 @@ class EliteWindow(Adw.ApplicationWindow):
             return
         self.toast(f"{module.name} uses Elite's copy from your next login")
         self.refresh_statuses()
+
+    # ------------------------------------------------------------- the glass login screen after the switch (Arch)
+    def _in_background(self, fn, done) -> None:
+        """fn() on a worker thread (it waits on other programs), then done(result) on the UI thread."""
+        def work():
+            try:
+                result = fn()
+            except Exception as err:  # noqa: BLE001 - said in the card, never a crash
+                result = err
+            GLib.idle_add(lambda: done(result) and False)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _check_login_glass(self):
+        fn = getattr(self.shell, "login_glass_pending", None)
+        if fn is not None:
+            self._in_background(fn, lambda r: isinstance(r, dict) and self.overview.login_glass.ask())
+
+    def turn_on_login_glass(self):
+        card = self.overview.login_glass
+        card.busy()
+
+        def done(res):
+            if isinstance(res, Exception):
+                res = {"ok": False, "message": f"Nothing was changed: {res}", "failed": True}
+            if res.get("ok"):
+                card.finished(res["message"])
+            elif res.get("fallback"):
+                try:
+                    self.shell.login_glass_open_fedora_glass()
+                    card.ask("Fedora Glass couldn't do it from here, so it is open now. On its Lock page, click "
+                             "Turn on glass login screen.", warn=True)
+                except Exception:  # noqa: BLE001
+                    card.ask(res["message"], warn=True)
+            else:
+                card.ask(res["message"], warn=bool(res.get("failed")))
+        self._in_background(self.shell.login_glass_turn_on, done)
+
+    def dismiss_login_glass(self):
+        try:
+            self.shell.login_glass_dismiss()
+        except Exception as err:  # noqa: BLE001
+            self.toast(str(err))
+            return
+        self.overview.login_glass.set_visible(False)
+        self.toast("You can turn it on any time in Fedora Glass, on its Lock page.")
 
     def on_settings_changed(self, _module):
         self.overview.refresh()

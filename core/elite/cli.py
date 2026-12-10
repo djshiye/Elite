@@ -283,6 +283,7 @@ def cmd_setup(args) -> int:
             print(st.dim("Log out and back in to finish."))
         if not args.undo:
             _announce_takeover()
+            _announce_login_glass()
     return EXIT_OK if report.ok else EXIT_FAIL
 
 
@@ -295,6 +296,46 @@ def _announce_takeover() -> None:
         takeover.notify(mgr.registry, state_path=mgr.state_path)
     except (OSError, ValueError, RegistryError) as e:
         print(f"elite setup: couldn't check what Elite took over: {e}", file=sys.stderr)
+
+
+def _announce_login_glass() -> None:
+    """At login, once: on Arch, the switch from the fedora-glass package may have turned the glass login
+    screen off (loginglass.py)."""
+    from . import loginglass
+    try:
+        loginglass.notify()
+    except (OSError, ValueError) as e:
+        print(f"elite setup: couldn't check the glass login screen: {e}", file=sys.stderr)
+
+
+def cmd_login_glass(args) -> int:
+    from . import loginglass
+    if args.dismiss:
+        loginglass.dismiss()
+        if args.json:
+            _print_json({"ok": True})
+        else:
+            print("Elite won't remind you about the glass login screen again. Fedora Glass's Lock page can turn "
+                  "it on any time.")
+        return EXIT_OK
+    if args.on:
+        if not args.json:
+            print("Turning on the glass login screen with Fedora Glass. It asks for your password.", flush=True)
+        res = loginglass.turn_on()
+        if args.json:
+            _print_json(res.to_dict())
+        else:
+            print(res.message, file=sys.stdout if res.ok else sys.stderr)
+        return EXIT_OK if res.ok else EXIT_FAIL
+    r = loginglass.pending()
+    if args.json:
+        _print_json(r.to_dict() if r else None)
+    elif r:
+        print(f"The glass login screen is off. {loginglass.WHY}\n"
+              "To turn it back on: elite login-glass --on\nTo stop this reminder: elite login-glass --dismiss")
+    else:
+        print("Nothing to do: Elite has no reminder about the glass login screen.")
+    return EXIT_OK
 
 
 def cmd_update(args) -> int:
@@ -390,6 +431,13 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--use-elite", metavar="module", help="go back to Elite's copy (from the next login)")
     g.add_argument("--seen", action="store_true", help=argparse.SUPPRESS)
     sp.set_defaults(func=cmd_takeover)
+    sp = sub.add_parser("login-glass", parents=[common],
+                        help="on Arch, after the switch from the fedora-glass package: turn the glass login "
+                             "screen back on")
+    g = sp.add_mutually_exclusive_group()
+    g.add_argument("--on", action="store_true", help="turn it on with Fedora Glass (asks for your password)")
+    g.add_argument("--dismiss", action="store_true", help="don't remind me again")
+    sp.set_defaults(func=cmd_login_glass)
     sp = sub.add_parser("setup", parents=[common], help="first-login setup (runs by itself at login)")
     sp.add_argument("--force", action="store_true", help="set modules up again, even ones already done")
     sp.add_argument("--module", action="append", metavar="module", help="only this module (repeatable)")

@@ -107,6 +107,23 @@ class OverviewPage(Adw.NavigationPage):
         hello.append(sub)
         outer.append(hello)
 
+        # Once, on Arch: the switch from the fedora-glass package may have turned the glass login screen off.
+        from .loginglass import LoginGlassCard
+        glass = next((m for m in window.modules if m.id == "fedora-glass"), None)
+        if glass is not None:
+            icon = tile(glass, 44)
+        else:
+            icon = Gtk.Box(valign=Gtk.Align.START)
+            icon.add_css_class("stat-icon")
+            icon.add_css_class("stat-blue")
+            icon.set_size_request(44, 44)
+            img = Gtk.Image.new_from_icon_name("system-lock-screen-symbolic")
+            img.set_hexpand(True)
+            icon.append(img)
+        icon.set_valign(Gtk.Align.START)
+        self.login_glass = LoginGlassCard(window, icon)
+        outer.append(self.login_glass)
+
         stats = Gtk.Box(spacing=12, homogeneous=True)
         self.stat_on = StatCard("emblem-ok-symbolic", "stat-green")
         self.stat_updates = StatCard("software-update-available-symbolic", "stat-blue")

@@ -47,6 +47,7 @@ class DemoShell(GObject.Object):
                    "deja-window", "trayicons"}
         self.own = set(filter(None, os.environ.get("ELITE_DEMO_OWN_COPY", "").split(",")))
         self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") != "1"
+        self._glass_answered = False
         self.versions = {}
 
     def module_status(self, module):
@@ -85,6 +86,39 @@ class DemoShell(GObject.Object):
         GLib.idle_add(lambda: self.emit("changed", module.id) and False)
         return [f"Moved your separate copy of {module.name} to Elite's backup folder. Log out and back in to use "
                 "Elite's."]
+
+    # ELITE_DEMO_LOGIN_GLASS=1: the reminder about the glass login screen after the switch on Arch. Turn On
+    # then works after a moment; =cancel, =fail and =fallback show the other answers.
+    def login_glass_pending(self):
+        if not os.environ.get("ELITE_DEMO_LOGIN_GLASS") or self._glass_answered:
+            return None
+        return {"switched_at": "2026-12-10T17:52:42+0000", "notified": True,
+                "title": "Turn the glass login screen back on?",
+                "why": "If you had it on, switching to Elite turned it off."}
+
+    def login_glass_turn_on(self):
+        import time
+        time.sleep(float(os.environ.get("ELITE_DEMO_LOGIN_GLASS_WAIT", "1.2")))
+        how = os.environ.get("ELITE_DEMO_LOGIN_GLASS")
+        if how == "cancel":
+            return {"ok": False, "state": "off", "message": "Not changed: the password wasn't given.",
+                    "fallback": False, "failed": False}
+        if how == "fail":
+            return {"ok": False, "state": "off", "fallback": False, "failed": True,
+                    "message": "Nothing was changed: it could not be set up, so the normal login screen stays"}
+        if how == "fallback":
+            return {"ok": False, "state": "", "fallback": True, "failed": True,
+                    "message": "Fedora Glass couldn't do it from here. In Fedora Glass, open the Lock page and click "
+                               "Turn on glass login screen."}
+        self._glass_answered = True
+        return {"ok": True, "state": "trial", "fallback": False, "failed": False,
+                "message": "The glass login screen is on trial. Log in once after your next restart and it stays on."}
+
+    def login_glass_dismiss(self):
+        self._glass_answered = True
+
+    def login_glass_open_fedora_glass(self):
+        pass
 
     def set_module(self, module, on):
         (self.on.add if on else self.on.discard)(module.id)

@@ -75,3 +75,53 @@ def test_separate_and_own_copies():
     assert not st.own_copy and "next login" in st.detail
     st = to_status(_ms(shadowed=True, own_copy=True))
     assert st.own_copy and "your own copy" in st.detail
+
+
+def test_login_glass_bridge():
+    from types import SimpleNamespace
+
+    from elite_app.backends.core import CoreShell
+    calls = []
+    lg = SimpleNamespace(
+        pending=lambda state_path=None: calls.append(("pending", state_path)) or SimpleNamespace(to_dict=lambda: {"why": "w"}),
+        turn_on=lambda state_path=None: SimpleNamespace(to_dict=lambda: {"ok": True, "message": "On trial."}),
+        dismiss=lambda state_path=None: calls.append(("dismiss", state_path)),
+        open_fedora_glass=lambda: calls.append("open"))
+    shell = SimpleNamespace(core=SimpleNamespace(loginglass=lg), manager=SimpleNamespace(state_path="/state.json"))
+    assert CoreShell.login_glass_pending(shell) == {"why": "w"}
+    assert CoreShell.login_glass_turn_on(shell) == {"ok": True, "message": "On trial."}
+    CoreShell.login_glass_dismiss(shell)
+    CoreShell.login_glass_open_fedora_glass(shell)
+    assert calls == [("pending", "/state.json"), ("dismiss", "/state.json"), "open"]
+    # A core without the reminder (older): nothing to show.
+    assert CoreShell.login_glass_pending(SimpleNamespace(core=SimpleNamespace(), manager=shell.manager)) is None
+
+
+def test_login_glass_card():
+    from gi.repository import Gtk
+    if not Gtk.init_check():
+        pytest.skip("no display")
+    from types import SimpleNamespace
+
+    from elite_app.ui.loginglass import DONE_TITLE, TITLE, WAITING, LoginGlassCard
+    clicks = []
+    win = SimpleNamespace(dismiss_login_glass=lambda: clicks.append("no"), turn_on_login_glass=lambda: clicks.append("on"))
+    card = LoginGlassCard(win, Gtk.Box())
+    assert not card.get_visible()
+    card.ask()
+    shown = lambda: [b.get_label() or card.on_label.get_label() for b in (card.no, card.turn_on, card.done) if b.get_visible()]  # noqa: E731
+    assert card.get_visible() and card.title.get_label() == TITLE and not card.note.get_visible()
+    assert shown() == ["No Thanks", "Turn On"]
+    card.turn_on.emit("clicked")
+    card.no.emit("clicked")
+    assert clicks == ["on", "no"]
+    card.busy()
+    assert card.note.get_label() == WAITING and not card.turn_on.get_sensitive() and not card.no.get_sensitive()
+    card.ask("Not changed: the password wasn't given.")
+    assert card.turn_on.get_sensitive() and card.note.get_visible() and not card.note.has_css_class("warning")
+    card.ask("Nothing was changed: it could not be set up", warn=True)
+    assert card.note.has_css_class("warning")
+    card.finished("The glass login screen is on trial.")
+    assert card.title.get_label() == DONE_TITLE and shown() == ["Done"] and not card.note.get_visible()
+    card.done.emit("clicked")
+    assert not card.get_visible()

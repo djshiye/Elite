@@ -33,6 +33,10 @@ def import_core():
         import elite.updates  # noqa: F401
     except ImportError:
         return None
+    try:
+        import elite.loginglass  # noqa: F401
+    except ImportError:
+        pass                    # an older core: no reminder about the glass login screen
     return sys.modules["elite"]
 
 
@@ -148,6 +152,22 @@ class CoreShell(GObject.Object):
             return self.manager.remove_user_copy(module.id).messages
         except self.core.modules.ModuleError as err:
             raise RuntimeError(str(err)) from err
+
+    # -- the glass login screen after the switch on Arch (elite.loginglass) -------------------------------
+    # pending and turn_on wait on other programs (the helper, the password prompt): call them off the UI thread.
+    def login_glass_pending(self) -> dict | None:
+        lg = getattr(self.core, "loginglass", None)
+        r = lg.pending(state_path=self.manager.state_path) if lg else None
+        return r.to_dict() if r else None
+
+    def login_glass_turn_on(self) -> dict:
+        return self.core.loginglass.turn_on(state_path=self.manager.state_path).to_dict()
+
+    def login_glass_dismiss(self) -> None:
+        self.core.loginglass.dismiss(state_path=self.manager.state_path)
+
+    def login_glass_open_fedora_glass(self) -> None:
+        self.core.loginglass.open_fedora_glass()
 
 
 class CoreUpdater(GObject.Object):
