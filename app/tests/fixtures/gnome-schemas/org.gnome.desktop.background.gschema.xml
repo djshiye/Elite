@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <enum id="org.gnome.desktop.background.ColorShadingType">
+    <value nick="solid" value="0"/>
+    <value nick="vertical" value="1"/>
+    <value nick="horizontal" value="2"/>
+  </enum>
+  <enum id="org.gnome.desktop.background.BackgroundStyle">
+    <value nick="none" value="0"/>
+    <value nick="wallpaper" value="1"/>
+    <value nick="centered" value="2"/>
+    <value nick="scaled" value="3"/>
+    <value nick="stretched" value="4"/>
+    <value nick="zoom" value="5"/>
+    <value nick="spanned" value="6"/>
+  </enum>
+  <schema id="org.gnome.desktop.background" path="/org/gnome/desktop/background/">
+    <key name="picture-uri" type="s">
+      <default>'file:///usr/share/backgrounds/gnome/adwaita-l.jpg'</default>
+      <summary>Picture URI</summary>
+    </key>
+    <key name="picture-uri-dark" type="s">
+      <default>'file:///usr/share/backgrounds/gnome/adwaita-d.jpg'</default>
+      <summary>Picture URI for dark</summary>
+    </key>
+    <key name="picture-options" enum="org.gnome.desktop.background.BackgroundStyle">
+      <default>'zoom'</default>
+      <summary>Picture options</summary>
+    </key>
+    <key name="primary-color" type="s">
+      <default>'#023c88'</default>
+      <summary>Primary color</summary>
+    </key>
+    <key name="secondary-color" type="s">
+      <default>'#5789ca'</default>
+      <summary>Secondary color</summary>
+    </key>
+    <key name="color-shading-type" enum="org.gnome.desktop.background.ColorShadingType">
+      <default>'solid'</default>
+      <summary>Color shading type</summary>
+    </key>
+  </schema>
+</schemalist>
