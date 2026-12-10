@@ -1,0 +1,44 @@
+# Third-party notices
+
+Elite's own code is licensed under the Apache License 2.0 (see `LICENSE`).
+
+Elite also ships the GNOME Shell extensions below, unmodified, from their
+upstream projects. Each one stays a separate program under its own license,
+and Elite's code never imports theirs: it only talks to them through GNOME
+Shell's D-Bus API and GSettings. Their complete source is in `vendor/<id>/`,
+with each project's own license file. Exactly which upstream commit each copy
+comes from is recorded in `modules/<id>/module.json` (`upstream.ref`) and can
+be re-checked with `python3 tools/vendor.py audit`.
+
+Thank you to the authors and contributors of these projects.
+
+| Extension | Authors | License | Upstream | Pinned at |
+|---|---|---|---|---|
+| Dash to Panel | Jason DeRose (@jderose9), Charles Gagnon (@charlesg99) and contributors | GPL-2.0-or-later (`vendor/dash-to-panel/COPYING`) | https://github.com/home-sweet-gnome/dash-to-panel | v74 |
+| Just Perfection | Javad Rahmatzadeh (@jrahmatzadeh) and contributors | GPL-3.0-only (`vendor/just-perfection/LICENSE`) | https://gitlab.gnome.org/jrahmatzadeh/just-perfection | 38.0 |
+| Extension List | tuberry (@tuberry) | GPL-3.0-or-later (`vendor/extension-list/<major>/LICENSE.md`); translations and docs CC-BY-SA-4.0 per upstream `REUSE.toml` | https://github.com/tuberry/extension-list | 50.2 (GNOME 50), 51.1 (GNOME 51) |
+| Deja Window | ihpled (@ihpled) and contributors | GPL-3.0 (`vendor/deja-window/LICENSE`) | https://github.com/ihpled/deja-window | commit e21a9b7 |
+
+Upstream credits carried along with the code:
+
+- Dash to Panel builds on Dash to Dock (micheleg), ZorinOS Taskbar, Frippery
+  Move Clock by R M Yorston, gnome-shell-extension-bottompanel (Thoma5) and
+  StatusAreaHorizontalSpacing; its full contributor list is in
+  `vendor/dash-to-panel/README.md`. `src/desktopIconsIntegration.js` carries
+  its own permissive notice.
+- Extension List bundles gnome-shell-sass (`vendor/extension-list/*/res/style/gnome-shell-sass/COPYING`)
+  and credits gnome-shell-extension-extensions (petres) for the idea.
+
+What Elite leaves out of the vendored copies: git and CI metadata, nested
+`.gitignore` files, generated binaries that the build recreates
+(`gschemas.compiled`, `*.gresource`, `*.mo`), Dash to Panel's design and
+screenshot media under `media/` (except the logo SVG the extension uses), and
+Deja Window's store-listing logo `src/icons/deja-window.png`. None of these
+are needed to build or run the extensions.
+
+## Written offer / where to get the source
+
+Every Elite package is built from this repository. The corresponding source
+for each extension above is the matching `vendor/<id>/` directory at the
+release tag the package was built from, and the upstream project at the
+commit recorded in `modules/<id>/module.json`.
