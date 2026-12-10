@@ -49,6 +49,9 @@ Elite turns these off while the module is on (`replaces` in module.json):
 - Fedora Glass replaces Blur my Shell (`blur-my-shell@aunetx`). Both draw blur behind the
   panel and popups.
 
+- Clipperino replaces Clipboard Indicator (`clipboard-indicator@tudmotu.com`). Both want
+  Super+Shift+V and both record the clipboard.
+
 ## Known interactions
 
 - Fedora Glass styles Dash to Panel, Spawn, Tray Icons and Wheelguard's popups, and quiets

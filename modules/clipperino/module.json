@@ -41,5 +41,7 @@
   "settings_ui": "extension-prefs",
   "defaults": {},
   "enabled_by_default": true,
-  "replaces": []
+  "replaces": [
+    "clipboard-indicator@tudmotu.com"
+  ]
 }
