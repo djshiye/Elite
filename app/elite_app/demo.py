@@ -71,6 +71,12 @@ class DemoUpdater(GObject.Object):
         self.check()
 
     def _done(self):
+        if os.environ.get("ELITE_DEMO_UPDATES") == "arch":
+            r = Report(bundle=UpdateInfo("elite", "1.0.0", ""), command="sudo pacman -Syu", unknown=True,
+                       message="Elite updates come with your system updates (sudo pacman -Syu).")
+            self.report, self.checked_at, self.busy = r, GLib.DateTime.new_now_local(), False
+            self.emit("finished", "check", "")
+            return False
         r = Report(bundle=UpdateInfo("elite", "1.0.0", "1.1.0"))
         r.modules = {
             "spawn": UpdateInfo("spawn", "1.8.0", "1.9.0", "Faster search and a new compact layout"),

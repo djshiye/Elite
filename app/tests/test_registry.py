@@ -74,3 +74,17 @@ def test_integration_branch_manifests_parse():
     m = parse_manifest(fg, "t")
     assert [t.target for t in m.toggles] == ["liquid-glass@djshiye.github.io", "liquid-glass-watch.service"]
     assert m.settings.backend == "json" and m.desktop_id == "io.github.djshiye.LiquidGlass.desktop"
+
+
+def test_install_layout(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("app_install", HERE.parent / "install.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    files = mod.install(tmp_path, "/usr")
+    root = tmp_path / "usr"
+    assert (root / "share/elite/app/elite_app/application.py").is_file()
+    assert (root / "share/elite/app/elite_app/data/presentation.json").is_file()
+    assert (root / "share/applications/io.github.djshiye.Elite.desktop").is_file()
+    assert (root / "bin/elite-app").stat().st_mode & 0o111
+    assert not any("__pycache__" in str(f) or "/tests/" in str(f) for f in files)

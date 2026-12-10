@@ -66,14 +66,16 @@ class UpdatesPage(Adw.NavigationPage):
         hero = Adw.PreferencesGroup()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=12, margin_bottom=6)
         icon = Gtk.Image.new_from_icon_name(
-            "software-update-available-symbolic" if r.has_update else "emblem-ok-symbolic")
+            "software-update-available-symbolic" if r.has_update else
+            ("dialog-question-symbolic" if r.unknown else "emblem-ok-symbolic"))
         icon.set_pixel_size(64)
         icon.add_css_class("update-hero-icon")
-        icon.add_css_class("accent" if r.has_update else "success")
-        title = Gtk.Label(label="An update is ready" if r.has_update else "Elite is up to date")
+        icon.add_css_class("accent" if r.has_update else ("dim-label" if r.unknown else "success"))
+        title = Gtk.Label(label="An update is ready" if r.has_update else
+                          ("Updates come with your system" if r.unknown else "Elite is up to date"))
         title.add_css_class("title-1")
         when = up.checked_at.format("%H:%M") if up.checked_at else ""
-        if r.has_update and r.bundle.available:
+        if r.has_update and r.bundle.available and r.bundle.available != "?":
             line = f"Elite {r.bundle.installed} → {r.bundle.available}"
         else:
             line = f"Elite {r.bundle.installed}" if r.bundle.installed else ""
@@ -82,7 +84,11 @@ class UpdatesPage(Adw.NavigationPage):
         box.append(icon)
         box.append(title)
         box.append(sub)
-        if r.has_update:
+        if r.unknown and r.message:
+            msg = Gtk.Label(label=r.message, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=60)
+            msg.add_css_class("dim-label")
+            box.append(msg)
+        if r.has_update or (r.unknown and r.command):
             if r.command:
                 cmd_box = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER, margin_top=12)
                 lbl = Gtk.Label(label=r.command, selectable=True)

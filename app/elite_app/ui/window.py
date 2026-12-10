@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, GLib, GObject, Gtk
 
 from ..backends.updates import Updater
 from .module_page import ModulePage
@@ -85,6 +85,8 @@ class EliteWindow(Adw.ApplicationWindow):
         self.add_breakpoint(bp)
 
         shell.connect("changed", lambda *_: self.refresh_statuses())
+        if GObject.signal_lookup("message", type(shell)):
+            shell.connect("message", lambda _s, msg: self.toast(msg))
         updater.connect("finished", self._on_update_finished)
         self.refresh_statuses()
         self.listbox.select_row(self.rows["overview"])
@@ -185,7 +187,8 @@ class EliteWindow(Adw.ApplicationWindow):
         if error:
             self.toast(error)
         elif action == "install":
-            self.toast("Elite is updated. Log out and back in to load the new versions.")
+            r = self.updater.report
+            self.toast(r.message if r and r.message else "Elite is updated. Log out and back in to load the new versions.")
         r = self.updater.report
         n = (max(len(r.pending), 1) if r and r.has_update else 0)
         self.update_badge.set_label(str(n))

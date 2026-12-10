@@ -1,0 +1,172 @@
+"""The bridge to Elite's core library (``elite``), the one place that drives modules.
+
+Installed, the library lives in ``/usr/share/elite/lib``; in a checkout it is ``core/``.
+When it can be imported, the app uses it for the module list, on/off (which also turns
+off the extensions a module replaces, and keeps the undo record), opening a module's
+own settings, and updates. The app's own backends (``shell.py``, ``updates.py``) are
+only the fallback for running the app without the library.
+"""
+
+from __future__ import annotations
+
+import sys
+import threading
+from pathlib import Path
+
+from gi.repository import GLib, GObject
+
+from .shell import Status
+from .updates import Report, UpdateInfo
+
+LIB_DIRS = (Path("/usr/share/elite/lib"), Path(__file__).resolve().parents[3] / "core")
+
+
+def import_core():
+    """The ``elite`` package, or None when it isn't installed."""
+    for d in LIB_DIRS:
+        if (d / "elite" / "modules.py").is_file() and str(d) not in sys.path:
+            sys.path.insert(0, str(d))
+    try:
+        import elite.modules  # noqa: F401
+        import elite.registry  # noqa: F401
+        import elite.updates  # noqa: F401
+    except ImportError:
+        return None
+    return sys.modules["elite"]
+
+
+def load_modules_from_core(core):
+    """The registry through the library, turned into the app's Module objects."""
+    from ..registry import ManifestError, load_presentation, parse_manifest
+    try:
+        reg = core.registry.load()
+    except core.registry.RegistryError as err:
+        details = getattr(err, "problems", None) or []
+        return None, [str(err), *map(str, details[:3])]
+    pres, mods, problems = load_presentation(), [], []
+    for m in reg.modules:
+        try:
+            mods.append(parse_manifest(m.to_dict(), m.id, pres))
+        except ManifestError as err:
+            problems.append(str(err))
+    mods.sort(key=lambda m: (m.order, m.name.lower()))
+    return (reg, mods), problems
+
+
+_STATES = {
+    "active": "on", "inactive": "off", "error": "error", "out-of-date": "outdated",
+    "waiting-for-login": "needs-relogin", "not-installed": "not-installed", "unknown": "unknown",
+}
+
+
+def to_status(ms) -> Status:
+    state = _STATES.get(ms.state) or ("on" if ms.enabled else "off")   # starting / stopping
+    st = Status(on=bool(ms.enabled), installed=bool(ms.installed), state=state,
+                version=ms.loaded_version or ms.disk_version or ms.version or "")
+    if ms.state == "error":
+        st.detail = ms.error or "It stopped with an error."
+    elif ms.state == "out-of-date":
+        st.detail = "This version doesn't support your GNOME version yet. Update Elite to turn it on."
+    elif ms.state == "waiting-for-login" or ms.needs_relogin:
+        st.detail = "Log out and back in to finish loading it."
+        if ms.state == "active":
+            st.state = "on"
+    elif ms.state == "not-installed":
+        st.detail = "Not installed. Reinstall Elite to get it back."
+    if ms.shadowed:
+        st.detail = (f"A copy in your home folder is used instead of Elite's ({ms.shadow_path}). "
+                     "Remove it to use the version Elite ships.")
+    if ms.clashing:
+        st.detail = "Another extension that does the same job is also on: " + ", ".join(ms.clashing) + "."
+    if not ms.can_change:
+        st.detail = st.detail or "Your system's settings lock this extension, so it can't be changed here."
+    return st
+
+
+class CoreShell(GObject.Object):
+    """The app's shell backend, backed by ``elite.modules.Manager``."""
+
+    __gsignals__ = {
+        "changed": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
+        "message": (GObject.SignalFlags.RUN_FIRST, None, (str,)),   # sentences to show as toasts
+    }
+
+    def __init__(self, core, registry):
+        super().__init__()
+        self.core = core
+        self.manager = core.modules.Manager(registry)
+        self._watch = self.manager.watch(lambda mid: self.emit("changed", mid or ""))
+        self._cache: dict[str, Status] = {}
+
+    def module_status(self, module) -> Status:
+        try:
+            return to_status(self.manager.status(module.id))
+        except self.core.modules.ModuleError as err:
+            return Status(installed=False, state="unknown", detail=str(err))
+
+    def set_module(self, module, on: bool) -> None:
+        try:
+            res = (self.manager.enable if on else self.manager.disable)(module.id)
+        except self.core.modules.ModuleError as err:
+            raise RuntimeError(str(err)) from err
+        for msg in res.messages:
+            self.emit("message", msg)
+
+    def open_module_settings(self, module) -> None:
+        try:
+            self.manager.open_settings(module.id)
+        except self.core.modules.ModuleError as err:
+            raise RuntimeError(str(err)) from err
+
+
+class CoreUpdater(GObject.Object):
+    """Updates through ``elite.updates`` (PackageKit, or the pacman command on Arch), off the UI thread."""
+
+    __gsignals__ = {"finished": (GObject.SignalFlags.RUN_FIRST, None, (str, str))}
+    busy = GObject.Property(type=bool, default=False)
+    available = True
+
+    def __init__(self, core):
+        super().__init__()
+        self.core = core
+        self.report: Report | None = None
+        self.checked_at = None
+
+    def check(self):
+        self._run("check", self.core.updates.check)
+
+    def install(self):
+        self._run("install", self.core.updates.apply)
+
+    def _run(self, action, fn):
+        if self.busy:
+            return
+        self.busy = True
+
+        def work():
+            try:
+                info, err = fn(), ""
+            except Exception as e:  # noqa: BLE001 - any failure is shown, never crashes the window
+                info, err = None, str(e) or "The update stopped with an error."
+            GLib.idle_add(self._done, action, info, err)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _done(self, action, info, err):
+        self.busy = False
+        if info is not None:
+            self.report = report_from_core(info)
+            self.checked_at = GLib.DateTime.new_now_local()
+            if action == "install" and info.message:
+                err = "" if info.update_available is False and "installed" in info.message else err
+        self.emit("finished", action, err)
+        return False
+
+
+def report_from_core(info) -> Report:
+    r = Report(bundle=UpdateInfo("elite", info.installed or "",
+                                 (info.available or "?") if info.update_available else ""))
+    r.command = info.command or ""
+    r.message = info.message or ""
+    r.unknown = info.update_available is None
+    return r

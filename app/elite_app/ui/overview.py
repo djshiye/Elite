@@ -155,6 +155,9 @@ class OverviewPage(Adw.NavigationPage):
             self.banner.set_revealed(False)
         elif up.report is None:
             self.stat_updates.set("…", "checking for updates")
+        elif up.report.unknown and not up.report.has_update:
+            self.stat_updates.set("System", "updates come with your system updates")
+            self.banner.set_revealed(False)
         elif up.report.has_update:
             n = max(len(up.report.pending), 1)
             self.stat_updates.set(str(n), "update ready" if n == 1 else "updates ready")

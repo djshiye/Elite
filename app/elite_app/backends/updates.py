@@ -41,6 +41,8 @@ class Report:
     bundle: UpdateInfo = field(default_factory=lambda: UpdateInfo("elite"))
     modules: dict[str, UpdateInfo] = field(default_factory=dict)
     command: str = ""
+    message: str = ""          # a sentence from the core library, when it gives one
+    unknown: bool = False      # it couldn't tell whether an update is waiting
 
     @property
     def pending(self) -> list[UpdateInfo]:

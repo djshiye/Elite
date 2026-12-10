@@ -52,11 +52,9 @@ class EliteApplication(Adw.Application):
                 from .demo import DemoShell, DemoUpdater, prepare
                 prepare()
                 shell, updater = DemoShell(), DemoUpdater()
+                modules, problems = load_modules()
             else:
-                from .backends.shell import ShellBackend
-                from .backends.updates import Updater
-                shell, updater = ShellBackend(), Updater()
-            modules, problems = load_modules()
+                shell, updater, modules, problems = _real_backends()
             self.window = EliteWindow(self, modules, shell, updater, problems)
             if not modules:
                 self.window.toast("No Elite modules were found. Reinstall Elite to bring them back.")
@@ -77,6 +75,21 @@ class EliteApplication(Adw.Application):
             comments="Your GNOME desktop setup, in one app: Fedora Glass, Dash to Panel, Just Perfection, "
                      "Spawn, Clipperino, Wheelguard, Extension List, Deja Window and Tray Icons.")
         about.present(self.window)
+
+
+def _real_backends():
+    """The core library when it is installed; the app's own backends otherwise."""
+    from .backends.core import CoreShell, CoreUpdater, import_core, load_modules_from_core
+    core = import_core()
+    if core is not None:
+        loaded, problems = load_modules_from_core(core)
+        if loaded is not None:
+            reg, modules = loaded
+            return CoreShell(core, reg), CoreUpdater(core), modules, problems
+    from .backends.shell import ShellBackend
+    from .backends.updates import Updater
+    modules, problems = load_modules()
+    return ShellBackend(), Updater(), modules, problems
 
 
 def main(argv=None) -> int:

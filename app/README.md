@@ -23,12 +23,13 @@ settings window, `gsettings`, the module's app) show up here right away too.
 
 | Piece | Where |
 |---|---|
+| Core library | When `elite` (from `/usr/share/elite/lib`, or `core/` in a checkout) can be imported, the module list, on/off, opening a module's own settings and updates all go through it (`backends/core.py`). The rows below are the fallback without it. |
 | Which modules exist | the harness's manifests: `/usr/share/elite/registry.json`, or `modules/<id>/module.json` in a checkout (see `elite_app/registry.py`) |
 | On and off | GNOME Shell's own `org.gnome.Shell.Extensions` D-Bus service, falling back to the `enabled-extensions` / `disabled-extensions` keys; user services with `systemctl --user` (`backends/shell.py`) |
 | Extension settings | the extension's GSettings schema, read live, so every key keeps its real type, range and choices. Elite's defaults are schema overrides, so "changed" means "has a user value" and Reset brings back the Elite default (`backends/store.py`) |
 | Fedora Glass and Wheelguard settings | their JSON config files, written atomically, keeping keys the app doesn't know, under Fedora Glass's own lock; Fedora Glass is re-applied after a change |
 | Look of each module (colour, icon, grouping, hidden internal keys) | `elite_app/data/presentation.json` |
-| Updates | `elite update --check --json` and `elite update --json` (`backends/updates.py`) |
+| Updates | `elite.updates.check()` / `apply()` in the background (PackageKit; on Arch, the pacman command); without the library, `elite update --check --json` (`backends/updates.py`) |
 
 The app never downloads or runs anything on its own: no shell, no free-form commands
 from manifests, and file paths in its own config must stay inside the home folder.
@@ -48,6 +49,8 @@ ELITE_DEMO=1 ELITE_SCHEMA_DIR=<folder with compiled extension schemas> ./elite-a
 ```
 
 ## Install layout (for packaging)
+
+`python3 app/install.py DESTDIR [PREFIX]` (or `install(destdir, prefix)` from `tools/install.py`) puts these in place:
 
 | From | To |
 |---|---|

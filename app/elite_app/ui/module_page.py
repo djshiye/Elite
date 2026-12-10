@@ -234,7 +234,9 @@ class ModulePage(Adw.NavigationPage):
     def _open_prefs(self, *_):
         m = self.module
         try:
-            if m.has_extension_prefs:
+            if hasattr(self.shell, "open_module_settings"):
+                self.shell.open_module_settings(m)
+            elif m.has_extension_prefs:
                 self.shell.open_prefs(m.uuid)
             elif m.desktop_id:
                 info = Gio.DesktopAppInfo.new(m.desktop_id)
