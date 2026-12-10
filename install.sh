@@ -71,17 +71,17 @@ if [ "${1:-}" = --from-source ]; then
     say "Building Elite for GNOME $shell_major…"
     case "$family" in
         fedora)
-            sudo dnf install -y rpm-build python3 glib2 glib2-devel gettext meson sassc git
+            sudo dnf install -y rpm-build python3 glib2 glib2-devel gettext meson ninja-build sassc git gnome-shell hicolor-icon-theme polkit systemd
             ver="$(sh packaging/version.sh)"
             git archive --format=tar.gz --prefix="elite-$ver/" -o "$work/elite-$ver.tar.gz" HEAD
             rpmbuild -bb --define "_topdir $work/rpm" --define "_sourcedir $work" \
                 --define "shell_major $shell_major" packaging/elite.spec >/dev/null
             pkg="$(ls "$work"/rpm/RPMS/noarch/elite-*.rpm)" ;;
         debian)
-            sudo apt-get install -y dpkg-dev python3 libglib2.0-bin libglib2.0-dev-bin gettext meson sassc
+            sudo apt-get install -y dpkg-dev python3 libglib2.0-bin libglib2.0-dev-bin gettext meson ninja-build sassc
             pkg="$(sh packaging/deb/build-deb.sh "$work" "$shell_major")" ;;
         arch)
-            sudo pacman -S --needed base-devel python glib2 glib2-devel gettext meson sassc git
+            sudo pacman -S --needed base-devel python glib2 glib2-devel gettext meson ninja sassc git
             pkg="$(sh packaging/arch/build-pkg.sh "$work" "$shell_major")" ;;
     esac
     say "Installing…"

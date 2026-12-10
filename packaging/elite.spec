@@ -33,6 +33,11 @@ BuildRequires:  glib2-devel
 BuildRequires:  gettext
 BuildRequires:  meson >= 1.10
 BuildRequires:  sassc
+BuildRequires:  ninja-build
+# owners of the shared folders the file list below must not claim
+BuildRequires:  hicolor-icon-theme
+BuildRequires:  polkit
+BuildRequires:  systemd
 
 # No upper bound on GNOME: it would hold back a Fedora upgrade. A new GNOME major gets a
 # rebuild (Extension List), and `elite` warns about an extension built for an older one.
@@ -80,13 +85,18 @@ install -d %{buildroot}%{_docdir}/%{name} %{buildroot}%{_licensedir}/%{name}
 install -pm644 README.md docs/INSTALL.md %{buildroot}%{_docdir}/%{name}/
 install -pm644 LICENSE %{buildroot}%{_licensedir}/%{name}/
 # The file list: every file the tree holds (what the app and service modules add varies with
-# them), plus the folders that are Elite's own. Docs, licence and the autostart file are
-# listed by hand in %%files.
+# them), plus the folders that are Elite's own. Docs and licence are listed by hand in %%files.
 (cd %{buildroot}
- find . \( -type f -o -type l \) ! -path './etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop' ! -path '.%{_docdir}/*' ! -path '.%{_licensedir}/*' \
+ find . \( -type f -o -type l \) ! -path './etc/*' ! -path '.%{_docdir}/*' ! -path '.%{_licensedir}/*' \
      | sed -e 's|^\.||' -e 's|.*|"&"|'
- find .%{_datadir}/elite .%{_datadir}/gnome-shell/extensions/* -type d | sed -e 's|^\.||' -e 's|.*|%%dir "&"|'
- if [ -d .%{_prefix}/lib/elite ]; then find .%{_prefix}/lib/elite -type d | sed -e 's|^\.||' -e 's|.*|%%dir "&"|'; fi
+ # Files in /etc are configuration: your edits survive an upgrade.
+ find ./etc \( -type f -o -type l \) | sed -e 's|^\.||' -e 's|.*|%%config(noreplace) "&"|'
+ # Folders: Elite owns every folder it adds that no installed package owns already
+ # (BuildRequires below pull in the usual owners: filesystem, glib2, gnome-shell, hicolor,
+ # polkit, systemd), so removing Elite leaves nothing behind.
+ find . -mindepth 1 -type d | sed 's|^\.||' | while read -r d; do
+     rpm -qf "$d" >/dev/null 2>&1 || printf '%%%%dir "%%s"\n' "$d"
+ done
 ) > elite.files
 
 %check
@@ -118,7 +128,6 @@ fi
 %files -f elite.files
 %license %{_licensedir}/%{name}
 %doc %{_docdir}/%{name}
-%config(noreplace) %{_sysconfdir}/xdg/autostart/io.github.djshiye.Elite.Setup.desktop
 
 %changelog
 * Thu Dec 10 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.0-1

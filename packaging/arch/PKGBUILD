@@ -13,7 +13,7 @@ license=('Apache-2.0' 'GPL-2.0-or-later' 'GPL-3.0-or-later' 'MIT')
 depends=('gnome-shell>=@SHELL@' 'glib2' 'dconf' 'python' 'python-gobject' 'gtk4' 'libadwaita'
          'gnome-shell-extensions' 'pyside6' 'qt6-declarative' 'glib2-devel' 'polkit' 'util-linux' 'dbus'
          'python-evdev' 'hicolor-icon-theme')
-makedepends=('python' 'glib2' 'glib2-devel' 'gettext' 'meson' 'sassc')
+makedepends=('python' 'glib2' 'glib2-devel' 'gettext' 'meson' 'ninja' 'sassc')
 optdepends=('kvantum: Fedora Glass for Qt Widgets apps'
             'adw-gtk-theme: Fedora Glass for every GTK 3 detail')
 backup=('etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop')

@@ -68,7 +68,7 @@ for manifest in modules/*/module.json; do
     fi
     # System files (programs, desktop files, icons, polkit, udev, units); a no-op for modules
     # that have none.
-    python3 -I tools/vendor.py install "$id" --destdir "$dest"
+    python3 -I tools/vendor.py install "$id" --destdir "$dest" --prefix /usr --shell "$shell_major"
 done
 find "$ext_root" -type d -exec chmod 755 {} +
 find "$ext_root" -type f -exec chmod 644 {} +
