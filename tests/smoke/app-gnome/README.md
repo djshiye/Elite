@@ -1,7 +1,7 @@
 # Elite in a real GNOME Shell
 
 The installed Elite app runs in a real GNOME Shell on Wayland, headless, and is driven the way a person
-would use it. CI runs it on every system Elite packages for: Fedora 44 and 45, Ubuntu 26.04 and 26.10,
+would use it. CI runs it on every system Elite packages for: Fedora 45 and 44, Ubuntu 26.04 and 26.10,
 and Arch.
 
     tests/smoke/app-gnome/run.sh [setup glass main frames warm hidpi plain]

@@ -71,7 +71,8 @@ jobs:
         run: |
           set -eu
           mkdir out
-          cp in/fedora/*.rpm out/elite-fedora-44.noarch.rpm
+          cp in/fedora-45/*.rpm out/elite-fedora-45.noarch.rpm
+          cp in/fedora-44/*.rpm out/elite-fedora-44.noarch.rpm
           cp in/ubuntu/*.deb out/elite-ubuntu-26.04_all.deb
           cp in/arch/*.pkg.tar.zst out/elite-arch-any.pkg.tar.zst
           (cd out && sha256sum * > SHA256SUMS)
