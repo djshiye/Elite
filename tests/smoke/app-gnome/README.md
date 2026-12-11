@@ -28,7 +28,7 @@ means the same on every distribution and on a slow CI runner as on a fast one. M
 - The bare window's took 0.20 to 0.38 s.
 - Elite's own share was 0.32 to 0.67 s, and 0.60 to 0.74 s on a busier bench.
 
-The 0.9 s bound is about a fifth above the slowest share measured.
+The 0.9 s bound is about a fifth above the bench's slowest share (0.74 s) and a third above CI's (0.67 s).
 
 ## When a part fails
 

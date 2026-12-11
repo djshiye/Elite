@@ -52,7 +52,7 @@ REST_S, HOLD_S, CHANGE_S = 0.15, 0.06, 0.5
 # runner as on a fast one; and 1.5 s at most in all, so a slow system can't hide a slow start. Measured
 # 2026-12-11 on five systems, three CI runs each: Elite 0.56 to 1.05 s, the bare window 0.20 to 0.38 s,
 # Elite's own share 0.32 to 0.67 s (the slowest runner was the slowest for both); on a busier
-# bench, 0.60 to 0.74 s. The bound leaves a fifth over the slowest seen.
+# bench, 0.60 to 0.74 s. The bound is a fifth over the bench's slowest (0.74 s), a third over CI's (0.67 s).
 OWN_FIRST_FRAME_S, FIRST_FRAME_MAX_S = 0.9, 1.5
 CARD = [1180, 700]                 # the card at most (native/window.py): a 1920 x 1200 screen has room
 # Elite's own share: the app's memory less a bare Qt Quick window's on the same system (bare.py), so
