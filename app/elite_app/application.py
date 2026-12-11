@@ -322,6 +322,8 @@ def _test_hooks(opts, win, card, shell, quiet=None):
 
     from PySide6.QtCore import Qt, QTimer
     faulthandler.enable()           # a crash under a test prints where it happened
+    import signal
+    faulthandler.register(signal.SIGUSR1, all_threads=True)   # and SIGUSR1 prints where every thread is now
     quit_after = opts.get("quit-after", "")
     if quit_after.isdigit():
         QTimer.singleShot(int(quit_after), win.close)

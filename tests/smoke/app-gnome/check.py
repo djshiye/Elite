@@ -19,6 +19,7 @@ virtual pointer and keyboard. Prints one line per check, then a JSON summary; ex
 import json
 import os
 import re
+import signal
 import statistics
 import subprocess
 import sys
@@ -871,6 +872,47 @@ def part_plain():
     check(not noise, "the app printed no warnings without the private calls", noise[:20] or None)
 
 
+def _threads(pid):
+    """Each thread of a process: its name, state (R running, S sleeping, D waiting on the kernel) and the
+    kernel function it waits in."""
+    out = []
+    for tid in sorted(os.listdir(f"/proc/{pid}/task"), key=int):
+        try:
+            with open(f"/proc/{pid}/task/{tid}/stat", encoding="ascii", errors="replace") as fh:
+                stat = fh.read()
+            with open(f"/proc/{pid}/task/{tid}/wchan", encoding="ascii", errors="replace") as fh:
+                wchan = fh.read().strip()
+        except OSError:
+            continue
+        name, rest = stat[stat.index("(") + 1:stat.rindex(")")], stat[stat.rindex(")") + 2:].split()
+        out.append(f"{name}:{rest[0]}:{wchan or '-'}")
+    return out
+
+
+def where_stuck():
+    """After a failure: what GNOME Shell's and each running app's threads were doing, and the app's Python
+    stacks (it prints them on SIGUSR1 under the test hooks), so a hang says whose it was."""
+    me = os.getuid()
+    for pid in (p for p in os.listdir("/proc") if p.isdigit()):
+        try:
+            with open(f"/proc/{pid}/comm", encoding="ascii") as fh:
+                comm = fh.read().strip()
+            if comm == "gnome-shell" and os.stat(f"/proc/{pid}").st_uid == me:
+                note("gnome-shell's threads (name:state:waiting in)", _threads(pid))
+        except OSError:
+            continue
+    for app in launched:
+        if app.proc.poll() is None:
+            note(f"{os.path.basename(app.log)}: the app's threads (name:state:waiting in)", _threads(app.pid))
+            before = os.path.getsize(app.log)
+            os.kill(app.pid, signal.SIGUSR1)
+            time.sleep(1.0)
+            with open(app.log, encoding="utf-8", errors="replace") as fh:
+                fh.seek(before)
+                stacks = "".join(ln for ln in fh if not TIMING_LINE.match(ln.rstrip("\n")))
+            note(f"{os.path.basename(app.log)}: the app's Python stacks", stacks[-4000:])
+
+
 def main():
     wait_for_shell()
     try:
@@ -879,6 +921,8 @@ def main():
     except Exception as err:   # a check that could not run is a failure, with what stopped it
         check(False, f"{PART}: the checks ran to the end", repr(err))
     failed = [r["check"] for r in results if r.get("ok") is False]
+    if failed:
+        where_stuck()
     for app in launched:               # an app that ended by itself, not by stop(): how, and its last words
         rc = app.proc.poll()
         if failed and rc not in (None, 0, -15):

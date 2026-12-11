@@ -19,6 +19,13 @@ export WAYLAND_DISPLAY=wayland-0
 dbus-update-activation-environment WAYLAND_DISPLAY
 /usr/bin/python3 -I "$(dirname "$0")/check.py" "$1"
 RC=$?
+# A Shell that doesn't end within 10 s is killed, so a stuck session fails the part instead of the job's time.
 kill $SHELL_PID 2>/dev/null
+for _ in $(seq 1 40); do kill -0 $SHELL_PID 2>/dev/null || break; sleep 0.25; done
+if kill -0 $SHELL_PID 2>/dev/null; then
+  echo "GNOME Shell did not end 10 s after SIGTERM: killed"
+  kill -9 $SHELL_PID 2>/dev/null
+  RC=1
+fi
 wait $SHELL_PID 2>/dev/null
 exit $RC
