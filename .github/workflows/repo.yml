@@ -29,12 +29,24 @@ env:
 
 jobs:
   # Before anything is published, apt and pacman themselves must accept the signed Ubuntu and
-  # Arch repositories, trusting only the key on main.
+  # Arch repositories, trusting only the key on main. Ubuntu has one repository per GNOME
+  # version, each checked on its own Ubuntu: apt/ (GNOME 50) and apt/gnome51/ (GNOME 51).
   apt:
     if: github.repository == 'djshiye/Elite' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db  # pinned; bump on purpose
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release: "26.04"
+            image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db  # pinned; bump on purpose
+            dir: apt/
+          - release: "26.10"
+            image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd  # pinned; bump on purpose
+            dir: apt/gnome51/
+    name: apt ${{ matrix.release }}
+    container: ${{ matrix.image }}
     permissions:
       contents: read
     steps:
@@ -45,6 +57,7 @@ jobs:
       - name: apt accepts the signed repository
         env:
           TAG: ${{ github.event.inputs.tag }}
+          DIR: ${{ matrix.dir }}
         run: |
           case "$TAG" in v[0-9]*) ;; *) echo "not a release tag: $TAG"; exit 1 ;; esac
           apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null
@@ -53,7 +66,7 @@ jobs:
           chmod -R a+rX /srv/site   # the signer packs owner-only files; apt reads them as _apt
           install -Dm644 packaging/RPM-GPG-KEY-elite /usr/share/keyrings/elite.asc
           # The same source and pin the package installs, pointed at the files from the bundle.
-          sed 's|https://djshiye.github.io/Elite/apt/|file:///srv/site/apt/|' packaging/deb/elite.sources > /etc/apt/sources.list.d/elite.sources
+          sed "s|https://djshiye.github.io/Elite/apt/|file:///srv/site/$DIR|" packaging/deb/elite.sources > /etc/apt/sources.list.d/elite.sources
           install -Dm644 packaging/deb/elite.pref /etc/apt/preferences.d/elite.pref
           apt-get update -o APT::Update::Error-Mode=any 2>&1 | tee update.log
           if grep -qiE '^(W|E):' update.log; then echo "apt did not accept the repository"; exit 1; fi
@@ -137,7 +150,7 @@ jobs:
           # Only plain files and folders under rpms/, apt/ and arch/, with plain names.
           tar -tvzf bundle.tar.gz > list.txt
           if awk '{ print substr($1, 1, 1) }' list.txt | grep -qv '^[-d]$'; then echo "refusing: links or devices in the bundle"; exit 1; fi
-          if tar -tzf bundle.tar.gz | grep -Evx 'rpms/?|rpms/repodata/?|rpms/[A-Za-z0-9._+~^-]+\.rpm|rpms/repodata/[A-Za-z0-9._-]+|apt/?|apt/[A-Za-z0-9._+~-]+|arch/?|arch/[A-Za-z0-9._+~-]+'; then
+          if tar -tzf bundle.tar.gz | grep -Evx 'rpms/?|rpms/repodata/?|rpms/[A-Za-z0-9._+~^-]+\.rpm|rpms/repodata/[A-Za-z0-9._-]+|apt/?|apt/[A-Za-z0-9._+~-]+|apt/gnome51/?|apt/gnome51/[A-Za-z0-9._+~-]+|arch/?|arch/[A-Za-z0-9._+~-]+'; then
             echo "refusing: unexpected paths in the bundle"; exit 1
           fi
           if tar -tzf bundle.tar.gz | grep -Eq '(^|/)\.\.?(/|$)'; then echo "refusing: dot paths in the bundle"; exit 1; fi
@@ -153,17 +166,20 @@ jobs:
             [ "$(rpm -qp --nosignature --qf '%{name}' "$p")" = elite ] || { echo "refusing: $p"; exit 1; }
           done
           # Ubuntu: the signed index (it holds each package's hash). Arch: each package and the database.
-          gpgv --keyring ./key.gpg site/apt/InRelease
-          gpgv --keyring ./key.gpg site/apt/Release.gpg site/apt/Release
+          for d in site/apt site/apt/gnome51; do
+            gpgv --keyring ./key.gpg "$d/InRelease"
+            gpgv --keyring ./key.gpg "$d/Release.gpg" "$d/Release"
+          done
           for f in site/arch/*.pkg.tar.xz site/arch/elite.db site/arch/elite.db.tar.gz; do
             gpgv --keyring ./key.gpg "$f.sig" "$f"
           done
-          ls site/apt/elite_"${TAG#v}"-*_all.deb site/arch/elite-"${TAG#v}"-*-any.pkg.tar.xz >/dev/null \
-            || { echo "the bundle has no Ubuntu or Arch package for $TAG"; exit 1; }
-          main="$(ls site/rpms/elite-"${TAG#v}"-*.noarch.rpm 2>/dev/null | head -1)"
+          ls site/apt/elite_"${TAG#v}"-*.deb site/apt/gnome51/elite_"${TAG#v}"-*.deb \
+             site/arch/elite-"${TAG#v}"-*.pkg.tar.xz >/dev/null \
+            || { echo "the bundle has no Ubuntu 26.04, Ubuntu 26.10 or Arch package for $TAG"; exit 1; }
+          main="$(ls site/rpms/elite-"${TAG#v}"-*.rpm 2>/dev/null | head -1)"
           [ -n "$main" ] || { echo "the bundle has no elite ${TAG#v} RPM"; exit 1; }
           echo "EVR=$(rpm -qp --nosignature --qf '%{evr}' "$main")" >> "$GITHUB_ENV"
-          ls -l site/rpms site/apt site/arch
+          ls -l site/rpms site/apt site/apt/gnome51 site/arch
 
       - name: Never go back to an older version
         run: |

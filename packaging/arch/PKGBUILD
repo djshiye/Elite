@@ -6,7 +6,7 @@ pkgname=elite
 pkgver=@VERSION@
 pkgrel=1
 pkgdesc="Dino's GNOME desktop in one package: nine extensions and the app to run them"
-arch=('any')
+arch=('x86_64' 'aarch64')   # Wheelguard's service is a Rust program (Wheelguard 1.15)
 url="https://github.com/djshiye/Elite"
 license=('Apache-2.0' 'GPL-2.0-or-later' 'GPL-3.0-or-later' 'MIT')
 # Elite core and app (gnome-menus, accountsservice, gnome-desktop-4, libsoup3: typelibs Spawn imports; the Qt app needs pyside6,
@@ -15,7 +15,7 @@ license=('Apache-2.0' 'GPL-2.0-or-later' 'GPL-3.0-or-later' 'MIT')
 depends=('gnome-shell>=@SHELL@' 'glib2' 'dconf' 'python' 'python-gobject' 'gtk4' 'libadwaita' 'gnome-menus' 'accountsservice' 'gnome-desktop-4' 'libsoup3' 'gjs'
          'gnome-shell-extensions' 'pyside6' 'qt6-declarative' 'qt6-svg' 'adwaita-fonts' 'glib2-devel' 'polkit' 'util-linux' 'dbus'
          'python-evdev' 'hicolor-icon-theme')
-makedepends=('python' 'glib2' 'glib2-devel' 'gettext' 'meson' 'ninja' 'sassc')
+makedepends=('python' 'glib2' 'glib2-devel' 'gettext' 'meson' 'ninja' 'sassc' 'rust')   # rust: cargo and rustc; base-devel has gcc
 optdepends=('kvantum: Fedora Glass for Qt Widgets apps'
             'adw-gtk-theme: Fedora Glass for every GTK 3 detail')
 # Elite replaces Dino's standalone Arch packages (Fedora Glass, Tray Icons) and the separate

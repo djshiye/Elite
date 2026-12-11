@@ -2,8 +2,10 @@
 
 Elite installs Fedora Glass, Dash to Panel, Just Perfection, Spawn, Clipperino, Wheelguard,
 Extension List, Deja Window and Tray Icons in one package, with the Elite app to manage them.
-It works on **Fedora 45**, **Ubuntu** and **Arch** with **GNOME 50 or newer**. Fedora 45 is the
-Fedora Elite is made for; on Fedora 44, build it with `--from-source` (below).
+It works on **Fedora 45**, **Ubuntu 26.04 and 26.10** and **Arch** with **GNOME 50 or newer**.
+Fedora 45 is the Fedora Elite is made for; on Fedora 44, build it with `--from-source` (below).
+The ready-made packages are for 64-bit Intel and AMD PCs (x86_64); on other computers, build it
+with `--from-source` too.
 
 ## The quick way
 
@@ -45,6 +47,9 @@ sudo rm -f /etc/yum.repos.d/elite-setup.repo
 ```
 
 **Ubuntu**
+
+Ubuntu 26.04 (GNOME 50) uses the repository at `/apt/`, as below. On Ubuntu 26.10 (GNOME 51),
+change `/apt/` to `/apt/gnome51/` in the fourth line.
 
 ```sh
 k=$(mktemp) && wget -qO "$k" https://djshiye.github.io/Elite/RPM-GPG-KEY-elite &&

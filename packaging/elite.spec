@@ -23,7 +23,10 @@ Summary:        Dino's GNOME desktop in one package: nine extensions and the app
 License:        Apache-2.0 AND GPL-2.0-or-later AND GPL-3.0-or-later
 URL:            https://github.com/djshiye/Elite
 Source0:        %{name}-%{version}.tar.gz
-BuildArch:      noarch
+# Built for the machine's own architecture: Wheelguard's service is a Rust program (since
+# Wheelguard 1.15). The rest is architecture-independent. It is shipped stripped, so there is
+# no debug package.
+%global debug_package %{nil}
 
 # gnome-shell tells the build which GNOME it is for (shell_major above)
 BuildRequires:  gnome-shell
@@ -38,6 +41,10 @@ BuildRequires:  ninja-build
 BuildRequires:  hicolor-icon-theme
 BuildRequires:  polkit
 BuildRequires:  systemd
+# Wheelguard's service (Rust), built offline from its vendored crate
+BuildRequires:  cargo
+BuildRequires:  rustc >= 1.93
+BuildRequires:  gcc
 
 # Elite replaces Dino's standalone packages of its nine parts, and the distro's own packages of
 # the third-party ones, in the same transaction: never two copies of one extension. The
@@ -200,5 +207,8 @@ rm -f "$s"; rmdir %{_sharedstatedir}/elite 2>/dev/null || :
 %doc %{_docdir}/%{name}
 
 %changelog
+* Fri Dec 11 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.1-1
+- Wheelguard 1.15.0: its service is now a Rust program, so the package is built per architecture
+- Ubuntu 26.10 gets its own signed package and repository
 * Thu Dec 10 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.0-1
 - First package: the nine extensions, the Elite app, and Dino's settings as the defaults

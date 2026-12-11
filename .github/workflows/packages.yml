@@ -9,8 +9,9 @@
 # headless GNOME Shell (tests/smoke/app-gnome): the window as GNOME sees it, tiling, the window buttons,
 # page changes and their frame times, memory, 200%, the look following GNOME live, one window per
 # desktop. Fedora's target is its newest release, 45 (GNOME 51): the signed repository's one Fedora
-# package. 44 (GNOME 50) is built and tested too, not kept. Ubuntu also builds and tests on 26.10
-# (GNOME 51); that package is not kept.
+# package. 44 (GNOME 50) is built and tested too, not kept. Ubuntu ships two packages: 26.04
+# (GNOME 50) and 26.10 (GNOME 51), each served from its own signed repository. Every package is
+# for the runner's architecture (x86_64): Wheelguard's service is a Rust program.
 # Called by CI and by Release.
 name: Packages
 
@@ -42,7 +43,7 @@ jobs:
     container: ${{ matrix.image }}
     steps:
       - name: Build tools
-        run: dnf install -y --setopt=install_weak_deps=False rpm-build git gnome-shell python3 glib2 glib2-devel gettext meson ninja-build sassc hicolor-icon-theme polkit systemd
+        run: dnf install -y --setopt=install_weak_deps=False rpm-build git gnome-shell python3 glib2 glib2-devel gettext meson ninja-build sassc hicolor-icon-theme polkit systemd cargo rustc gcc
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Build
         run: |
@@ -51,7 +52,8 @@ jobs:
           mkdir -p /tmp/src
           git archive --format=tar.gz --prefix="elite-$ver/" -o "/tmp/src/elite-$ver.tar.gz" HEAD
           rpmbuild -bb --define "_topdir /tmp/rpm" --define "_sourcedir /tmp/src" packaging/elite.spec
-          mkdir -p out && cp /tmp/rpm/RPMS/noarch/elite-*.rpm out/
+          mkdir -p out && cp /tmp/rpm/RPMS/x86_64/elite-*.rpm out/
+          rpm -qlp out/*.rpm | grep -x /usr/libexec/wheelguard-daemon
           rpm -qlp out/*.rpm | grep -E 'gnome-shell/extensions/[^/]+/metadata.json$|90_elite|/usr/bin/elite$'
       - name: Install and read the defaults back
         if: inputs.install_test
@@ -101,25 +103,33 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - release: "26.04"   # GNOME 50: the package a release ships
+          - release: "26.04"   # GNOME 50: elite.deb, served from apt/
             image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db  # pinned; bump on purpose
-            keep: true
-          - release: "26.10"   # GNOME 51: built and tested only
+            artifact: ubuntu
+            repo: https://djshiye.github.io/Elite/apt/
+          - release: "26.10"   # GNOME 51: elite-gnome51.deb, served from apt/gnome51/
             image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd  # pinned; bump on purpose
-            keep: false
+            artifact: ubuntu-gnome51
+            repo: https://djshiye.github.io/Elite/apt/gnome51/
     name: ubuntu ${{ matrix.release }}
     container: ${{ matrix.image }}
     steps:
       - name: Build tools
         run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates dpkg-dev python3 libglib2.0-bin libglib2.0-dev-bin gettext meson ninja-build sassc
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates dpkg-dev python3 libglib2.0-bin libglib2.0-dev-bin gettext meson ninja-build sassc cargo rustc gcc libc6-dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Build
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           sh packaging/deb/build-deb.sh out
           dpkg-deb -c out/*.deb | grep -E 'gnome-shell/extensions/[^/]+/metadata.json$|90_elite|/usr/bin/elite$'
+          # Each Ubuntu package updates from its own GNOME version's repository, and keeps
+          # Wheelguard's service running under Ubuntu's AppArmor rules.
+          dpkg-deb --fsys-tarfile out/*.deb | tar -xO ./usr/share/elite/apt/elite.sources | grep -x "URIs: $REPO"
+          dpkg-deb -c out/*.deb | grep -E '/usr/libexec/wheelguard-daemon$|wheelguard.service.d/50-elite-ubuntu-sandbox.conf$'
+        env:
+          REPO: ${{ matrix.repo }}
       - name: Install and read the defaults back
         if: inputs.install_test
         run: |
@@ -155,9 +165,8 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        if: matrix.keep
         with:
-          name: ubuntu
+          name: ${{ matrix.artifact }}
           path: out/*.deb
           if-no-files-found: error
 
@@ -167,7 +176,7 @@ jobs:
     container: archlinux@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d  # pinned; bump on purpose
     steps:
       - name: Build tools
-        run: pacman -Syu --noconfirm --needed base-devel git python glib2 glib2-devel gettext meson ninja sassc
+        run: pacman -Syu --noconfirm --needed base-devel git python glib2 glib2-devel gettext meson ninja sassc rust
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Build
         # makepkg refuses root: build as a plain user.
