@@ -1,6 +1,6 @@
 """Child for test_window.py: the window, the main menu, the sidebar's marks and the Overview, in the real app in
-demo mode. `window_child.py quit-q|quit-q-menu|quit-w|menu|compact|marks|changes|update-card|takeover-dismiss|takeover-review`
-prints one RESULT line (the quit scenarios print it before the key, since the app ends on it). Not a test itself."""
+demo mode. `window_child.py quit-q|quit-q-menu|quit-w|menu|compact|dtp-preview|marks|changes|update-card|takeover-dismiss|
+takeover-review` prints one RESULT line (the quit scenarios print it before the key, since the app ends on it). Not a test itself."""
 import json
 import sys
 import time
@@ -193,6 +193,38 @@ def main() -> int:
                                                                + len(with_text(win.contentItem(), "Hide sidebar"))),
                                                then()))
 
+    # ---- the Dash to Panel preview at every width ------------------------------------------------------
+    def dtp_preview(then):
+        """The preview's app icons, its left-out middle and its tray, side by side at each window width and
+        panel size: the apps that don't fit are left out, never drawn over the tray."""
+        cases = [(w, size) for size in (48, 96, 128) for w in (0, 700, 900, 1220, 1800)]   # 0: the smallest
+        out["dtp"] = []
+
+        def box(it):
+            p = it.mapToScene(QPointF(0, 0))
+            return [p.x(), p.x() + it.width()]
+
+        def look(i=0):
+            if i == len(cases):
+                then()
+                return
+            w, size = cases[i]
+            if i == 0 or cases[i - 1][1] != size:
+                bridge.setValue("dash-to-panel", "panel-sizes", size)
+            win.resize(max(w, win.minimumWidth()), 900)
+
+            def measure():
+                stage = of_type(card.property("currentPage"), "StageDashToPanel")[0]
+                tray = named(stage, "dtpTray")[0]
+                out["dtp"].append({"width": win.width(), "size": size, "stage": box(stage), "tray": box(tray),
+                                   "spawn": box(named(stage, "dtpSpawn")[0]),
+                                   "trayItems": len(named(stage, "dtpTrayItem")),
+                                   "apps": sorted(box(a) for a in named(stage, "dtpApp")),
+                                   "middle": [box(m) for m in named(stage, "dtpMiddle")]})
+                look(i + 1)
+            QTimer.singleShot(SETTLE * 2, measure)
+        page("dash-to-panel", look)
+
     # ---- marks --------------------------------------------------------------------------------------
     def marks(then):
         names = {m["id"]: m["name"] for m in bridge.property("modules")}
@@ -332,6 +364,8 @@ def main() -> int:
                   sheet_from_menu("menu-about", "about", lambda root: named(root, "aboutDeveloper"))]
     elif scenario == "compact":
         steps += [narrow, bring_back, wide]
+    elif scenario == "dtp-preview":
+        steps += [dtp_preview]
     elif scenario == "marks":
         steps += [marks, overview_words, module_pages]
     elif scenario == "changes":
