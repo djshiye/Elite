@@ -96,6 +96,29 @@ def test_a_window_narrower_than_720_slides_the_sidebar_away_and_a_button_brings_
     assert r["showButtonsWide"] == 0                                      # the toolbar button is gone again
 
 
+def test_the_dash_to_panel_preview_never_draws_its_apps_over_the_tray_at_any_width(schemas, tmp_path):  # noqa: F811
+    # A narrow window drew the preview's app icons over its tray icons. Now the apps that don't fit are left
+    # out, and in the narrowest previews the tray's own app icons, then its clock, make room for the first app.
+    r = _run(schemas, tmp_path, "dtp-preview")
+    shown = {}
+    for c in r["dtp"]:
+        where = f"window {c['width']}, panel {c['size']}"
+        apps, (tray_left, tray_right), middle = c["apps"], c["tray"], c["middle"]
+        assert apps, where                                                   # the app in front is always there
+        assert c["stage"][0] <= c["spawn"][0] and tray_right <= c["stage"][1], where
+        assert c["spawn"][1] <= apps[0][0], where
+        for a, b in zip(apps, apps[1:], strict=False):
+            assert a[1] <= b[0], where                                       # apps never overlap each other
+        assert apps[-1][1] <= tray_left, where                               # nor the tray
+        # The left-out middle's mark sits between them whenever it has room.
+        if middle:
+            assert apps[-1][1] <= middle[0][0] and middle[0][1] <= tray_left, where
+        shown[c["size"], c["width"]] = (len(apps), c["trayItems"], bool(middle))
+    widest = max(w for _s, w in shown)
+    assert shown[48, widest] == (7, 8, True)                                 # a wide window shows it all
+    assert shown[128, widest][0] < 7 and shown[128, widest][1:] == (8, True)
+
+
 STATES = ("spawn=error;clipperino=off;wheelguard=needs-relogin;dash-to-panel=not-installed;trayicons=unknown;"
           "deja-window=outdated")
 

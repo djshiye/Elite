@@ -21,6 +21,7 @@ StageFrame {
     readonly property real icon: Math.max(16, size - 2 * pad - 4)
     readonly property string iconStyle: String(v("appicon-style"))
     readonly property string dots: String(v("dot-style-unfocused"))
+    readonly property real middleRoom: 26 + 2 * 12   // the middle's mark and a clear space each side
     onText: qsTr("Preview at real size. The middle of the panel is left out.")
     offText: qsTr("Dash to Panel is off, so GNOME shows its own top bar and dash.")
 
@@ -57,6 +58,7 @@ StageFrame {
         // Spawn's button
         Item {
             id: spawnBtn
+            objectName: "dtpSpawn"
             x: 6
             width: st.size; height: st.size
             Shape {
@@ -77,7 +79,15 @@ StageFrame {
                 }
             }
         }
+        // The apps take what the tray leaves, less room for the left-out middle: a narrow window shows
+        // fewer of them, so nothing is ever drawn over the tray.
         Row {
+            id: apps
+            objectName: "dtpApps"
+            readonly property real slot: st.icon + 2 * st.pad
+            function fitIn(room) { return Math.max(0, Math.floor((room + st.gap) / (slot + st.gap))) }
+            // With the middle's mark if at least one app fits beside it, else the mark gives way to the app.
+            readonly property int fits: fitIn(tray.x - x - st.middleRoom) || fitIn(tray.x - x - 12)
             x: spawnBtn.x + spawnBtn.width + 4
             height: st.size
             spacing: st.gap
@@ -86,7 +96,10 @@ StageFrame {
                         ["#d8575b", 0, false], ["#7d8796", 1, false], ["#3fa7c4", 0, false]]
                 Item {
                     id: app
+                    objectName: "dtpApp"
                     required property var modelData
+                    required property int index
+                    visible: index < apps.fits
                     width: st.icon + 2 * st.pad
                     height: st.size
                     Rectangle {   // the app in front
@@ -136,6 +149,13 @@ StageFrame {
             }
         }
         Row {
+            id: tray
+            objectName: "dtpTray"
+            // A very narrow preview keeps room for the app in front: the tray's app icons give way
+            // first (the leftmost first), then the clock. Wifi, sound and battery always stay.
+            readonly property real room: st.width - 14 - apps.x - apps.slot - st.middleRoom
+            readonly property bool clockShown: room >= 82 + 60
+            readonly property int extrasShown: Math.max(0, Math.min(4, Math.floor((room - 82 - (clockShown ? 60 : 0)) / 32)))
             anchors.right: parent.right
             anchors.rightMargin: 14
             height: st.size
@@ -143,12 +163,17 @@ StageFrame {
             Repeater {
                 model: ["message-circle", "cloud", "gamepad-2", "music"]
                 Item {
+                    objectName: "dtpTrayItem"
                     required property string modelData
+                    required property int index
+                    visible: index >= 4 - tray.extrasShown
                     width: 30; height: st.size
                     Icon { anchors.centerIn: parent; name: modelData; size: 17; color: "#e6f4f5f9"; weight: 2 }
                 }
             }
             Text {
+                objectName: "dtpTrayItem"
+                visible: tray.clockShown
                 width: 58
                 height: st.size
                 horizontalAlignment: Text.AlignHCenter
@@ -163,14 +188,17 @@ StageFrame {
             Repeater {
                 model: ["wifi", "volume-2", "battery-full"]
                 Item {
+                    objectName: "dtpTrayItem"
                     required property string modelData
                     width: 26; height: st.size
                     Icon { anchors.centerIn: parent; name: modelData; size: 16; color: "#e6f4f5f9"; weight: 2 }
                 }
             }
         }
-        Rectangle {   // the left-out middle
-            x: st.width * 0.52
+        Rectangle {   // the left-out middle, halfway between the last app shown and the tray
+            objectName: "dtpMiddle"
+            visible: tray.x - (apps.x + apps.width) >= st.middleRoom
+            x: Math.round((apps.x + apps.width + tray.x - width) / 2)
             anchors.verticalCenter: parent.verticalCenter
             width: 26; height: 2; radius: 1
             color: "#33ffffff"
