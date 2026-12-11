@@ -1,4 +1,4 @@
-#!/usr/bin/python3 -I
+#!/usr/bin/python3 -IB
 """Start the Elite control app (installed as /usr/bin/elite-app)."""
 import os
 import sys

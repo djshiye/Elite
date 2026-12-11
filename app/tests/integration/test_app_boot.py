@@ -217,5 +217,7 @@ exit 5
 
 
 def test_launcher_runs_python_isolated():
+    # -I: no PYTHONPATH, user site-packages or current folder. -B: the package ships the compiled
+    # Python, and nothing run as root ever writes more beside it, so removing it leaves nothing behind.
     first = (APP / "elite-app").read_text(encoding="utf-8").splitlines()[0]
-    assert first == "#!/usr/bin/python3 -I"
+    assert first == "#!/usr/bin/python3 -IB"
