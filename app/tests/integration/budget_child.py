@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from PySide6.QtCore import QtMsgType, QTimer, qInstallMessageHandler  # noqa: E402
+from PySide6.QtCore import QLoggingCategory, QtMsgType, QTimer, qInstallMessageHandler  # noqa: E402
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 
 PASS = re.compile(r'^Renderer::render\(\) \S+\((0x[0-9a-f]+)\)')
@@ -31,6 +31,9 @@ def _handler(kind, _context, text):
 
 
 qInstallMessageHandler(_handler)
+# The batch renderer reports through qDebug's default category, which Fedora's system qtlogging.ini turns off
+# (*.debug=false): turn it back on here, where rules set in code win over every file.
+QLoggingCategory.setFilterRules("default.debug=true")
 
 from elite_app.application import start  # noqa: E402
 from elite_app.demo import prepare  # noqa: E402
