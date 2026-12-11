@@ -116,6 +116,17 @@ class EnableDisable(Base):
         self.assertFalse(res.changed)
         self.assertEqual(res.messages, ["Test Windows was already on."])
 
+    def test_a_module_in_error_waits_for_login_and_never_says_already_on(self):
+        # GNOME 50 and 51 don't run a failed extension again in the same session (review, Orca pass).
+        self.mgr.enable("windows")
+        self.shell.errors_by_uuid["windows@test.example"] = "TypeError: broken on purpose"
+        self.assertEqual(self.status("windows").state, "error")
+        res = self.mgr.enable("windows")
+        self.assertTrue(res.needs_relogin)
+        self.assertEqual(res.messages, ["GNOME can't restart Test Windows while you're logged in. "
+                                        "It starts again the next time you log in."])
+        self.assertIn("windows@test.example", self.keys.enabled())
+
     def test_installed_during_this_session_waits_for_login(self):
         self.shell.known.discard("windows@test.example")
         res = self.mgr.enable("windows")

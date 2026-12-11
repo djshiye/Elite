@@ -91,6 +91,11 @@ fi
 [ -z "${1:-}" ] || fail "unknown option $1 (use --from-source or --remove)"
 
 # ---- the signed repository ------------------------------------------------------------------
+# The signed repository's Fedora package is built for Fedora 45, Elite's target.
+if [ "$family" = fedora ] && [ "${VERSION_ID:-0}" -lt 45 ] 2>/dev/null; then
+    fail "Elite's ready-made package is for Fedora 45. On Fedora ${VERSION_ID}, build it here instead:
+  git clone https://github.com/$REPO && sh Elite/install.sh --from-source"
+fi
 fetch() {
     if command -v curl >/dev/null 2>&1; then
         curl -fsSL --proto '=https' --tlsv1.2 "$1" -o "$2"

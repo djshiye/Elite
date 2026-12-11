@@ -76,6 +76,14 @@ Requires:       python3
 Requires:       python3-gobject
 Requires:       gtk4
 Requires:       libadwaita
+# The Elite app (Qt Quick): Qt for Python, the QML modules it imports, Qt's Wayland client and
+# xdg-shell plugins (a native Wayland window, never XWayland), the SVG plugins for its icons,
+# and GNOME's interface font. Listed even where another package pulls them in today.
+Requires:       python3-pyside6
+Requires:       qt6-qtdeclarative
+Requires:       qt6-qtwayland
+Requires:       qt6-qtsvg
+Requires:       adwaita-sans-fonts
 # Spawn (gi://GMenu for its app list, gi://AccountsService for the user card,
 # gi://GnomeDesktop and gi://Soup), listed rather than left to gnome-shell's own dependencies
 Requires:       gnome-menus

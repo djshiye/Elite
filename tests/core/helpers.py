@@ -30,6 +30,8 @@ os.environ["GSETTINGS_BACKEND"] = "memory"
 # temporary folder before anything loads GLib, so no test touches the real home folder.
 for _name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
     os.environ[_name] = str(_TMP / "glib" / _name.lower())
+# Never reach a real desktop session from a test (a notification, say): a session bus that isn't there.
+os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={_TMP / 'no-session-bus'}"
 os.environ.pop("ELITE_REGISTRY", None)
 os.environ.pop("ELITE_DEV", None)
 
@@ -38,8 +40,15 @@ import gi  # noqa: E402
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio  # noqa: E402
 
-from elite import registry  # noqa: E402
+from elite import loginglass, registry  # noqa: E402
 from elite.shell import ExtensionKeys, ExtensionState, ExtensionType, read_metadata  # noqa: E402
+
+# Never read the real pacman log or package list, or ask the real Fedora Glass helper (an Arch PC running
+# the tests): places that aren't there. Tests that need them point these at fixtures.
+REAL_HELPER = loginglass.HELPER
+loginglass.PACMAN_LOG = _TMP / "no-pacman.log"
+loginglass.PACMAN_DB = _TMP / "no-pacman-db"
+loginglass.HELPER = _TMP / "no-fedora-glass-login"
 
 
 def fresh_dirs() -> Path:

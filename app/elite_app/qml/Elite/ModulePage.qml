@@ -1,0 +1,309 @@
+import QtQuick
+import QtQuick.Templates as T
+
+// A module: who made it and what it does, its on/off switch, what needs you, a live preview
+// of the settings that change how it looks, then its settings in plain groups. Modules with
+// many settings show the useful ones here and the rest under "All settings".
+Page {
+    id: mp
+    property string moduleId: "fedora-glass"
+    property url wallpaper: ""
+    property url wallpaperBlur: ""
+    signal askReset(string mid)
+    signal openTakeover()
+    readonly property int rev: Store.revision
+    readonly property var mod: Store.module(moduleId)
+    readonly property var st: { rev; return Store.status(moduleId) }
+    readonly property bool unavailable: mod.available === false      // its settings couldn't be read
+    readonly property bool ownCopy: st.ownCopy === true              // the person put their own copy back
+    readonly property bool isOn: st.state !== "off" && st.state !== "not-installed"
+    readonly property int changedCount: { rev; return Store.changedKeys(moduleId).length }
+    readonly property bool tookOver: { rev; for (var i = 0; i < Store.takeover.length; i++) if (Store.takeover[i][0] === moduleId) return true; return false }
+    readonly property int restCount: {
+        var n = 0
+        for (var i = 0; i < mod.sections.length; i++) if (!mod.sections[i].curated) n += mod.sections[i].rows.length
+        return n
+    }
+    largeTitle: false
+    titleItem: header
+    focusHeading: modTitle
+    title: mod.name
+    toolbarModule: mod
+
+    // ---- header -------------------------------------------------------------------------------
+    Item {
+        id: header
+        width: parent.width
+        height: Math.max(icon.height, headText.implicitHeight)
+        ModuleIcon {
+            id: icon
+            module: mp.mod
+            size: 64
+            muted: !mp.isOn
+        }
+        Column {
+            id: headText
+            anchors.left: icon.right
+            anchors.leftMargin: Theme.s5
+            anchors.right: onSwitch.left
+            anchors.rightMargin: Theme.s5
+            spacing: Theme.s1
+            Heading {
+                id: modTitle
+                objectName: "pageHeading"
+                text: mp.mod.name
+                role: "title"
+                width: parent.width
+            }
+            Label {
+                text: Theme.tidy(mp.mod.summary)
+                dim: true
+                width: parent.width
+                maximumLineCount: 3
+                elide: Text.ElideRight
+            }
+            Label {
+                text: mp.mod.credit + (Store.versionText(mp.mod) ? " · " + Store.versionText(mp.mod) : "")
+                role: "caption"
+                dim: true
+                width: parent.width
+                tabular: true
+            }
+        }
+        Switch {
+            id: onSwitch
+            objectName: "moduleSwitch"
+            anchors.right: parent.right
+            y: Math.round((Theme.lineHeight(Theme.titleSize) - height) / 2) + 2
+            checked: mp.isOn
+            // GNOME doesn't run an outdated module either way, so its switch would only bounce back.
+            enabled: mp.st.state !== "not-installed" && mp.st.state !== "unknown" && mp.st.state !== "outdated"
+            accessibleName: qsTr("%1, turn on or off").arg(mp.mod.name)
+            onToggled: {
+                // A switch that couldn't turn it on or off shows how it really is again.
+                if (Store.setEnabled(mp.moduleId, checked)) checked = Qt.binding(function() { return mp.isOn })
+            }
+        }
+    }
+
+    // ---- actions ------------------------------------------------------------------------------
+    Flow {
+        width: parent.width
+        spacing: Theme.s2
+        Button {
+            objectName: "openSettingsButton"
+            text: mp.mod.settingsUi === "app" ? qsTr("Open %1").arg(mp.mod.appName) : qsTr("Open settings window")
+            iconName: "external-link"
+            trailingIcon: true
+            visible: mp.mod.hasPrefs
+            enabled: mp.isOn || mp.mod.settingsUi === "app"
+            onClicked: Store.openSettings(mp.mod.id)
+        }
+        Button {
+            text: qsTr("Back to Elite defaults")
+            iconName: "rotate-ccw"
+            enabled: mp.changedCount > 0 && !mp.unavailable
+            Accessible.description: Store.plural(qsTr("%n setting(s) changed", "", mp.changedCount), mp.changedCount)
+            onClicked: mp.askReset(mp.moduleId)
+        }
+        IconButton {
+            iconName: "ellipsis"
+            visible: !!mp.mod.homepage || mp.tookOver      // a menu with nothing in it isn't shown
+            bordered: true
+            text: qsTr("More for %1").arg(mp.mod.name)
+            tip: qsTr("More")
+            onClicked: moreMenu.open()
+            T.Popup {
+                implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
+                implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding)
+                id: moreMenu
+                y: parent.height + 6
+                padding: 6
+                leftMargin: Theme.popupInsets.x
+                topMargin: Theme.popupInsets.y
+                rightMargin: Theme.popupInsets.width
+                bottomMargin: Theme.popupInsets.height
+                width: 248
+                // Focus goes into the menu as it opens, so a keyboard and a screen reader are in it at once;
+                // closing gives it back to the button.
+                focus: true
+                onOpened: (pageLink.visible ? pageLink : putBack).forceActiveFocus(Qt.PopupFocusReason)
+                background: Rectangle {
+                    radius: Theme.radiusCard
+                    color: Theme.floating
+                    border.width: Theme.hairline
+                    border.color: Theme.glassEdge
+                }
+                contentItem: Column {
+                    ActionRow {
+                        id: pageLink
+                        visible: !!mp.mod.homepage
+                        width: parent.width
+                        title: qsTr("Project page")
+                        trailingIcon: "external-link"
+                        last: !mp.tookOver
+                        Accessible.name: qsTr("%1’s project page, opens in your browser").arg(mp.mod.name)
+                        onClicked: { moreMenu.close(); Store.openLink(mp.mod.homepage) }
+                    }
+                    ActionRow {
+                        id: putBack
+                        visible: mp.tookOver
+                        width: parent.width
+                        title: qsTr("Put your own copy back…")
+                        trailingIcon: ""
+                        last: true
+                        onClicked: { moreMenu.close(); mp.openTakeover() }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- what needs you -----------------------------------------------------------------------
+    AttentionCard {
+        objectName: "unavailableCard"
+        visible: mp.unavailable
+        tone: "warning"
+        title: qsTr("%1’s settings aren’t available").arg(mp.mod.name)
+        body: mp.mod.problem || qsTr("Elite couldn’t read its settings right now.")
+    }
+    AttentionCard {
+        objectName: "ownCopyCard"
+        visible: mp.ownCopy
+        tone: "info"
+        iconName: "package"
+        title: qsTr("You’re using your own copy of %1").arg(mp.mod.name)
+        body: qsTr("Elite doesn’t update it while you do. Elite’s own copy is off.")
+        Button {
+            text: qsTr("Use Elite’s copy")
+            Accessible.name: qsTr("Use Elite’s copy of %1").arg(mp.mod.name)
+            onClicked: {
+                var byKeys = visualFocus
+                if (Store.useEliteCopy(mp.moduleId)) return     // Store said why
+                Qt.callLater(function() { mp.focusTitle(byKeys) })
+            }
+        }
+    }
+    AttentionCard {
+        id: errorCard
+        visible: mp.st.state === "error"
+        module: null
+        tone: "danger"
+        title: qsTr("%1 stopped working").arg(mp.mod.name)
+        body: qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
+        detail: mp.st.detail || ""
+        // GNOME never runs a failed extension again in the same session: a new login does.
+        Button {
+            objectName: "logOut"
+            text: qsTr("Log out…")
+            Accessible.name: qsTr("Log out, so GNOME starts %1 again").arg(mp.mod.name)
+            iconName: "log-out"
+            onClicked: Store.logOut()
+        }
+        Button {
+            kind: "plain"
+            text: errorCard.detailShown ? qsTr("Hide details") : qsTr("Details")
+            Accessible.name: errorCard.detailShown ? qsTr("Hide the error from %1").arg(mp.mod.name)
+                                                   : qsTr("Show the error from %1").arg(mp.mod.name)
+            iconName: errorCard.detailShown ? "chevron-up" : "chevron-down"
+            trailingIcon: true
+            onClicked: errorCard.detailShown = !errorCard.detailShown
+        }
+        Button {
+            kind: "plain"
+            text: qsTr("Copy error")
+            Accessible.name: qsTr("Copy the error from %1").arg(mp.mod.name)
+            iconName: "copy"
+            onClicked: { Store.copyText(mp.st.detail || ""); Store.note(qsTr("Copied the error from %1").arg(mp.mod.name), null) }
+        }
+    }
+    AttentionCard {
+        visible: mp.st.state === "needs-relogin"
+        tone: "warning"
+        iconName: "log-out"
+        title: qsTr("Log out to finish loading %1").arg(mp.mod.name)
+        body: qsTr("GNOME finishes loading it the next time you log in. Until then, some of it may not show.")
+        Button { text: qsTr("Log out…"); iconName: "log-out"; onClicked: Store.logOut() }
+    }
+    AttentionCard {
+        visible: mp.st.state === "outdated"
+        tone: "warning"
+        title: qsTr("%1 needs an update").arg(mp.mod.name)
+        body: qsTr("This version doesn’t support GNOME %1 yet. An Elite update brings one that does.").arg(Store.gnomeVersion)
+        Button { text: qsTr("See updates"); onClicked: mp.navigate("updates") }
+    }
+    AttentionCard {
+        objectName: "notInstalledCard"
+        visible: mp.st.state === "not-installed"
+        tone: "warning"
+        title: qsTr("%1 isn’t installed").arg(mp.mod.name)
+        body: qsTr("Its files are missing. Installing Elite again brings it back.")
+    }
+    AttentionCard {
+        objectName: "unknownCard"
+        visible: mp.st.state === "unknown"
+        tone: "warning"
+        title: qsTr("Elite can’t tell how %1 is doing").arg(mp.mod.name)
+        body: mp.st.detail || qsTr("Its state couldn’t be read.")
+    }
+    AttentionCard {
+        objectName: "offCard"
+        visible: mp.st.state === "off"
+        tone: "info"
+        iconName: "info"
+        title: qsTr("%1 is off").arg(mp.mod.name)
+        body: qsTr("Its settings are kept, so it comes back just as you left it.")
+        note: mp.ownCopy ? "" : (mp.st.detail || "")      // why, when there is more to it
+        Button { kind: "primary"; text: qsTr("Turn on"); onClicked: Store.setEnabled(mp.moduleId, true) }
+    }
+
+    // ---- preview ------------------------------------------------------------------------------
+    Loader {
+        width: parent.width
+        active: ["fedora-glass", "dash-to-panel", "trayicons", "wheelguard"].indexOf(mp.moduleId) >= 0
+        visible: active
+        sourceComponent: mp.moduleId === "fedora-glass" ? fg : mp.moduleId === "dash-to-panel" ? dtp
+                       : mp.moduleId === "trayicons" ? tray : wg
+        Component { id: fg; StageFedoraGlass { width: parent ? parent.width : 600; wallpaper: mp.wallpaper } }
+        Component { id: dtp; StageDashToPanel { width: parent ? parent.width : 600; wallpaper: mp.wallpaper } }
+        Component { id: tray; StageTrayIcons { width: parent ? parent.width : 600; wallpaper: mp.wallpaper } }
+        Component { id: wg; StageWheelguard { width: parent ? parent.width : 600 } }
+    }
+
+    // ---- settings -----------------------------------------------------------------------------
+    Repeater {
+        model: mp.mod.sections.filter(function(s) { return s.curated })
+        Section {
+            id: sec
+            required property var modelData
+            width: parent.width
+            title: modelData.title
+            Repeater {
+                model: sec.modelData.rows
+                SettingRow {
+                    required property var modelData
+                    required property int index
+                    moduleId: mp.moduleId
+                    spec: modelData
+                    last: index === sec.modelData.rows.length - 1
+                }
+            }
+        }
+    }
+
+    Card {
+        visible: mp.restCount > 0
+        width: parent.width
+        height: allRow.height
+        ActionRow {
+            id: allRow
+            objectName: "allSettingsRow"
+            width: parent.width
+            title: qsTr("All settings")
+            subtitle: qsTr("Everything %1 can do, %2 settings in all").arg(mp.mod.name).arg(mp.mod.settingCount)
+            iconName: "sliders-horizontal"
+            last: true
+            onClicked: mp.navigate("all:" + mp.moduleId)
+        }
+    }
+}

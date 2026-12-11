@@ -40,6 +40,10 @@ print("" if d is None else (d if isinstance(d,str) else "yes"))' "$1" "$2"
 
 # 1. The harness: CLI, library, registry, control app, module data.
 python3 -I tools/install.py --destdir "$dest" --prefix /usr --shell "$shell_major"
+# Their Python, compiled once here. Nobody can write beside it once installed, so without this every
+# start compiled it all again: about a tenth of a second of the app's first frame. Checked against
+# each source file's hash (mtimes don't matter), with the installed paths recorded in it.
+python3 -I -m compileall -q -j 0 --invalidation-mode checked-hash -s "$dest" -p / "$dest/usr/share/elite"
 
 # 2. Every module.
 for manifest in modules/*/module.json; do

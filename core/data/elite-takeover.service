@@ -1,0 +1,18 @@
+# Elite: use Elite's copy of its extensions. At each login, before GNOME Shell starts, move any
+# separate copy of an Elite extension out of ~/.local/share/gnome-shell/extensions (where GNOME
+# Shell would prefer it to Elite's) into Elite's backup folder. Settings are not touched.
+# Installed in the user unit folder and pulled in by gnome-session-pre.target for everyone.
+[Unit]
+Description=Elite: use Elite's copy of its extensions
+Before=gnome-session-pre.target
+ConditionPathExists=/usr/share/elite/registry.json
+
+[Service]
+Type=oneshot
+# Never fails and never holds up the login: a copy it couldn't move stays in use until next time.
+ExecStart=/usr/bin/elite takeover --login
+TimeoutStartSec=20
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=gnome-session-pre.target

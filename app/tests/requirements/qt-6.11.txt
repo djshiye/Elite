@@ -1,0 +1,4 @@
+# Qt for Python for the app's CI job (.github/workflows/ci.yml), checked against these hashes.
+# Bump on purpose: hashes from https://pypi.org/pypi/<name>/<version>/json.
+PySide6-Essentials==6.11.3 --hash=sha256:c6a5c3b58bf55aef6e09a7de690ff6133335014ab81a7f22f56363ea08e8f6a3
+shiboken6==6.11.3 --hash=sha256:e601c957011345c741b88f661a12486f478db881d6777bdf37e3dc7a8d3387c6

@@ -29,9 +29,14 @@ def import_core():
     try:
         import elite.modules  # noqa: F401
         import elite.registry  # noqa: F401
+        import elite.takeover  # noqa: F401
         import elite.updates  # noqa: F401
     except ImportError:
         return None
+    try:
+        import elite.loginglass  # noqa: F401
+    except ImportError:
+        pass                    # an older core: no reminder about the glass login screen
     return sys.modules["elite"]
 
 
@@ -73,9 +78,12 @@ def to_status(ms) -> Status:
             st.state = "on"
     elif ms.state == "not-installed":
         st.detail = "Not installed. Reinstall Elite to get it back."
-    if ms.shadowed:
-        st.detail = (f"A copy in your home folder is used instead of Elite's ({ms.shadow_path}). "
-                     "Remove it to use the version Elite ships.")
+    if ms.shadowed and getattr(ms, "own_copy", False):
+        st.own_copy = True
+        st.detail = "You use your own copy of this extension, not Elite's, so Elite doesn't update it."
+    elif ms.shadowed:
+        st.detail = ("A separate copy in your home folder is still in use. Elite switches to its own copy at "
+                     "your next login, and keeps yours in its backup folder.")
     if ms.clashing:
         st.detail = "Another extension that does the same job is also on: " + ", ".join(ms.clashing) + "."
     if not ms.can_change:
@@ -117,6 +125,49 @@ class CoreShell(GObject.Object):
             self.manager.open_settings(module.id)
         except self.core.modules.ModuleError as err:
             raise RuntimeError(str(err)) from err
+
+    # -- separate copies Elite took over (elite.takeover) --------------------------------------------------
+    def takeover_unseen(self) -> list[dict]:
+        """Copies Elite moved aside that the person hasn't been told about: {module_id, version, ...}."""
+        return self.core.takeover.unseen(state_path=self.manager.state_path)
+
+    def takeover_mark_seen(self) -> None:
+        self.core.takeover.mark_seen(state_path=self.manager.state_path)
+
+    def takeover_restorable(self) -> list[dict]:
+        """For each module, the latest copy Elite took over that can still be put back."""
+        return self.core.takeover.restorable(state_path=self.manager.state_path)
+
+    def takeover_backup_folder(self) -> Path:
+        return self.core.takeover.backup_root()
+
+    def put_back_own_copy(self, module) -> list[str]:
+        try:
+            return self.core.takeover.restore(module.id, self.manager.registry, state_path=self.manager.state_path)
+        except self.core.takeover.TakeoverError as err:
+            raise RuntimeError(str(err)) from err
+
+    def use_elite_copy(self, module) -> list[str]:
+        try:
+            return self.manager.remove_user_copy(module.id).messages
+        except self.core.modules.ModuleError as err:
+            raise RuntimeError(str(err)) from err
+
+    # -- the glass login screen after the switch on Arch (elite.loginglass) -------------------------------
+    # pending and turn_on wait on other programs (the helper, the password prompt): call them off the UI thread.
+    def login_glass_pending(self) -> dict | None:
+        lg = getattr(self.core, "loginglass", None)
+        r = lg.pending(state_path=self.manager.state_path) if lg else None
+        return r.to_dict() if r else None
+
+    def login_glass_turn_on(self) -> dict:
+        return self.core.loginglass.turn_on(state_path=self.manager.state_path).to_dict()
+
+    def login_glass_dismiss(self) -> None:
+        self.core.loginglass.dismiss(state_path=self.manager.state_path)
+
+    def login_glass_open_fedora_glass(self) -> None:
+        self.core.loginglass.open_fedora_glass()
 
 
 class CoreUpdater(GObject.Object):

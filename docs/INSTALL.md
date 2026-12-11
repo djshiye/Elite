@@ -2,7 +2,8 @@
 
 Elite installs Fedora Glass, Dash to Panel, Just Perfection, Spawn, Clipperino, Wheelguard,
 Extension List, Deja Window and Tray Icons in one package, with the Elite app to manage them.
-It works on **Fedora**, **Ubuntu** and **Arch** with **GNOME 50 or newer**.
+It works on **Fedora 45**, **Ubuntu** and **Arch** with **GNOME 50 or newer**. Fedora 45 is the
+Fedora Elite is made for; on Fedora 44, build it with `--from-source` (below).
 
 ## The quick way
 
@@ -93,7 +94,10 @@ Once per person, Elite:
 1. turns on its extensions, and keeps every other extension you had on;
 2. on Ubuntu, turns off Ubuntu Dock and Ubuntu AppIndicators, which would clash with Dash to
    Panel and Tray Icons (the Elite app can turn them back on);
-3. copies the Fedora Glass and Wheelguard settings into `~/.config`, only if you have none.
+3. copies the Fedora Glass and Wheelguard settings into `~/.config`, only if you have none;
+4. on Arch, if you had the separate Fedora Glass package, asks once whether to turn the glass
+   login screen back on (pacman turns it off during the switch). One click and your password
+   bring it back.
 
 Every extension's settings arrive as **defaults**. Anything you already changed stays as you
 set it, and "Reset" in a settings page goes back to Elite's value.

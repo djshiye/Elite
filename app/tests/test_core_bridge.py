@@ -57,3 +57,60 @@ def test_core_fixture_registry_converts():
 def test_installed_from_a_file():
     r = report_from_core(core_updates.UpdateInfo("file", "1.0", None, message="from a file"))
     assert r.unknown and r.method == "file" and not r.command
+
+
+def test_takeover_rows():
+    from elite_app.bridge.notices import merge_entries, summary
+    unseen = [{"module_id": "spawn", "version": "1.8", "at": "2"}, {"module_id": "deja-window", "at": "1"}]
+    restorable = [{"module_id": "spawn", "version": "1.8", "at": "2"}, {"module_id": "trayicons", "at": "0"}]
+    rows = merge_entries(unseen, restorable)
+    assert [(r["module_id"], r["can_restore"]) for r in rows] == [
+        ("trayicons", True), ("deja-window", False), ("spawn", True)]
+    assert summary(unseen) == "Elite took over 2 extensions you already had. Your settings were kept."
+    assert summary(unseen[:1]) == "Elite took over 1 extension you already had. Your settings were kept."
+
+
+def test_separate_and_own_copies():
+    st = to_status(_ms(shadowed=True, shadow_path="/home/x/.local/share/gnome-shell/extensions/m@x"))
+    assert not st.own_copy and "next login" in st.detail
+    st = to_status(_ms(shadowed=True, own_copy=True))
+    assert st.own_copy and "your own copy" in st.detail
+
+
+def test_login_glass_bridge():
+    from types import SimpleNamespace
+
+    from elite_app.backends.core import CoreShell
+    calls = []
+    lg = SimpleNamespace(
+        pending=lambda state_path=None: calls.append(("pending", state_path)) or SimpleNamespace(to_dict=lambda: {"why": "w"}),
+        turn_on=lambda state_path=None: SimpleNamespace(to_dict=lambda: {"ok": True, "message": "On trial."}),
+        dismiss=lambda state_path=None: calls.append(("dismiss", state_path)),
+        open_fedora_glass=lambda: calls.append("open"))
+    shell = SimpleNamespace(core=SimpleNamespace(loginglass=lg), manager=SimpleNamespace(state_path="/state.json"))
+    assert CoreShell.login_glass_pending(shell) == {"why": "w"}
+    assert CoreShell.login_glass_turn_on(shell) == {"ok": True, "message": "On trial."}
+    CoreShell.login_glass_dismiss(shell)
+    CoreShell.login_glass_open_fedora_glass(shell)
+    assert calls == [("pending", "/state.json"), ("dismiss", "/state.json"), "open"]
+    # A core without the reminder (older): nothing to show.
+    assert CoreShell.login_glass_pending(SimpleNamespace(core=SimpleNamespace(), manager=shell.manager)) is None
+
+
+def test_login_glass_card():
+    """What the card shows for each answer from elite.loginglass (the Qt bridge drives it from these)."""
+    from elite_app.bridge.notices import (LOGIN_GLASS_FALLBACK, LOGIN_GLASS_TITLE, LOGIN_GLASS_WHY, login_glass_card,
+                                          login_glass_outcome)
+    assert login_glass_card(None) is None
+    card = login_glass_card({"switched_at": "2026-12-10T17:52:42+0000", "notified": True})
+    assert card["title"] == LOGIN_GLASS_TITLE and card["why"] == LOGIN_GLASS_WHY and card["how"] and card["tip"]
+    on = login_glass_outcome({"ok": True, "message": "The glass login screen is on trial."})
+    assert (on["phase"], on["message"], on["warn"]) == ("on", "The glass login screen is on trial.", False)
+    cancel = login_glass_outcome({"ok": False, "failed": False, "message": "Not changed: the password wasn't given."})
+    assert (cancel["phase"], cancel["note"], cancel["warn"]) == ("", "Not changed: the password wasn't given.", False)
+    fail = login_glass_outcome({"ok": False, "failed": True, "message": "Nothing was changed: it could not be set up"})
+    assert (fail["phase"], fail["warn"]) == ("failed", True) and fail["note"].startswith("Nothing was changed")
+    fallback = login_glass_outcome({"ok": False, "failed": True, "fallback": True, "message": "x"})
+    assert fallback["fallback"] is True and fallback["note"] == LOGIN_GLASS_FALLBACK and fallback["warn"] is True
+    crashed = login_glass_outcome(RuntimeError("the helper is missing"))
+    assert (crashed["phase"], crashed["note"]) == ("failed", "Nothing was changed: the helper is missing")

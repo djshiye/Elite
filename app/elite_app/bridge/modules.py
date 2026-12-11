@@ -1,0 +1,661 @@
+"""Each module as QML shows it: its card, its sections of settings, and how each setting reads and writes.
+
+A setting row is built in three layers, later ones winning:
+1. the live schema (or the JSON keys of an app module), through the backend store: key, kind, range,
+   choices and the schema's own words;
+2. ``presentation.generated.json``: plain-English wording, real ranges, choices and units derived at
+   build time from the extension's own preferences window (tools/presentation_pass.py);
+3. ``presentation.json`` "rows": Elite's hand-written wording and extras (units, percentages, special
+   values, which ids a list holds).
+A layer can only describe a key the live schema has, and choices only for values the key accepts.
+When a layer narrows a range, the range still includes the real default and the current value: the
+app never shows a value as something it isn't.
+
+Dash to Panel keeps its position and size per screen, as JSON text keyed by screen (``panel-positions``,
+``panel-sizes``), and falls back to the deprecated ``panel-position`` and ``panel-size`` for screens it
+hasn't seen. Elite shows the value Dash to Panel uses on the primary screen, found the way Dash to Panel
+finds it (the screen's id, then its index, then the fallback); a change sets every screen and the
+fallback in one write.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from pathlib import Path
+
+from gi.repository import Gio, GLib
+
+from ..backends.store import PREFIX_TITLES, GSettingsStore, JsonStore, KeySpec, humanize
+from ..registry import DATA_DIR
+from . import variants
+
+GENERATED = DATA_DIR / "presentation.generated.json"
+_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_APOS = re.compile(r"(?<=[A-Za-z])'(?=[A-Za-z])|(?<=s)'(?= )")
+RANK = {"bool": 0, "choice": 1, "int": 2, "double": 2, "color": 3, "string": 4, "strv": 5, "variant": 6}
+MAX_STRV = 2000
+MAX_TEXT = 64 * 1024
+ITEM_SOURCES = frozenset({"trayicons-known", "extensions", "apps"})
+UNIT_RE = re.compile(r"^(?:%|/s|[A-Za-z ]{1,12})$")
+
+
+def typeset(text):
+    """Typographic apostrophes in words people read (never in values)."""
+    return _APOS.sub("’", text) if isinstance(text, str) else text
+
+
+def load_generated(path: Path = GENERATED) -> dict:
+    """The build-time wording, or {} when it's missing or unreadable (the schema's words then show)."""
+    try:
+        if path.stat().st_size > 8 * 1024 * 1024:
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def normalize_version(version: str, variants_: tuple = (), gnome_major: str = "") -> str:
+    """"v74" reads as "74"; a commit pin reads as "Snapshot e21a9b7"; per-GNOME pins use the running GNOME."""
+    v = str(version or "")
+    if not v and variants_:
+        table = dict(variants_)
+        v = table.get(gnome_major) or variants_[-1][1]
+    if re.fullmatch(r"v\d.*", v):
+        v = v[1:]
+    if re.fullmatch(r"[0-9a-f]{12,40}", v):
+        v = "Snapshot " + v[:7]
+    return v
+
+
+def credit(module) -> str:
+    if module.origin == "own":
+        return "By Dino"
+    names = [re.sub(r"\s*\(@[^)]*\)", "", a).strip() for a in module.authors if "contributors" not in a.lower()]
+    names = [n for n in names if n]
+    if names:
+        return "By " + (names[0] if len(names) == 1 else ", ".join(names[:2])) + " and contributors"
+    return "Community extension"
+
+
+# ---------------------------------------------------------------- grouping (the prototype's rules)
+def auto_group(rows: list[dict], general: str, taken=frozenset()) -> list[dict]:
+    """Group keys by their first word when enough share it; the rest go under `general`."""
+    def prefix(r):
+        return re.split(r"[-_]", r["key"])[0]
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[prefix(r)] = counts.get(prefix(r), 0) + 1
+    gen, grouped = [], {}
+    for r in rows:
+        p = prefix(r)
+        if counts[p] >= 4 and len(rows) > 12:
+            title = PREFIX_TITLES.get(p, humanize(p))
+            if title in taken:
+                title = "More " + title.lower()
+            r["group"] = title
+            grouped.setdefault(title, []).append(r)
+        else:
+            r["group"] = general
+            gen.append(r)
+    out = sorted(gen, key=lambda r: RANK.get(r["kind"], 9))
+    for title in sorted(grouped):
+        out += sorted(grouped[title], key=lambda r: RANK.get(r["kind"], 9))
+    return out
+
+
+# ---------------------------------------------------------------- values
+def _plain(v):
+    """A backend value as QML takes it: GVariants become plain lists and objects, or their text."""
+    if isinstance(v, GLib.Variant):
+        t = v.get_type_string()
+        return variants.to_json(v) if variants.is_jsonable(t) else variants.to_text(v)
+    if isinstance(v, tuple):
+        return [_plain(x) for x in v]
+    return v
+
+
+def _number(value, integral: bool):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise variants.ValueMismatch("Expected a number.")
+    if integral:
+        if isinstance(value, float):
+            if not value.is_integer():
+                raise variants.ValueMismatch("Expected a whole number.")
+            value = int(value)
+        return value
+    return float(value)
+
+
+# ---------------------------------------------------------------- screens
+def screen_ids(logical_monitors) -> list[tuple[str, int, bool]]:
+    """The screens GNOME shows now, as (id, index, primary), named as Dash to Panel names them for its
+    per-screen settings (panelSettings.js setMonitorsInfo): "<vendor>-<serial>"; the connector when two
+    screens share that; the index when there is neither. logical_monitors: the third value of Mutter's
+    org.gnome.Mutter.DisplayConfig.GetCurrentState, a(iiduba(ssss)a{sv})."""
+    out: list[tuple[str, int, bool]] = []
+    taken: set[str] = set()
+    for i, lm in enumerate(logical_monitors if isinstance(logical_monitors, (list, tuple)) else ()):
+        try:
+            primary = bool(lm[4])
+            connector, vendor, _product, serial = (str(x) for x in lm[5][0])
+        except (IndexError, TypeError, ValueError):
+            primary, connector, vendor, serial = False, "", "", ""
+        sid = f"{vendor}-{serial}" if vendor and serial else str(i)
+        if sid in taken:
+            sid = connector if connector and connector not in taken else str(i)
+        out.append((sid, i, primary))
+        taken.add(sid)
+    return out
+
+
+class Screens:
+    """The connected screens, shared by every per-screen setting; empty while GNOME hasn't said."""
+
+    def __init__(self, connected=()):
+        self.connected: list[tuple[str, int, bool]] = list(connected)
+
+
+class PerMonitor:
+    """One value for a Dash to Panel per-screen key (JSON text keyed by screen id)."""
+
+    def __init__(self, store: GSettingsStore, key: str, conf: dict, screens: Screens | None = None):
+        self.store, self.key, self.conf = store, key, conf
+        self.screens = screens if screens is not None else Screens()
+        self.fallback = conf.get("fallback") if isinstance(conf.get("fallback"), str) else ""
+        if self.fallback and not store.schema.has_key(self.fallback):
+            self.fallback = ""
+        self.kind = conf.get("kind", "choice")
+        self.choices = [c[0] for c in conf.get("choices", []) if isinstance(c, list) and c]
+        self.lo, self.hi = int(conf.get("min", 16)), int(conf.get("max", 128))
+
+    @property
+    def sources(self) -> tuple[str, ...]:
+        return (self.key, self.fallback) if self.fallback else (self.key,)
+
+    def _valid(self, v) -> bool:
+        if self.kind == "choice":
+            return isinstance(v, str) and v in self.choices
+        return isinstance(v, int) and not isinstance(v, bool) and self.lo <= v <= self.hi
+
+    @staticmethod
+    def _parse(text) -> dict:
+        try:
+            obj = json.loads(text) if isinstance(text, str) and len(text) < 64 * 1024 else None
+        except ValueError:
+            return {}
+        return obj if isinstance(obj, dict) else {}
+
+    def _fallback(self, default: bool):
+        s = self.store.settings
+        if self.fallback:
+            v = (s.get_default_value(self.fallback) if default else s.get_value(self.fallback)).unpack()
+            if self._valid(v):
+                return v
+        return "BOTTOM" if self.kind == "choice" else 48     # Dash to Panel's own last resort
+
+    def _first(self, obj: dict):
+        return next((v for v in obj.values() if self._valid(v)), None)
+
+    def _per_screen(self, default: bool) -> list[tuple[bool, object]]:
+        """(primary, value) for each connected screen, as Dash to Panel looks it up (getMonitorSetting):
+        the entry for the screen's id, else for its index, else the fallback key. With no screens known
+        (no GNOME session), one entry: screen 0's, else the first, else the fallback."""
+        s = self.store.settings
+        obj = self._parse(s.get_default_value(self.key).unpack() if default else s.get_string(self.key))
+        fallback = self._fallback(default)
+        if not self.screens.connected:
+            v = obj.get("0") if self._valid(obj.get("0")) else self._first(obj)
+            return [(True, v if v is not None else fallback)]
+        out = []
+        for sid, index, primary in self.screens.connected:
+            v = obj.get(sid)
+            if not self._valid(v):
+                v = obj.get(str(index))
+            out.append((primary, v if self._valid(v) else fallback))
+        return out
+
+    def _shown(self, default: bool):
+        each = self._per_screen(default)
+        return next((v for primary, v in each if primary), each[0][1])
+
+    def value(self):
+        return self._shown(False)
+
+    def default(self):
+        return self._shown(True)
+
+    def mixed(self) -> bool:
+        """The connected screens don't all use the same value (no screens known: the entries differ)."""
+        if not self.screens.connected:
+            obj = self._parse(self.store.settings.get_string(self.key))
+            return len({json.dumps(v) for v in obj.values() if self._valid(v)}) > 1
+        return len({json.dumps(v) for _, v in self._per_screen(False)}) > 1
+
+    def _writer(self) -> Gio.Settings:
+        s = Gio.Settings.new_full(self.store.schema, None, None)
+        s.delay()               # one change set: every screen and the fallback together
+        return s
+
+    def set(self, value) -> None:
+        if self.kind == "int":
+            value = _number(value, True)
+        if not self._valid(value):
+            raise variants.ValueMismatch("That value is out of range." if self.kind == "int" else "Not one of the choices.")
+        obj = self._parse(self.store.settings.get_string(self.key))
+        s = self._writer()
+        s.set_string(self.key, json.dumps({k: value for k in obj}, separators=(",", ":")))
+        if self.fallback:
+            if self.kind == "choice":
+                s.set_string(self.fallback, value)
+            else:
+                s.set_value(self.fallback, GLib.Variant(self.store.schema.get_key(self.fallback).get_value_type().dup_string(),
+                                                        value))
+        s.apply()
+
+    def reset(self) -> None:
+        s = self._writer()
+        for k in self.sources:
+            s.reset(k)
+        s.apply()
+
+
+# ---------------------------------------------------------------- one module
+class ModuleModel:
+    """A module's card and rows for QML, and reading and writing its settings."""
+
+    def __init__(self, module, store, presentation: dict | None = None, generated: dict | None = None,
+                 gnome_major: str = "", screens: Screens | None = None):
+        self.module, self.store = module, store
+        self.screens = screens if screens is not None else Screens()
+        self.pres = presentation if isinstance(presentation, dict) else {}
+        gen = generated.get(module.id) if isinstance(generated, dict) else None
+        self.gen_rows = gen.get("rows", {}) if isinstance(gen, dict) and isinstance(gen.get("rows"), dict) else {}
+        self.hand_rows = self.pres.get("rows") if isinstance(self.pres.get("rows"), dict) else {}
+        self.gnome_major = gnome_major
+        self.adapters: dict[str, PerMonitor] = {}
+        self.text_copies = self._text_copies()
+        self.specs: dict[str, KeySpec] = {}
+        self.rows: list[dict] = []
+        self.sections: list[dict] = []
+        self._source_to_row: dict[str, str] = {}
+        self._build()
+
+    # ---- building
+    def _text_copies(self) -> dict[str, str]:
+        """Keys an extension keeps a text copy of for its own window (Dash to Panel's "shortcut-text"
+        beside "shortcut"): a list of shortcuts, and a text key the first one is copied into."""
+        given = self.pres.get("textCopies")
+        if not isinstance(given, dict) or not isinstance(self.store, GSettingsStore):
+            return {}
+        schema, out = self.store.schema, {}
+        for key, copy in given.items():
+            if (isinstance(key, str) and isinstance(copy, str) and schema.has_key(key) and schema.has_key(copy)
+                    and schema.get_key(key).get_value_type().dup_string() == "as"
+                    and schema.get_key(copy).get_value_type().dup_string() == "s"):
+                out[key] = copy
+        return out
+
+    def _baseline(self, spec: KeySpec) -> dict:
+        r = {"key": spec.key, "title": spec.title, "subtitle": spec.subtitle, "kind": spec.kind}
+        if spec.type_string:
+            r["type"] = spec.type_string
+        if spec.kind in ("int", "double"):
+            r["min"], r["max"], r["step"] = spec.min, spec.max, spec.step
+            if spec.kind == "int":
+                r["min"], r["max"], r["step"] = int(spec.min), int(spec.max), max(1, int(spec.step or 1))
+        if spec.kind == "choice":
+            r["choices"] = [[v, label] for v, label in spec.choices]
+        return r
+
+    @staticmethod
+    def _apply_choices(r: dict, given) -> None:
+        """Relabel existing choices, or show a whole-number row as choices.
+
+        A list for a whole-number key is used only when every value is one the key accepts; any other
+        list is ignored (the row stays a number). The real default and current value are added later
+        when the list leaves them out, so a value never shows as something it isn't.
+        """
+        if isinstance(given, dict):
+            pairs = list(given.items())
+        elif isinstance(given, list):
+            pairs = [(c[0], c[1]) for c in given if isinstance(c, list) and len(c) == 2]
+        else:
+            return
+        pairs = [(v, lbl) for v, lbl in pairs if isinstance(lbl, str) and lbl and not isinstance(v, bool)]
+        if r["kind"] == "choice":
+            labels = {str(v): lbl for v, lbl in pairs}
+            r["choices"] = [[v, labels.get(str(v), lbl)] for v, lbl in r["choices"]]
+            return
+        if r["kind"] == "int":
+            conv: list[tuple[int, str]] = []
+            for v, lbl in pairs:
+                if isinstance(v, float) and v.is_integer():
+                    v = int(v)
+                if isinstance(v, str) and re.fullmatch(r"-?\d{1,10}", v):
+                    v = int(v)
+                if not isinstance(v, int) or not r["min"] <= v <= r["max"]:
+                    return                       # outside what the key accepts: not this key's list
+                conv.append((v, lbl))
+            values = [v for v, _ in conv]
+            if conv and len(conv) <= 64 and len(set(values)) == len(values):
+                r["kind"] = "choice"
+                r["choices"] = [[v, lbl] for v, lbl in conv]
+
+    @staticmethod
+    def _keep_choice(r: dict, v) -> None:
+        """A value the choices leave out (set elsewhere) joins them under its own name."""
+        if r["kind"] != "choice" or v is None or isinstance(v, bool):
+            return
+        if not any(c[0] == v for c in r.get("choices", [])):
+            r.setdefault("choices", []).append([v, str(v)])
+
+    def _overlay(self, r: dict, layer: dict, hand: bool) -> None:
+        if not isinstance(layer, dict):
+            return
+        for f in ("title", "subtitle"):
+            if isinstance(layer.get(f), str) and (layer[f] or f == "subtitle"):
+                r[f] = layer[f]
+        if r["kind"] in ("int", "double"):
+            for f in ("min", "max", "step"):
+                v = layer.get(f)
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                    r[f] = int(v) if r["kind"] == "int" else float(v)
+            if r["min"] > r["max"]:
+                r["min"], r["max"] = r["max"], r["min"]
+        if "choices" in layer:
+            self._apply_choices(r, layer["choices"])
+        if isinstance(layer.get("unit"), str) and (layer["unit"] == "" or UNIT_RE.match(layer["unit"])):
+            if layer["unit"]:
+                r["unit"] = layer["unit"]
+            else:
+                r.pop("unit", None)
+        if isinstance(layer.get("special"), dict):
+            r["special"] = {str(k): str(v) for k, v in layer["special"].items() if isinstance(v, str)}
+        if layer.get("shortcut") is True and r["kind"] == "strv":
+            r["shortcut"] = True
+        if hand:
+            if isinstance(layer.get("percent"), bool) and r["kind"] == "double":
+                r["percent"] = layer["percent"]
+            if layer.get("items") in ITEM_SOURCES and r["kind"] in ("strv", "string"):
+                r["items"] = layer["items"]
+            if isinstance(layer.get("ordered"), bool):
+                r["ordered"] = layer["ordered"]
+            if isinstance(layer.get("addLabel"), str):
+                r["addLabel"] = layer["addLabel"]
+
+    def _adapter_row(self, key: str, conf: dict) -> dict | None:
+        if not isinstance(self.store, GSettingsStore) or not isinstance(conf, dict) or not self.store.schema.has_key(key):
+            return None
+        if conf.get("adapter") != "per-monitor" or conf.get("kind") not in ("choice", "int"):
+            return None
+        ad = PerMonitor(self.store, key, conf, self.screens)
+        self.adapters[key] = ad
+        for src in ad.sources:
+            self._source_to_row[src] = key
+        r = {"key": key, "title": str(conf.get("title") or humanize(key)), "subtitle": str(conf.get("subtitle") or ""),
+             "kind": ad.kind, "group": str(conf.get("group") or ""), "adapter": "per-monitor"}
+        if ad.kind == "choice":
+            r["choices"] = [list(c) for c in conf.get("choices", []) if isinstance(c, list) and len(c) == 2]
+        else:
+            r.update(min=ad.lo, max=ad.hi, step=1)
+            if isinstance(conf.get("unit"), str) and conf["unit"]:
+                r["unit"] = conf["unit"]
+        return r
+
+    def _default_of(self, key: str):
+        if key in self.adapters:
+            return self.adapters[key].default()
+        if isinstance(self.store, GSettingsStore):
+            return _plain(self.store.settings.get_default_value(key).unpack()
+                          if self.specs[key].kind != "variant" else self.store.settings.get_default_value(key))
+        if isinstance(self.store, JsonStore):
+            return _plain(self.store.keys[key].default)
+        return None
+
+    def _build(self) -> None:
+        store = self.store
+        if not getattr(store, "available", False):
+            return
+        specs = store.specs()
+        self.specs = {s.key: s for s in specs}
+        drop = set(self.pres.get("drop", [])) if isinstance(self.pres.get("drop"), list) else set()
+        rows: dict[str, dict] = {}
+        for spec in specs:
+            if spec.key in drop:
+                continue
+            r = self._baseline(spec)
+            self._overlay(r, self.gen_rows.get(spec.key), hand=False)
+            self._overlay(r, self.hand_rows.get(spec.key), hand=True)
+            self._source_to_row[spec.key] = spec.key
+            rows[spec.key] = r
+        adapters = self.pres.get("adapters") if isinstance(self.pres.get("adapters"), dict) else {}
+        for key, conf in adapters.items():
+            r = self._adapter_row(key, conf)
+            if r is not None:
+                rows[key] = r
+
+        if self.pres.get("percentDoubles") is True:
+            for r in rows.values():
+                if r["kind"] == "double" and r.get("max", 1) <= 1:
+                    r.setdefault("percent", True)
+
+        for key, r in rows.items():
+            r["default"] = self._default_of(key)
+            current = self.value(key)
+            for v in (r["default"], current):
+                self._widen(r, v)
+                self._keep_choice(r, v)
+
+        # Sections: curated groups first, in their order; then the prototype's automatic groups.
+        curated = [(g[0], g[1]) for g in getattr(self.module.settings, "groups", ())]
+        if isinstance(store, JsonStore):
+            ordered = []
+            for spec in specs:
+                if spec.key in rows:
+                    rows[spec.key]["group"] = spec.group or "General"
+                    ordered.append(rows[spec.key])
+            picked: set[str] = set()
+        else:
+            placed, ordered = set(), []
+            for title, keys in curated:
+                for k in keys:
+                    if k in rows and k not in placed:
+                        rows[k]["group"] = title
+                        ordered.append(rows[k])
+                        placed.add(k)
+            rest = [rows[k] for k in sorted(rows) if k not in placed]
+            taken = {t for t, _ in curated}
+            ordered += auto_group(rest, "Other settings" if curated else "General", taken)
+            picked = taken
+        for r in ordered:
+            for f in ("title", "subtitle", "addLabel", "group"):
+                if f in r:
+                    r[f] = typeset(r[f])
+            if "choices" in r:
+                r["choices"] = [[v, typeset(lbl)] for v, lbl in r["choices"]]
+            if "special" in r:
+                r["special"] = {k: typeset(v) for k, v in r["special"].items()}
+        self.rows = ordered
+        by_title: dict[str, list[dict]] = {}
+        for r in ordered:
+            by_title.setdefault(r["group"], []).append(r)
+        self.sections = [{"title": t, "rows": rs, "curated": (t in picked) or not picked} for t, rs in by_title.items()]
+
+    @staticmethod
+    def _widen(r: dict, v) -> None:
+        if r["kind"] in ("int", "double") and isinstance(v, (int, float)) and not isinstance(v, bool):
+            if v < r["min"]:
+                r["min"] = int(v) if r["kind"] == "int" else v
+            if v > r["max"]:
+                r["max"] = int(v) if r["kind"] == "int" else v
+
+    # ---- what QML gets
+    def to_qml(self) -> dict:
+        m, p = self.module, self.pres
+        tile = p.get("tile") if isinstance(p.get("tile"), list) else []
+        tile = tile if len(tile) == 2 and all(isinstance(c, str) and _COLOR.match(c) for c in tile) else [m.accent, m.accent]
+        is_json = isinstance(self.store, JsonStore)
+        out = {
+            "id": m.id, "uuid": m.uuid, "name": m.name, "summary": typeset(m.summary),
+            "group": p.get("group") if isinstance(p.get("group"), str) else "Tools",
+            "version": normalize_version(m.version, m.version_variants, self.gnome_major),
+            "credit": credit(m), "homepage": m.homepage, "origin": m.origin, "tile": tile,
+            "settingsUi": m.settings_ui, "hasPrefs": m.has_prefs,
+            "appName": p.get("appName") if isinstance(p.get("appName"), str) else "",
+            "sections": self.sections, "settingCount": len(self.rows),
+            "allCount": 0 if is_json else len(self.rows),
+            "available": bool(getattr(self.store, "available", False)),
+            "problem": str(getattr(self.store, "problem_text", "") or ""),
+        }
+        if not is_json:
+            out["curated"] = bool(getattr(m.settings, "groups", ()))
+        return out
+
+    def row(self, key: str) -> dict | None:
+        return next((r for r in self.rows if r["key"] == key), None)
+
+    def refresh_screen_defaults(self) -> list[str]:
+        """After the screens changed: the per-screen rows' defaults again, as the new screens see them.
+        Returns those rows' keys (their values change too)."""
+        keys = []
+        for key, ad in self.adapters.items():
+            r = self.row(key)
+            if r is not None:
+                r["default"] = ad.default()
+                self._widen(r, r["default"])
+                keys.append(key)
+        return keys
+
+    def row_for_source(self, source_key: str) -> str | None:
+        """The row a changed store key belongs to (an adapter row has two source keys)."""
+        return self._source_to_row.get(source_key)
+
+    # ---- values
+    def value(self, key: str):
+        if key in self.adapters:
+            return self.adapters[key].value()
+        return _plain(self.store.get(key))
+
+    def values(self) -> dict:
+        return {r["key"]: self.value(r["key"]) for r in self.rows}
+
+    def _coerce(self, r: dict, value):
+        kind = r["kind"]
+        if kind == "bool":
+            if not isinstance(value, bool):
+                raise variants.ValueMismatch("Expected on or off.")
+            return value
+        if kind in ("int", "double"):
+            v = _number(value, kind == "int")
+            if not r["min"] <= v <= r["max"]:
+                raise variants.ValueMismatch("That value is out of range.")
+            return v
+        if kind == "choice":
+            allowed = [c[0] for c in r.get("choices", [])]
+            if isinstance(value, float) and value.is_integer() and any(isinstance(a, int) for a in allowed):
+                value = int(value)
+            if value not in allowed or isinstance(value, bool):
+                raise variants.ValueMismatch("Not one of the choices.")
+            return value
+        if kind in ("string", "color"):
+            if not isinstance(value, str):
+                raise variants.ValueMismatch("Expected text.")
+            if len(value) > MAX_TEXT or "\x00" in value:
+                raise variants.ValueMismatch("That text can’t be saved here.")
+            return value
+        if kind == "strv":
+            if not isinstance(value, (list, tuple)) or not all(isinstance(x, str) for x in value):
+                raise variants.ValueMismatch("Expected a list of text.")
+            if len(value) > MAX_STRV or any(len(x) > 4096 or "\x00" in x for x in value):
+                raise variants.ValueMismatch("That list is too long.")
+            return list(value)
+        if kind == "variant":
+            t = r.get("type", "")
+            if variants.is_jsonable(t):
+                return variants.from_json(t, value)
+            return variants.from_text(t, value if isinstance(value, str) else "")
+        raise variants.ValueMismatch("This setting can’t be changed here.")
+
+    def set(self, key: str, value) -> None:
+        r = self.row(key)
+        if r is None:
+            raise variants.ValueMismatch("That setting isn’t here.")
+        if key in self.adapters:
+            self.adapters[key].set(value)
+            return
+        v = self._coerce(r, value)
+        if isinstance(self.store, GSettingsStore) and r["kind"] == "strv":
+            v = GLib.Variant("as", v)
+        copy = self.text_copies.get(key)
+        if copy:                     # the list and its text copy in one change set
+            s = Gio.Settings.new_full(self.store.schema, None, None)
+            s.delay()
+            s.set_value(key, v)
+            s.set_string(copy, v.unpack()[0] if v.n_children() else "")
+            s.apply()
+            return
+        self.store.set(key, v)
+
+    def _together(self, keys) -> None:
+        for key in keys:
+            if self.row(key) is None:
+                raise variants.ValueMismatch("That setting isn’t here.")
+            if key in self.adapters or key in self.text_copies:
+                raise variants.ValueMismatch("These settings can’t be saved together.")
+
+    def set_many(self, pairs) -> None:
+        """Keys written in one change set, as a menu's two lists must be: Dash to Panel shows a pair
+        only while both have the same length."""
+        self._together(k for k, _v in pairs)
+        done = []
+        for key, value in pairs:
+            r = self.row(key)
+            v = self._coerce(r, value)
+            if isinstance(self.store, GSettingsStore) and r["kind"] == "strv":
+                v = GLib.Variant("as", v)
+            done.append((key, v))
+        if isinstance(self.store, GSettingsStore):
+            self.store.set_many(done)
+        else:
+            for key, v in done:
+                self.store.set(key, v)
+
+    def reset_many(self, keys) -> None:
+        keys = list(keys)
+        self._together(keys)
+        if isinstance(self.store, GSettingsStore):
+            self.store.reset_many(keys)
+        else:
+            for key in keys:
+                self.store.reset(key)
+
+    def reset(self, key: str) -> None:
+        if key in self.adapters:
+            self.adapters[key].reset()
+        elif self.row(key) is not None:
+            copy = self.text_copies.get(key)
+            if copy:
+                s = Gio.Settings.new_full(self.store.schema, None, None)
+                s.delay()
+                s.reset(key)
+                s.reset(copy)
+                s.apply()
+                return
+            self.store.reset(key)
+        else:
+            raise variants.ValueMismatch("That setting isn’t here.")
+
+    def variant_text(self, key: str) -> str:
+        r = self.row(key)
+        if r is None or r["kind"] != "variant" or not isinstance(self.store, GSettingsStore):
+            return ""
+        return variants.to_text(self.store.settings.get_value(key))
+
+    def set_variant_text(self, key: str, text: str) -> None:
+        r = self.row(key)
+        if r is None or r["kind"] != "variant" or not isinstance(self.store, GSettingsStore):
+            raise variants.ValueMismatch("That setting isn’t written as text.")
+        self.store.set(key, variants.from_text(r["type"], text))

@@ -99,6 +99,10 @@ class Module:
     source: str = field(default="", compare=False)
     # Settings files Elite installs as the module's defaults: (absolute src, dest relative to ~/.config)
     default_files: tuple[tuple[str, str], ...] = ()
+    authors: tuple[str, ...] = ()
+    settings_ui: str = ""                 # "extension-prefs" or "app": where the module's full settings live
+    # Upstream versions per GNOME major, for modules pinned per GNOME version: ((major, version), ...)
+    version_variants: tuple[tuple[str, str], ...] = ()
 
     @property
     def has_prefs(self) -> bool:
@@ -273,6 +277,14 @@ def parse_manifest(data: dict, where: str = "manifest", presentation: dict | Non
         v = data.get(name, "")
         return v if isinstance(v, str) else ""
 
+    authors = data.get("authors") if isinstance(data.get("authors"), list) else []
+    variants = up.get("variants") if isinstance(up.get("variants"), dict) else {}
+    version_variants = []
+    for major, var in sorted(variants.items(), key=lambda kv: (len(str(kv[0])), str(kv[0]))):
+        v = (var.get("version") or var.get("tag")) if isinstance(var, dict) else None
+        if isinstance(major, str) and isinstance(v, (str, int, float)) and not isinstance(v, bool):
+            version_variants.append((major, str(v)))
+
     return Module(
         id=mid, name=_str(data, "name", where), summary=_str(data, "summary", where, ""),
         kind="extension" if uuid else "app", icon=icon, accent=accent, toggles=tuple(toggles),
@@ -282,6 +294,9 @@ def parse_manifest(data: dict, where: str = "manifest", presentation: dict | Non
         upstream_repo=up.get("repo", "") if isinstance(up.get("repo"), str) else "",
         order=SORT_ORDER.index(mid) if mid in SORT_ORDER else 100,
         default_files=_default_files(data, module_dir or data.get("module_dir")),
+        authors=tuple(a for a in authors if isinstance(a, str))[:12],
+        settings_ui=opt("settings_ui"),
+        version_variants=tuple(version_variants),
     )
 
 

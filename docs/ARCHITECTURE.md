@@ -78,7 +78,7 @@ tools/
     install.py              installs the core, registry and app into a DESTDIR (used by every package)
     registry.py             validates every manifest and writes registry.json
     vendor.py               verify / check-updates / update / build for vendored upstreams
-app/                        the control app (GTK 4 + libadwaita)
+app/                        the control app (Qt Quick on PySide6)
 packaging/                  rpm spec, Debian packaging, PKGBUILD, repository scripts
 tests/                      tests for the core (tests/core) and others
 ```
@@ -178,6 +178,48 @@ installed registry), the library builds the same registry from `modules/` on the
 repository setup). The package declares that it replaces the standalone `fedora-glass`, `spawn`,
 `trayicons`, `clipperino` and `wheelguard` packages, so they are swapped out cleanly.
 
+**Taking over copies someone already has (`elite takeover`).** Elite never leaves two copies of one of
+its extensions. Copies installed as packages are swapped out by the package manager at install (above).
+Copies in the home folder (from extensions.gnome.org, an install script, or by hand) would otherwise win
+over Elite's, since GNOME Shell prefers `~/.local/share/gnome-shell/extensions/<uuid>` to the system copy
+with the same UUID. So at every login, before GNOME Shell starts, the user unit `elite-takeover.service`
+(ordered `Before=gnome-session-pre.target`, and wanted by it from the package) runs
+`elite takeover --login`, which moves each such copy to `~/.local/share/elite/backup/<time>/<uuid>` and
+records it in the state file. Only Elite's copy loads, from that very login.
+
+- Nothing else changes. Settings live in dconf and `~/.config`, not in the extension folder, and the UUIDs
+  are the same, so settings and on/off choices carry over. `elite setup` keeps a module off when the
+  person had it off (in `disabled-extensions`, or a taken-over copy that wasn't on); `--force` ignores that.
+- Left alone: a module whose own app installs its extension per user (Fedora Glass, `installed_by: app`),
+  a copy for which Elite has no installed copy, and a copy the person chose to keep (below).
+- The person is told once. `elite setup`, run by autostart once GNOME Shell is up, sends one notification
+  as the Elite app ("Elite took over 5 extensions you already had"); clicking it opens the app. The app's
+  overview shows a note with **Details**: each extension with its old and new version, **Put Back** for
+  each, and the backup folder. The main menu keeps that list ("Extensions You Already Had").
+- **Put Back** (`elite takeover --restore <id>`) moves the latest saved copy back, and Elite leaves it
+  alone from then on; the module's page says so and offers **Use Elite's Copy**
+  (`elite takeover --use-elite <id>`), which moves it to the backup again.
+- It never holds up a login: on any error the copy stays in use, and the next login tries again.
+
+**The glass login screen after the switch on Arch (`elite login-glass`).** On Fedora and Ubuntu, Elite's
+files land before the old `fedora-glass` package's removal script runs, so Elite's guard in front of
+Fedora Glass's helpers (`packaging/elite-guard`) keeps that script from undoing anything. On Arch, pacman
+removes the old package first, so its removal script turns the glass login screen off, and nothing records
+that it was on. The per-user look comes back by itself (`elite setup` runs `fedora-glass apply`); the login
+screen needs root, so Elite asks once:
+
+- `elite setup` reads pacman's log (`/var/log/pacman.log`, readable by anyone). When the transaction that
+  installed Elite also removed `fedora-glass`, and Fedora Glass's helper (`fedora-glass-login status`, no
+  root) says the glass login screen is off and can be turned on, it sends one notification, and the app's
+  overview shows a card with **Turn On** and **No Thanks**. Without a pacman log (Fedora, Ubuntu) nothing
+  happens.
+- **Turn On** runs Fedora Glass's own code without a window (`core/elite/glass_login_on.py`: its `Backend`
+  with `start=False`), so the look, the copy of the wallpaper, the password prompt and the trial are those
+  of Fedora Glass's own button. If that code can't run, the app opens Fedora Glass at its Lock page.
+  `tests/core/test_loginglass.py` checks the names it relies on against Fedora Glass's source.
+- The answer is kept in the state file (`login_glass`). Finding the glass already on counts as an answer,
+  so turning it off on purpose later never brings the reminder back.
+
 **First login (`elite setup`).** An autostart entry runs `elite setup` at each login; it only does work
 for modules it hasn't set up before for this user (state in `~/.local/state/elite/state.json`). For each
 new module, in order:
@@ -212,7 +254,8 @@ defaults (section 6), a reset returns to Dino's configuration, not to the upstre
 
 **Health.** `elite status` reports, per module: not installed, active, inactive, error (with GNOME
 Shell's error text), out of date for this GNOME, shadowed by a copy in `~/.local/share/gnome-shell/extensions`
-(a user copy with the same UUID wins over the system one, so the app offers to remove it), a clashing
+(a user copy with the same UUID wins over the system one; Elite takes it over at the next login, and a
+copy the person chose to keep is reported as information only), a clashing
 extension still on, user extensions turned off globally, and "log out to finish" (the version GNOME Shell
 has loaded differs from the one on disk).
 
@@ -241,8 +284,8 @@ modules and turns back on what `replaces` turned off.
 
 | Distribution | GNOME Shell |
 | --- | --- |
-| Fedora 44 | 50 |
-| Fedora 45 | 51 |
+| Fedora 45 (the target Fedora) | 51 |
+| Fedora 44 | 50 (tested; install with `--from-source`) |
 | Ubuntu 26.04 LTS | 50 |
 | Ubuntu 26.10 | 51 |
 | Arch Linux | current stable (51) |
@@ -300,6 +343,8 @@ wrapper over the same calls, with `--json` output for scripts.
 | `elite settings <id>` | Open the module's settings window or app. |
 | `elite reset <id> [--files] [--yes]` | Back to Elite's defaults. |
 | `elite setup [--force] [--undo]` | First-login setup (section 5). |
+| `elite takeover [--check \| --list \| --restore <id> \| --use-elite <id>]` | Move separate copies of Elite's extensions out of the home folder (section 5), list them, or put one back. |
+| `elite login-glass [--on \| --dismiss]` | Arch, after the switch from the `fedora-glass` package: show the reminder, turn the glass login screen back on, or stop the reminder (section 5). |
 | `elite update [--check] [--json]` | Check for, or start, an Elite update. |
 | `elite version` | Elite version and GNOME Shell version. |
 
@@ -324,8 +369,9 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
   memory backend, so they need only `python3-gi`, `dbus-daemon` and `glib-compile-schemas`.
 - `tests/smoke/core-e2e/run.sh`: the `elite` command against a real, headless GNOME Shell in a disposable
   container: turning modules on and off, turning clashing extensions off and back on, error and
-  out-of-date reporting, "starts at next login", the preferences window, reset to Elite's defaults, and
-  first-login setup and undo. Passes on GNOME 46 and 50.1.
+  out-of-date reporting, "starts at next login", the preferences window, reset to Elite's defaults,
+  taking over an older copy in the home folder before the Shell starts (Elite's copy loads, still on),
+  and first-login setup (keeping what the person had off) and undo. Passes on GNOME 46 and 50.1.
 - `tests/smoke/headless-shell.sh`: the four third-party extensions start without errors and their
   settings windows open.
 - `python3 -I tools/registry.py --check`: every manifest is valid for every supported GNOME major.

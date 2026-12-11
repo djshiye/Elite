@@ -7,8 +7,10 @@ files of app modules go to a throwaway folder.
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -20,11 +22,21 @@ from .backends.updates import Report, UpdateInfo
 FIXTURES = Path(__file__).resolve().parents[1] / "tests/fixtures"
 
 
+_prepared = False
+
+
 def prepare():
+    """Point settings and config files at stand-ins. Call it before anything reads GSettings: the
+    backend is picked once per process. Calling it again does nothing."""
+    global _prepared
+    if _prepared:
+        return
+    _prepared = True
     os.environ["GSETTINGS_BACKEND"] = "memory"
     os.environ.setdefault("ELITE_MODULES_DIR", str(FIXTURES / "modules"))
     if "XDG_CONFIG_HOME" not in os.environ or not os.environ.get("ELITE_DEMO_KEEP_CONFIG"):
         cfg = Path(tempfile.mkdtemp(prefix="elite-demo-"))
+        atexit.register(shutil.rmtree, cfg, True)      # the stand-in files go when the demo does
         os.environ["XDG_CONFIG_HOME"] = str(cfg)
         (cfg / "liquid-glass").mkdir()
         (cfg / "liquid-glass/settings.json").write_text(json.dumps({"frost": 0.4, "radius": 20, "tint": "#8fa8c8"}))
@@ -32,18 +44,127 @@ def prepare():
         (cfg / "wheelguard/config.json").write_text(json.dumps({"enabled": True, "lock_ms": 300, "scroll_speed": 120}))
 
 
+def apply_look():
+    """The desktop look a demo shows: dark unless ELITE_DEMO_SCHEME=light, the accent from
+    ELITE_DEMO_ACCENT. Written to the in-memory settings only, never to the desktop's.
+    Call it once Qt's application object exists: a settings write before that leaves GLib's
+    thread contexts out of step with Qt's QML threads, and GLib complains when they stop."""
+    from gi.repository import Gio
+    backend = Gio.SettingsBackend.get_default()
+    if type(backend).__gtype__.name != "GMemorySettingsBackend":
+        return
+    source = Gio.SettingsSchemaSource.get_default()
+    if source is None or source.lookup("org.gnome.desktop.interface", True) is None:
+        return
+    s = Gio.Settings.new("org.gnome.desktop.interface")
+    s.set_string("color-scheme", "default" if os.environ.get("ELITE_DEMO_SCHEME") == "light" else "prefer-dark")
+    accent = os.environ.get("ELITE_DEMO_ACCENT", "")
+    schema = s.props.settings_schema
+    if accent and schema.has_key("accent-color") and schema.get_key("accent-color").range_check(GLib.Variant("s", accent)):
+        s.set_string("accent-color", accent)
+
+
 class DemoShell(GObject.Object):
     __gsignals__ = {"changed": (GObject.SignalFlags.RUN_FIRST, None, (str,))}
     shell_running = True
+
+    # ELITE_DEMO_TAKEOVER=1: the one-time note after taking over copies someone already had (made-up versions).
+    TAKEN = (("dash-to-panel", "72"), ("just-perfection", "37.0"), ("extension-list", "50.1"),
+             ("deja-window", "1.2"), ("spawn", "1.8.2"))
+    OWN_COPY_TEXT = "You use your own copy of this extension, not Elite's, so Elite doesn't update it."
+    # ELITE_DEMO_STATES="spawn=error;clipperino=not-installed;wheelguard=off:Another extension ... is on.":
+    # modules in other states, each with the reason after a colon, or the usual one.
+    STATE_TEXT = {"error": "It stopped with an error.", "not-installed": "Not installed. Reinstall Elite to get it back.",
+                  "unknown": "GNOME Shell isn't running here.", "needs-relogin": "Log out and back in to finish loading it.",
+                  "outdated": "This version doesn't support your GNOME version yet. Update Elite to turn it on."}
 
     def __init__(self):
         super().__init__()
         self.on = {"fedora-glass", "dash-to-panel", "just-perfection", "spawn", "clipperino", "wheelguard",
                    "deja-window", "trayicons"}
+        self.own = set(filter(None, os.environ.get("ELITE_DEMO_OWN_COPY", "").split(",")))
+        self.states = {}
+        for part in filter(None, os.environ.get("ELITE_DEMO_STATES", "").split(";")):
+            mid, _, rest = part.partition("=")
+            state, _, detail = rest.partition(":")
+            self.states[mid.strip()] = (state.strip(), detail.strip() or self.STATE_TEXT.get(state.strip(), ""))
+        self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") != "1"
+        self._glass_answered = False
+        self.versions = {}
 
     def module_status(self, module):
+        self.versions[module.id] = module.version
         on = module.id in self.on
+        if module.id in self.states:
+            state, detail = self.states[module.id]
+            return Status(on=state in ("on", "error", "needs-relogin"), state=state, detail=detail,
+                          installed=state not in ("not-installed", "unknown"), version=module.version)
+        if module.id in self.own:
+            return Status(on=on, state="on" if on else "off", version=module.version, own_copy=True,
+                          detail=self.OWN_COPY_TEXT)
         return Status(on=on, state="on" if on else "off", version=module.version)
+
+    def takeover_unseen(self):
+        if self._seen:
+            return []
+        return [{"module_id": mid, "version": v, "elite_version": self.versions.get(mid)} for mid, v in self.TAKEN
+                if mid not in self.own]
+
+    def takeover_mark_seen(self):
+        self._seen = True
+
+    def takeover_restorable(self):
+        if os.environ.get("ELITE_DEMO_TAKEOVER") != "1":
+            return []
+        return [{"module_id": mid, "version": v, "elite_version": self.versions.get(mid)} for mid, v in self.TAKEN
+                if mid not in self.own]
+
+    def takeover_backup_folder(self):
+        return Path.home() / ".local/share/elite/backup"
+
+    def put_back_own_copy(self, module):
+        self.own.add(module.id)
+        GLib.idle_add(lambda: self.emit("changed", module.id) and False)
+        return [f"Your own copy of {module.name} is back, and Elite leaves it alone. Log out and back in to use it."]
+
+    def use_elite_copy(self, module):
+        self.own.discard(module.id)
+        GLib.idle_add(lambda: self.emit("changed", module.id) and False)
+        return [f"Moved your separate copy of {module.name} to Elite's backup folder. Log out and back in to use "
+                "Elite's."]
+
+    # ELITE_DEMO_LOGIN_GLASS=1: the reminder about the glass login screen after the switch on Arch. Turn On
+    # then works after a moment; =cancel, =fail and =fallback show the other answers.
+    def login_glass_pending(self):
+        if not os.environ.get("ELITE_DEMO_LOGIN_GLASS") or self._glass_answered:
+            return None
+        return {"switched_at": "2026-12-10T17:52:42+0000", "notified": True,
+                "title": "Turn the glass login screen back on?",
+                "why": "If you had it on, switching to Elite turned it off."}
+
+    def login_glass_turn_on(self):
+        import time
+        time.sleep(float(os.environ.get("ELITE_DEMO_LOGIN_GLASS_WAIT", "1.2")))
+        how = os.environ.get("ELITE_DEMO_LOGIN_GLASS")
+        if how == "cancel":
+            return {"ok": False, "state": "off", "message": "Not changed: the password wasn't given.",
+                    "fallback": False, "failed": False}
+        if how == "fail":
+            return {"ok": False, "state": "off", "fallback": False, "failed": True,
+                    "message": "Nothing was changed: it could not be set up, so the normal login screen stays"}
+        if how == "fallback":
+            return {"ok": False, "state": "", "fallback": True, "failed": True,
+                    "message": "Fedora Glass couldn't do it from here. In Fedora Glass, open the Lock page and click "
+                               "Turn on glass login screen."}
+        self._glass_answered = True
+        return {"ok": True, "state": "trial", "fallback": False, "failed": False,
+                "message": "The glass login screen is on trial. Log in once after your next restart and it stays on."}
+
+    def login_glass_dismiss(self):
+        self._glass_answered = True
+
+    def login_glass_open_fedora_glass(self):
+        self.opened_fedora_glass = True
 
     def set_module(self, module, on):
         (self.on.add if on else self.on.discard)(module.id)
@@ -94,3 +215,39 @@ class DemoUpdater(GObject.Object):
         self.busy = False
         self.emit("finished", "check", "")
         return False
+
+
+# ---- Data the Qt app's lists name ids with (demo mode only) -------------------------------------------
+# What Tray Icons records about icons it has seen (its known-icons key), the other extensions GNOME Shell
+# lists, and installed apps, as on a Fedora desktop with these apps. The real app reads all three live.
+DEMO_KNOWN_ICONS = (
+    '{"key":"Slack_status_icon_1","title":"Slack","iconName":"slack","active":true}',
+    '{"key":"Claude_status_icon_1","title":"Claude","iconName":"claude-desktop","active":true}',
+    '{"key":"steam","title":"Steam","iconName":"steam","active":true}',
+    '{"key":"discord_status_icon_1","title":"Discord","iconName":"discord","active":true}',
+    '{"key":"zoom","title":"Zoom","iconName":"Zoom","active":false}',
+    '{"key":"spotify-client","title":"Spotify","iconName":"spotify-client","active":true}',
+    '{"key":"ext:wheelguard@djshiye.github.io","title":"Wheelguard","iconName":"input-mouse-symbolic","active":true}',
+    '{"key":"ext:clipperino@djshiye.github.io","title":"Clipperino","iconName":"edit-paste-symbolic","active":true}',
+    '{"key":"ext:extension-list@tu.berry","title":"Extension List","iconName":"application-x-addon-symbolic","active":true}',
+    '{"key":"nm-applet","title":"Network","iconName":"nm-signal-75","active":false}',
+)
+DEMO_OTHER_EXTENSIONS = (
+    {"uuid": "background-logo@fedorahosted.org", "name": "Background Logo"},
+    {"uuid": "launch-new-instance@gnome-shell-extensions.gcampax.github.com", "name": "Launch new instance"},
+    {"uuid": "places-menu@gnome-shell-extensions.gcampax.github.com", "name": "Places Status Indicator"},
+    {"uuid": "apps-menu@gnome-shell-extensions.gcampax.github.com", "name": "Apps Menu"},
+    {"uuid": "window-list@gnome-shell-extensions.gcampax.github.com", "name": "Window List"},
+)
+DEMO_INSTALLED_APPS = (
+    {"id": "org.gnome.Nautilus.desktop", "name": "Files", "icon": "org.gnome.Nautilus"},
+    {"id": "org.mozilla.firefox.desktop", "name": "Firefox", "icon": "org.mozilla.firefox"},
+    {"id": "org.gnome.Settings.desktop", "name": "Settings", "icon": "org.gnome.Settings"},
+    {"id": "org.gnome.Software.desktop", "name": "Software", "icon": "org.gnome.Software"},
+    {"id": "org.gnome.TextEditor.desktop", "name": "Text Editor", "icon": "org.gnome.TextEditor"},
+    {"id": "org.gnome.Calculator.desktop", "name": "Calculator", "icon": "org.gnome.Calculator"},
+    {"id": "com.slack.Slack.desktop", "name": "Slack", "icon": "slack"},
+    {"id": "steam.desktop", "name": "Steam", "icon": "steam"},
+    {"id": "spotify.desktop", "name": "Spotify", "icon": "spotify-client"},
+    {"id": "org.gnome.Extensions.desktop", "name": "Extensions", "icon": "org.gnome.Extensions"},
+)
