@@ -207,6 +207,7 @@ Item {
                     }
                     Icon {
                         visible: item.mstate === "error" || item.mstate === "outdated" || item.mstate === "needs-relogin"
+                                 || item.mstate === "not-installed" || item.mstate === "unknown"
                         name: item.mstate === "error" ? "circle-alert" : (item.mstate === "needs-relogin" ? "log-out" : "triangle-alert")
                         size: 16
                         weight: 2.2

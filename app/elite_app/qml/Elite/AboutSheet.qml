@@ -45,6 +45,12 @@ Sheet {
             tabular: true
         }
         Label {
+            objectName: "aboutDeveloper"
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("Made by Dino")
+            dim: true
+        }
+        Label {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             topPadding: Theme.s2

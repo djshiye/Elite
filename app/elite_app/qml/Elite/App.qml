@@ -37,6 +37,7 @@ Item {
     readonly property string fontFamily: Theme.fontFamily   // for test drivers: which family drew the text
     // ---- where the window is ----------------------------------------------------------------------
     property string page: "overview"            // overview, updates, a module id, or all:<module id>
+    onPageChanged: if (page === "updates") Store.checkIfStale()
     property string searchText: ""
     property string overlay: ""                 // takeover, shortcuts, about, reset:<id>
     property string hoverModule: ""
@@ -650,7 +651,10 @@ Item {
         id: takeover
         objectName: "takeover-sheet"
         host: app
-        onClosed: if (app.overlay === "takeover") app.overlay = ""
+        onClosed: {
+            Store.markTakeoverSeen()        // seen, however it was closed
+            if (app.overlay === "takeover") app.overlay = ""
+        }
     }
     ShortcutsSheet {
         id: shortcuts
@@ -711,11 +715,14 @@ Item {
         toast.Accessible.announce(text)
     }
     function resetModule(mid) {
-        toast.saved = Store.resetModule(mid)
+        var r = Store.resetModule(mid), name = Store.module(mid).name
+        toast.saved = r.saved || ({})
         toast.mid = mid
         toast.actionText = qsTr("Undo")
         toast.undo = null
-        toast.text = qsTr("%1 is back to Elite’s defaults").arg(Store.module(mid).name)
+        // A setting that couldn't go back is said, never covered by "back to defaults".
+        toast.text = r.error ? qsTr("Not all of %1 went back to Elite’s defaults. %2").arg(name).arg(r.error)
+                             : qsTr("%1 is back to Elite’s defaults").arg(name)
         toast.Accessible.announce(toast.text)
     }
     function applyOverlay() {

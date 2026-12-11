@@ -227,11 +227,27 @@ Page {
         Button { text: qsTr("See updates"); onClicked: mp.navigate("updates") }
     }
     AttentionCard {
+        objectName: "notInstalledCard"
+        visible: mp.st.state === "not-installed"
+        tone: "warning"
+        title: qsTr("%1 isn’t installed").arg(mp.mod.name)
+        body: qsTr("Its files are missing. Installing Elite again brings it back.")
+    }
+    AttentionCard {
+        objectName: "unknownCard"
+        visible: mp.st.state === "unknown"
+        tone: "warning"
+        title: qsTr("Elite can’t tell how %1 is doing").arg(mp.mod.name)
+        body: mp.st.detail || qsTr("Its state couldn’t be read.")
+    }
+    AttentionCard {
+        objectName: "offCard"
         visible: mp.st.state === "off"
         tone: "info"
         iconName: "info"
         title: qsTr("%1 is off").arg(mp.mod.name)
         body: qsTr("Its settings are kept, so it comes back just as you left it.")
+        note: mp.ownCopy ? "" : (mp.st.detail || "")      // why, when there is more to it
         Button { kind: "primary"; text: qsTr("Turn on"); onClicked: Store.setEnabled(mp.moduleId, true) }
     }
 

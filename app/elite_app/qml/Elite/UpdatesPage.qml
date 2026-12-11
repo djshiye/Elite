@@ -112,7 +112,7 @@ Page {
                         "manual": up.u.command !== "" ? qsTr("Elite updates come with your system’s software updates. To update now, run this in a terminal:")
                                                       : qsTr("Elite updates come with your system’s software updates."),
                         "ready": qsTr("You have %1. All nine modules update together, tested as one.").arg(up.u.installed),
-                        "current": qsTr("Version %1 · Checked today at %2").arg(up.u.installed).arg(Store.checkedAt),
+                        "current": qsTr("Version %1 · Checked %2").arg(up.u.installed).arg(Store.checkedAt),
                         "unknown": qsTr("Elite %1 is installed and working. Your package manager said:").arg(up.u.installed)
                     })[up.kind])
                 }

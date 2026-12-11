@@ -10,7 +10,13 @@ Sheet {
     readonly property int rev: Store.revision
     readonly property var rows: { rev; return Store.takeoverRows() }
 
+    Label {
+        visible: sheet.rows.length === 0
+        width: parent.width
+        text: qsTr("Elite hasn’t taken over any of your extensions.")
+    }
     Card {
+        visible: sheet.rows.length > 0
         width: parent.width
         height: list.height
         Column {
@@ -61,11 +67,12 @@ Sheet {
                         anchors.verticalCenter: parent.verticalCenter
                         text: r.modelData.back ? qsTr("Use Elite’s") : qsTr("Put back")
                         Accessible.name: (r.modelData.back ? qsTr("Use Elite’s copy of %1") : qsTr("Put back your copy of %1")).arg(r.modelData.name)
+                        // The folders move in the background; the outcome is said when it is known.
+                        busy: Store.takeoverBusy.indexOf(r.modelData.id) >= 0
                         onClicked: {
-                            var back = r.modelData.back, name = r.modelData.name
-                            var err = back ? Store.useEliteCopy(r.modelData.id) : Store.putBackOwnCopy(r.modelData.id)
-                            if (!err)     // a failure is said by Store
-                                Store.note(back ? qsTr("Elite’s copy of %1 is in use").arg(name) : qsTr("Your copy of %1 is back").arg(name), null)
+                            if (busy) return
+                            if (r.modelData.back) Store.useEliteCopy(r.modelData.id)
+                            else Store.putBackOwnCopy(r.modelData.id)
                         }
                     }
                     Rectangle {
@@ -81,6 +88,7 @@ Sheet {
         }
     }
     Label {
+        visible: sheet.rows.length > 0
         width: parent.width
         role: "caption"
         dim: true
@@ -108,6 +116,6 @@ Sheet {
         Button { kind: "plain"; text: qsTr("Saved copies"); iconName: "folder-open" ; onClicked: Store.openBackupFolder() }
     ]
     footer: [
-        Button { kind: "primary"; text: qsTr("Done"); onClicked: { Store.markTakeoverSeen(); sheet.close() } }
+        Button { kind: "primary"; text: qsTr("Done"); onClicked: sheet.close() }      // closing marks them seen
     ]
 }

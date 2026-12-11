@@ -55,6 +55,9 @@ MAX_LICENCE = 64 * 1024
 LOG_OUT_FAILED = "Elite couldn’t log you out. Use Log Out in the system menu."
 
 
+STALE_CHECK_US = 3600 * 1_000_000     # an update check older than an hour is made again when Updates opens
+
+
 def _sentence(err) -> str:
     """An exception as a sentence: GLib errors keep their message, others their text, with a full stop."""
     text = getattr(err, "message", None) or str(err) or "It stopped with an error."
@@ -165,7 +168,7 @@ class Bridge(QObject):
         self._qml_modules: list[dict] = []
         self._update = {"method": "", "installed": self._installed_version(), "update_available": None,
                         "available": "", "command": "", "message": ""}
-        self._update_phase, self._update_error, self._checked_at = "idle", "", ""
+        self._update_phase, self._update_error, self._checked_dt = "idle", "", None
         self._takeover_entries: list[dict] = []
         self._takeover_busy: set[str] = set()
         self._takeover_seen = True
@@ -384,7 +387,7 @@ class Bridge(QObject):
     update = Property("QVariantMap", lambda self: self._update, notify=updateChanged)
     updatePhase = Property(str, lambda self: self._update_phase, notify=updateChanged)
     updateError = Property(str, lambda self: self._update_error, notify=updateChanged)
-    checkedAt = Property(str, lambda self: self._checked_at, notify=updateChanged)
+    checkedAt = Property(str, lambda self: self._checked_when(), notify=updateChanged)
     updatesAvailable = Property(bool, lambda self: bool(getattr(self.updater, "available", False)), constant=True)
 
     takeover = Property("QVariantList", lambda self: [[e["module_id"], str(e.get("version") or "")]
@@ -523,21 +526,21 @@ class Bridge(QObject):
 
     @Slot(str, result="QVariantMap")
     def resetModule(self, mid):  # noqa: N802
-        """Every changed setting of a module back to Elite's default. Returns what they were, for Undo."""
+        """Every changed setting of a module back to Elite's default. Returns {"saved": what they were,
+        for Undo, "error": "" or the first setting that couldn't go back, and why}."""
         model = self._model(mid)
         if model is None:
-            return {}
+            return {"saved": {}, "error": "That module isn’t installed."}
         saved, failed = {}, []
+        titles = {r["key"]: r.get("title") or r["key"] for r in model.rows}
         for key in self._changed_keys(mid):
             saved[key] = self._values.get(mid, {}).get(key)
             try:
                 model.reset(key)
             except Exception as err:  # noqa: BLE001 - the others still reset; the first problem is said
-                failed.append(_sentence(err))
+                failed.append(f"{titles.get(key, key)}: {_sentence(err)}")
             self._sync_value(mid, key)
-        if failed:
-            self.message.emit(failed[0])
-        return saved
+        return {"saved": saved, "error": failed[0] if failed else ""}
 
     @Slot(str, "QVariantMap", result=str)
     def restore(self, mid, saved):
@@ -616,6 +619,32 @@ class Bridge(QObject):
         self.updater.check()
 
     @Slot()
+    def checkIfStale(self):  # noqa: N802
+        """Updates was opened: check again when the last check is over an hour old (the app may have been
+        open for days), as GNOME Software does. A check that is running, or none possible, is left alone."""
+        if self._update_phase in ("checking", "installing"):
+            return
+        at = self._checked_dt
+        if at is not None and GLib.DateTime.new_now_local().difference(at) < STALE_CHECK_US:
+            return
+        self.checkUpdates()
+
+    def _checked_when(self) -> str:
+        """When the last check was, in words: "today at 9:41", "yesterday at 21:05", "on 9 December at 9:41"."""
+        at = self._checked_dt
+        if at is None:
+            return ""
+        now, clock = GLib.DateTime.new_now_local(), self._clock(at)
+
+        def day(dt):
+            return dt.get_year(), dt.get_day_of_year()
+        if day(at) == day(now):
+            return f"today at {clock}"
+        if day(at) == day(now.add_days(-1)):
+            return f"yesterday at {clock}"
+        return f"on {at.format('%-d %B')} at {clock}"
+
+    @Slot()
     def installUpdate(self):  # noqa: N802
         # Note: the core's apply() reports no progress, so the page shows an indeterminate bar while it runs.
         if not getattr(self.updater, "available", False) or getattr(self.updater, "busy", False):
@@ -641,7 +670,7 @@ class Bridge(QObject):
             self._update = self._report_dict(report)
         at = getattr(self.updater, "checked_at", None)
         if at is not None:
-            self._checked_at = self._clock(at)
+            self._checked_dt = at
         # Demo mode's stand-in updater answers an install with a check: it still ends the install.
         if action == "install" or self._update_phase == "installing":
             if error:
@@ -811,9 +840,7 @@ class Bridge(QObject):
             self._login_glass_phase, self._login_glass_note = out["phase"], out["note"]
             self._login_glass_warn, self._login_glass_message = out["warn"], out["message"]
             self.loginGlassChanged.emit()
-            self._bump()
-            if out["phase"] == "on":            # the card goes; the toast says what happens next
-                self.message.emit(out["message"] or notices.LOGIN_GLASS_DONE_TITLE)
+            self._bump()                        # the card says how it went: "Turned back on" stays until Done
         self._in_background(fn, done)
 
     @Slot(result=str)

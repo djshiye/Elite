@@ -72,12 +72,22 @@ class DemoShell(GObject.Object):
     TAKEN = (("dash-to-panel", "72"), ("just-perfection", "37.0"), ("extension-list", "50.1"),
              ("deja-window", "1.2"), ("spawn", "1.8.2"))
     OWN_COPY_TEXT = "You use your own copy of this extension, not Elite's, so Elite doesn't update it."
+    # ELITE_DEMO_STATES="spawn=error;clipperino=not-installed;wheelguard=off:Another extension ... is on.":
+    # modules in other states, each with the reason after a colon, or the usual one.
+    STATE_TEXT = {"error": "It stopped with an error.", "not-installed": "Not installed. Reinstall Elite to get it back.",
+                  "unknown": "GNOME Shell isn't running here.", "needs-relogin": "Log out and back in to finish loading it.",
+                  "outdated": "This version doesn't support your GNOME version yet. Update Elite to turn it on."}
 
     def __init__(self):
         super().__init__()
         self.on = {"fedora-glass", "dash-to-panel", "just-perfection", "spawn", "clipperino", "wheelguard",
                    "deja-window", "trayicons"}
         self.own = set(filter(None, os.environ.get("ELITE_DEMO_OWN_COPY", "").split(",")))
+        self.states = {}
+        for part in filter(None, os.environ.get("ELITE_DEMO_STATES", "").split(";")):
+            mid, _, rest = part.partition("=")
+            state, _, detail = rest.partition(":")
+            self.states[mid.strip()] = (state.strip(), detail.strip() or self.STATE_TEXT.get(state.strip(), ""))
         self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") != "1"
         self._glass_answered = False
         self.versions = {}
@@ -85,6 +95,10 @@ class DemoShell(GObject.Object):
     def module_status(self, module):
         self.versions[module.id] = module.version
         on = module.id in self.on
+        if module.id in self.states:
+            state, detail = self.states[module.id]
+            return Status(on=state in ("on", "error", "needs-relogin"), state=state, detail=detail,
+                          installed=state not in ("not-installed", "unknown"), version=module.version)
         if module.id in self.own:
             return Status(on=on, state="on" if on else "off", version=module.version, own_copy=True,
                           detail=self.OWN_COPY_TEXT)
@@ -150,7 +164,7 @@ class DemoShell(GObject.Object):
         self._glass_answered = True
 
     def login_glass_open_fedora_glass(self):
-        pass
+        self.opened_fedora_glass = True
 
     def set_module(self, module, on):
         (self.on.add if on else self.on.discard)(module.id)

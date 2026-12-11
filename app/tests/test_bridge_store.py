@@ -105,11 +105,30 @@ def test_set_reset_and_undo(env):
     before = dict(b.values["wheelguard"])
     changed = b._changed_keys("wheelguard")
     assert "lock_ms" in changed
-    saved = b.resetModule("wheelguard")
-    assert saved == {k: before[k] for k in changed} and b._changed_keys("wheelguard") == []
+    r = b.resetModule("wheelguard")
+    saved = r["saved"]
+    assert r["error"] == "" and saved == {k: before[k] for k in changed} and b._changed_keys("wheelguard") == []
     assert b.restore("wheelguard", saved) == "" and b.values["wheelguard"] == before
     on_disk = json.loads((env / "config/wheelguard/config.json").read_text())
     assert on_disk["lock_ms"] == 450
+
+
+def test_reset_that_partly_fails_says_which(env, monkeypatch):
+    b = make(env)
+    assert b.setValue("wheelguard", "lock_ms", 450) == ""
+    model = b._models["wheelguard"]
+    real = model.reset
+
+    def reset(key):
+        if key == "lock_ms":
+            raise OSError("Permission denied")
+        real(key)
+    monkeypatch.setattr(model, "reset", reset)
+    r = b.resetModule("wheelguard")
+    title = next(row["title"] for row in model.rows if row["key"] == "lock_ms")
+    assert r["error"] == f"{title}: Permission denied." and "lock_ms" in r["saved"]
+    assert "lock_ms" in b._changed_keys("wheelguard")         # it really is still changed
+    assert b.resetModule("no-such-module") == {"saved": {}, "error": "That module isn’t installed."}
 
 
 def test_changes_from_elsewhere_show(env, schemas):
@@ -213,7 +232,7 @@ def test_demo_update_check_and_install(env):
     assert spin(lambda: b.updatePhase == "idle")
     assert b.update == {"method": "", "installed": "1.0.0", "update_available": True, "available": "1.1.0",
                         "command": "", "message": "Elite 1.1.0 is available."}
-    assert b.checkedAt and b.updatesAvailable is True
+    assert b.checkedAt.startswith("today at ") and b.updatesAvailable is True
     b.installUpdate()
     assert b.updatePhase == "installing"
     assert spin(lambda: b.updatePhase == "installed")
@@ -336,8 +355,10 @@ def test_login_glass(env, monkeypatch, how, phase, note, warn):
     assert b.loginGlassPhase == "working" and b.loginGlassNote == notices.LOGIN_GLASS_WAITING
     assert spin(lambda: b.loginGlassPhase != "working")
     assert (b.loginGlassPhase, b.loginGlassNote, b.loginGlassWarn) == (phase, note, warn)
-    if phase == "on":
-        assert b.loginGlassMessage.startswith("The glass login screen is on trial") and b.loginGlassMessage in b.toasts
+    if phase == "on":       # the card says so, until Done: no toast repeats it
+        assert b.loginGlassMessage.startswith("The glass login screen is on trial") and b.loginGlassMessage not in b.toasts
+    # Fedora Glass couldn't do it from here: it is opened, so its own Lock page button can.
+    assert getattr(b.shell, "opened_fedora_glass", False) is (how == "fallback")
 
 
 def test_login_glass_errors_and_dismiss(env, monkeypatch):
@@ -513,7 +534,7 @@ Item {
         r.power = Bridge.setValue("spawn", "power-options", [[0, false], [1, true]])
         r.grid = Bridge.setValue("spawn", "icon-size-grid", {width: 64.0, height: 64, size: -1})
         r.bad = Bridge.setValue("spawn", "search-entry-border-radius", [false])
-        var saved = Bridge.resetModule("spawn")
+        var saved = Bridge.resetModule("spawn").saved
         r.savedKeys = Object.keys(saved).sort()
         r.afterReset = snap(Bridge.values["spawn"]["search-entry-border-radius"])
         r.restore = Bridge.restore("spawn", saved)
@@ -567,3 +588,24 @@ def test_fallback_backends(env):
                                                          "needs-relogin", "unknown"}
     assert b.takeover == [] and b.takeoverSeen is True and b.loginGlass.isNull()
     assert isinstance(b.updatesAvailable, bool) and b.backupFolder == ""
+
+
+def test_update_check_time_in_words_and_made_again_when_old(env):
+    b = make(env)
+    assert b.checkedAt == ""
+    b.checkIfStale()                       # Updates opened with no check yet: one is made
+    assert b.updatePhase == "checking"
+    assert spin(lambda: b.updatePhase == "idle")
+    first = b._checked_dt
+    b.checkIfStale()                       # just checked: nothing
+    assert b.updatePhase == "idle" and b._checked_dt is first
+    now = GLib.DateTime.new_now_local()
+    b._checked_dt = now.add_days(-1)
+    assert b.checkedAt.startswith("yesterday at ")
+    b._checked_dt = now.add_days(-9)
+    assert b.checkedAt.startswith("on ") and b._checked_dt.format("%B") in b.checkedAt
+    b._checked_dt = now.add_minutes(-61)   # over an hour old: Updates opened checks again
+    b.checkIfStale()
+    assert b.updatePhase == "checking"
+    assert spin(lambda: b.updatePhase == "idle") and b.checkedAt.startswith("today at ")
+

@@ -42,6 +42,7 @@ QtObject {
     readonly property bool updatesAvailable: EliteBridge.updatesAvailable   // the core can check and install
     readonly property var takeover: EliteBridge.takeover
     readonly property var takeoverEntries: EliteBridge.takeoverEntries
+    readonly property var takeoverBusy: EliteBridge.takeoverBusy      // modules whose copy is being swapped now
     readonly property bool takeoverSeen: EliteBridge.takeoverSeen
     readonly property var putBack: EliteBridge.putBack
     readonly property string backupFolder: EliteBridge.backupFolder
@@ -82,16 +83,22 @@ QtObject {
     // ---- actions -----------------------------------------------------------------------------------
     function setValue(mid, key, v) {
         var r = menuRow(mid, key)
-        return r ? setMenu(mid, r, v) : _said(EliteBridge.setValue(mid, key, v))
+        return r ? setMenu(mid, r, v) : _saidFor(mid, key, EliteBridge.setValue(mid, key, v))
     }
     function reset(mid, key) {
         var r = menuRow(mid, key)
-        if (r) return _said(EliteBridge.resetMany(mid, r.parts.map(function(p) { return p.key })))
-        return _said(EliteBridge.reset(mid, key))
+        if (r) return _saidFor(mid, key, EliteBridge.resetMany(mid, r.parts.map(function(p) { return p.key })))
+        return _saidFor(mid, key, EliteBridge.reset(mid, key))
+    }
+    // A setting that couldn't change: the toast names it ("Frost: That value is out of range."); the
+    // caller gets the bare sentence, for a message beside the control.
+    function _saidFor(mid, key, err) {
+        if (err) { var r = row(mid, key); message(r && r.title ? qsTr("%1: %2").arg(r.title).arg(err) : err) }
+        return err || ""
     }
     // A menu's entries, [[name, command], ...]: its keys are written in one change (a pair's two lists
     // never disagree; Dash to Panel hides the entries while they do).
-    function setMenu(mid, r, entries) { return _said(EliteBridge.setMany(mid, Menus.writes(r, entries))) }
+    function setMenu(mid, r, entries) { return _saidFor(mid, r.key, EliteBridge.setMany(mid, Menus.writes(r, entries))) }
     function menuSummary(entries) {
         var names = Menus.clean(entries || []).map(function(e) { return e[0] || qsTr("Unnamed") })
         return names.length ? joinNames(names, 2) : qsTr("None")      // two names fit beside the Edit button
@@ -99,7 +106,7 @@ QtObject {
     // Whether a command's program is installed: the bridge looks it up on the PATH as Dash to Panel
     // does (GLib.find_program_in_path). Nothing is run.
     function hasProgram(word) { return EliteBridge.hasProgram(String(word)) }
-    function resetModule(mid) { return EliteBridge.resetModule(mid) }        // what they were, for Undo
+    function resetModule(mid) { return EliteBridge.resetModule(mid) }        // {saved: what they were, for Undo; error}
     function restore(mid, saved) { return _said(EliteBridge.restore(mid, saved)) }
     // A structured value as GLib text (`gsettings get` style), and back. The bridge checks the text
     // with GLib's own parser against the setting's type.
@@ -109,6 +116,7 @@ QtObject {
     function openSettings(mid) { return _said(EliteBridge.openSettings(mid)) }
     function openLink(url) { return _said(EliteBridge.openLink(url)) }    // only Elite's own project pages
     function checkUpdates() { EliteBridge.checkUpdates(); return "" }
+    function checkIfStale() { EliteBridge.checkIfStale(); return "" }     // Updates opened: an old check is made again
     function installUpdate() { EliteBridge.installUpdate(); return "" }
     function dismissWelcome() { EliteBridge.dismissWelcome(); return "" }
     function markTakeoverSeen() { EliteBridge.markTakeoverSeen(); return "" }
@@ -284,7 +292,8 @@ QtObject {
         var n = []
         for (var i = 0; i < modules.length; i++) {
             var st = status(modules[i].id).state
-            if (st === "error" || st === "outdated" || st === "needs-relogin") n.push(modules[i].id)
+            if (st === "error" || st === "outdated" || st === "needs-relogin" || st === "not-installed" || st === "unknown")
+                n.push(modules[i].id)
         }
         return n
     }

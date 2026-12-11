@@ -301,7 +301,9 @@ FocusScope {
         var out = []
         for (var i = 0; i < order.length; i++) {
             var s = geo.spots[order[i]]
-            if (s && s.length) out.push({ id: order[i], r: order[i] === "fedora-glass" && glassPanel ? geo.mid : s[0] })
+            // A part of the picture is a button only for a module Elite has (a broken install may lack some).
+            if (s && s.length && Store.module(order[i]))
+                out.push({ id: order[i], r: order[i] === "fedora-glass" && glassPanel ? geo.mid : s[0] })
         }
         return out
     }
@@ -341,7 +343,7 @@ FocusScope {
         if (pw < 100) return { ok: false, list: [] }
         for (var i = 0; i < order.length; i++) {
             var id = order[i], a = G.anchors[id]
-            if (!a) continue
+            if (!a || !Store.module(id)) continue
             var st = mstate(id), text = chipText(id)
             var w = Math.ceil(fm.advanceWidth(text)) + (withIcons ? chipH - 6 + 12 : 18) + (problem(id) ? Theme.captionSize + 6 : 0)
             items.push({ id: id, ax: a.x !== undefined ? Math.round(a.x * k) + 0.5 : 0, ay: Math.round(a.y * k), lane: a.lane,

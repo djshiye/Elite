@@ -77,7 +77,7 @@ Page {
         rev
         if (Store.modules.length === 0) return qsTr("No Elite modules were found.")
         var bad = Store.needsYou(), off = Store.offModules(), out = []
-        var broken = bad.filter(function(id) { var s = Store.status(id).state; return s === "error" || s === "outdated" })
+        var broken = bad.filter(function(id) { return Store.status(id).state !== "needs-relogin" })
         var relog = bad.filter(function(id) { return Store.status(id).state === "needs-relogin" })
         if (broken.length) out.push(broken.length === 1 ? qsTr("%1 needs attention.").arg(Store.names(broken))
                                                          : qsTr("%1 need attention.").arg(Store.names(broken)))
@@ -194,9 +194,13 @@ Page {
                 tone: st.state === "error" ? "danger" : "warning"
                 title: st.state === "error" ? qsTr("%1 stopped working").arg(m.name)
                      : st.state === "outdated" ? qsTr("%1 needs an update").arg(m.name)
+                     : st.state === "not-installed" ? qsTr("%1 isn’t installed").arg(m.name)
+                     : st.state === "unknown" ? qsTr("Elite can’t tell how %1 is doing").arg(m.name)
                      : qsTr("Log out to finish loading %1").arg(m.name)
                 body: st.state === "error" ? qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
                     : st.state === "outdated" ? qsTr("This version doesn’t support GNOME %1 yet. An Elite update brings one that does.").arg(Store.gnomeVersion)
+                    : st.state === "not-installed" ? qsTr("Its files are missing. Installing Elite again brings it back.")
+                    : st.state === "unknown" ? (st.detail || qsTr("Its state couldn’t be read."))
                     : qsTr("GNOME finishes loading it the next time you log in.")
                 detail: st.state === "error" ? st.detail : ""
                 // GNOME never runs a failed extension again in the same session (it won't
@@ -307,6 +311,7 @@ Page {
                 kind: "plain"
                 text: qsTr("No thanks")
                 Accessible.name: qsTr("No thanks, leave the login screen as it is")
+                enabled: Store.loginGlassPhase !== "working"      // the password prompt is open
                 onClicked: {
                     ov.closingCard(glassCard, qsTr("The login screen stays as it is"), visualFocus,
                                    function() { return Store.loginGlassDismiss() })
@@ -319,7 +324,8 @@ Page {
             visible: ov.showTakeover
             tone: "info"
             iconName: "package"
-            title: qsTr("Elite took over %1 extensions you already had").arg(Store.count(Store.takeover.length))
+            title: Store.plural(qsTr("Elite took over %1 extension(s) you already had"), Store.takeover.length)
+                       .arg(Store.count(Store.takeover.length))
             body: qsTr("Your settings and on or off choices came along. Your own copies are saved, in case you want one back.")
             Button {
                 objectName: "reviewTakeover"
@@ -344,6 +350,7 @@ Page {
     // map; one above the other when the window is narrower.
     Item {
         id: duo
+        visible: !ov.noModules          // no modules: nothing to map, and the card above says why
         width: parent.width
         readonly property bool beside: ov.showMap && ov.legendInSidebar && ov.sideBySide
         // The list keeps what its rows need (values sit under the names there); the map takes the
@@ -422,8 +429,9 @@ Page {
                     activeFocusOnTab: true
                     keyNavigationEnabled: true
                     currentIndex: -1
+                    // Only the modules Elite has (Store.modules is set once, at start: the rows aren't remade).
                     model: ["dash-to-panel", "spawn", "trayicons", "wheelguard", "clipperino", "extension-list",
-                            "fedora-glass", "just-perfection", "deja-window"]
+                            "fedora-glass", "just-perfection", "deja-window"].filter(function(id) { return Store.module(id) !== null })
                     Accessible.role: Accessible.List
                     Accessible.name: qsTr("Modules on your desktop")
                     onActiveFocusChanged: {

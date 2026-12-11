@@ -99,9 +99,42 @@ Item {
             Accessible.ignored: true
         }
         Label {
+            id: titleLabel
             width: parent.width
             text: row.spec.title
             Accessible.ignored: true
+            // Pointed at, the setting's own key (as in dconf or a bug report). Made only while pointed at:
+            // a page of 170 settings would otherwise carry 170 tooltips.
+            HoverHandler { id: titleHover }
+            Loader {
+                active: titleHover.hovered && row.spec.key !== undefined
+                sourceComponent: T.ToolTip {
+                    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
+                    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding)
+                    id: keyTip
+                    objectName: "settingKeyTip"
+                    parent: titleLabel
+                    visible: true
+                    delay: 800
+                    text: row.spec.key
+                    y: -implicitHeight - 4
+                    padding: 6
+                    leftPadding: 10
+                    rightPadding: 10
+                    contentItem: Text {
+                        text: keyTip.text
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Theme.captionSize
+                        color: Theme.fg
+                    }
+                    background: Rectangle {
+                        radius: Theme.radiusControl
+                        color: Theme.floating
+                        border.width: Theme.hairline
+                        border.color: Theme.glassEdge
+                    }
+                }
+            }
         }
         Label {
             width: parent.width
