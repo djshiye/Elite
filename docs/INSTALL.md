@@ -32,7 +32,8 @@ Download the file for your system from the newest
 
 | System | Command |
 | --- | --- |
-| Fedora | `sudo dnf install ./elite-fedora-44.noarch.rpm` |
+| Fedora 45 | `sudo dnf install ./elite-fedora-45.noarch.rpm` |
+| Fedora 44 | `sudo dnf install ./elite-fedora-44.noarch.rpm` |
 | Ubuntu | `sudo apt install ./elite-ubuntu-26.04_all.deb` |
 | Arch | `sudo pacman -U elite-arch-any.pkg.tar.zst` |
 
