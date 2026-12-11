@@ -57,6 +57,7 @@ Item {
         if (kind === "choice") {
             for (var i = 0; i < spec.choices.length; i++) if (spec.choices[i][0] === d) return spec.choices[i][1]
         }
+        if (kind === "strv" && Store.reordered(spec, v)) return Store.describeDefault(spec, v)
         if (kind === "strv") return d && d.length ? Store.plural(qsTr("%n item(s)", "", d.length), d.length) : qsTr("empty")
         return fmt(d)
     }
@@ -134,10 +135,10 @@ Item {
             text: qsTr("Reset %1 to Elite’s default (%2)").arg(row.spec.title).arg(row.defaultText())
             tip: qsTr("Back to Elite’s default: %1").arg(row.defaultText())
             onClicked: {
-                var before = row.v, mid = row.moduleId, k = row.spec.key
+                var before = row.v, mid = row.moduleId, k = row.spec.key, byKeys = visualFocus, had = activeFocus
                 if (Store.reset(mid, k)) return     // Store said why
                 Store.note(qsTr("Reset %1").arg(row.spec.title), function() { Store.setValue(mid, k, before) })
-                Qt.callLater(row.focusControl)
+                if (had) Qt.callLater(row.focusControl, byKeys)
             }
         }
     }
@@ -257,10 +258,10 @@ Item {
             color: Theme.fg
             font.family: Theme.fontFamily
             font.pixelSize: Theme.bodySize
-            placeholderText: qsTr("Empty")
             placeholderTextColor: Theme.fgDim
-            Placeholder {}
+            Placeholder { hint: qsTr("Empty") }
             Accessible.name: row.spec.title
+            Accessible.description: text === "" ? qsTr("Empty") : ""
             onEditingFinished: row.write(text, tf, "text", function() { return row.v === undefined ? "" : String(row.v) })
             background: Rectangle {
                 radius: Theme.radiusControl
@@ -343,17 +344,23 @@ Item {
         }
     }
     Component { id: editorC; ValueEditorSheet {} }
+    Component { id: menuEditorC; MenuEditorSheet {} }
     function openEditor(from, demo) {
-        var s = editorC.createObject(row, { moduleId: row.moduleId, spec: row.spec, origin: from, demo: demo || "" })
+        var c = row.kind === "menu" ? menuEditorC : editorC
+        var s = c.createObject(row, { moduleId: row.moduleId, spec: row.spec, origin: from, demo: demo || "" })
         s.closed.connect(function() { Qt.callLater(function() { s.destroy() }) })
         s.open()
         return s
     }
-    // After a reset the button under the pointer is gone: keep focus on the row's control.
-    function focusControl() {
+    // After a reset the arrow is gone: focus goes to the row's control, the first thing in it that
+    // takes focus (a slider's handle, not the item around it), with its ring if the keys did it.
+    function focusControl(byKeys) {
         var it = controlLoader.item
         if (!it) return
-        if (it.activeFocusOnTab || it.focusPolicy !== undefined) it.forceActiveFocus(Qt.OtherFocusReason)
+        var t = it.activeFocusOnTab ? it : it.nextItemInFocusChain(true)
+        for (var p = t; p && p !== it; p = p.parent) {}
+        if (!t || p !== it) t = it
+        t.forceActiveFocus(byKeys ? Qt.TabFocusReason : Qt.OtherFocusReason)
     }
 
     Rectangle {

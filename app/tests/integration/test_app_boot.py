@@ -89,13 +89,48 @@ def test_every_page_and_editor_shows_without_a_warning_or_a_dead_button(schemas,
     # Every button on every page, sheet and editor does something when pressed.
     assert res["dead"] == [], "\n".join(f"{d['where']}: {d['type']} {d['objectName']!r} {d['name']!r}"
                                          for d in res["dead"])
-    # The editor of every structured setting opens (Dash to Panel's animations, Spawn's lists, ...).
+    # The editor of every structured setting opens (Dash to Panel's animations, Spawn's lists, ...),
+    # and each of Dash to Panel's three right-click menus has one.
     assert len(res["editors"]) >= 20 and all(e["opened"] >= 1 for e in res["editors"]), res["editors"]
+    menus = {e["key"] for e in res["editors"] if e["module"] == "dash-to-panel"}
+    assert {"context-menu-entries", "panel-context-menu", "show-apps-button-context-menu"} <= menus, menus
+    # The main menu's sheets: keyboard shortcuts and About.
+    assert res["popups"]["overlay shortcuts"] >= 1 and res["popups"]["overlay about"] >= 1, res["popups"]
+    # A menu through the Store as its editor saves it: one setting, its two lists written together,
+    # blank rows left out and names trimmed; reset puts both lists back.
+    st = res["store"]
+    assert "errors" not in st, st
+    assert st["kind"] == "menu" and st["jsonKind"] == "menu" and st["pairShownOnce"], st
+    assert st["set"] == "" and st["after"] == [["Files", "nautilus"], ["Terminal", "TERMINALSETTINGS"]], st
+    assert st["commands"] == ["nautilus", "TERMINALSETTINGS"] and st["titles"] == ["Files", "Terminal"], st
+    assert st["changed"] and st["listed"] and st["summary"] == "Files and Terminal", st
+    assert st["reset"] == "" and st["afterReset"] == st["before"] and not st["changedAfterReset"], st
+    assert st["json"] == "" and st["jsonValue"] == [["Disks", "gnome-disks"]], st
+    assert json.loads(st["jsonStored"]) == [{"title": "Disks", "cmd": "gnome-disks"}] and st["jsonReset"] == "", st
+    assert st["hasSh"] is True and st["hasNone"] is False, st
+    assert st["licence"] == ["Apache License 2.0", True], st
+    assert st["links"] == ["https://github.com/djshiye/Elite", "https://github.com/djshiye/Elite/issues"], st
+    assert st["reordered"] == ["Same 2 items, new order", "the same 2 items, in another order"], st
     # Enter on a part of the overview's map opens its module, and focus follows to the page's title
     # with its ring (review round 3: it stayed on the hidden overview).
     (enter,) = [f for f in res["focus"] if f["case"] == "map-enter"]
     assert enter.get("shown") in res["modules"], enter
     assert enter["focus"] == "pageHeading" and enter["visible"] and enter["ring"], enter
+
+
+def test_with_a_screen_reader_pages_are_made_when_opened(schemas, tmp_path):
+    """Each page made tells a screen reader about every control on it: with one running, the app
+    doesn't make all its pages in the background at start (Orca pass: about 6,300 messages)."""
+    log = tmp_path / "app.log"
+    out = subprocess.run(["dbus-run-session", "--", "sh", "-c", 'exec "$0" -I "$1" --screen-reader 2>"$2"',
+                          sys.executable, str(CHILD), str(log)], env=_env(schemas, tmp_path),
+                         capture_output=True, text=True, timeout=120)
+    line = next((ln for ln in out.stdout.splitlines() if ln.startswith("RESULT ")), None)
+    assert line, f"no result (rc {out.returncode})\n{log.read_text() if log.exists() else ''}\n{out.stderr[-3000:]}"
+    res = json.loads(line[7:])
+    assert res["started"] and res["messages"] == [], res
+    assert res["background"] is False and res["afterStart"] == 1, res
+    assert res["shown"] == "spawn" and res["afterOpening"] == 2, res
 
 
 def test_second_launch_hands_over_to_the_running_app(schemas, tmp_path):

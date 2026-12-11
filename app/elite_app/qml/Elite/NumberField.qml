@@ -12,6 +12,7 @@ T.TextField {
     property var value: null                 // a number, or null when not set
     property var emptyValue: null            // what an empty field stands for (null: the key is left out)
     property string emptyText: qsTr("Not set")
+    property string defaultText: ""          // "Elite default: 130 ms", for screen readers
     property string accessibleName: ""
     property bool showError: false           // renders only
     readonly property bool isEmptyValue: value === null || emptyValue !== null && value === emptyValue
@@ -33,23 +34,41 @@ T.TextField {
     selectByMouse: true
     selectionColor: Theme.accentFill
     selectedTextColor: Theme.onAccent
-    placeholderText: emptyText
     placeholderTextColor: Theme.fgDim
     inputMethodHints: vtype === "d" ? Qt.ImhFormattedNumbersOnly : Qt.ImhDigitsOnly
     Accessible.role: Accessible.EditableText
     Accessible.name: accessibleName
-    Accessible.description: bad ? error : (unit ? unit : "")
-    text: isEmptyValue ? "" : (showError ? "13.5" : String(value))
-    onTextEdited: if (parsed.ok) edited(parsed.value)
+    // What a screen reader adds to the name (which says the unit): an error, "Not set" only when
+    // the field is empty, and Elite's default.
+    Accessible.description: bad ? error
+                          : text === "" ? (defaultText !== "" ? qsTr("%1. %2").arg(emptyText).arg(defaultText) : emptyText)
+                          : defaultText
+    // The value as text. It is put in the field when the value changes from outside (Use default,
+    // a reorder), never in answer to the field's own typing: writing the text back while a key is
+    // being handled made every second Backspace do nothing.
+    readonly property string shown: isEmptyValue ? "" : (showError ? "13.5" : String(value))
+    property bool typing: false
+    onShownChanged: if (!typing) text = shown
+    Component.onCompleted: text = shown
+    onTextEdited: {
+        typing = true
+        if (parsed.ok) edited(parsed.value)
+        typing = false
+    }
     Keys.onPressed: function(e) {
         if (vtype === "d" || !(e.key === Qt.Key_Up || e.key === Qt.Key_Down)) return
         var cur = parsed.ok && parsed.value !== null ? parsed.value : 0
         var next = cur + (e.key === Qt.Key_Up ? 1 : -1)
         var r = GV.parse(vtype, String(next))
-        if (r.ok) { text = String(next); edited(next) }
+        if (r.ok) {
+            typing = true
+            text = String(next)
+            edited(next)
+            typing = false
+        }
         e.accepted = true
     }
-    Placeholder {}
+    Placeholder { hint: control.emptyText }
     Text {
         id: unitLabel
         visible: control.unit !== "" && control.text !== ""

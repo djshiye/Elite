@@ -12,14 +12,21 @@ Column {
     Accessible.role: Accessible.Grouping
     Accessible.name: title
 
-    Label {
+    // Not a Tab stop; focus is put here when the last row of the section goes away.
+    Heading {
+        id: heading
         visible: section.title !== ""
         text: section.title
         role: section.prominent ? "headline" : "body"
         strong: true
         leftPadding: Theme.s1
         width: section.width
-        Accessible.role: Accessible.Heading
+    }
+    function focusTitle(byKeys) {
+        if (!heading.visible) return false
+        heading.ring = byKeys
+        heading.forceActiveFocus(byKeys ? Qt.TabFocusReason : Qt.OtherFocusReason)
+        return true
     }
     Label {
         visible: section.description !== ""

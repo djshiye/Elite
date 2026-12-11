@@ -4,8 +4,11 @@ import QtQuick.Shapes
 import QtQuick.Window
 import "glyphs.js" as Glyphs
 
-// The Overview's map: this desktop in miniature, at true scale. Everything in it comes from the
-// settings that shape the desktop: the wallpaper GNOME shows (read only, never copied), Dash to
+// The Overview's map: this desktop in miniature, in the screen's own shape. A small map draws the
+// panel, its icons, the window and the menus larger than true scale (detail, at most 2x), so its
+// parts read at 1x: a 48 px panel on a 1920 px screen would otherwise be a 12 px strip with 6 px
+// icons. A map large enough is at true scale. Everything in it comes from the settings that shape
+// the desktop: the wallpaper GNOME shows (read only, never copied), Dash to
 // Panel's panel where it really is and as thick as it really is, Fedora Glass's frost, tint and
 // corners on the panel, menus and windows, and which panel icons are on. Labels name each part
 // by what it does. The sidebar is the legend: pointing at a module there lights its part here,
@@ -27,9 +30,12 @@ FocusScope {
     signal activated(string id)
 
     readonly property int rev: Store.revision
-    readonly property real sw: Math.max(640, screenSize.width)
-    readonly property real sh: Math.max(400, screenSize.height)
-    readonly property real k: width / sw                                 // map px per screen px
+    // The scene is the screen made smaller by detail, so the panel and the window's parts (which keep
+    // their real sizes) take more of it; the screen's shape stays the same.
+    readonly property real detail: Math.max(1, Math.min(2, 0.5 * Math.max(640, screenSize.width) / Math.max(1, width)))
+    readonly property real sw: Math.max(640, screenSize.width) / detail
+    readonly property real sh: Math.max(400, screenSize.height) / detail
+    readonly property real k: width / sw                                 // map px per scene px (0.5 or more)
     readonly property real pictureH: Math.round(width * sh / sw)
     // At large text sizes the bar takes more lines, so nothing in it is cut off: the name, its state
     // and "Click to open" on the first, what the part does below it; the hint wraps. Its height is
@@ -247,9 +253,9 @@ FocusScope {
         else if (edge === "LEFT") { area.x = P.x + P.w; area.w = W - area.x }
         else area.w = P.x
         if (!dtp && dEdge === "BOTTOM") area.h -= dRect.h
-        var win = { x: Math.round(area.x + area.w * 0.22), y: Math.round(area.y + area.h * 0.16),
-                    w: Math.round(area.w * 0.36), h: Math.round(area.h * 0.44) }
-        var ghost = { x: win.x + Math.round(area.w * 0.115), y: win.y + Math.round(area.h * 0.11), w: win.w, h: win.h, ghost: true }
+        var win = { x: Math.round(area.x + area.w * 0.2), y: Math.round(area.y + area.h * 0.15),
+                    w: Math.round(area.w * 0.42), h: Math.round(area.h * 0.5) }
+        var ghost = { x: win.x + Math.round(area.w * 0.12), y: win.y + Math.round(area.h * 0.11), w: win.w, h: win.h, ghost: true }
 
         // Fedora Glass: the panel's open middle, and the window.
         var freeFrom = dtp ? appsTo : u, freeTo = dtp ? e : (L - clockLen) / 2
@@ -374,7 +380,7 @@ FocusScope {
             }
             for (var r = 0; r < right.length; r++) {            // right half: labels run left of their line
                 var d = right[r]; d.x = Math.min(pw - 6 - d.w, d.ax + 8 - d.w); d.row = 0
-                for (var n = 0; n < r; n++) if (right[n].ax >= d.x - gap) d.row = Math.max(d.row, right[n].row + 1)
+                for (var n = 0; n < r; n++) if (right[n].x + right[n].w + gap > d.x) d.row = Math.max(d.row, right[n].row + 1)
             }
             lane.forEach(function(c) {
                 if (down) { c.y = c.ay + lift + c.row * (c.h + rowGap); c.pts = [Qt.point(c.ax, c.ay + 1), Qt.point(c.ax, c.y)] }
@@ -559,23 +565,19 @@ FocusScope {
             transformOrigin: Item.TopLeft
             readonly property real px: 1 / Math.max(map.k, 0.01)        // one map pixel, in screen px
 
-            // The wallpaper: GNOME's picture where the app may read it; GNOME's colour for "none";
-            // otherwise a quiet gradient. Loaded off the main thread, at most 2048 px, never cached.
+            // The wallpaper as GNOME draws it: its colours (primary-color, then secondary-color when
+            // shaded) under the picture, which shows once loaded. Where the picture can't be read here
+            // (GNOME's default is a JXL), or while it loads, the colours show alone, as GNOME shows them
+            // when it can't load one. Loaded off the main thread, at most 2048 px, never cached.
             Item {
                 id: backdrop
                 anchors.fill: parent
-                readonly property bool colourOnly: map.pictureOptions === "none" || map.pictureOptions === "scaled"
-                                                   || map.pictureOptions === "centered" || map.pictureOptions === "wallpaper"
                 Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
                         orientation: map.shadingType === "horizontal" ? Gradient.Horizontal : Gradient.Vertical
-                        GradientStop { position: 0; color: backdrop.colourOnly ? map.primaryColor : (Theme.dark ? "#2a3140" : "#c9d3e2") }
-                        GradientStop {
-                            position: 1
-                            color: backdrop.colourOnly ? (map.shadingType === "solid" ? map.primaryColor : map.secondaryColor)
-                                                       : (Theme.dark ? "#141820" : "#e9edf3")
-                        }
+                        GradientStop { position: 0; color: map.primaryColor }
+                        GradientStop { position: 1; color: map.shadingType === "solid" ? map.primaryColor : map.secondaryColor }
                     }
                 }
                 Image {
@@ -635,6 +637,47 @@ FocusScope {
                     width: win.width
                     height: scene.px
                     color: map.appSurf.edge
+                }
+                Item {   // what is in it, sketched (a sidebar, a title, lines, a card), so it reads as an app
+                    id: sketch
+                    y: win.head
+                    width: win.width
+                    height: win.height - win.head
+                    clip: true
+                    readonly property color ink: Theme.alpha(map.appSurf.fg, 0.10)
+                    readonly property real side: Math.round(width * 0.28)
+                    Rectangle {
+                        width: sketch.side
+                        height: parent.height
+                        color: Theme.alpha(map.appSurf.fg, 0.04)
+                        bottomLeftRadius: map.winRadius
+                    }
+                    Column {
+                        x: 18; y: 22
+                        spacing: 16
+                        Repeater {
+                            model: [0.9, 0.62, 0.74, 0.55, 0.68]
+                            Rectangle {
+                                required property real modelData
+                                required property int index
+                                width: (sketch.side - 36) * modelData
+                                height: 12; radius: 6
+                                color: index === 0 ? Theme.alpha(Theme.accentBase, 0.45) : sketch.ink
+                            }
+                        }
+                    }
+                    Column {
+                        x: sketch.side + 28; y: 24
+                        width: sketch.width - sketch.side - 56
+                        spacing: 14
+                        Rectangle { width: parent.width * 0.46; height: 22; radius: 11; color: Theme.alpha(map.appSurf.fg, 0.16) }
+                        Repeater {
+                            model: [0.94, 0.8, 0.88]
+                            Rectangle { required property real modelData; width: parent.width * modelData; height: 12; radius: 6; color: sketch.ink }
+                        }
+                        Item { width: 1; height: 6 }
+                        Rectangle { width: parent.width; height: 120; radius: 16; color: Theme.alpha(map.appSurf.fg, 0.05) }
+                    }
                 }
                 Rectangle {   // the window's edge
                     anchors.fill: parent

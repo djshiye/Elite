@@ -16,7 +16,8 @@ from gi.repository import Gio, GLib, GObject
 from elite_app import demo
 from elite_app.backends.updates import Report, UpdateInfo
 from elite_app.bridge import notices
-from elite_app.bridge.store import DISPLAY_STATE, RELEASES, Bridge
+from elite_app.backends.store import find_schema
+from elite_app.bridge.store import DISPLAY_STATE, ISSUES, RELEASES, WEBSITE, Bridge, licence_text
 from elite_app.registry import load_modules
 
 from ._bridge_fixtures import compile_schemas, reset_schemas, spin
@@ -113,7 +114,6 @@ def test_set_reset_and_undo(env):
 
 def test_changes_from_elsewhere_show(env, schemas):
     b = make(env)
-    from elite_app.backends.store import find_schema
     s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas]), None, None)
     s.set_int("panel-size", 64)                       # Dash to Panel's own window, or gsettings
     assert spin(lambda: b.values["dash-to-panel"]["panel-sizes"] == 64)
@@ -147,7 +147,6 @@ def _screen(connector, vendor, serial, primary=False):
 
 
 def test_per_screen_rows_follow_the_screens(env, schemas):
-    from elite_app.backends.store import find_schema
     s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas]), None, None)
     s.set_string("panel-sizes", '{"GSM-111": 40, "SAM-222": 52}')
     bus = ScreensBus([_screen("DP-1", "GSM", "111"), _screen("HDMI-1", "SAM", "222", True)])
@@ -386,7 +385,6 @@ def test_welcome_file_that_is_a_link(env, tmp_path):
 # ---------------------------------------------------------------- what list items stand for
 def test_known_icons(env, schemas):
     b = make(env, demo_mode=False)
-    from elite_app.backends.store import find_schema
     s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.trayicons", [schemas]), None, None)
     icons = [json.dumps({"key": f"app{i}", "title": f"App {i}", "iconName": "x", "active": True}) for i in range(250)]
     s.set_strv("known-icons", ["x" * 5000] + icons)
@@ -416,7 +414,58 @@ def test_links_are_checked(env, monkeypatch):
         assert b.openLink(url) == "Elite only opens its own project pages."
     assert opened == []
     assert b.openLink(RELEASES) == "" and b.openLink("https://github.com/home-sweet-gnome/dash-to-panel") == ""
-    assert opened == [RELEASES, "https://github.com/home-sweet-gnome/dash-to-panel"]
+    assert b.openLink(WEBSITE) == "" and b.openLink(ISSUES) == ""          # About's two links
+    assert opened == [RELEASES, "https://github.com/home-sweet-gnome/dash-to-panel", WEBSITE, ISSUES]
+
+
+def test_about_has_the_licence(env):
+    b = make(env)
+    assert b.licenceName == "Apache License 2.0"
+    assert "Apache License" in b.licenceText and "Version 2.0, January 2004" in licence_text()
+    assert b.websiteUrl == WEBSITE and b.issuesUrl == ISSUES
+
+
+def test_a_menus_two_lists_change_together(env, schemas):
+    """Dash to Panel shows a pair of lists only while they have the same length: they are written,
+    and reset, in one change, so anything watching sees both or neither."""
+    b = make(env)
+    s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas]), None, None)
+    events = []
+    s.connect("change-event", lambda _s, keys, _n: events.append(sorted(GLib.quark_to_string(k) for k in keys)) or False)
+    cmds, names = "panel-context-menu-commands", "panel-context-menu-titles"
+    assert b.setMany("dash-to-panel", [[cmds, ["nautilus", "TERMINALSETTINGS"]], [names, ["Files", "Terminal"]]]) == ""
+    assert b.values["dash-to-panel"][cmds] == ["nautilus", "TERMINALSETTINGS"]
+    assert b.values["dash-to-panel"][names] == ["Files", "Terminal"]
+    assert spin(lambda: [cmds, names] in events) and [cmds] not in events and [names] not in events, events
+    events.clear()
+    assert b.resetMany("dash-to-panel", [cmds, names]) == ""
+    assert spin(lambda: [cmds, names] in events) and [cmds] not in events and [names] not in events, events
+    assert b.values["dash-to-panel"][cmds] == list(s.get_default_value(cmds).unpack())
+    # Refused, each with a sentence: a key that isn't there, the wrong shape, nothing to write, a
+    # setting with its own way of being written (per screen), another module.
+    assert b.setMany("dash-to-panel", [["no-such-key", []]]) == "That setting isn’t here."
+    assert b.setMany("dash-to-panel", [[cmds, "not a list"]]) == "Expected a list of text."
+    assert b.setMany("dash-to-panel", []) == "Nothing to save."
+    assert b.setMany("dash-to-panel", [[cmds]]) == "Nothing to save."
+    assert b.setMany("dash-to-panel", [[cmds, []], ["panel-sizes", 40]]) == "These settings can’t be saved together."
+    assert b.resetMany("dash-to-panel", ["panel-sizes"]) == "These settings can’t be saved together."
+    assert b.resetMany("dash-to-panel", []) == "Nothing to reset."
+    assert b.setMany("no-such-module", [[cmds, []]]) == "That module isn’t installed."
+    assert b.values["dash-to-panel"][cmds] == list(s.get_default_value(cmds).unpack())   # nothing half-written
+
+
+def test_has_program_looks_on_the_path_and_runs_nothing(env, monkeypatch, tmp_path):
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    tool = folder / "elite-test-tool"
+    tool.write_text(f"#!/bin/sh\ntouch {tmp_path / 'ran'}\n")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", str(folder))
+    b = make(env)
+    assert b.hasProgram("elite-test-tool") is True
+    assert not (tmp_path / "ran").exists()
+    for word in ("no-such-program", "", "a\x00b", "x" * 300, 5, None):
+        assert b.hasProgram(word) is False
 
 
 # ---------------------------------------------------------------- from QML itself

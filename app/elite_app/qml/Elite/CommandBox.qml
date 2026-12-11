@@ -1,12 +1,16 @@
 import QtQuick
 
-// A command to run in a terminal, in monospace, with a Copy button that confirms.
+// A command to run in a terminal, in monospace, with a Copy button that confirms. The box is as
+// wide as its command, up to maxWidth; a longer command wraps. It is never cut off: people copy it
+// or type it from what they see.
 Rectangle {
     id: box
     property string command: ""
     property bool copied: false
-    width: parent ? parent.width : 320
-    height: Theme.controlHeight + 8
+    property real maxWidth: 520
+    readonly property real chrome: Theme.s3 + Theme.s2 + copyButton.width + 4
+    width: Math.min(maxWidth, Math.max(220, Math.ceil(measure.advanceWidth) + chrome + 2))
+    height: Math.max(Theme.controlHeight + 8, cmd.implicitHeight + 2 * Theme.s2)
     radius: Theme.radiusControl
     color: Theme.sunken
     border.width: Theme.hairline
@@ -14,6 +18,7 @@ Rectangle {
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Command: %1").arg(command)
 
+    TextMetrics { id: measure; font: cmd.font; text: box.command }
     TextEdit { id: clip; visible: false }
     function copy() {
         clip.text = command
@@ -25,16 +30,17 @@ Rectangle {
     Timer { id: resetTimer; interval: 1800; onTriggered: box.copied = false }
 
     Text {
+        id: cmd
         anchors.left: parent.left
         anchors.leftMargin: Theme.s3
         anchors.right: copyButton.left
         anchors.rightMargin: Theme.s2
         anchors.verticalCenter: parent.verticalCenter
         text: box.command
-        font.family: "monospace"
+        font.family: Theme.monoFamily
         font.pixelSize: Theme.bodySize
         color: Theme.fg
-        elide: Text.ElideRight
+        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         Accessible.ignored: true
     }
     Button {

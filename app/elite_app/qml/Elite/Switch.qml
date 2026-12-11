@@ -26,7 +26,7 @@ T.Switch {
         height: 26
         radius: height / 2
         anchors.verticalCenter: parent.verticalCenter
-        color: control.checked ? Theme.accentFill : Theme.trough
+        color: control.checked ? Theme.accentTrack : Theme.trough
         opacity: control.enabled ? 1 : 0.45
         Behavior on color { ColorAnimation { duration: Theme.base } }
         Rectangle {
@@ -57,7 +57,7 @@ T.Switch {
                 size: 12
                 running: control.busy
                 visible: control.busy
-                color: Theme.accentFill
+                color: Theme.accentTrack
             }
         }
         Rectangle {   // the knob's shadow, under it

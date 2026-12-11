@@ -71,6 +71,7 @@ Sheet {
         bad = ({})
         if (asText) draft = GV.pretty(type, dflt)
         voice.say(qsTr("Elite’s default is filled in. Save to keep it."))
+        Qt.callLater(focusFirst)          // "Use default" turns itself off: focus goes to the first field
     }
     function save() {
         if (!check.ok || !changed) return
@@ -314,11 +315,12 @@ Sheet {
                     width: parent.width
                     Repeater {
                         id: rep
-                        model: numbers.keys
+                        // A count, not the list: a changed value keeps every row (and the focus in it) alive.
+                        model: numbers.keys.length
                         Item {
                             id: line
-                            required property string modelData
                             required property int index
+                            readonly property string modelData: numbers.keys[index] || ""
                             property alias field: nf
                             width: list.width
                             height: Math.max(Theme.controlHeight + 2 * Theme.s3, names.height + 2 * Theme.s3)
@@ -360,6 +362,12 @@ Sheet {
                                 unit: ed.extra.unit || ""
                                 emptyValue: ed.extra.empty !== undefined ? ed.extra.empty : null
                                 emptyText: ed.extra.emptyText || qsTr("Not set")
+                                defaultText: {
+                                    var d = GV.get(ed.dflt || [], line.modelData), u = ed.extra.unit || ""
+                                    if (d === undefined || d === null) return ""
+                                    if (ed.extra.empty !== undefined && d === ed.extra.empty) return qsTr("Elite default: %1").arg(emptyText)
+                                    return qsTr("Elite default: %1").arg(Store.numText(d) + (u === "" ? "" : u === "°" || u === "×" ? u : " " + u))
+                                }
                                 value: { var v = GV.get(ed.work || [], line.modelData); return v === undefined ? null : v }
                                 accessibleName: Store.named(qsTr("%1, %2").arg(SI.keyName(line.modelData)).arg(ed.title), ed.extra.unit, false)
                                 showError: ed.demo === "field-error" && line.index === 1
@@ -533,11 +541,20 @@ Sheet {
                             width: 230
                             mono: true
                             enabled: ed.work[0]
-                            text: ed.work[1]
+                            // Filled in from the value when it changes from outside, never written back
+                            // while typing (see NumberField).
+                            readonly property string shown: ed.work[1]
+                            property bool typing: false
+                            onShownChanged: if (!typing) text = shown
+                            Component.onCompleted: text = shown
                             bad: !Css.valid(text)
                             accessibleName: qsTr("%1 as CSS").arg(ed.title)
                             onBadChanged: ed.setBad("css", bad)
-                            onTextEdited: if (Css.valid(text)) ed.work = [ed.work[0], text.trim()]
+                            onTextEdited: {
+                                typing = true
+                                if (Css.valid(text)) ed.work = [ed.work[0], text.trim()]
+                                typing = false
+                            }
                         }
                     }
                 }
@@ -642,11 +659,12 @@ Sheet {
                     width: parent.width
                     Repeater {
                         id: rep2
-                        model: ed.work || []
+                        // A count, not the list: switching or moving a row keeps every row (and the focus) alive.
+                        model: ed.work ? ed.work.length : 0
                         Item {
                             id: tl
-                            required property var modelData
                             required property int index
+                            readonly property var modelData: (ed.work && ed.work[index]) || ["", false]
                             property alias sw: s
                             readonly property string name: SI.toggleName(ed.key, modelData[0])
                             readonly property bool lifted: tg.dragFrom === index
@@ -742,6 +760,7 @@ Sheet {
                                         var l = ed.work.slice()
                                         l[tl.index] = [tl.modelData[0], checked]
                                         ed.work = l
+                                        checked = Qt.binding(function() { return tl.modelData[1] })
                                     }
                                     Keys.onPressed: function(e) {
                                         if (!(e.modifiers & Qt.AltModifier)) return

@@ -3,9 +3,10 @@ import QtQuick.Templates as T
 
 // The Elite window's content, edge to edge: the sidebar (glass when the desktop is blurred
 // behind the window), the toolbar and the current page, and the dialog and toast layers.
-// The window (Window.qml) puts this in a frameless card with its shadow. The inputs are what
-// the app reads from GNOME and Fedora Glass (application.py pushes them in); the data and the
-// actions come from Store. This is the design's App.qml without its review and render hooks.
+// The production window (Window.qml) puts this in a frameless card with its shadow; the
+// renders put it on a desktop (Desktop.qml). The inputs are what the app reads from GNOME
+// and Fedora Glass. It has no review or test hooks: the prototype's tools attach those from
+// outside (../Probe.qml), so this file ships as it is.
 Item {
     id: app
     // ---- from GNOME and Fedora Glass ----------------------------------------------------------
@@ -34,10 +35,10 @@ Item {
     // window's 1.25 or 1.5, and hairlines drawn from it fall between device pixels and vanish.
     property real windowDpr: 0
     readonly property string fontFamily: Theme.fontFamily   // for test drivers: which family drew the text
-    // ---- where the window is ---------------------------------------------------------------------
+    // ---- where the window is ----------------------------------------------------------------------
     property string page: "overview"            // overview, updates, a module id, or all:<module id>
     property string searchText: ""
-    property string overlay: ""                 // takeover, or reset:<module id> (asks first)
+    property string overlay: ""                 // takeover, shortcuts, about, reset:<id>
     property string hoverModule: ""
     property bool sidebarOpen: false            // narrow window: the sidebar slides over the page
     property bool backgroundPages: true         // make pages in the background (renders turn it off: one page each)
@@ -45,7 +46,7 @@ Item {
     property int pagesMade: 0                   // for test drivers: pages made so far (they are kept)
 
     implicitWidth: 1180
-    implicitHeight: 780
+    implicitHeight: 700
     readonly property bool compact: width < 720
     readonly property real radius: squareCorners ? 0 : Theme.windowRadius
     readonly property string pageKey: searchText !== "" ? "search" : page
@@ -189,6 +190,18 @@ Item {
         enabled: Store.sheets === 0 && !!app.currentPage && app.currentPage.backTo !== ""
         onTapped: app.go(app.currentPage.backTo)
     }
+    Shortcut {   // F10: the main menu, as in every GNOME app (again: close it)
+        sequence: "F10"
+        enabled: Store.sheets === 0
+        onActivated: mainMenu.toggle(true)
+    }
+    // Ctrl+?: keyboard shortcuts. On a real keyboard Ctrl+Shift+/ arrives as Ctrl+? (the Shift
+    // that makes the ? is used up), so this one sequence is enough; a second one would clash.
+    Shortcut {
+        sequence: "Ctrl+?"
+        enabled: Store.sheets === 0
+        onActivated: app.openSheet("shortcuts", app.Window.activeFocusItem, true)
+    }
     Shortcut { sequence: "Ctrl+W"; onActivated: app.closeRequested() }   // close the window
     Shortcut { sequence: "Ctrl+Q"; onActivated: app.closeRequested() }   // quit: Elite has one window
 
@@ -328,11 +341,10 @@ Item {
                 onWantChanged: show(want)
                 Component.onCompleted: show(want)
 
-                // Never a page for a module that isn't there (none at all, or one that went away).
                 function norm(k) {
                     if (k === "overview" || k === "updates" || k === "search") return k
-                    if (k.indexOf("all:") === 0) return Store.module(k.substring(4)) ? k : "overview"
-                    return Store.module(k) ? k : "overview"
+                    var mid = k.indexOf("all:") === 0 ? k.substring(4) : k
+                    return Store.module(mid) ? k : "overview"      // a module that isn't there: the overview
                 }
                 function spec(k) {
                     if (k === "overview") return [overviewC, {}]
@@ -371,6 +383,7 @@ Item {
                     else inc.onStatusChanged = function() { done() }
                 }
                 function next() {
+                    if (!app.backgroundPages) queue = []      // a screen reader started: pages wait to be asked for
                     while (queue.length) {
                         var k = queue.shift()
                         if (!made[k] && !making[k]) { make(k, false, true); return }
@@ -506,7 +519,16 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
+            // The main menu, at the end of the toolbar, before the window buttons (GNOME's place for it).
+            MainMenu {
+                id: mainMenu
+                anchors.right: rightButtons.width > 0 ? rightButtons.left : parent.right
+                anchors.rightMargin: rightButtons.width > 0 ? Theme.s3 : Theme.s4
+                anchors.verticalCenter: parent.verticalCenter
+                onPicked: function(what, byKeys) { app.menuPicked(what, byKeys) }
+            }
             WindowButtons {
+                id: rightButtons
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.s4
                 anchors.verticalCenter: parent.verticalCenter
@@ -614,6 +636,32 @@ Item {
         host: app
         onClosed: if (app.overlay === "takeover") app.overlay = ""
     }
+    ShortcutsSheet {
+        id: shortcuts
+        host: app
+        onClosed: if (app.overlay === "shortcuts") app.overlay = ""
+    }
+    AboutSheet {
+        id: about
+        host: app
+        onClosed: if (app.overlay === "about") app.overlay = ""
+    }
+    // The main menu's picks. A sheet it opens gives focus back to the menu's button.
+    function menuPicked(what, byKeys) {
+        if (what === "updates") {
+            go("updates")
+            Store.checkUpdates()                 // the Updates page shows and says how it went
+            return
+        }
+        openSheet(what, mainMenu, byKeys)
+    }
+    function openSheet(name, from, byKeys) {
+        var s = name === "takeover" ? takeover : name === "shortcuts" ? shortcuts : name === "about" ? about : null
+        if (!s || s.visible) return
+        s.returnTo(from, byKeys)
+        overlay = ""
+        overlay = name
+    }
     Alert {
         id: resetAlert
         objectName: "reset-alert"
@@ -656,6 +704,8 @@ Item {
     }
     function applyOverlay() {
         if (overlay === "takeover") takeover.open()
+        else if (overlay === "shortcuts") shortcuts.open()
+        else if (overlay === "about") about.open()
         else if (overlay.indexOf("reset:") === 0) { resetAlert.mid = overlay.substring(6); resetAlert.open() }
     }
 }

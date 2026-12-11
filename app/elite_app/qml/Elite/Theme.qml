@@ -179,6 +179,13 @@ QtObject {
     readonly property color accentText: ensure(accentBase, _accentTextSurface(), textRatio)
     readonly property color accentTextOnCanvas: ensure(accentText, canvas, textRatio)
     readonly property color accentControl: ensure(accentFill, card, uiRatio)
+    // A switch's "on" track, a slider's filled part, a progress bar: 3.2:1 against the card and the
+    // sheet, and the white knob 3.2:1 against it, in every accent and scheme (the fill alone is tuned
+    // for text on it, which leaves dark cards near 3:1).
+    readonly property color accentTrack: _track(accentFill)
+    function _track(fill) {
+        return ensure(ensure(ensure(fill, card, uiRatio), floating, uiRatio), knob, uiRatio)
+    }
     readonly property color focusRing: ensure(ensure(ensure(accentBase, canvas, uiRatio), floating, uiRatio), card, uiRatio)
     readonly property color selectionWash: alpha(accentBase, dark ? 0.26 : 0.14)
     // Every shade derived from one GNOME accent, as the properties above derive them, with the
@@ -189,9 +196,11 @@ QtObject {
         var fill = yellow ? _lightenFor(base, "#1a1b20", textRatio) : _darkenFor(base, "#ffffff", textRatio)
         var on = yellow ? "#1a1b20" : "#ffffff"
         var text = ensure(base, _accentTextSurface(), textRatio), control = ensure(fill, card, uiRatio), ring = ensure(ensure(ensure(base, canvas, uiRatio), floating, uiRatio), card, uiRatio)
-        return { name: name, base: base, fill: fill, on: on, text: text, control: control, ring: ring,
+        var track = _track(fill)
+        return { name: name, base: base, fill: fill, on: on, text: text, control: control, ring: ring, track: track,
                  rOn: contrast(on, fill), rText: contrast(over(text, card), card),
-                 rControl: contrast(over(control, card), card), rRing: contrast(over(ring, canvas), canvas) }
+                 rControl: contrast(over(control, card), card), rRing: contrast(over(ring, canvas), canvas),
+                 rTrack: Math.min(contrast(track, card), contrast(track, floating)), rKnob: contrast(knob, track) }
     }
     // Coloured text and status colours sit on cards, the canvas and sheets: checked against the one
     // of those that is closest to them in lightness.

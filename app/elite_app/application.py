@@ -180,7 +180,7 @@ def start(argv, opts, gapp=None) -> Running | None:
     Qt's event loop. Test drivers and the screenshot tool call this too."""
     import shiboken6
     from PySide6.QtCore import Q_ARG, QMetaObject, QSizeF, QTimer, QUrl
-    from PySide6.QtGui import QGuiApplication, QIcon
+    from PySide6.QtGui import QAccessible, QGuiApplication, QIcon
     from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
     from PySide6.QtQuick import QQuickWindow
 
@@ -245,6 +245,21 @@ def start(argv, opts, gapp=None) -> Running | None:
             card.setProperty("screenSize", QSizeF(s.size()))
     screen_size()
     win.screenChanged.connect(screen_size)
+
+    # With a screen reader running, pages are made when first opened instead of all in the background
+    # after start-up: each page made tells the screen reader about every control on it (thousands of
+    # messages at start for pages nobody opened). Qt hears from the accessibility bus a moment after
+    # start, so this looks again for the first seconds, before the background pages are made.
+    def screen_reader():
+        if QAccessible.isActive() and card.property("backgroundPages"):
+            card.setProperty("backgroundPages", False)
+            log.info("a screen reader is running: pages are made when first opened")
+    reader_watch = QTimer(card)
+    reader_watch.setInterval(100)
+    reader_watch.timeout.connect(screen_reader)
+    reader_watch.start()
+    QTimer.singleShot(5000, reader_watch.stop)
+    screen_reader()
 
     def show_page(p):
         if isinstance(p, str) and PAGE_NAME.match(p):

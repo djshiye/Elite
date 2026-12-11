@@ -541,9 +541,8 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             height: Theme.controlHeight
             leftPadding: Theme.s3
-            placeholderText: root.addLabel
             placeholderTextColor: Theme.fgDim
-            Placeholder {}
+            Placeholder { hint: root.addLabel }
             color: Theme.fg
             font.family: Theme.fontFamily
             font.pixelSize: Theme.bodySize
@@ -627,6 +626,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             text: root.addLabel
             iconName: "plus"
+            Accessible.name: qsTr("Add a shortcut: %1").arg(root.accessibleName)   // two on a page: named by their setting
             onClicked: root.recording = true
         }
         Button {

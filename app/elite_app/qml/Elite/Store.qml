@@ -4,6 +4,7 @@ import Elite.Native
 import "gvariant.js" as GV
 import "css.js" as Css
 import "spawnitems.js" as SI
+import "menus.js" as Menus
 
 // The screens' one source of data and actions: the app's side of the design's Store.
 // Every field and action comes from the app's Python bridge (elite_app/bridge/store.py, registered
@@ -19,13 +20,20 @@ QtObject {
 
     // ---- from the bridge -----------------------------------------------------------------------
     readonly property int revision: EliteBridge.revision
-    readonly property var modules: EliteBridge.modules
+    // Each of Dash to Panel's right-click menus is one setting of kind "menu", in the place of its keys
+    // (menus.js), as the design's Store shapes them.
+    readonly property var modules: (EliteBridge.modules || []).map(function(m) { return Menus.shapeModule(m) })
     readonly property var values: EliteBridge.values
     readonly property var statuses: EliteBridge.statuses
     readonly property string gnomeVersion: EliteBridge.gnomeVersion
     readonly property string distro: EliteBridge.distro
     readonly property string appVersion: EliteBridge.appVersion
     readonly property string releasesUrl: EliteBridge.releasesUrl     // the bridge opens it; QML never fetches it
+    // About Elite: its two links (the bridge opens only these and the modules' pages) and its licence.
+    readonly property string websiteUrl: EliteBridge.websiteUrl
+    readonly property string issuesUrl: EliteBridge.issuesUrl
+    readonly property string licenceName: EliteBridge.licenceName
+    readonly property string licenceText: EliteBridge.licenceText
     readonly property bool firstRun: EliteBridge.firstRun
     readonly property var update: EliteBridge.update
     readonly property string updatePhase: EliteBridge.updatePhase
@@ -72,8 +80,25 @@ QtObject {
     function clearPointed(key) { if (pointedSetting === key) pointedSetting = "" }
 
     // ---- actions -----------------------------------------------------------------------------------
-    function setValue(mid, key, v) { return _said(EliteBridge.setValue(mid, key, v)) }
-    function reset(mid, key) { return _said(EliteBridge.reset(mid, key)) }
+    function setValue(mid, key, v) {
+        var r = menuRow(mid, key)
+        return r ? setMenu(mid, r, v) : _said(EliteBridge.setValue(mid, key, v))
+    }
+    function reset(mid, key) {
+        var r = menuRow(mid, key)
+        if (r) return _said(EliteBridge.resetMany(mid, r.parts.map(function(p) { return p.key })))
+        return _said(EliteBridge.reset(mid, key))
+    }
+    // A menu's entries, [[name, command], ...]: its keys are written in one change (a pair's two lists
+    // never disagree; Dash to Panel hides the entries while they do).
+    function setMenu(mid, r, entries) { return _said(EliteBridge.setMany(mid, Menus.writes(r, entries))) }
+    function menuSummary(entries) {
+        var names = Menus.clean(entries || []).map(function(e) { return e[0] || qsTr("Unnamed") })
+        return names.length ? joinNames(names, 2) : qsTr("None")      // two names fit beside the Edit button
+    }
+    // Whether a command's program is installed: the bridge looks it up on the PATH as Dash to Panel
+    // does (GLib.find_program_in_path). Nothing is run.
+    function hasProgram(word) { return EliteBridge.hasProgram(String(word)) }
     function resetModule(mid) { return EliteBridge.resetModule(mid) }        // what they were, for Undo
     function restore(mid, saved) { return _said(EliteBridge.restore(mid, saved)) }
     // A structured value as GLib text (`gsettings get` style), and back. The bridge checks the text
@@ -184,23 +209,45 @@ QtObject {
         for (var i = 0; i < modules.length; i++) if (modules[i].id === id) return modules[i]
         return null
     }
-    function rows(mid) {
-        var m = module(mid), out = []
-        if (!m || !m.sections) return out
-        for (var s = 0; s < m.sections.length; s++)
-            for (var r = 0; r < m.sections[s].rows.length; r++) out.push(m.sections[s].rows[r])
+    // Each module's rows in order, and by key: made once each time the modules change, so a lookup
+    // is not a walk over every row (changedKeys asks once per row: Dash to Panel has 247).
+    readonly property var rowIndex: {
+        var out = {}
+        for (var i = 0; i < modules.length; i++) {
+            var m = modules[i], list = [], byKey = {}
+            for (var s = 0; m.sections && s < m.sections.length; s++)
+                for (var r = 0; r < m.sections[s].rows.length; r++) {
+                    var x = m.sections[s].rows[r]
+                    list.push(x)
+                    byKey[x.key] = x
+                }
+            out[m.id] = { list: list, byKey: byKey }
+        }
         return out
     }
+    function rows(mid) {
+        var ix = rowIndex[mid]
+        return ix ? ix.list.slice() : []
+    }
     function row(mid, key) {
-        var rs = rows(mid)
-        for (var i = 0; i < rs.length; i++) if (rs[i].key === key) return rs[i]
-        return null
+        var ix = rowIndex[mid]
+        return ix && ix.byKey.hasOwnProperty(key) ? ix.byKey[key] : null
+    }
+    function menuRow(mid, key) {
+        var r = row(mid, key)
+        return r && r.kind === "menu" ? r : null
     }
     function value(mid, key) {
+        var r = menuRow(mid, key)
+        if (r) return Menus.read(r, function(k, d) { return stored(mid, k, d) })
         var v = values[mid] ? values[mid][key] : undefined
         if (v !== undefined) return v
-        var r = row(mid, key)
+        r = row(mid, key)
         return r ? r["default"] : undefined
+    }
+    function stored(mid, key, dflt) {        // one GSettings key as stored (a menu's parts)
+        var v = values[mid] ? values[mid][key] : undefined
+        return v !== undefined ? v : dflt
     }
     function same(a, b) {
         if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) < 1e-9
@@ -218,7 +265,7 @@ QtObject {
         return GV.same(spec.type, GV.fromStore(spec.type, a), GV.fromStore(spec.type, b))
     }
     function changedKeys(mid) {
-        var out = [], rs = rows(mid)
+        var ix = rowIndex[mid], out = [], rs = ix ? ix.list : []
         for (var i = 0; i < rs.length; i++) if (isChanged(mid, rs[i].key)) out.push(rs[i].key)
         return out
     }
@@ -256,6 +303,7 @@ QtObject {
     }
     function numText(x) { return Math.abs(x - Math.round(x)) < 1e-9 ? String(Math.round(x)) : String(Math.round(x * 1000) / 1000) }
     function structuredSummary(spec, x) {
+        if (spec.kind === "menu") return menuSummary(x)
         var t = spec.type, v = GV.fromStore(t, x), f = SI.FIELDS[spec.key] || {}
         if (v === null) return typeof x === "string" ? x : JSON.stringify(x)
         if (/^a\{s[ynqiuxtd]\}$/.test(t)) {
@@ -353,7 +401,7 @@ QtObject {
     }
     function fmt(spec, x) {
         if (x === undefined || x === null) return ""
-        if (spec.kind === "variant") return structuredSummary(spec, x)
+        if (spec.kind === "variant" || spec.kind === "menu") return structuredSummary(spec, x)
         if (spec.special && spec.kind === "int" && spec.special[String(Math.round(x))] !== undefined)
             return spec.special[String(Math.round(x))]     // "Default", "Never", "None"
         if (spec.percent) return Math.round(Number(x) * 100) + "%"
@@ -380,6 +428,28 @@ QtObject {
         return keys
     }
     function accelText(a) { return accelKeys(a).join("+") }
+    // A list that holds its default's items, only in another order. ("10 items" on both sides would
+    // hide that only the order changed.)
+    function reordered(spec, x) {
+        var d = spec["default"]
+        if (spec.kind !== "strv" || spec.shortcut || !x || !d || x.length !== d.length) return false
+        var a = Array.prototype.slice.call(x), b = Array.prototype.slice.call(d), moved = false
+        for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) moved = true
+        if (!moved) return false
+        a.sort(); b.sort()
+        for (i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+        return true
+    }
+    // A changed value in words, for the line that sets it beside Elite's default. A reordered list
+    // says so on its own ("Same 10 items, new order"): beside it, Elite's default adds nothing.
+    function describeChanged(spec, x) {
+        return reordered(spec, x) ? plural(qsTr("Same %n item(s), new order", "", x.length), x.length) : describe(spec, x)
+    }
+    // Elite's default in words, next to the value x: "the same 10 items, in another order".
+    function describeDefault(spec, x) {
+        if (reordered(spec, x)) return plural(qsTr("the same %n item(s), in another order", "", x.length), x.length)
+        return describe(spec, spec["default"])
+    }
     // A value in words: "On", "Bottom", "40%", "3 items".
     function describe(spec, x) {
         if (spec.kind === "bool") return x ? qsTr("On") : qsTr("Off")

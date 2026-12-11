@@ -9,6 +9,9 @@ T.Popup {
     id: sheet
     property string title
     property string subtitle: ""
+    // false: no title line (the About sheet starts with the app's own name); screen readers still
+    // name the sheet by its title.
+    property bool showTitle: true
     default property alias body: bodyCol.data
     property alias footer: footerRow.data
     property alias footerLeft: footerLeftRow.data
@@ -25,13 +28,17 @@ T.Popup {
     padding: Theme.s6
     closePolicy: T.Popup.CloseOnEscape
     // Focus goes back where it was when the sheet closes (with its ring if it came from the keyboard).
+    // A sheet opened from a menu goes back to the menu's button: returnTo(button, byKeys) first.
     property Item returnFocus: null
     property bool returnByKeys: false
+    property bool returnSet: false
+    function returnTo(item, byKeys) { returnFocus = item; returnByKeys = !!byKeys; returnSet = true }
     onAboutToShow: {
         Store.sheetOpened()
         var f = host ? host.Window.activeFocusItem : null
         if (!returnFocus) returnFocus = f
-        returnByKeys = !!returnFocus && returnFocus.visualFocus === true
+        if (!returnSet) returnByKeys = !!returnFocus && returnFocus.visualFocus === true
+        returnSet = false
     }
     onAboutToHide: Store.sheetClosed()
     onClosed: {
@@ -91,11 +98,13 @@ T.Popup {
         id: frame
         Accessible.role: Accessible.Dialog
         Accessible.name: sheet.title
-        implicitHeight: head.height + Theme.s5 + bodyCol.implicitHeight + Theme.s5 + foot.height
+        readonly property real headGap: sheet.showTitle ? Theme.s5 : 0
+        implicitHeight: head.height + headGap + bodyCol.implicitHeight + Theme.s5 + foot.height
         Item {
             id: head
             width: parent.width
-            height: Math.max(headCol.height, headerExtraRow.height)
+            visible: sheet.showTitle
+            height: visible ? Math.max(headCol.height, headerExtraRow.height) : 0
             Column {
                 id: headCol
                 width: parent.width - (headerExtraRow.width > 0 ? headerExtraRow.width + Theme.s4 : 0)
@@ -109,9 +118,9 @@ T.Popup {
             id: bodyFlick
             // A focus ring's width past the body on every side, so rings at its edges aren't cut.
             x: -Theme.s1
-            y: head.height + Theme.s5 - Theme.s1
+            y: head.height + frame.headGap - Theme.s1
             width: parent.width + 2 * Theme.s1
-            height: Math.max(0, frame.height - head.height - foot.height - 2 * Theme.s5) + 2 * Theme.s1
+            height: Math.max(0, frame.height - head.height - frame.headGap - foot.height - Theme.s5) + 2 * Theme.s1
             contentWidth: width
             contentHeight: bodyCol.implicitHeight + 2 * Theme.s1
             clip: true

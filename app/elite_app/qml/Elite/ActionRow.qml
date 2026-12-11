@@ -7,6 +7,7 @@ T.ItemDelegate {
     property string title: text
     property string subtitle: ""
     property string iconName: ""
+    property var module: null                 // a module's tile in place of the icon
     property string trailingIcon: "chevron-right"
     property string value: ""
     property bool last: false
@@ -22,17 +23,25 @@ T.ItemDelegate {
 
     contentItem: Item {
         Icon {
-            id: lead
-            visible: row.iconName !== ""
+            id: leadIcon
+            visible: row.iconName !== "" && !row.module
             name: row.iconName
             size: 18
             color: Theme.fgDim
             anchors.verticalCenter: parent.verticalCenter
         }
+        ModuleIcon {
+            id: leadTile
+            visible: !!row.module
+            module: row.module
+            size: 28
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        readonly property Item lead: leadTile.visible ? leadTile : leadIcon
         Column {
             id: col
-            anchors.left: lead.visible ? lead.right : parent.left
-            anchors.leftMargin: lead.visible ? Theme.s3 : 0
+            anchors.left: parent.lead.visible ? parent.lead.right : parent.left
+            anchors.leftMargin: parent.lead.visible ? Theme.s3 : 0
             anchors.right: trail.left
             anchors.rightMargin: Theme.s3
             anchors.verticalCenter: parent.verticalCenter

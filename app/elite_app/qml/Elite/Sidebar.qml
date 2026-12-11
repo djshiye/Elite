@@ -49,7 +49,7 @@ Item {
         x: Theme.s3
         width: parent.width - 2 * Theme.s3
         y: side.showLeftButtons ? Theme.toolbarHeight : (Theme.toolbarHeight - height) / 2 + 2
-        placeholderText: qsTr("Search settings")
+        hint: qsTr("Search settings")
         objectName: "sidebarSearch"
     }
     // Ctrl+F: into the search field, with what is there selected so typing replaces it.
@@ -94,6 +94,14 @@ Item {
         Accessible.name: qsTr("Pages and modules")
         Keys.onReturnPressed: side.navigate(entries.get(currentIndex).eid)
         Keys.onSpacePressed: side.navigate(entries.get(currentIndex).eid)
+        // Home and End go to the first and last row, as in any list. (Through navigate, like the
+        // arrows: currentIndex stays bound to the page on screen.)
+        Keys.onPressed: function(e) {
+            if ((e.key === Qt.Key_Home || e.key === Qt.Key_End) && entries.count > 0) {
+                side.navigate(entries.get(e.key === Qt.Key_Home ? 0 : entries.count - 1).eid)
+                e.accepted = true
+            }
+        }
         onCurrentIndexChanged: if (activeFocus) side.navigate(entries.get(currentIndex).eid)
         section.property: "group"
         section.criteria: ViewSection.FullString

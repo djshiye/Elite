@@ -15,6 +15,7 @@ Rules:
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import os
@@ -32,7 +33,7 @@ except ImportError:  # the bridge without Qt Quick (tests of the data alone)
 
 from .. import __version__ as APP_VERSION
 from ..backends.store import UnavailableStore, open_store
-from ..registry import load_presentation
+from ..registry import DATA_DIR, load_presentation
 from . import notices, variants
 from .modules import ModuleModel, Screens, load_generated, screen_ids
 
@@ -45,6 +46,12 @@ SHELL_BUS = ("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions", "org.g
 DISPLAY_BUS = ("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig")
 DISPLAY_STATE = "(ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv})"
 RELEASES = "https://github.com/djshiye/Elite/releases"
+WEBSITE = "https://github.com/djshiye/Elite"
+ISSUES = "https://github.com/djshiye/Elite/issues"
+LICENCE_NAME = "Apache License 2.0"
+# Elite's licence text, for About: install.py puts it beside the app's data; a source tree has its own.
+LICENCE_FILES = (DATA_DIR / "LICENSE", Path(__file__).resolve().parents[3] / "LICENSE")
+MAX_LICENCE = 64 * 1024
 
 
 def _sentence(err) -> str:
@@ -53,6 +60,20 @@ def _sentence(err) -> str:
     text = text.strip()
     text = text[:1].upper() + text[1:]
     return text if text.endswith((".", "!", "?", "…")) else text + "."
+
+
+@functools.cache
+def licence_text() -> str:
+    """Elite's licence in full, for About; its name and where to read it if the file isn't there."""
+    for path in LICENCE_FILES:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read(MAX_LICENCE + 1)
+        except OSError:
+            continue
+        if text.strip():
+            return text[:MAX_LICENCE]
+    return f"{LICENCE_NAME}: https://www.apache.org/licenses/LICENSE-2.0"
 
 
 def from_qml(value, depth: int = 0):
@@ -350,6 +371,10 @@ class Bridge(QObject):
     distro = Property(str, lambda self: self._distro, notify=systemChanged)
     appVersion = Property(str, lambda self: APP_VERSION, constant=True)
     releasesUrl = Property(str, lambda self: RELEASES, constant=True)        # what's new in each Elite release
+    websiteUrl = Property(str, lambda self: WEBSITE, constant=True)
+    issuesUrl = Property(str, lambda self: ISSUES, constant=True)
+    licenceName = Property(str, lambda self: LICENCE_NAME, constant=True)
+    licenceText = Property(str, lambda self: licence_text(), constant=True)
     demo = Property(bool, lambda self: self._demo, constant=True)
     problems = Property("QVariantList", lambda self: self._problems, constant=True)
     firstRun = Property(bool, lambda self: self._first_run, notify=welcomeChanged)
@@ -408,6 +433,60 @@ class Bridge(QObject):
             return _sentence(err)
         self._sync_value(mid, key)
         return ""
+
+    @Slot(str, "QVariant", result=str)
+    def setMany(self, mid, pairs):  # noqa: N802
+        """Several keys of a module in one change set, [[key, value], ...]: a menu's two lists, which
+        Dash to Panel shows only while they have the same length, so a reader never sees one alone."""
+        model = self._model(mid)
+        if model is None:
+            return "That module isn’t installed."
+        try:
+            pairs = from_qml(pairs)
+            if not isinstance(pairs, list) or not pairs or not all(
+                    isinstance(p, list) and len(p) == 2 and isinstance(p[0], str) for p in pairs):
+                return "Nothing to save."
+            model.set_many([(k, v) for k, v in pairs])
+        except variants.ValueMismatch as err:
+            return str(err)
+        except (ValueError, OSError, GLib.Error, TypeError, OverflowError) as err:
+            return _sentence(err)
+        except Exception as err:  # noqa: BLE001 - a sentence for the page, never an exception into Qt
+            log.exception("setting %s failed", mid)
+            return _sentence(err)
+        for k, _v in pairs:
+            self._sync_value(mid, k)
+        return ""
+
+    @Slot(str, "QVariant", result=str)
+    def resetMany(self, mid, keys):  # noqa: N802
+        """Several keys back to Elite's defaults in one change set (a menu's keys)."""
+        model = self._model(mid)
+        if model is None:
+            return "That module isn’t installed."
+        try:
+            keys = from_qml(keys)
+            if not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys):
+                return "Nothing to reset."
+            model.reset_many(keys)
+        except variants.ValueMismatch as err:
+            return str(err)
+        except (ValueError, OSError, GLib.Error, KeyError) as err:
+            return _sentence(err)
+        except Exception as err:  # noqa: BLE001
+            log.exception("resetting %s failed", mid)
+            return _sentence(err)
+        for k in keys:
+            self._sync_value(mid, k)
+        return ""
+
+    @Slot(str, result=bool)
+    def hasProgram(self, word):  # noqa: N802
+        """Whether a menu command's program is installed, looked up on the PATH as Dash to Panel looks
+        it up (GLib.find_program_in_path). Nothing is run."""
+        if not isinstance(word, str) or not word or len(word) > 255 or "\x00" in word:
+            return False
+        return GLib.find_program_in_path(word) is not None
 
     @Slot(str, str, result=str)
     def reset(self, mid, key):
@@ -899,7 +978,7 @@ class Bridge(QObject):
 
     # ------------------------------------------------------------------ links, log out, clipboard
     def _allowed_links(self) -> set[str]:
-        return {RELEASES, "https://github.com/djshiye/Elite"} | {m.homepage for m in self._mods if m.homepage}
+        return {RELEASES, WEBSITE, ISSUES} | {m.homepage for m in self._mods if m.homepage}
 
     @Slot(str, result=str)
     def openLink(self, url):  # noqa: N802

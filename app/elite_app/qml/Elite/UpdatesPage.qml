@@ -67,7 +67,7 @@ Page {
                         name: up.kind === "current" || up.kind === "installed" ? "check"
                             : up.kind === "ready" || up.kind === "arch-ready" ? "arrow-down-to-line"
                             : up.kind === "failed" ? "x"
-                            : up.kind === "unknown" ? "exclamation" : ""
+                            : up.kind === "unknown" ? "exclamation-mark" : ""
                     }
                 }
             }
@@ -109,7 +109,8 @@ Page {
                         "file": up.u.message,
                         "arch": qsTr("On Arch, Elite comes with your regular system updates. Elite %1 is installed.").arg(up.u.installed),
                         "arch-ready": qsTr("On Arch, Elite updates with the rest of your system. Run this in a terminal:"),
-                        "manual": up.u.message,
+                        "manual": up.u.command !== "" ? qsTr("Elite updates come with your system’s software updates. To update now, run this in a terminal:")
+                                                      : qsTr("Elite updates come with your system’s software updates."),
                         "ready": qsTr("You have %1. All nine modules update together, tested as one.").arg(up.u.installed),
                         "current": qsTr("Version %1 · Checked today at %2").arg(up.u.installed).arg(Store.checkedAt),
                         "unknown": qsTr("Elite %1 is installed and working. Your package manager said:").arg(up.u.installed)
@@ -143,7 +144,7 @@ Page {
             CommandBox {
                 visible: up.kind === "arch" || up.kind === "arch-ready" || (up.kind === "manual" && up.u.command !== "")
                 command: up.u.command
-                width: Math.min(parent.width, 360)
+                maxWidth: parent.width
                 anchors.horizontalCenter: parent.horizontalCenter
             }
 

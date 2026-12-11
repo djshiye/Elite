@@ -6,6 +6,7 @@ import QtQuick.Templates as T
 T.TextField {
     id: control
     property bool onChrome: true
+    property string hint: ""                 // the hint and the field's name (see Placeholder)
     implicitHeight: Theme.controlHeight
     implicitWidth: 220
     leftPadding: 34
@@ -19,9 +20,9 @@ T.TextField {
     selectedTextColor: Theme.fg
     hoverEnabled: true
     Accessible.role: Accessible.EditableText
-    Accessible.name: placeholderText
+    Accessible.name: hint
     Keys.onEscapePressed: text = ""
-    Placeholder {}
+    Placeholder { hint: control.hint }
 
     background: Rectangle {
         radius: height / 2

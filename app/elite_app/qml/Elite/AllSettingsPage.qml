@@ -24,7 +24,7 @@ Page {
         objectName: "allSettingsFilter"
         onChrome: false
         width: Math.min(parent.width, 360)
-        placeholderText: qsTr("Filter %1 settings").arg(ap.mod.settingCount)
+        hint: qsTr("Filter %1 settings").arg(ap.mod.settingCount)
         onTextChanged: ap.filter = text
     }
 

@@ -18,7 +18,7 @@ from .wayland import QtWaylandPrivate
 
 log = logging.getLogger("elite.window")
 
-CARD = (1180, 780)          # the card at most
+CARD = (1180, 700)          # the card at most: about the screen's shape, so the Overview fills it
 MIN_CARD = (640, 520)
 SHADOW = 20                 # Window.qml's shadowMargin
 GRIP = 10                   # resize grip outside the card, inside the input region
@@ -26,7 +26,7 @@ PANELS = 48                 # room for GNOME's top bar and a panel (Wayland does
 
 
 def start_size(avail_w: int, avail_h: int) -> tuple[int, int]:
-    """The card's start size: as large as 1180 x 780, but fitting the screen with room for panels,
+    """The card's start size: as large as 1180 x 700, but fitting the screen with room for panels,
     and under 75% of its area (GNOME maximizes new windows that nearly fill the work area)."""
     aw, ah = avail_w, avail_h - PANELS
     s = min(1.0, (0.75 * aw * ah / (CARD[0] * CARD[1])) ** 0.5, (ah - 2 * SHADOW) / CARD[1], (aw - 2 * SHADOW) / CARD[0])
@@ -115,10 +115,13 @@ class WindowShell(QObject):
                 win.setProperty("tiled", bool(t) and not win.property("maximized"))
             elif QGuiApplication.platformName() == "wayland" and win.screen() is not None:
                 # Without Qt's private calls (a Qt release Elite has not tested) Wayland doesn't say
-                # a window is tiled. One as tall as the screen less two panels is taken as tiled, so
-                # its card fills the tile instead of leaving a transparent gap at the edges.
-                tall = win.height() >= win.screen().geometry().height() - 2 * PANELS
-                win.setProperty("tiled", tall and not win.property("maximized"))
+                # a window is tiled. One as tall as the screen less two panels and half its width (less
+                # a side panel) is taken as tiled, so its card fills the tile instead of leaving a
+                # transparent gap at the edges; a floating window dragged to full height keeps its card.
+                sg = win.screen().geometry()
+                tall = win.height() >= sg.height() - 2 * PANELS
+                half = sg.width() / 2 - PANELS <= win.width() <= sg.width() / 2 + 1
+                win.setProperty("tiled", tall and half and not win.property("maximized"))
             m = int(win.property("margin"))
             if win.property("geometryCall") and self._applied != m and self.wl.set_margins(win, m):
                 self._applied = m

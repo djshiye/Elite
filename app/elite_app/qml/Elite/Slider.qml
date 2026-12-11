@@ -70,7 +70,7 @@ Item {
                 width: slider.visualPosition * parent.width
                 height: parent.height
                 radius: 2
-                color: slider.enabled ? Theme.accentFill : Theme.fgDisabled
+                color: slider.enabled ? Theme.accentTrack : Theme.fgDisabled
             }
             Rectangle {   // Elite's default
                 id: mark

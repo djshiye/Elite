@@ -7,6 +7,7 @@ T.TextField {
     property string accessibleName: ""
     property bool bad: false
     property bool mono: false
+    property string hint: ""                 // the empty field's hint (see Placeholder: not placeholderText)
     implicitWidth: 220
     implicitHeight: Theme.controlHeight
     leftPadding: Theme.s3
@@ -21,7 +22,7 @@ T.TextField {
     placeholderTextColor: Theme.fgDim
     Accessible.role: Accessible.EditableText
     Accessible.name: accessibleName
-    Placeholder {}
+    Placeholder { hint: control.hint !== "" ? control.hint : control.placeholderText }
     background: Rectangle {
         radius: Theme.radiusControl
         color: Theme.well

@@ -8,8 +8,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from PySide6.QtCore import QEvent, QMetaObject, Qt, QtMsgType, QTimer, qInstallMessageHandler  # noqa: E402
-from PySide6.QtGui import QGuiApplication, QKeyEvent  # noqa: E402
+from PySide6.QtCore import QEvent, QMetaObject, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
+from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent  # noqa: E402
+from PySide6.QtQml import QQmlComponent  # noqa: E402
 
 messages: list[str] = []
 
@@ -21,11 +22,51 @@ def _handler(kind, _context, text):
 
 qInstallMessageHandler(_handler)
 
-from elite_app.application import start  # noqa: E402
+from elite_app.application import QML_DIR, start  # noqa: E402
 from elite_app.demo import prepare  # noqa: E402
 from elite_app.security import harden_environment  # noqa: E402
 
 SETTLE = 250
+# The Store as the screens use it, beyond what a page shows: a Dash to Panel menu written and reset
+# through the adapter (its two lists together), the program check, About's data and the wording of
+# a reordered list.
+STORE_PROBE = b"""
+import QtQuick
+import Elite
+QtObject {
+    property string result: ""
+    function snap(x) { return JSON.parse(JSON.stringify(x)) }
+    Component.onCompleted: {
+        var d = "dash-to-panel", k = "panel-context-menu", r = {}
+        var row = Store.row(d, k)
+        r.kind = row ? row.kind : ""
+        r.jsonKind = (Store.row(d, "context-menu-entries") || {}).kind || ""
+        r.pairShownOnce = Store.row(d, "panel-context-menu-titles") === null
+        r.before = snap(Store.value(d, k))
+        r.set = Store.setValue(d, k, [["Files", "nautilus"], [" Terminal ", "TERMINALSETTINGS"], ["", ""]])
+        r.after = snap(Store.value(d, k))
+        r.commands = snap(Store.stored(d, "panel-context-menu-commands", null))
+        r.titles = snap(Store.stored(d, "panel-context-menu-titles", null))
+        r.changed = Store.isChanged(d, k)
+        r.listed = Store.changedKeys(d).indexOf(k) >= 0
+        r.summary = Store.fmt(row, Store.value(d, k))
+        r.reset = Store.reset(d, k)
+        r.afterReset = snap(Store.value(d, k))
+        r.changedAfterReset = Store.isChanged(d, k)
+        r.json = Store.setValue(d, "context-menu-entries", [["Disks", "gnome-disks"]])
+        r.jsonStored = Store.stored(d, "context-menu-entries", "")
+        r.jsonValue = snap(Store.value(d, "context-menu-entries"))
+        r.jsonReset = Store.reset(d, "context-menu-entries")
+        r.hasSh = Store.hasProgram("sh")
+        r.hasNone = Store.hasProgram("no-such-program-for-elite")
+        r.licence = [Store.licenceName, Store.licenceText.indexOf("Apache License") >= 0]
+        r.links = [Store.websiteUrl, Store.issuesUrl]
+        var list = { kind: "strv", "default": ["a", "b"] }
+        r.reordered = [Store.describeChanged(list, ["b", "a"]), Store.describeDefault(list, ["b", "a"])]
+        result = JSON.stringify(r)
+    }
+}
+"""
 # A press of a button reaches one of these; a button with none of them connected does nothing.
 PRESS_SIGNALS = ("clicked()", "toggled()", "pressed()", "released()", "pressAndHold()", "doubleClicked()")
 
@@ -61,7 +102,39 @@ def _name(item) -> str:
     return ""
 
 
+def reader_main() -> int:
+    """As with a screen reader running: no page is made in the background, a page is made when opened."""
+    harden_environment()
+    prepare()
+    app = QGuiApplication(["elite-app"])
+    QAccessible.setActive(True)
+    running = start(["elite-app"], {})
+    if running is None:
+        print("RESULT " + json.dumps({"started": False, "messages": messages}))
+        return 2
+    card, out = running.card, {"started": True}
+
+    def opened():
+        out["afterOpening"] = card.property("pagesMade")
+        out["shown"] = card.property("shownPage")
+        app.quit()
+
+    def later():
+        out["background"] = card.property("backgroundPages")
+        out["afterStart"] = card.property("pagesMade")
+        card.setProperty("page", "spawn")
+        QTimer.singleShot(SETTLE * 2, opened)
+    QTimer.singleShot(3000, later)
+    app.exec()
+    running.look.close()
+    out["messages"] = messages
+    print("RESULT " + json.dumps(out))
+    return 0
+
+
 def main() -> int:
+    if "--screen-reader" in sys.argv:
+        return reader_main()
     harden_environment()
     prepare()
     app = QGuiApplication(["elite-app"])
@@ -74,15 +147,18 @@ def main() -> int:
     steps = [("page", "overview"), ("page", "updates")]
     steps += [("page", m) for m in mods] + [("page", "all:" + m) for m in mods]
     steps += [("search", "panel"), ("search", ""), ("overlay", "takeover"), ("overlay", "")]
+    steps += [("overlay", "shortcuts"), ("overlay", ""), ("overlay", "about"), ("overlay", "")]
+    steps += [("store", "probe")]
     steps += [("editors", m) for m in mods]
     steps += [("keys", "map")]
-    seen, dead, editors, focus = [], [], [], []
+    seen, dead, editors, focus, store = [], [], [], [], {}
 
-    counts = {}
+    counts, popups = {}, {}
 
     def audit(where):
         items = _items(win.contentItem())
         counts[where] = sum(1 for it in items if it.inherits("QQuickAbstractButton"))
+        popups[where] = sum(1 for it in items if it.inherits("QQuickPopupItem") and it.isVisible())
         for it in items:
             if _dead(it):
                 dead.append({"where": where, "type": it.metaObject().className(), "objectName": it.objectName(),
@@ -144,6 +220,17 @@ def main() -> int:
         card.setProperty("page", "overview")
         QTimer.singleShot(SETTLE * 2, press)
 
+    def store_probe(then):
+        comp = QQmlComponent(running.engine)
+        comp.setData(STORE_PROBE, QUrl.fromLocalFile(str(QML_DIR / "StoreProbe.qml")))
+        obj = comp.create()
+        if obj is None:
+            store["errors"] = [e.toString() for e in comp.errors()]
+        else:
+            store.update(json.loads(obj.property("result") or "{}"))
+            obj.deleteLater()
+        QTimer.singleShot(SETTLE, then)
+
     def step(i=0):
         if i:
             seen.append({"step": steps[i - 1], "shown": card.property("shownPage")})
@@ -154,6 +241,9 @@ def main() -> int:
         kind, value = steps[i]
         if kind == "keys":
             keys_map(lambda: step(i + 1))
+            return
+        if kind == "store":
+            store_probe(lambda: step(i + 1))
             return
         if kind == "editors":
             card.setProperty("page", "all:" + value)
@@ -166,7 +256,7 @@ def main() -> int:
     rc = app.exec()
     running.look.close()
     print("RESULT " + json.dumps({"started": True, "rc": rc, "modules": mods, "seen": seen, "dead": dead,
-                                  "editors": editors, "focus": focus, "buttons": counts,
+                                  "editors": editors, "focus": focus, "buttons": counts, "popups": popups, "store": store,
                                   "pagesMade": card.property("pagesMade"),
                                   "messages": messages}))
     return 0

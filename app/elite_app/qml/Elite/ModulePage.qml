@@ -184,18 +184,15 @@ Page {
         module: null
         tone: "danger"
         title: qsTr("%1 stopped working").arg(mp.mod.name)
-        body: qsTr("It ran into an error. Try again turns it off and back on. If it keeps happening, copy the error into a bug report.")
+        body: qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
         detail: mp.st.detail || ""
+        // GNOME never runs a failed extension again in the same session: a new login does.
         Button {
-            objectName: "tryAgain"
-            text: qsTr("Try again")
-            Accessible.name: qsTr("Try %1 again").arg(mp.mod.name)
-            iconName: "refresh-cw"
-            onClicked: {
-                var byKeys = visualFocus, name = mp.mod.name
-                if (Store.setEnabled(mp.moduleId, true)) return     // Store said why
-                Qt.callLater(function() { mp.focusTitle(byKeys); mp.Accessible.announce(qsTr("%1 is working again").arg(name)) })
-            }
+            objectName: "logOut"
+            text: qsTr("Log out…")
+            Accessible.name: qsTr("Log out, so GNOME starts %1 again").arg(mp.mod.name)
+            iconName: "log-out"
+            onClicked: Store.logOut()
         }
         Button {
             kind: "plain"

@@ -5,13 +5,13 @@
 # Run as root inside a disposable system (container, VM or chroot) with Elite's package installed and:
 #   gnome-shell, python3-gi, python3-dbusmock, dbus, dbus-daemon or dbus-user-session, dconf, procps,
 #   and GLib's gapplication and gsettings tools
-#   tests/smoke/app-gnome/run.sh [main|frames|warm|hidpi|plain ...]   (default: all five)
+#   tests/smoke/app-gnome/run.sh [setup|main|frames|warm|hidpi|plain ...]   (default: all six, setup first)
 # Each part gets a fresh GNOME Shell (hidpi a 3840 x 2400 screen) as a normal user in a new session.
 # Exit status 0 when every check passes.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK=/tmp/elite-app-e2e
-PARTS="${*:-main frames warm hidpi plain}"
+PARTS="${*:-setup main frames warm hidpi plain}"
 echo "$(gnome-shell --version), $(/usr/bin/python3 -I -c 'import PySide6.QtCore as q; print("Qt", q.qVersion())')"
 rm -rf "$WORK" && mkdir -p "$WORK"
 id eliteapp >/dev/null 2>&1 || useradd -m -s /bin/bash eliteapp

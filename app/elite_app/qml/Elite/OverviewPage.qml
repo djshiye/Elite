@@ -28,7 +28,8 @@ Page {
     signal resetSetting(string mid, string key)
     readonly property int rev: Store.revision
     readonly property bool showMap: columnWidth >= 600     // the brief: at 640 px the map gives way to the list
-    readonly property bool sideBySide: columnWidth >= 760
+    // Two columns need room for both at the text size in use: at 1.6x text and up, one column.
+    readonly property bool sideBySide: columnWidth >= 760 * Math.max(1, 0.8 * Theme.textScale)
     // What the attention area shows, as plain conditions. (A card's own `visible` reads false while its
     // column is hidden, so the column must not be shown or hidden from its children's `visible`.)
     readonly property bool showUpdate: { rev; return Store.update.update_available === true && Store.updatePhase !== "installed" }
@@ -38,7 +39,7 @@ Page {
     readonly property bool noModules: Store.modules.length === 0
     readonly property bool showTakeover: { rev; return Store.takeover.length > 0 && !Store.takeoverSeen }
 
-    // A card that closes itself (Try again, No thanks, Got it): focus goes to the first button of
+    // A card that closes itself (No thanks, Done, Got it): focus goes to the first button of
     // the card that takes its place, else the one above, else the page title, and the result is
     // said aloud. byKeys: the button was pressed from the keyboard, so the focus ring shows.
     // work: the Store call that closes the card; if it returns a sentence (which Store shows and
@@ -53,6 +54,16 @@ Page {
             else ov.focusTitle(byKeys)
             if (!err) ov.Accessible.announce(message)
         })
+    }
+    // One accent-filled button per screen at most: the main action of the first card, the most
+    // urgent one, unless it logs you out. Every other card's main action is a plain filled button,
+    // so nothing outranks the card above it.
+    function leadsWith(card) {
+        rev; problems.count; ov.noModules; ov.showUpdate; ov.showLoginGlass; ov.showTakeover
+        if (ov.noModules || problems.count > 0) return false
+        if (card === updateCard) return ov.showUpdate
+        if (card === glassCard) return ov.showLoginGlass && !ov.showUpdate
+        return false
     }
     function visibleCards() {
         var out = []
@@ -82,31 +93,56 @@ Page {
     }
 
     // ---- first run ----------------------------------------------------------------------------
-    Card {
-        id: welcome
-        visible: Store.firstRun
-        width: parent.width
-        height: welcomeRow.implicitHeight + 2 * Theme.s5
+    // On a wide window the welcome sits beside the map it explains, where "Your changes" will be
+    // (there are none yet), so the whole map is in the first screen; otherwise it leads the page.
+    readonly property bool welcomeBeside: Store.firstRun && duo.beside
+    function dismissWelcome(byKeys) {
+        if (!ov.welcomeBeside) {
+            ov.closingCard(null, qsTr("Welcome hidden"), byKeys, function() { return Store.dismissWelcome() })
+            return
+        }
+        var err = Store.dismissWelcome() || ""
+        if (err) return                                   // Store says why; the card and focus stay
+        Qt.callLater(function() {
+            changes.focusTitle(byKeys)
+            ov.Accessible.announce(qsTr("Welcome hidden"))
+        })
+    }
+    component WelcomeCard: Card {
+        id: wc
+        property bool side: false
+        height: wcBody.implicitHeight + 2 * Theme.s5
         Item {
-            id: welcomeRow
+            id: wcBody
             x: Theme.s5
             y: Theme.s5
             width: parent.width - 2 * Theme.s5
-            implicitHeight: Math.max(56, welcomeText.implicitHeight)
+            implicitHeight: wc.side ? wcText.y + wcText.implicitHeight : Math.max(56, wcText.implicitHeight)
             Image {
-                id: welcomeIcon
-                width: 56; height: 56
+                id: wcIcon
+                width: wc.side ? 40 : 56; height: width
                 source: ov.appIcon
                 sourceSize: Qt.size(112, 112)
                 smooth: true
             }
-            Column {
-                id: welcomeText
-                anchors.left: welcomeIcon.right
-                anchors.leftMargin: Theme.s4
+            Label {
+                id: wcTitleSide
+                visible: wc.side
+                anchors.left: wcIcon.right
+                anchors.leftMargin: Theme.s3
                 anchors.right: parent.right
+                anchors.verticalCenter: wcIcon.verticalCenter
+                text: qsTr("Elite is set up")
+                role: "headline"
+                Accessible.role: Accessible.Heading
+            }
+            Column {
+                id: wcText
+                x: wc.side ? 0 : wcIcon.width + Theme.s4
+                y: wc.side ? wcIcon.height + Theme.s3 : 0
+                width: parent.width - x
                 spacing: Theme.s1
-                Label { text: qsTr("Elite is set up"); role: "headline"; width: parent.width; Accessible.role: Accessible.Heading }
+                Label { visible: !wc.side; text: qsTr("Elite is set up"); role: "headline"; width: parent.width; Accessible.role: Accessible.Heading }
                 Label {
                     width: parent.width
                     dim: true
@@ -114,12 +150,18 @@ Page {
                 }
                 Item { width: 1; height: Theme.s2 }
                 Button {
+                    objectName: wc.side ? "welcomeGotItSide" : "welcomeGotIt"
                     text: qsTr("Got it")
                     Accessible.name: qsTr("Got it, hide the welcome")
-                    onClicked: ov.closingCard(null, qsTr("Welcome hidden"), visualFocus, function() { return Store.dismissWelcome() })
+                    onClicked: ov.dismissWelcome(visualFocus)
                 }
             }
         }
+    }
+    WelcomeCard {
+        id: welcome
+        visible: Store.firstRun && !ov.welcomeBeside
+        width: parent.width
     }
 
     // ---- needs you ----------------------------------------------------------------------------
@@ -145,6 +187,7 @@ Page {
             AttentionCard {
                 id: pc
                 required property string modelData
+                required property int index
                 readonly property var st: Store.status(modelData)
                 readonly property var m: Store.module(modelData)
                 module: m
@@ -152,20 +195,19 @@ Page {
                 title: st.state === "error" ? qsTr("%1 stopped working").arg(m.name)
                      : st.state === "outdated" ? qsTr("%1 needs an update").arg(m.name)
                      : qsTr("Log out to finish loading %1").arg(m.name)
-                body: st.state === "error" ? qsTr("It ran into an error. Try again turns it off and back on.")
+                body: st.state === "error" ? qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
                     : st.state === "outdated" ? qsTr("This version doesn’t support GNOME %1 yet. An Elite update brings one that does.").arg(Store.gnomeVersion)
                     : qsTr("GNOME finishes loading it the next time you log in.")
                 detail: st.state === "error" ? st.detail : ""
+                // GNOME never runs a failed extension again in the same session (it won't
+                // re-enable it, and ReloadExtension isn't supported), so the way back is a new login.
                 Button {
                     visible: pc.st.state === "error"
-                    objectName: "tryAgain-" + pc.modelData
-                    text: qsTr("Try again")
-                    Accessible.name: qsTr("Try %1 again").arg(pc.m.name)
-                    iconName: "refresh-cw"
-                    onClicked: {
-                        ov.closingCard(pc, qsTr("%1 is working again").arg(pc.m.name), visualFocus,
-                                       function() { return Store.setEnabled(pc.modelData, true) })
-                    }
+                    objectName: "logOut-" + pc.modelData
+                    text: qsTr("Log out…")
+                    Accessible.name: qsTr("Log out, so GNOME starts %1 again").arg(pc.m.name)
+                    iconName: "log-out"
+                    onClicked: Store.logOut()
                 }
                 Button {
                     visible: pc.st.state === "error"
@@ -187,6 +229,7 @@ Page {
                 }
                 Button {
                     visible: pc.st.state === "outdated"
+                    kind: pc.index === 0 ? "primary" : "secondary"
                     text: qsTr("See updates")
                     onClicked: ov.navigate("updates")
                 }
@@ -212,11 +255,11 @@ Page {
             CommandBox {
                 visible: updateCard.u.method === "pacman"
                 command: updateCard.u.command
-                width: Math.min(360, updateCard.width - 80)
+                maxWidth: updateCard.width - 80
             }
             Button {
                 visible: updateCard.u.method !== "pacman"
-                kind: "primary"
+                kind: ov.leadsWith(updateCard) ? "primary" : "secondary"
                 text: qsTr("Update now")
                 Accessible.name: qsTr("Update Elite to %1").arg(updateCard.u.available)
                 onClicked: ov.navigate("updates")
@@ -243,7 +286,7 @@ Page {
             note: ov.loginGlassOn ? "" : Store.loginGlassNote
             Button {
                 visible: ov.loginGlassOn
-                kind: "primary"
+                kind: ov.leadsWith(glassCard) ? "primary" : "secondary"
                 text: qsTr("Done")
                 Accessible.name: qsTr("Done, hide this card")
                 onClicked: {
@@ -253,7 +296,7 @@ Page {
             }
             Button {
                 visible: !ov.loginGlassOn
-                kind: "primary"
+                kind: ov.leadsWith(glassCard) ? "primary" : "secondary"
                 text: qsTr("Turn on")
                 Accessible.name: qsTr("Turn on the glass login screen")
                 busy: Store.loginGlassPhase === "working"
@@ -289,7 +332,7 @@ Page {
                 text: qsTr("Got it")
                 Accessible.name: qsTr("Got it, hide this notice")
                 onClicked: {
-                    ov.closingCard(takeoverCard, qsTr("Notice hidden"), visualFocus,
+                    ov.closingCard(takeoverCard, qsTr("Notice hidden. It stays in the main menu."), visualFocus,
                                    function() { return Store.markTakeoverSeen() })
                 }
             }
@@ -303,8 +346,13 @@ Page {
         id: duo
         width: parent.width
         readonly property bool beside: ov.showMap && ov.legendInSidebar && ov.sideBySide
-        readonly property real leftW: beside ? Math.round((width - Theme.s6) * 0.6) : width
-        height: beside ? Math.max(deskCol.height, changes.height) : deskCol.height + Theme.s6 + changes.height
+        // The list keeps what its rows need (values sit under the names there); the map takes the
+        // rest, between 60% and two thirds of the row, so it is as large as the window allows.
+        readonly property real listW: Math.min(Math.round((width - Theme.s6) * 0.4),
+                                               Math.max(Math.round(300 * Math.max(1, Theme.textScale)), Math.round((width - Theme.s6) / 3)))
+        readonly property real leftW: beside ? width - Theme.s6 - listW : width
+        readonly property real rightH: ov.welcomeBeside ? welcomeSide.y + welcomeSide.height : changes.height
+        height: beside ? Math.max(deskCol.height, rightH) : deskCol.height + Theme.s6 + changes.height
     // ---- the desktop ----------------------------------------------------------------------------
     Column {
         id: deskCol
@@ -476,9 +524,20 @@ Page {
         }
     }
 
+    // First run, wide window: the welcome in the list's place, its top level with the map's.
+    WelcomeCard {
+        id: welcomeSide
+        side: true
+        visible: ov.welcomeBeside
+        x: duo.leftW + Theme.s6
+        y: desk.y
+        width: duo.width - duo.leftW - Theme.s6
+    }
+
     // ---- your changes ---------------------------------------------------------------------------
     Section {
         id: changes
+        visible: !ov.welcomeBeside
         x: duo.beside ? duo.leftW + Theme.s6 : 0
         y: duo.beside ? 0 : deskCol.height + Theme.s6
         width: duo.beside ? duo.width - duo.leftW - Theme.s6 : duo.width
@@ -506,7 +565,21 @@ Page {
                 }
             }
         }
+        // A reset removes its row. Focus (when it was on that row's reset button) goes to the row
+        // now in its place, else the one above, else the section's heading; the toast says
+        // "Reset Frost" with Undo.
+        function resetAt(i, mid, key, byKeys, hadFocus) {
+            ov.resetSetting(mid, key)
+            if (Store.isChanged(mid, key) || !hadFocus) return       // it stayed (Store said why), or focus was elsewhere
+            Qt.callLater(function() {
+                var n = changesRep.count
+                if (n === 0) { changes.focusTitle(byKeys); return }
+                var it = changesRep.itemAt(Math.min(i, n - 1))
+                if (it) it.focusRow(byKeys)
+            })
+        }
         Repeater {
+            id: changesRep
             model: changes.list
             // A row opens the module; the reset button beside it (not inside it, so a screen
             // reader meets two separate buttons) puts that one setting back.
@@ -516,6 +589,7 @@ Page {
                 required property int index
                 width: parent.width
                 height: cr.height
+                function focusRow(byKeys) { cr.forceActiveFocus(byKeys ? Qt.TabFocusReason : Qt.OtherFocusReason) }
             T.ItemDelegate {
                 id: cr
                 readonly property var modelData: crRow.modelData
@@ -526,9 +600,13 @@ Page {
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
                 Accessible.role: Accessible.Button
-                Accessible.name: qsTr("%1, %2: %3. Elite default: %4").arg(m.name).arg(modelData.spec.title)
-                                 .arg(Store.describe(modelData.spec, Store.value(modelData.mid, modelData.key)))
-                                 .arg(Store.describe(modelData.spec, modelData.spec["default"]))
+                readonly property var current: { ov.rev; return Store.value(modelData.mid, modelData.key) }
+                readonly property bool moved: Store.reordered(modelData.spec, current)   // says it all itself
+                Accessible.name: moved ? qsTr("%1, %2: %3").arg(m.name).arg(modelData.spec.title)
+                                             .arg(Store.describeChanged(modelData.spec, current))
+                                       : qsTr("%1, %2: %3. Elite default: %4").arg(m.name).arg(modelData.spec.title)
+                                             .arg(Store.describeChanged(modelData.spec, current))
+                                             .arg(Store.describeDefault(modelData.spec, current))
                 onClicked: ov.navigate(modelData.mid)
                 background: Rectangle {
                     color: cr.down ? Theme.pressed : (cr.hovered ? Theme.hover : "transparent")
@@ -563,9 +641,10 @@ Page {
                         anchors.verticalCenter: parent.verticalCenter
                         Label { text: cr.modelData.spec.title; width: parent.width; Accessible.ignored: true }
                         Label {
-                            text: changes.narrow
-                                  ? qsTr("%1 · Elite default: %2").arg(crValue.text).arg(Store.describe(cr.modelData.spec, cr.modelData.spec["default"]))
-                                  : qsTr("%1 · Elite default: %2").arg(cr.m.name).arg(Store.describe(cr.modelData.spec, cr.modelData.spec["default"]))
+                            text: cr.moved ? (changes.narrow ? crValue.text : cr.m.name)
+                                  : changes.narrow
+                                  ? qsTr("%1 · Elite default: %2").arg(crValue.text).arg(Store.describeDefault(cr.modelData.spec, cr.current))
+                                  : qsTr("%1 · Elite default: %2").arg(cr.m.name).arg(Store.describeDefault(cr.modelData.spec, cr.current))
                             role: "caption"; dim: true; width: parent.width
                             wrapMode: Text.Wrap
                             Accessible.ignored: true
@@ -577,7 +656,7 @@ Page {
                         anchors.right: parent.right
                         anchors.rightMargin: Theme.s3 - cr.rightPadding + 32 + Theme.s2
                         anchors.verticalCenter: parent.verticalCenter
-                        text: { ov.rev; return Store.describe(cr.modelData.spec, Store.value(cr.modelData.mid, cr.modelData.key)) }
+                        text: Store.describeChanged(cr.modelData.spec, cr.current)
                         tabular: true
                         wrapMode: Text.NoWrap
                         Accessible.ignored: true
@@ -595,7 +674,7 @@ Page {
                 text: qsTr("Reset %1 to Elite’s default (%2)").arg(cr.modelData.spec.title)
                       .arg(Store.describe(cr.modelData.spec, cr.modelData.spec["default"]))
                 tip: qsTr("Back to Elite default")
-                onClicked: ov.resetSetting(cr.modelData.mid, cr.modelData.key)
+                onClicked: changes.resetAt(cr.index, cr.modelData.mid, cr.modelData.key, visualFocus, activeFocus)
             }
             }
         }
@@ -603,12 +682,5 @@ Page {
 
     }
 
-    Label {
-        width: parent.width
-        horizontalAlignment: Text.AlignHCenter
-        role: "caption"
-        dim: true
-        tabular: true
-        text: qsTr("Elite %1 · GNOME %2").arg(Store.update.installed).arg(Store.gnomeVersion)
-    }
+    // No version line here: Elite's version is on Updates and in About (with GNOME's).
 }

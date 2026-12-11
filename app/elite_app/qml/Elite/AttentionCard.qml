@@ -12,6 +12,8 @@ Card {
     property string body
     property string detail: ""            // technical text, smaller; shown on request (Details)
     property bool detailShown: false
+    // Opening Details says the error aloud too: Qt 6.10 has no expanded state to announce it.
+    onDetailShownChanged: if (detailShown && detail !== "") card.Accessible.announce(detail)
     property string note: ""              // a line under the text, such as why something didn't work
     default property alias actions: actionRow.data
     // The card's first button that can take focus: where focus goes when the card before it closes.

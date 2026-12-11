@@ -12,7 +12,7 @@ T.ProgressBar {
             width: control.indeterminate ? parent.width * 0.3 : parent.width * control.visualPosition
             height: parent.height
             radius: 3
-            color: Theme.accentFill
+            color: Theme.accentTrack
             Behavior on width { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
             SequentialAnimation on x {
                 running: control.indeterminate && control.visible && !Theme.reduceMotion   // never on a hidden page

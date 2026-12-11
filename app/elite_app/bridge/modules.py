@@ -599,6 +599,39 @@ class ModuleModel:
             return
         self.store.set(key, v)
 
+    def _together(self, keys) -> None:
+        for key in keys:
+            if self.row(key) is None:
+                raise variants.ValueMismatch("That setting isn’t here.")
+            if key in self.adapters or key in self.text_copies:
+                raise variants.ValueMismatch("These settings can’t be saved together.")
+
+    def set_many(self, pairs) -> None:
+        """Keys written in one change set, as a menu's two lists must be: Dash to Panel shows a pair
+        only while both have the same length."""
+        self._together(k for k, _v in pairs)
+        done = []
+        for key, value in pairs:
+            r = self.row(key)
+            v = self._coerce(r, value)
+            if isinstance(self.store, GSettingsStore) and r["kind"] == "strv":
+                v = GLib.Variant("as", v)
+            done.append((key, v))
+        if isinstance(self.store, GSettingsStore):
+            self.store.set_many(done)
+        else:
+            for key, v in done:
+                self.store.set(key, v)
+
+    def reset_many(self, keys) -> None:
+        keys = list(keys)
+        self._together(keys)
+        if isinstance(self.store, GSettingsStore):
+            self.store.reset_many(keys)
+        else:
+            for key in keys:
+                self.store.reset(key)
+
     def reset(self, key: str) -> None:
         if key in self.adapters:
             self.adapters[key].reset()

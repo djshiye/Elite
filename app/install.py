@@ -33,6 +33,12 @@ def install(destdir: Path, prefix: str = "/usr") -> list[Path]:
             out = root / "share/elite/app" / rel
             _copy(f, out)
             done.append(out)
+    # Elite's licence beside the app's data, for About (the packages also keep it where each distro does).
+    licence = HERE.parent / "LICENSE"
+    if licence.is_file():
+        out = root / "share/elite/app/elite_app/data/LICENSE"
+        _copy(licence, out)
+        done.append(out)
     launcher = (HERE / "elite-app").read_text(encoding="utf-8")
     launcher = launcher.replace('"/usr/share/elite/app"', repr(f"{prefix.rstrip('/')}/share/elite/app").replace("'", '"'))
     out = root / "bin/elite-app"
