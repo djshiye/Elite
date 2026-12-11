@@ -56,12 +56,47 @@ name='nope'
     def test_keeps_preferences_drops_state_and_foreign_sections(self):
         blocks = imp.split_snapshot(self.SNAP)
         kept, dropped = imp.filter_dconf(imp.parse_dconf(blocks["dconf"]))
-        self.assertEqual(kept["dash-to-panel"], {"panel-sizes": "'{\"DP-1\":44}'"})
+        self.assertEqual(kept["dash-to-panel"]["panel-sizes"],
+                         "'" + json.dumps({str(i): 44 for i in range(6)}, separators=(",", ":")) + "'")
         self.assertEqual(kept["deja-window"], {"show-indicator": "false"})
         self.assertIn("spawn/folders/abc", kept)
         self.assertNotIn("spawn/other/x", kept)      # only the listed sub-paths
         self.assertNotIn("arcmenu", kept)
         self.assertTrue(any("known-window-titles" in d for d in dropped))
+
+    def test_dash_to_panel_monitors_keyed_by_screen_index(self):
+        # Monitor ids (vendor + serial number, or connector) match nobody else's desk and must not
+        # reach the public repository: the import keys them by screen index and sets fallbacks.
+        snap = (
+            "[dash-to-panel]\n"
+            "panel-sizes='{\"SAM-ABC123\":44,\"DP-2\":44,\"DP-1\":40}'\n"
+            "panel-positions='{\"SAM-ABC123\":\"TOP\"}'\n"
+            "panel-anchors='{\"DP-1\":\"MIDDLE\"}'\n"
+            "panel-element-positions='{\"SAM-ABC123\":[{\"element\":\"taskbar\",\"visible\":true,"
+            "\"position\":\"stackedTL\"}]}'\n"
+            "primary-monitor='SAM-ABC123'\n"
+        )
+        kept, dropped = imp.filter_dconf(imp.parse_dconf(snap))
+        dtp = kept["dash-to-panel"]
+        self.assertNotIn("SAM-", "".join(dtp.values()))
+        self.assertNotIn("DP-", "".join(dtp.values()))
+        self.assertNotIn("primary-monitor", dtp)
+        self.assertIn("[dash-to-panel] primary-monitor", dropped)
+        sizes = json.loads(imp._gvariant_str(dtp["panel-sizes"]))
+        self.assertEqual(sizes, {str(i): 44 for i in range(6)})      # the most common value
+        self.assertEqual(dtp["panel-size"], "44")
+        self.assertEqual(dtp["panel-position"], "'TOP'")
+        elems = json.loads(imp._gvariant_str(dtp["panel-element-positions"]))
+        self.assertEqual(elems["5"][0]["element"], "taskbar")
+
+    def test_shipped_dash_to_panel_defaults_name_no_monitor(self):
+        text = (ROOT / "modules/dash-to-panel/defaults.ini").read_text()
+        for line in text.splitlines():
+            key = line.split("=", 1)[0]
+            if key in imp.DTP_MONITOR_KEYS:
+                keys = json.loads(imp._gvariant_str(line.split("=", 1)[1]))
+                self.assertEqual(sorted(keys), [str(i) for i in range(6)], key)
+        self.assertNotIn("primary-monitor=", text)
 
     def test_writes_module_files(self):
         with tempfile.TemporaryDirectory() as t:

@@ -53,7 +53,9 @@ check() {   # schema key expected
     [ "$got" = "$3" ] || { echo "$1 $2: expected $3, got $got" >&2; exit 1; }
     echo "ok: $1 $2 = $got"
 }
-check org.gnome.shell.extensions.dash-to-panel panel-sizes "'{\"SAM-H1AK500000\":44,\"DP-2\":44,\"DP-1\":44}'"
+check org.gnome.shell.extensions.dash-to-panel panel-sizes "'{\"0\":44,\"1\":44,\"2\":44,\"3\":44,\"4\":44,\"5\":44}'"
+check org.gnome.shell.extensions.dash-to-panel panel-size 44
+check org.gnome.shell.extensions.dash-to-panel panel-position "'BOTTOM'"
 check org.gnome.shell.extensions.spawn pinned-apps-display "'List'"
 check org.gnome.shell.extensions.trayicons icon-size 18
 check org.gnome.shell.extensions.just-perfection support-notifier-type 0
