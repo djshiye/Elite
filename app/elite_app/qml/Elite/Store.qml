@@ -346,7 +346,10 @@ QtObject {
         "items": qsTr("in items"), "days": qsTr("in days"), "/s": qsTr("per second") })
     function named(title, unit, percent) {
         var u = percent ? unitNames["%"] : unitNames[unit || ""]
-        return u ? qsTr("%1, %2").arg(title).arg(u) : title
+        if (!u) return title
+        // A title that already says it ("Clicks per second") gets no second "per second".
+        if (String(title).toLowerCase().indexOf(u.replace(/^in /, "").toLowerCase()) >= 0) return title
+        return qsTr("%1, %2").arg(title).arg(u)
     }
     function fmt(spec, x) {
         if (x === undefined || x === null) return ""

@@ -334,6 +334,17 @@ class Manager:
             uuid = m.extension.uuid
             self._ensure_extensions_allowed(up, res)
             info = self._info(uuid, up)
+            if up and info.get("state") == ExtensionState.ERROR:
+                # GNOME never runs an extension that failed again in the same session: it enables only
+                # one that is off, disables only one that is running, and can't reload one over D-Bus.
+                # Keep it on, so it gets a fresh start at the next login, and say so; never "already on".
+                if not self._keys_enabled(uuid):
+                    self.keys.enable(uuid)
+                    res.changed = True
+                res.needs_relogin = True
+                res.messages.append(f"GNOME can't restart {m.name} while you're logged in. "
+                                    "It starts again the next time you log in.")
+                return res
             was_on = self._is_on(uuid, up, {uuid: info} if up else None)
             # Installed after the Shell started (Fedora Glass's app does this at first login, and already lists
             # it as enabled): GNOME only loads it at the next login, whatever the enabled list says.
