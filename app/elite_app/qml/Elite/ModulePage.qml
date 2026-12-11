@@ -124,6 +124,10 @@ Page {
                 rightMargin: Theme.popupInsets.width
                 bottomMargin: Theme.popupInsets.height
                 width: 248
+                // Focus goes into the menu as it opens, so a keyboard and a screen reader are in it at once;
+                // closing gives it back to the button.
+                focus: true
+                onOpened: (pageLink.visible ? pageLink : putBack).forceActiveFocus(Qt.PopupFocusReason)
                 background: Rectangle {
                     radius: Theme.radiusCard
                     color: Theme.floating
@@ -132,6 +136,7 @@ Page {
                 }
                 contentItem: Column {
                     ActionRow {
+                        id: pageLink
                         visible: !!mp.mod.homepage
                         width: parent.width
                         title: qsTr("Project page")
@@ -141,6 +146,7 @@ Page {
                         onClicked: { moreMenu.close(); Store.openLink(mp.mod.homepage) }
                     }
                     ActionRow {
+                        id: putBack
                         visible: mp.tookOver
                         width: parent.width
                         title: qsTr("Put your own copy back…")

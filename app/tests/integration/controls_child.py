@@ -240,6 +240,9 @@ def main() -> int:
         def pick(dd, target):
             entry = [it for it in inheriting(win.contentItem(), "QQuickItemDelegate") if it.property("text") == target[1]]
             out["dropdown"]["entries"] = len(entry)
+            out["dropdown"]["saidOnOpen"] = dd.property("lastSaid")
+            out["dropdown"]["choices"] = len(dd.property("choices"))
+            out["dropdown"]["name"] = dd.property("accessibleName")
             if not entry:
                 then()
                 return
@@ -247,9 +250,21 @@ def main() -> int:
             later(lambda: look(dd, target))
 
         def look(dd, target):
-            out["dropdown"].update(stored=stored(mid, k), shownAs=dd.property("displayText"))
+            out["dropdown"].update(stored=stored(mid, k), shownAs=dd.property("displayText"),
+                                   saidOnClose=dd.property("lastSaid"))
             then()
         page(mid, start_)
+
+    def more_menu(then):
+        # A module page's More menu: focus goes into it as it opens, and back to its button as it closes.
+        def start_():
+            btn = [b for b in inheriting(win.contentItem(), "QQuickAbstractButton")
+                   if str(b.property("text")).startswith("More for ")][0]
+            seen = out["moreMenu"] = {}
+            click(win, centre(btn))
+            later(lambda: (seen.update(onOpen=focus_of(win)), key(win, Qt.Key.Key_Escape),
+                           later(lambda: (seen.update(onClose=focus_of(win)), then()))))
+        page("dash-to-panel", start_)
 
     # ---- numbers -----------------------------------------------------------------------------------
     def stepper(then):
@@ -537,7 +552,7 @@ def main() -> int:
         click(win, centre(well))
         later(opened)
 
-    steps += {"switch": [switch_steps], "choices": [segmented, dropdown],
+    steps += {"switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
               "numbers": [stepper, int_slider, double_slider], "stepsize": [big_step], "text": [text_setting],
               "list": [list_setting], "failed": [failed_switch, failed_text], "colour": [css_colour, hex_colour]}[scenario]
     QTimer.singleShot(1500, run)          # the pages made ahead of time are on their way by then

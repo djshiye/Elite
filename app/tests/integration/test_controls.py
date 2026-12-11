@@ -42,6 +42,16 @@ def test_a_choice_picked_in_a_drop_down_is_stored(schemas, tmp_path):  # noqa: F
     s = _run(schemas, tmp_path, "choices")["dropdown"]
     assert s["entries"] == 1, s
     assert s["stored"] == s["target"] and s["shownAs"] == s["label"]
+    # Focus stays on the box while its list is open, so the list's entries are said instead (review
+    # round 11): the highlighted one as the list opens, and the box's choice when it closes.
+    assert ", current, " in s["saidOnOpen"] and s["saidOnOpen"].endswith(f" of {s['choices']}"), s
+    assert s["saidOnClose"] == f"{s['name']}, {s['label']}", s
+
+
+def test_a_module_pages_more_menu_takes_focus_as_it_opens_and_gives_it_back(schemas, tmp_path):  # noqa: F811
+    s = _run(schemas, tmp_path, "choices")["moreMenu"]          # review round 11: it opened silently
+    assert s["onOpen"]["name"] == "Dash to Panel’s project page, opens in your browser", s
+    assert s["onClose"]["object"] == "More for Dash to Panel", s
 
 
 def test_a_stepper_moves_the_stored_number_by_one_with_up_and_with_its_plus_button(schemas, tmp_path):  # noqa: F811

@@ -29,6 +29,17 @@ T.ComboBox {
     Accessible.name: accessibleName
     Accessible.description: listPlace === "" ? displayText : displayText === "" ? listPlace : displayText + ". " + listPlace
     onActivated: function(i) { current = choices[i][0]; picked(current) }
+    // Focus stays on the box while its list is open (Qt Quick's ComboBox reads the keys there), so a
+    // screen reader hears no focus move: say the highlighted entry as the list opens and as it moves,
+    // and the box's choice when the list closes ("Inherit, current, 1 of 5"; "Title weight, Bold").
+    function entryWords(i) {
+        if (i < 0 || i >= choices.length) return ""
+        return choices[i][1] + (i === currentIndex ? ", " + qsTr("current") : "") + ", "
+               + qsTr("%1 of %2").arg(i + 1).arg(choices.length)
+    }
+    property string lastSaid: ""          // what was last said (the tests read it)
+    function say(text) { if (text !== "") { lastSaid = text; Accessible.announce(text, Accessible.Assertive) } }
+    onHighlightedIndexChanged: if (popup.opened) say(entryWords(highlightedIndex))
     TextMetrics { id: labelMetrics; font: control.font; text: control.displayText }
 
     contentItem: Text {
@@ -97,6 +108,8 @@ T.ComboBox {
         rightMargin: Theme.popupInsets.width
         bottomMargin: Theme.popupInsets.height
         onAboutToShow: y = Theme.dropY(control, implicitHeight, 6, control.Window.height)
+        onOpened: control.say(control.entryWords(control.highlightedIndex))
+        onClosed: control.say(control.accessibleName + (control.displayText !== "" ? ", " + control.displayText : ""))
         transformOrigin: Item.Top
         enter: Transition {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.fast }
