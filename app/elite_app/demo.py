@@ -20,7 +20,16 @@ from .backends.updates import Report, UpdateInfo
 FIXTURES = Path(__file__).resolve().parents[1] / "tests/fixtures"
 
 
+_prepared = False
+
+
 def prepare():
+    """Point settings and config files at stand-ins. Call it before anything reads GSettings: the
+    backend is picked once per process. Calling it again does nothing."""
+    global _prepared
+    if _prepared:
+        return
+    _prepared = True
     os.environ["GSETTINGS_BACKEND"] = "memory"
     os.environ.setdefault("ELITE_MODULES_DIR", str(FIXTURES / "modules"))
     if "XDG_CONFIG_HOME" not in os.environ or not os.environ.get("ELITE_DEMO_KEEP_CONFIG"):
@@ -30,6 +39,26 @@ def prepare():
         (cfg / "liquid-glass/settings.json").write_text(json.dumps({"frost": 0.4, "radius": 20, "tint": "#8fa8c8"}))
         (cfg / "wheelguard").mkdir()
         (cfg / "wheelguard/config.json").write_text(json.dumps({"enabled": True, "lock_ms": 300, "scroll_speed": 120}))
+
+
+def apply_look():
+    """The desktop look a demo shows: dark unless ELITE_DEMO_SCHEME=light, the accent from
+    ELITE_DEMO_ACCENT. Written to the in-memory settings only, never to the desktop's.
+    Call it once Qt's application object exists: a settings write before that leaves GLib's
+    thread contexts out of step with Qt's QML threads, and GLib complains when they stop."""
+    from gi.repository import Gio
+    backend = Gio.SettingsBackend.get_default()
+    if type(backend).__gtype__.name != "GMemorySettingsBackend":
+        return
+    source = Gio.SettingsSchemaSource.get_default()
+    if source is None or source.lookup("org.gnome.desktop.interface", True) is None:
+        return
+    s = Gio.Settings.new("org.gnome.desktop.interface")
+    s.set_string("color-scheme", "default" if os.environ.get("ELITE_DEMO_SCHEME") == "light" else "prefer-dark")
+    accent = os.environ.get("ELITE_DEMO_ACCENT", "")
+    schema = s.props.settings_schema
+    if accent and schema.has_key("accent-color") and schema.get_key("accent-color").range_check(GLib.Variant("s", accent)):
+        s.set_string("accent-color", accent)
 
 
 class DemoShell(GObject.Object):

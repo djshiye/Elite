@@ -1,118 +1,97 @@
 #!/usr/bin/env python3
-"""Render the app in demo mode and save PNG screenshots of its main pages.
+"""Screenshots of the Qt app's pages, in demo mode (stand-in data; the desktop is never touched).
 
-    ELITE_SCHEMA_DIR=<dir with gschemas.compiled> xvfb-run -a python3 tools/screenshot.py OUT_DIR
+    GSETTINGS_SCHEMA_DIR=<schemas> ELITE_SCHEMA_DIR=<schemas> \
+        xvfb-run -a -s "-screen 0 2560x1600x24" python3 -I tools/screenshot.py OUT_DIR [options]
 
-Runs the real UI on stand-in backends (see elite_app/demo.py); nothing on the desktop
-changes. Pass --dark for the dark style.
+<schemas> is a folder with gschemas.compiled for GNOME's desktop schemas and the extensions'
+schemas (tests/fixtures/gnome-schemas plus vendor/). Options:
+    --scale=2            device pixel ratio (default 2, as on a HiDPI screen)
+    --light              light style (default dark, as on Dino's desktop)
+    --accent=NAME        GNOME accent colour (blue, teal, green, yellow, orange, red, pink, purple, slate)
+    --only=a,b           only these shots (names below)
+Xvfb needs OpenGL (Mesa) for the effects; the offscreen platform has none.
 """
+
+from __future__ import annotations
 
 import os
 import sys
 from pathlib import Path
 
+HERE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HERE))
+
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+OPTS = dict(a[2:].split("=", 1) if "=" in a else (a[2:], "1") for a in sys.argv[1:] if a.startswith("--"))
+OUT = Path(ARGS[0] if ARGS else "screenshots")
+
 os.environ["ELITE_DEMO"] = "1"
-os.environ.setdefault("GSK_RENDERER", "cairo")
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ["ELITE_DEMO_SCHEME"] = "light" if "light" in OPTS else "dark"
+if "accent" in OPTS:
+    os.environ["ELITE_DEMO_ACCENT"] = OPTS["accent"]
+os.environ["QT_SCALE_FACTOR"] = OPTS.get("scale", "2")
+os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
-import gi  # noqa: E402
+# (file name, App properties to set). Pages settle for SETTLE ms before each grab.
+SHOTS = [
+    ("overview", {"page": "overview"}),
+    ("updates", {"page": "updates"}),
+    ("fedora-glass", {"page": "fedora-glass"}),
+    ("dash-to-panel", {"page": "dash-to-panel"}),
+    ("dash-to-panel-all", {"page": "all:dash-to-panel"}),
+    ("just-perfection", {"page": "just-perfection"}),
+    ("spawn", {"page": "spawn"}),
+    ("clipperino", {"page": "clipperino"}),
+    ("wheelguard", {"page": "wheelguard"}),
+    ("extension-list", {"page": "extension-list"}),
+    ("deja-window", {"page": "deja-window"}),
+    ("trayicons", {"page": "trayicons"}),
+    ("search", {"page": "overview", "searchText": "panel"}),
+]
+SETTLE = 900
 
-gi.require_version("Gtk", "4.0")
-gi.require_version("Adw", "1")
-from gi.repository import Adw, GLib, Graphene, Gtk  # noqa: E402
 
-from elite_app.application import EliteApplication  # noqa: E402
+def main() -> int:
+    from elite_app.application import start
+    from elite_app.demo import prepare
+    from elite_app.security import harden_environment
 
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else "screenshots")
-DARK = "--dark" in sys.argv
-SUFFIX = "-dark" if DARK else ""
+    harden_environment()
+    prepare()
+    running = start(["elite-app"], {})
+    if running is None:
+        return 2
+    from PySide6.QtCore import QTimer
 
-
-def snap(win, name):
-    w, h = win.get_width(), win.get_height()
-    paintable = Gtk.WidgetPaintable.new(win)
-    snapshot = Gtk.Snapshot()
-    paintable.snapshot(snapshot, w, h)
-    node = snapshot.to_node()
-    if node is None:
-        print("nothing to render for", name)
-        return
-    renderer = win.get_renderer()
-    rect = Graphene.Rect().init(0, 0, w, h)
-    texture = renderer.render_texture(node, rect)
+    only = set(filter(None, OPTS.get("only", "").split(",")))
+    shots = [s for s in SHOTS if not only or s[0] in only]
     OUT.mkdir(parents=True, exist_ok=True)
-    texture.save_to_png(str(OUT / f"{name}{SUFFIX}.png"))
-    print("saved", OUT / f"{name}{SUFFIX}.png")
+    suffix = "" if "light" not in OPTS else "-light"
+    card = running.card
 
+    def step(i=0):
+        if i >= len(shots):
+            running.app.quit()
+            return
+        name, props = shots[i]
+        card.setProperty("searchText", "")
+        for k, v in props.items():
+            card.setProperty(k, v)
 
-def main():
-    app = EliteApplication()
-    steps = []
+        def grab():
+            img = running.win.grabWindow()
+            path = OUT / f"{name}{suffix}.png"
+            img.save(str(path))
+            print("saved", path, f"{img.width()}x{img.height()}")
+            step(i + 1)
+        QTimer.singleShot(SETTLE, grab)
 
-    def on_activate(_app):
-        if DARK:
-            Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
-        win = app.window
-        win.set_default_size(1180, 800)
-        # A few settings changed since setup, so the overview and reset rows show it.
-        st = win.store_for(next(m for m in win.modules if m.id == "dash-to-panel"))
-        if st.available:
-            st.set("panel-size", 44)
-            st.set("trans-use-custom-opacity", True)
-        st = win.store_for(next(m for m in win.modules if m.id == "spawn"))
-        if st.available:
-            st.set("show-user-avatar", False)
-
-        def go(tag):
-            return lambda: win.show_page(tag)
-
-        def search(text):
-            def f():
-                page = win.module_pages["dash-to-panel"]
-                page.search_button.set_active(True)
-                page.search.set_text(text)
-            return f
-
-        def narrow():
-            win.set_default_size(400, 820)
-
-        def wide():
-            win.set_default_size(1180, 800)
-
-        steps.extend([
-            (go("overview"), "overview"),
-            (go("dash-to-panel"), "module-dash-to-panel"),
-            (search("transparen"), "module-search"),
-            (go("fedora-glass"), "module-fedora-glass"),
-            (go("wheelguard"), "module-wheelguard"),
-            (go("trayicons"), "module-trayicons"),
-            (go("updates"), "updates"),
-            (lambda: (narrow(), win.show_page("overview")), "narrow-overview"),
-            (lambda: (narrow(), win.show_page("spawn")), "narrow-module"),
-            (wide, None),
-        ])
-        GLib.timeout_add(1200, run_next)
-
-    def run_next():
-        win = app.window
-        if not steps:
-            app.quit()
-            return False
-        action, name = steps.pop(0)
-        action()
-
-        def take():
-            if name:
-                snap(win, name)
-            GLib.timeout_add(150, run_next)
-            return False
-
-        GLib.timeout_add(900, take)
-        return False
-
-    app.connect_after("activate", on_activate)
-    app.run([])
+    QTimer.singleShot(1500, step)   # the first page, fonts and effects settle
+    rc = running.app.exec()
+    running.look.close()
+    return rc
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

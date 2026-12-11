@@ -13,7 +13,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 _SKIP_DIRS = {"__pycache__"}
-_SUFFIXES = {".py", ".css", ".json", ".svg"}
+_SUFFIXES = {".py", ".css", ".json", ".svg", ".qml", ".js", ".txt"}
+_NAMES = {"qmldir"}                       # QML module files without a suffix
 
 
 def _copy(src: Path, dest: Path, mode: int = 0o644) -> None:
@@ -28,7 +29,7 @@ def install(destdir: Path, prefix: str = "/usr") -> list[Path]:
     pkg = HERE / "elite_app"
     for f in sorted(pkg.rglob("*")):
         rel = f.relative_to(HERE)
-        if f.is_file() and f.suffix in _SUFFIXES and not _SKIP_DIRS & set(rel.parts):
+        if f.is_file() and (f.suffix in _SUFFIXES or f.name in _NAMES) and not _SKIP_DIRS & set(rel.parts):
             out = root / "share/elite/app" / rel
             _copy(f, out)
             done.append(out)
@@ -42,7 +43,8 @@ def install(destdir: Path, prefix: str = "/usr") -> list[Path]:
     for src, dest in (
         ("data/io.github.djshiye.Elite.desktop", "share/applications/io.github.djshiye.Elite.desktop"),
         ("data/io.github.djshiye.Elite.metainfo.xml", "share/metainfo/io.github.djshiye.Elite.metainfo.xml"),
-        ("data/icons/hicolor/scalable/apps/io.github.djshiye.Elite.svg",
+        # One icon: the one the app's own pages show.
+        ("elite_app/qml/assets/io.github.djshiye.Elite.svg",
          "share/icons/hicolor/scalable/apps/io.github.djshiye.Elite.svg"),
     ):
         _copy(HERE / src, root / dest)

@@ -1,0 +1,122 @@
+import QtQuick
+import QtQuick.Templates as T
+
+// A list of choices behind a button. The list floats on a solid surface (nothing is
+// blurred behind things inside the window) with the glass edge, rim light and shadow.
+T.ComboBox {
+    id: control
+    property var choices: []          // [[value, label], ...]
+    property var current
+    property string accessibleName: ""
+    signal picked(var value)
+    model: choices
+    textRole: ""
+    currentIndex: {
+        for (var i = 0; i < choices.length; i++) if (choices[i][0] === current) return i
+        return -1
+    }
+    displayText: currentIndex >= 0 ? choices[currentIndex][1] : ""
+    implicitHeight: Theme.controlHeight
+    implicitWidth: Math.max(140, labelMetrics.advanceWidth + 56)
+    leftPadding: Theme.s3
+    rightPadding: 32
+    font.family: Theme.fontFamily
+    font.pixelSize: Theme.bodySize
+    focusPolicy: Qt.StrongFocus
+    hoverEnabled: true
+    Accessible.role: Accessible.ComboBox
+    Accessible.name: accessibleName
+    Accessible.description: displayText
+    onActivated: function(i) { current = choices[i][0]; picked(current) }
+    TextMetrics { id: labelMetrics; font: control.font; text: control.displayText }
+
+    contentItem: Text {
+        text: control.displayText
+        font: control.font
+        color: control.enabled ? Theme.fg : Theme.fgDisabled
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+    }
+    indicator: Icon {
+        x: control.width - width - 10
+        anchors.verticalCenter: parent.verticalCenter
+        name: "chevron-down"
+        size: 14
+        weight: 2.2
+        color: Theme.fgDim
+        rotation: control.popup.visible ? 180 : 0
+        Behavior on rotation { NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic } }
+    }
+    background: Rectangle {
+        radius: Theme.radiusControl
+        color: control.down ? Theme.cardHover : Theme.card
+        border.width: Theme.hairline
+        border.color: Theme.edge
+        Rectangle { anchors.fill: parent; radius: parent.radius; color: Theme.hover; visible: control.hovered }
+    }
+    delegate: T.ItemDelegate {
+        id: item
+        required property var modelData
+        required property int index
+        width: ListView.view.width
+        height: Theme.controlHeight
+        text: modelData[1]
+        highlighted: control.highlightedIndex === index
+        hoverEnabled: true
+        Accessible.role: Accessible.MenuItem
+        Accessible.name: text
+        Accessible.checked: index === control.currentIndex
+        contentItem: Row {
+            spacing: Theme.s2
+            leftPadding: Theme.s2
+            Item {
+                width: 16; height: parent.height
+                Icon { anchors.centerIn: parent; name: "check"; size: 14; weight: 2.4; color: Theme.accentText; visible: item.index === control.currentIndex }
+            }
+            Text {
+                text: item.text
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.bodySize
+                color: Theme.fg
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+        background: Rectangle {
+            radius: Theme.radiusControl - 2
+            color: item.highlighted ? Theme.hover : "transparent"
+        }
+    }
+    popup: T.Popup {
+        id: pop
+        width: Math.max(control.width, 200)
+        implicitHeight: Math.min(contentItem.implicitHeight + 12, 320)
+        padding: 6
+        leftMargin: Theme.popupInsets.x
+        topMargin: Theme.popupInsets.y
+        rightMargin: Theme.popupInsets.width
+        bottomMargin: Theme.popupInsets.height
+        onAboutToShow: y = Theme.dropY(control, implicitHeight, 6, control.Window.height)
+        transformOrigin: Item.Top
+        enter: Transition {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.fast }
+            NumberAnimation { property: "scale"; from: Theme.reduceMotion ? 1 : 0.96; to: 1; duration: Theme.base; easing.type: Easing.OutCubic }
+        }
+        exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.fast } }
+        contentItem: ListView {
+            clip: true
+            implicitHeight: contentHeight
+            model: control.popup.visible ? control.delegateModel : null
+            currentIndex: control.highlightedIndex
+            boundsBehavior: Flickable.StopAtBounds
+            T.ScrollBar.vertical: ScrollBar {}
+        }
+        background: Rectangle {
+            radius: Theme.radiusCard
+            color: Theme.floating
+            border.width: Theme.hairline
+            border.color: Theme.glassEdge
+            Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 10; rightMargin: 10; topMargin: Theme.hairline } height: Theme.hairline; color: Theme.rim; opacity: 0.6 }
+        }
+    }
+    FocusRing { target: control; controlRadius: Theme.radiusControl }
+}

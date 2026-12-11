@@ -30,23 +30,36 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | Fedora Glass and Wheelguard settings | their JSON config files, written atomically, keeping keys the app doesn't know, under Fedora Glass's own lock; Fedora Glass is re-applied after a change |
 | Look of each module (colour, icon, grouping, hidden internal keys) | `elite_app/data/presentation.json` |
 | Updates | `elite.updates.check()` / `apply()` in the background (PackageKit; on Arch, the pacman command); without the library, `elite update --check --json` (`backends/updates.py`) |
+| Screens | Qt Quick (`elite_app/qml/`), drawn by the app itself to follow GNOME's look: dark or light style, accent colour, text size, reduced motion, high contrast, button layout, and Fedora Glass's own colours and corner radius when it is on (`bridge/system.py`) |
+| Bridge from Python to the screens | `bridge/store.py` (one object, `Elite.Native/EliteBridge`), with the settings rows in `bridge/modules.py` and wording from `data/presentation.json` over `data/presentation.generated.json` (made by `tools/presentation_pass.py` from the extensions' own sources) |
+| Window | a frameless card with its own shadow; on Wayland the window geometry is set to the card, so GNOME tiles and snaps the card itself (`native/`) |
+| One window | `Gio.Application`: a second launch, `gapplication` or a notification reaches the running app, which raises its window |
 
 The app never downloads or runs anything on its own: no shell, no free-form commands
-from manifests, and file paths in its own config must stay inside the home folder.
+from manifests, and file paths in its own config must stay inside the home folder. The
+screens load code only from the app's own folder and Qt's: `QML_IMPORT_PATH`, plugin paths
+and style switches in the environment are dropped, QML can't reach the network, and links
+open only through the app (`elite_app/security.py`).
 
 ## Run it from a checkout
 
-Needs Python 3.11+, GTK 4.14+ and libadwaita 1.5+ (GNOME 46 or newer):
+Needs Python 3.11+ with PyGObject and PySide6 6.10 or newer (Qt Quick, Qt Wayland):
 
 ```sh
-./elite-app
+./elite-app                  # --page=updates, --page=<module id> or --page=all:<module id> opens a page
 ```
 
-Demo mode shows the real interface on stand-in data, without touching the desktop:
+Demo mode shows the real interface on stand-in data, without touching the desktop. It
+takes its own bus name, so it never hands over to a running Elite:
 
 ```sh
-ELITE_DEMO=1 ELITE_SCHEMA_DIR=<folder with compiled extension schemas> ./elite-app
+ELITE_DEMO=1 GSETTINGS_SCHEMA_DIR=<schemas> ELITE_SCHEMA_DIR=<schemas> ./elite-app
 ```
+
+`<schemas>` is a folder with `gschemas.compiled` for GNOME's desktop schemas
+(`tests/fixtures/gnome-schemas`) and the extensions' schemas (`vendor/`); `ELITE_DEMO_SCHEME=light`
+and `ELITE_DEMO_ACCENT=<name>` set the look. `ELITE_DEBUG=1` logs what the window and look
+readers found. `ELITE_UI=gtk` still starts the previous GTK app until the Qt app replaces it.
 
 ## Install layout (for packaging)
 
@@ -58,14 +71,19 @@ ELITE_DEMO=1 ELITE_SCHEMA_DIR=<folder with compiled extension schemas> ./elite-a
 | `elite-app` | `/usr/bin/elite-app` |
 | `data/io.github.djshiye.Elite.desktop` | `/usr/share/applications/` |
 | `data/io.github.djshiye.Elite.metainfo.xml` | `/usr/share/metainfo/` |
-| `data/icons/hicolor/scalable/apps/io.github.djshiye.Elite.svg` | `/usr/share/icons/hicolor/scalable/apps/` |
+| `elite_app/qml/assets/io.github.djshiye.Elite.svg` | `/usr/share/icons/hicolor/scalable/apps/` |
 
 Runtime dependencies: `python3-gobject` (Fedora) / `python3-gi` (Ubuntu) / `python-gobject`
-(Arch), `gtk4`, `libadwaita` and their GObject introspection data.
+(Arch), PySide6 6.10 or newer with Qt Quick, Qt Quick Shapes and Effects, Qt's Wayland
+client plugins and SVG image plugin, and the Adwaita Sans font. The previous GTK app also
+needs `gtk4` and `libadwaita`.
 
 ## Tests and screenshots
 
 ```sh
-python3 -m pytest -q tests
-ELITE_SCHEMA_DIR=<compiled schemas> xvfb-run -a python3 tools/screenshot.py shots [--dark]
+python3 -m pytest -q tests        # includes starting the app and opening every page with no Qt warning
+GSETTINGS_SCHEMA_DIR=<schemas> ELITE_SCHEMA_DIR=<schemas> \
+    xvfb-run -a -s "-screen 0 2560x1600x24" python3 -I tools/screenshot.py shots [--light] [--accent=NAME]
 ```
+
+Xvfb needs Mesa's OpenGL for the effects (Qt's offscreen platform has none).
