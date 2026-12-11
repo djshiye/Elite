@@ -50,7 +50,13 @@ def test_every_page_keeps_to_the_render_budget(schemas, tmp_path):  # noqa: F811
 
     pages = r["pages"]
     assert {"start", "overview", "updates", "fedora-glass", "all:dash-to-panel"} <= set(pages), sorted(pages)
-    assert len(pages) == 3 + 2 * 9, sorted(pages)      # the launch, Overview, Updates, each module and its all
+    # The launch, the warm-up, Overview, Updates, each module and its All settings.
+    assert len(pages) == 4 + 2 * 9, sorted(pages)
+    # The warm-up draws the four preview stages once each, one at a time, out of sight: four frames with
+    # passes, none with more than a page of its own draws when it opens.
+    warm = pages.pop("warmup")
+    assert 1 <= warm["pass_frames"] <= 4 and warm["passes"] <= MOST_PASSES["page"], warm
+    assert warm["batches"] <= MOST_BATCHES, warm
     over = []
     for key, p in pages.items():
         if p["batches"] > MOST_BATCHES:

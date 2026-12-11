@@ -45,3 +45,28 @@ def test_hook_output_refuses_links_pipes_and_folders(tmp_path, caplog):
         assert application._hook_file(str(pipe)) is None          # no reader: never waits for one
         assert application._hook_file(str(tmp_path)) is None
     assert target.read_text() == "keep\n"
+
+
+def test_quitting_finishes_what_qml_is_still_making(tmp_path):
+    # Close pressed while a page was being made in the background: the engine went with an object half made
+    # and Qt warned "There are still 1 items in the process of being created at engine destruction".
+    import pytest
+    qml = pytest.importorskip("PySide6.QtQml")
+    from PySide6.QtCore import QByteArray, QUrl
+    from PySide6.QtGui import QGuiApplication
+
+    if QGuiApplication.instance() is None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")      # no display needed
+    app = QGuiApplication.instance() or QGuiApplication(["test"])  # noqa: F841 - QML needs one
+    engine = qml.QQmlEngine()
+    ctrl = qml.QQmlIncubationController()
+    engine.setIncubationController(ctrl)
+    comp = qml.QQmlComponent(engine)
+    comp.setData(QByteArray(b"import QtQuick\nItem { Repeater { model: 200; Item {} } }"),
+                 QUrl.fromLocalFile(str(tmp_path / "Page.qml")))
+    inc = qml.QQmlIncubator(qml.QQmlIncubator.IncubationMode.Asynchronous)
+    comp.create(inc)
+    assert ctrl.incubatingObjectCount() == 1           # still being made
+    assert application.finish_incubation(engine) == 0
+    assert inc.isReady()
+    assert application.finish_incubation(qml.QQmlEngine()) == 0      # no controller: nothing to do

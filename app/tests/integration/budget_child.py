@@ -1,6 +1,6 @@
 """Child for test_render_budget.py: starts the real app in demo mode, drawn with OpenGL, opens every page in
 turn with Qt Quick's batch renderer reporting each pass (QSG_RENDERER_DEBUG=render), and prints one RESULT
-line. Per page (and for the launch, whose first frame draws the Overview): the most draw batches in the
+line. Per page (and for the launch, whose first frame draws the Overview, and the warm-up after it): the most draw batches in the
 window's own pass in any one frame, the most extra render passes (layers and effects) in any one frame, how
 many frames had any, and how many there were in all. Then every MultiEffect in the window, by the glass it
 belongs to, with the demo's frost (0.4) and at Elite's default (0)."""
@@ -147,7 +147,7 @@ def main() -> int:
             if m:
                 passes[m[1]] = passes.get(m[1], 0) + 1
         main_pass = max(passes, key=passes.get) if passes else None
-        for key in ["start", *keys]:
+        for key in ["start", "warmup", *keys]:
             fr = frames([t for p, t in log if p == key], main_pass)
             if fr:
                 out["pages"][key] = {"frames": len(fr), "batches": max(b for b, _x in fr),
@@ -164,8 +164,38 @@ def main() -> int:
         out["problems"] = problems
         app.quit()
 
-    visit, finish, at_default = guarded(visit), guarded(finish), guarded(at_default)
-    QTimer.singleShot(3000, visit)          # the pages made ahead of time are ready by then
+    def warmup_item():
+        todo = [win.contentItem()]
+        while todo:
+            it = todo.pop()
+            if it.objectName() == "warmup":
+                return it
+            todo.extend(it.childItems())
+        return None
+
+    warm = warmup_item()
+    waited = [0]
+
+    def watch():
+        """The warm-up (the preview stages drawn once, out of sight, after start-up) is timed as its own
+        phase; the pages are visited once it is over and the pages made ahead of time are ready."""
+        if warm is None:
+            out["error"] = "no warm-up item in the window"
+            app.quit()
+            return
+        waited[0] += 20
+        if warm.property("active") and phase[0] == "start":
+            phase[0] = "warmup"
+        if waited[0] >= 3000 and warm.property("done") and not warm.property("active"):
+            QTimer.singleShot(300, visit)
+        elif waited[0] >= 15000:
+            out["error"] = "the warm-up never ended"
+            app.quit()
+        else:
+            QTimer.singleShot(20, watch)
+
+    visit, finish, at_default, watch = guarded(visit), guarded(finish), guarded(at_default), guarded(watch)
+    QTimer.singleShot(20, watch)
     app.exec()
     running.look.close()
     print("RESULT " + json.dumps(out), flush=True)

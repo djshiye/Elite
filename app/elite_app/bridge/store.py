@@ -1058,6 +1058,13 @@ class Bridge(QObject):
         """native.a11y.QuietPages, which keeps a screen reader's queue clear of pages made out of sight."""
         self._quiet = quiet
 
+    @Slot()
+    def giveBackMemory(self):  # noqa: N802
+        """App.qml, while idle after start-up and after a long page is let go: freed memory goes back to
+        the system instead of staying with the app."""
+        from ..native.memory import give_back
+        give_back()
+
     @Slot(result=bool)
     def preparePages(self):  # noqa: N802
         """App.qml, before it makes or shows a page. True while a screen reader (or another assistive
