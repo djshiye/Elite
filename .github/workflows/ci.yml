@@ -135,6 +135,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends python3-gi python3-pytest python3-venv \
             dbus libglib2.0-bin weston libegl1 libgl1 libxkbcommon0 libfontconfig1
+          # The glass test draws with OpenGL in an X window: Xvfb, Mesa's software GL, Qt's xcb plugin.
+          sudo apt-get install -y -qq --no-install-recommends xvfb xauth libglx-mesa0 libgl1-mesa-dri \
+            libx11-xcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0
       - name: Qt for Python (hash-checked)
         run: |
           python3 -m venv --system-site-packages "$RUNNER_TEMP/qt"

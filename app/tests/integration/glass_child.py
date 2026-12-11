@@ -1,5 +1,7 @@
 """Child for test_glass.py: draws Glass.qml over a busy backdrop at frost 0 and 0.4, beside the same file with
-its blur always on (as it was before frost 0 skipped it), and prints the comparison as one RESULT line."""
+its blur always on (as it was before frost 0 skipped it) and with its blur always off, and prints the
+comparison as one RESULT line, with the graphics API Qt Quick drew with (the software renderer draws no
+shader effects at all, so only a GPU API makes the comparison mean anything)."""
 import json
 import sys
 import tempfile
@@ -12,6 +14,7 @@ from PySide6.QtQuick import QQuickItem, QQuickView
 GLASS = Path(__file__).resolve().parents[2] / "elite_app/qml/Elite/Glass.qml"
 NOW = "        blurEnabled: g.frost > 0\n"
 BEFORE = "        blurEnabled: true\n"
+NEVER = "        blurEnabled: false\n"
 
 SCENE = """
 import QtQuick
@@ -67,12 +70,13 @@ def main():
     assert text.count(NOW) == 1, "Glass.qml no longer skips its blur at frost 0 the way this test expects"
     (mod / "Glass.qml").write_text(text, encoding="utf-8")
     (mod / "GlassBefore.qml").write_text(text.replace(NOW, BEFORE), encoding="utf-8")
+    (mod / "GlassNever.qml").write_text(text.replace(NOW, NEVER), encoding="utf-8")
     (mod / "Theme.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject { readonly property real hairline: 1 }\n")
     (mod / "qmldir").write_text("module GlassTest\nsingleton Theme 1.0 Theme.qml\nGlass 1.0 Glass.qml\n"
-                                "GlassBefore 1.0 GlassBefore.qml\n")
-    shots, effects = {}, {}
+                                "GlassBefore 1.0 GlassBefore.qml\nGlassNever 1.0 GlassNever.qml\n")
+    shots, effects, api = {}, {}, []
     cases = [("now", "Glass", "0"), ("now", "Glass", "0.4"), ("before", "GlassBefore", "0"),
-             ("before", "GlassBefore", "0.4")]
+             ("before", "GlassBefore", "0.4"), ("never", "GlassNever", "0.4")]
 
     def guarded(fn):
         def run(*args):
@@ -86,7 +90,7 @@ def main():
     @guarded
     def render(i=0):
         if i == len(cases):
-            print("RESULT " + json.dumps(compare(shots, effects)), flush=True)
+            print("RESULT " + json.dumps({**compare(shots, effects), "api": sorted(set(api))}), flush=True)
             app.quit()
             return
         name, kind, frost = cases[i]
@@ -101,9 +105,20 @@ def main():
             return
         view.show()
 
+        last = []
+
         @guarded
         def grab():
-            shots[(name, frost)] = view.grabWindow().convertToFormat(QImage.Format.Format_ARGB32)
+            # The picture once it stops changing: an effect can take a frame or two to settle.
+            img = view.grabWindow().convertToFormat(QImage.Format.Format_ARGB32)
+            if not last or img != last[-1]:
+                if len(last) >= 10:
+                    raise RuntimeError(f"{name} at frost {frost} never settled")
+                last.append(img)
+                QTimer.singleShot(150, grab)
+                return
+            shots[(name, frost)] = img
+            api.append(view.rendererInterface().graphicsApi().name)
             menu = view.rootObject().findChild(QQuickItem, "menu")
             effects[(name, frost)] = sum(1 for c in menu.findChildren(QQuickItem) if c.inherits("QQuickShaderEffect"))
             view.close()
@@ -123,6 +138,7 @@ def compare(shots, effects):
         "same_at_0": differing(shots[("now", "0")], shots[("before", "0")]),
         "same_with_frost": differing(shots[("now", "0.4")], shots[("before", "0.4")]),
         "frost_shows": differing(shots[("now", "0")], shots[("now", "0.4")]),
+        "blur_shows": differing(shots[("now", "0.4")], shots[("never", "0.4")]),
         "effects": {f"{n}@{f}": c for (n, f), c in effects.items()},
     }
 
