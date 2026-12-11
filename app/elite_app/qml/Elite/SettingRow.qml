@@ -211,12 +211,15 @@ Item {
         id: stepC
         Stepper {
             id: st
-            from: Math.max(row.spec.min, -999999)
-            to: Math.min(row.spec.max, 999999)
+            // The stored value is always inside the range, even one set elsewhere beyond it, so the
+            // stepper never shows a number other than the one in effect.
+            readonly property real stored: Math.round(Number(row.v))
+            from: Math.max(isFinite(stored) ? Math.min(row.spec.min, stored) : row.spec.min, -999999)
+            to: Math.min(isFinite(stored) ? Math.max(row.spec.max, stored) : row.spec.max, 999999)
             value: Math.round(row.v)
+            defaultValue: row.spec["default"]
             unit: row.spec.unit || ""
             special: row.spec.special || null
-            defaultValue: row.spec["default"] !== undefined ? Math.round(row.spec["default"]) : undefined
             accessibleName: Store.named(row.spec.title, row.spec.unit, false)
             onValueModified: row.write(value, st, "value", function() { return Math.round(row.v) })
         }

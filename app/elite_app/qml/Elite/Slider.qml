@@ -17,7 +17,9 @@ Item {
     signal moved(real value)
     implicitWidth: valueLabel.width + Theme.s3 + 200
     implicitHeight: Theme.controlHeight
-    readonly property string valueText: format(slider.value)
+    // While dragging, where the knob is; otherwise what is stored, even a value set elsewhere
+    // beyond the slider's ends (the knob then rests at that end, and the number says the truth).
+    readonly property string valueText: format(slider.pressed ? slider.value : root.value)
 
     Label {
         id: valueLabel
@@ -51,10 +53,10 @@ Item {
         function rebind() { value = Qt.binding(function() { return root.value }) }
         Accessible.role: Accessible.Slider
         Accessible.name: root.accessibleName
-        // The value in words with its unit ("18 px"), then Elite's default when it is another value
-        // (at the default it read "Default. Elite default Default", review 12-11).
-        Accessible.description: root.defaultValue !== undefined && root.format(root.defaultValue) !== root.valueText
-            ? qsTr("%1. Elite default: %2").arg(root.valueText).arg(root.format(root.defaultValue)) : root.valueText
+        // The value in words when they say more than the number ("Automatic", "40%"), and
+        // Elite's default when the value is not at it: Store.controlDescription, as steppers and fields.
+        Accessible.description: Store.controlDescription(root.valueText, slider.value,
+                                    root.defaultValue !== undefined ? root.format(root.defaultValue) : "")
 
         background: Item {
             x: slider.leftPadding

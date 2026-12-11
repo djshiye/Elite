@@ -419,7 +419,7 @@
     "max": 32,
     "min": -1,
     "special": {
-     "-1": "Default"
+     "-1": "Automatic"
     },
     "step": 1,
     "subtitle": "Set the size of the leftBox padding",
@@ -430,7 +430,7 @@
     "max": 96,
     "min": 0,
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "step": 1,
     "subtitle": "",
@@ -696,7 +696,7 @@
     "max": 32,
     "min": -1,
     "special": {
-     "-1": "Default"
+     "-1": "Automatic"
     },
     "step": 1,
     "subtitle": "Set the size of the aggregate menu icon padding",
@@ -807,7 +807,7 @@
     "max": 32,
     "min": -1,
     "special": {
-     "-1": "Default"
+     "-1": "Automatic"
     },
     "step": 1,
     "subtitle": "Set the size of the tray padding",
@@ -818,7 +818,7 @@
     "max": 96,
     "min": 0,
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "step": 1,
     "subtitle": "",
@@ -1005,7 +1005,7 @@
    },
    "alt-tab-icon-size": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "",
     "title": "Alt Tab icon size",
@@ -1013,7 +1013,7 @@
    },
    "alt-tab-small-icon-size": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "",
     "title": "Alt Tab window preview icon size",
@@ -1021,7 +1021,7 @@
    },
    "alt-tab-window-preview-size": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "",
     "title": "Alt Tab window preview size",
@@ -1107,7 +1107,7 @@
    },
    "controls-manager-spacing-size": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "The spacing size for controls manager in overview",
     "title": "Overview spacing size",
@@ -1123,7 +1123,7 @@
    },
    "dash-icon-size": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "",
     "title": "Dash icon size",
@@ -1151,7 +1151,7 @@
    },
    "looking-glass-height": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "",
     "title": "Looking glass height",
@@ -1159,7 +1159,7 @@
    },
    "looking-glass-width": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "",
     "title": "Looking glass width",
@@ -1167,7 +1167,7 @@
    },
    "max-displayed-search-results": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "The maximum displayed search result items showing up in the search page",
     "title": "Maximum displayed search results"
@@ -1264,7 +1264,7 @@
    },
    "panel-button-padding-size": {
     "special": {
-     "0": "Default",
+     "0": "Automatic",
      "1": "None"
     },
     "subtitle": "",
@@ -1273,7 +1273,7 @@
    },
    "panel-corner-size": {
     "special": {
-     "0": "Default",
+     "0": "Automatic",
      "1": "None"
     },
     "subtitle": "",
@@ -1282,7 +1282,7 @@
    },
    "panel-icon-size": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "",
     "title": "Panel icon size",
@@ -1294,7 +1294,7 @@
    },
    "panel-indicator-padding-size": {
     "special": {
-     "0": "Default",
+     "0": "Automatic",
      "1": "None"
     },
     "subtitle": "",
@@ -1307,7 +1307,7 @@
    },
    "panel-size": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "",
     "title": "Panel size",
@@ -1441,7 +1441,7 @@
    },
    "workspace-background-corner-size": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "Workspace background corner size in overview",
     "title": "Workspace background corner size",
@@ -1461,7 +1461,7 @@
    },
    "workspace-switcher-size": {
     "special": {
-     "0": "Default"
+     "0": "Automatic"
     },
     "subtitle": "",
     "title": "Workspace switcher size",
@@ -1546,21 +1546,21 @@
    },
    "icon-size-apps": {
     "special": {
-     "-1": "Default"
+     "-1": "Automatic"
     },
     "subtitle": "",
     "title": "Icon size of application items"
    },
    "icon-size-buttons": {
     "special": {
-     "-1": "Default"
+     "-1": "Automatic"
     },
     "subtitle": "",
     "title": "Icon size of button items"
    },
    "icon-size-categories": {
     "special": {
-     "-1": "Default",
+     "-1": "Automatic",
      "0": "Hidden"
     },
     "subtitle": "",
@@ -1572,14 +1572,14 @@
    },
    "icon-size-misc": {
     "special": {
-     "-1": "Default"
+     "-1": "Automatic"
     },
     "subtitle": "",
     "title": "Icon size misc"
    },
    "icon-size-shortcuts": {
     "special": {
-     "-1": "Default",
+     "-1": "Automatic",
      "0": "Hidden"
     },
     "subtitle": "",
@@ -1699,7 +1699,7 @@
    },
    "menu-button-padding": {
     "special": {
-     "-1": "Default"
+     "-1": "Automatic"
     },
     "subtitle": "",
     "title": "Button horizontal padding",

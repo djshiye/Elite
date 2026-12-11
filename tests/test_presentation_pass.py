@@ -110,9 +110,10 @@ class Derived(unittest.TestCase):
         row = derive("mode", key("Mode: 0 means 10 px, 1 means 20 px", range=(0, 1)))
         self.assertNotIn("choices", row)
 
-    def test_special_word_default(self):
+    def test_special_word_default_is_automatic(self):
+        # "Default" is Elite's default only: a value that lets the extension pick is Automatic.
         row = derive("icon-size", key("Icon size", "0 means default", range=(0, 64)))
-        self.assertEqual(row["special"], {"0": "Default"})
+        self.assertEqual(row["special"], {"0": "Automatic"})
 
     def test_special_word_hidden_and_disabled(self):
         row = derive("x", key("X", "-1 = disabled, 0 means hidden", type="i", range=(-1, 9)))
@@ -269,9 +270,9 @@ class WholeRepo(unittest.TestCase):
     def test_slider_stops_set_in_code(self):
         rows = self.data["dash-to-panel"]["rows"]
         self.assertEqual((rows["tray-padding"]["min"], rows["tray-padding"]["max"]), (-1, 32))
-        self.assertEqual(rows["tray-padding"]["special"], {"-1": "Default"})
+        self.assertEqual(rows["tray-padding"]["special"], {"-1": "Automatic"})
         self.assertEqual((rows["tray-size"]["min"], rows["tray-size"]["max"]), (0, 96))
-        self.assertEqual(rows["tray-size"]["special"], {"0": "Default"})
+        self.assertEqual(rows["tray-size"]["special"], {"0": "Automatic"})
         self.assertEqual((rows["global-border-radius"]["min"], rows["global-border-radius"]["max"]), (0, 20))
 
 

@@ -23,13 +23,12 @@ Item {
     Accessible.name: qsTr("Sidebar")
 
     // The top strip moves the window, like the toolbar beside it (buttons on the left sit here).
-    MouseArea {
+    MoveArea {
         width: parent.width
         height: Theme.toolbarHeight
         visible: side.showLeftButtons
-        acceptedButtons: Qt.LeftButton
-        onPressed: side.moveRequested()
-        onDoubleClicked: side.maximizeRequested()
+        onMoveRequested: side.moveRequested()
+        onMaximizeRequested: side.maximizeRequested()
     }
     WindowButtons {
         id: leftButtons

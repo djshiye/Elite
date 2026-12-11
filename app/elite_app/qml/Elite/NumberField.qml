@@ -12,7 +12,7 @@ T.TextField {
     property var value: null                 // a number, or null when not set
     property var emptyValue: null            // what an empty field stands for (null: the key is left out)
     property string emptyText: qsTr("Not set")
-    property string defaultText: ""          // "Elite default: 130 ms", for screen readers
+    property string defaultWords: ""         // Elite's default in words ("130 ms", "Automatic"), for screen readers
     property string accessibleName: ""
     property bool showError: false           // renders only
     readonly property bool isEmptyValue: value === null || emptyValue !== null && value === emptyValue
@@ -38,11 +38,13 @@ T.TextField {
     inputMethodHints: vtype === "d" ? Qt.ImhFormattedNumbersOnly : Qt.ImhDigitsOnly
     Accessible.role: Accessible.EditableText
     Accessible.name: accessibleName
-    // What a screen reader adds to the name (which says the unit): an error, "Not set" only when
-    // the field is empty, and Elite's default.
-    Accessible.description: bad ? error
-                          : text === "" ? (defaultText !== "" ? qsTr("%1. %2").arg(emptyText).arg(defaultText) : emptyText)
-                          : defaultText
+    // The value in words, as the default is written: "130 ms", or the empty text ("Automatic").
+    readonly property string valueWords: text.trim() === "" ? emptyText
+        : parsed.ok && parsed.value !== null ? Store.withUnit(Store.numText(parsed.value), unit) : text
+    // What a screen reader adds to the name (which says the unit): an error; otherwise the empty
+    // text when the field is empty, and Elite's default when the value is not at it
+    // (Store.controlDescription, as sliders and steppers).
+    Accessible.description: bad ? error : Store.controlDescription(valueWords, text.trim(), defaultWords)
     // The value as text. It is put in the field when the value changes from outside (Use default,
     // a reorder), never in answer to the field's own typing: writing the text back while a key is
     // being handled made every second Backspace do nothing.

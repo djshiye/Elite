@@ -18,17 +18,14 @@ T.SpinBox {
     font.pixelSize: Theme.bodySize
     Accessible.role: Accessible.SpinBox
     Accessible.name: accessibleName
-    // Qt gives a screen reader the bare number: the value as shown ("Default", "3 px"), then Elite's
-    // default when it is another value, as a slider says it.
-    Accessible.description: {
-        var t = textFromValue(value)
-        var d = defaultValue !== undefined ? textFromValue(defaultValue) : t
-        return d !== t ? qsTr("%1. Elite default: %2").arg(t).arg(d) : t
-    }
+    // A screen reader reads the bare number: the value in words when they say more ("Automatic"),
+    // and Elite's default when the value is not at it (Store.controlDescription, as sliders).
+    Accessible.description: Store.controlDescription(textFromValue(value), value,
+                                defaultValue !== undefined && defaultValue !== null ? textFromValue(Math.round(defaultValue)) : "")
     // Qt's SpinBox makes its content item a Tab stop of its own: a silent stop with no role or
     // name right after the stepper. The stepper is one stop; its number is part of it.
     Component.onCompleted: contentItem.activeFocusOnTab = false
-    property var special: null          // {"0": "Default"}: values shown as words
+    property var special: null          // {"0": "Automatic"}: values shown as words
     textFromValue: function(v) {
         if (special && special[String(v)] !== undefined) return special[String(v)]
         return unit ? (unit === "%" ? v + "%" : v + " " + unit) : String(v)

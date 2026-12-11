@@ -485,11 +485,10 @@ Item {
             id: toolbar
             width: parent.width
             height: Theme.toolbarHeight
-            MouseArea {
+            MoveArea {
                 anchors.fill: parent
-                acceptedButtons: Qt.LeftButton
-                onPressed: app.moveRequested()
-                onDoubleClicked: app.maximizeRequested()
+                onMoveRequested: app.moveRequested()
+                onMaximizeRequested: app.maximizeRequested()
             }
             Rectangle {
                 anchors.bottom: parent.bottom

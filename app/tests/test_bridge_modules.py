@@ -385,14 +385,14 @@ def test_unreadable_generated_file(tmp_path):
     assert bm.load_generated(tmp_path / "bad.json") == {}
 
 
-def test_every_shipped_module_lays_out(schemas, tmp_path, monkeypatch):
-    """The real presentation and generated wording against the vendored schemas: no key that isn't
-    there, every default inside its range and among its choices."""
+def _shipped_models(schemas, tmp_path, monkeypatch):
+    """(module, its presentation, the model) for every shipped module whose settings are here."""
     from elite_app.registry import load_modules
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     mods, problems = load_modules([MODULES])
     assert mods and not problems
     pres, gen = load_presentation(), bm.load_generated()
+    out = []
     for m in mods:
         if m.settings.backend == "gsettings":
             schema = find_schema(m.settings.schema, [schemas])
@@ -403,14 +403,42 @@ def test_every_shipped_module_lays_out(schemas, tmp_path, monkeypatch):
             store = open_store(m)
             keys = set(store.keys)
         p = pres.get(m.id, {})
-        model = ModuleModel(m, store, p, gen, "50")
+        out.append((m, p, keys, ModuleModel(m, store, p, gen, "50")))
+    return out
+
+
+def test_every_shipped_module_lays_out(schemas, tmp_path, monkeypatch):
+    """The real presentation and generated wording against the vendored schemas: no key that isn't
+    there, every default and every named value inside its range, every default among its choices."""
+    for m, p, keys, model in _shipped_models(schemas, tmp_path, monkeypatch):
         known = keys | set(p.get("adapters", {}))
         assert not [k for k in p.get("rows", {}) if k not in known], m.id
         assert not [k for g in p.get("groups", []) for k in g["keys"] if k not in known], m.id
         for r in model.rows:
             if r["kind"] in ("int", "double"):
                 assert r["min"] <= r["default"] <= r["max"], (m.id, r["key"])
+                # A control never shows a number other than the one in effect (the design's
+                # round 5 check: Dash to Panel's placeholder 0 to 1 ranges).
+                assert all(r["min"] <= float(v) <= r["max"] for v in r.get("special") or {}), (m.id, r["key"])
             if r["kind"] == "choice":
                 assert r["default"] in [c[0] for c in r["choices"]], (m.id, r["key"])
         assert model.to_qml()["settingCount"] == len(model.rows) > 0
+    GLib.MainContext.default().iteration(False)
+
+
+def test_shipped_rows_name_values_in_words(schemas, tmp_path, monkeypatch):
+    """A value that lets the extension or GNOME pick is "Automatic": "Default" means Elite's default
+    only, so a caption never reads "Elite default: Default". Choices are named in words, never by
+    their raw values ("ContextMenu", "Full_Color", "SuperAlt")."""
+    import re
+    named_default, raw = [], []
+    for m, _p, _keys, model in _shipped_models(schemas, tmp_path, monkeypatch):
+        for r in model.rows:
+            named_default += [f"{m.id}:{r['key']}" for w in (r.get("special") or {}).values() if re.search("default", w, re.I)]
+            for _v, label in r.get("choices") or []:
+                if re.fullmatch("default", label, re.I):
+                    named_default.append(f"{m.id}:{r['key']}")
+                if re.search(r"_|[a-z][A-Z]", label):
+                    raw.append(f"{m.id}:{r['key']} {label}")
+    assert not named_default and not raw, (named_default, raw)
     GLib.MainContext.default().iteration(False)

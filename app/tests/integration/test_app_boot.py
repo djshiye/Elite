@@ -111,10 +111,14 @@ def test_every_page_and_editor_shows_without_a_warning_or_a_dead_button(schemas,
     assert st["licence"] == ["Apache License 2.0", True], st
     assert st["links"] == ["https://github.com/djshiye/Elite", "https://github.com/djshiye/Elite/issues"], st
     assert st["reordered"] == ["Same 2 items, new order", "the same 2 items, in another order"], st
-    # A slider or stepper says its value as shown, and Elite's default only when it is another value
-    # (review 12-11: "Default. Elite default Default"; steppers said nothing but the number).
-    assert st["controls"] == {"slider-at-default": "Default", "slider-changed": "4 px. Elite default: Default",
-                              "stepper-at-default": "Default", "stepper-changed": "3 px. Elite default: Default"}, st
+    # Sliders and steppers follow one rule (Store.controlDescription): a screen reader already reads
+    # the bare number and the unit from the name, so the value in words is added only when it says
+    # more ("Automatic", or a value set elsewhere past the slider's end), then Elite's default only
+    # when the value is not at it (review 12-11: "Default. Elite default Default").
+    assert st["controls"] == {"slider-at-default": "Automatic", "slider-changed": "Elite default: Automatic",
+                              "slider-beyond-the-end": "14 px. Elite default: Automatic",
+                              "stepper-at-default": "Automatic", "stepper-changed": "Elite default: Automatic",
+                              "stepper-number-at-default": ""}, st
     # Enter on a part of the overview's map opens its module, and focus follows to the page's title
     # with its ring (review round 3: it stayed on the hidden overview).
     (enter,) = [f for f in res["focus"] if f["case"] == "map-enter"]

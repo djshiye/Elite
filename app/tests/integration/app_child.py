@@ -74,13 +74,17 @@ import Elite
 Column {
     width: 600
     Slider { objectName: "slider-at-default"; accessibleName: "Size"; from: 0; to: 10; stepSize: 1; value: 0
-             defaultValue: 0; format: function(x) { return x === 0 ? "Default" : x + " px" } }
+             defaultValue: 0; format: function(x) { return x === 0 ? "Automatic" : x + " px" } }
     Slider { objectName: "slider-changed"; accessibleName: "Size"; from: 0; to: 10; stepSize: 1; value: 4
-             defaultValue: 0; format: function(x) { return x === 0 ? "Default" : x + " px" } }
+             defaultValue: 0; format: function(x) { return x === 0 ? "Automatic" : x + " px" } }
+    Slider { objectName: "slider-beyond-the-end"; accessibleName: "Size"; from: 0; to: 10; stepSize: 1; value: 14
+             defaultValue: 0; format: function(x) { return x === 0 ? "Automatic" : x + " px" } }
     Stepper { objectName: "stepper-at-default"; accessibleName: "Gap"; from: 0; to: 10; value: 0; defaultValue: 0
-              unit: "px"; special: ({"0": "Default"}) }
+              unit: "px"; special: ({"0": "Automatic"}) }
     Stepper { objectName: "stepper-changed"; accessibleName: "Gap"; from: 0; to: 10; value: 3; defaultValue: 0
-              unit: "px"; special: ({"0": "Default"}) }
+              unit: "px"; special: ({"0": "Automatic"}) }
+    Stepper { objectName: "stepper-number-at-default"; accessibleName: "Gap"; from: 0; to: 40; value: 18
+              defaultValue: 18; unit: "px" }
 }
 """
 # A press of a button reaches one of these; a button with none of them connected does nothing.

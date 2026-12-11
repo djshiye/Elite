@@ -54,6 +54,9 @@ SPECIAL_RE = re.compile(r"(-?\d+)\s*(?:means|=|:)\s*(?:use\s+)?(?:the\s+)?"
                         r"(shell theme|theme default|default(?: size| speed)?|hidden|no padding|no border|disabled)",
                         re.I)
 SPECIAL_WORD = {"hidden": "Hidden", "no padding": "None", "no border": "None", "disabled": "Off"}
+# A value that lets the extension or GNOME pick ("0 means default") is called Automatic: the word
+# "default" belongs to Elite's default, and "Elite default: Default" says nothing.
+AUTO = "Automatic"
 # Dash to Panel writes them as "(0 for default)" and "(-1 for default)".
 SPECIAL_FOR_RE = re.compile(r"\(\s*(-?\d+)\s+(?:is\s+|for\s+)(?:the\s+)?(?:theme\s+)?"
                             r"(default|none|disabled)\s*\)", re.I)
@@ -360,9 +363,9 @@ def polish(r, k, ui, adj, scales=None):
         if r["kind"] == "int":
             special = {}
             for n, word in SPECIAL_RE.findall(text) + SPECIAL_FOR_RE.findall(text):
-                special[n] = SPECIAL_WORD.get(word.lower(), "Default")
+                special[n] = SPECIAL_WORD.get(word.lower(), AUTO)
             if model and model[0] and not PLAIN_NUMBER.fullmatch(model[0]):
-                special[str(r["min"])] = "Default"          # drop-down whose first item is a word
+                special[str(r["min"])] = AUTO               # drop-down whose first item is a word
                 if any(x.endswith("px") for x in model[1:]):
                     r.setdefault("unit", "px")
             if special:

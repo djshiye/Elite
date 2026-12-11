@@ -362,11 +362,11 @@ Sheet {
                                 unit: ed.extra.unit || ""
                                 emptyValue: ed.extra.empty !== undefined ? ed.extra.empty : null
                                 emptyText: ed.extra.emptyText || qsTr("Not set")
-                                defaultText: {
-                                    var d = GV.get(ed.dflt || [], line.modelData), u = ed.extra.unit || ""
+                                defaultWords: {
+                                    var d = GV.get(ed.dflt || [], line.modelData)
                                     if (d === undefined || d === null) return ""
-                                    if (ed.extra.empty !== undefined && d === ed.extra.empty) return qsTr("Elite default: %1").arg(emptyText)
-                                    return qsTr("Elite default: %1").arg(Store.numText(d) + (u === "" ? "" : u === "°" || u === "×" ? u : " " + u))
+                                    if (ed.extra.empty !== undefined && d === ed.extra.empty) return emptyText
+                                    return Store.withUnit(Store.numText(d), ed.extra.unit || "")
                                 }
                                 value: { var v = GV.get(ed.work || [], line.modelData); return v === undefined ? null : v }
                                 accessibleName: Store.named(qsTr("%1, %2").arg(SI.keyName(line.modelData)).arg(ed.title), ed.extra.unit, false)
@@ -429,6 +429,8 @@ Sheet {
                         from: ed.extra.min !== undefined ? ed.extra.min : 0
                         to: ed.extra.max !== undefined ? ed.extra.max : 999
                         value: ed.work[1]
+                        // Elite's own value, when Elite's default sets one (not when it uses the theme's).
+                        defaultValue: ed.dflt && ed.dflt[0] ? ed.dflt[1] : undefined
                         unit: ed.extra.unit || ""
                         accessibleName: Store.named(qsTr("%1, %2").arg(ed.extra.label || qsTr("Value")).arg(ed.title), ed.extra.unit, false)
                         onValueModified: ed.work = [ed.work[0], value]

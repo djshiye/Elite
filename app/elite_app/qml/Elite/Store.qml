@@ -399,11 +399,30 @@ QtObject {
         if (String(title).toLowerCase().indexOf(u.replace(/^in /, "").toLowerCase()) >= 0) return title
         return qsTr("%1, %2").arg(title).arg(u)
     }
+    // A number with its unit, as rows and captions write it: "130 ms", "40%", "90°", "1.5×".
+    function withUnit(n, unit) {
+        if (!unit) return String(n)
+        return unit === "%" || unit === "/s" || unit === "°" || unit === "×" ? n + unit : n + " " + unit
+    }
+    // What a slider, stepper or number field adds to its name for a screen reader, which reads the
+    // bare number as the value (and the unit from the name): the value in words only when they
+    // say more than that ("Automatic", "40%" for 0.4), then Elite's default, in the words of the
+    // caption under a changed setting ("Elite default: 32 px"), only when the value is not at it.
+    // Never "Automatic. Elite default: Automatic".
+    function controlDescription(words, value, defaultWords) {
+        words = words === undefined || words === null ? "" : String(words)
+        var dw = defaultWords === undefined || defaultWords === null ? "" : String(defaultWords)
+        var m = /^(-?\d+(?:\.\d+)?)\s*(?:%|°|×|\/s|px|ms|pt|s|items|days)?$/.exec(words)
+        var parts = []
+        if (words !== "" && !(m && Number(m[1]) === Number(value))) parts.push(words)
+        if (dw !== "" && dw !== words) parts.push(qsTr("Elite default: %1").arg(dw))
+        return parts.join(". ")
+    }
     function fmt(spec, x) {
         if (x === undefined || x === null) return ""
         if (spec.kind === "variant" || spec.kind === "menu") return structuredSummary(spec, x)
         if (spec.special && spec.kind === "int" && spec.special[String(Math.round(x))] !== undefined)
-            return spec.special[String(Math.round(x))]     // "Default", "Never", "None"
+            return spec.special[String(Math.round(x))]     // "Automatic", "Never", "None"
         if (spec.percent) return Math.round(Number(x) * 100) + "%"
         var u = spec.unit ? (spec.unit === "%" || spec.unit === "/s" ? spec.unit : " " + spec.unit) : ""
         if (spec.kind === "double") {

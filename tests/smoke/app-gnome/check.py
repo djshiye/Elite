@@ -265,19 +265,30 @@ class App:
         except OSError:
             return []
 
-    def where(self, name, key="buttons"):
+    def where(self, name, key="buttons", steady=True):
         """The middle of a named button or sidebar row (or, with key="controls", a setting's control) on
         the screen, from the app's own list of where they are, once that list is about the window as it
-        is now. None when it isn't showing."""
-        ok, w, s = settled(self, lambda w, s: name in (s.get(key) or {}))
-        if not ok:
-            return None
-        box = s[key][name]
-        return w["buffer"][0] + box[0] + box[2] / 2, w["buffer"][1] + box[1] + box[3] / 2
+        is now and, with steady, the control has stayed put across two reports 0.4 s apart: window
+        buttons slide into place when GNOME's layout changes, and a click on a place read mid-slide
+        landed on Close instead of Maximize (the GNOME 51 "window lost" failure, 12-11). None when it
+        isn't showing."""
+        seen, end = None, time.time() + 6.0
+        while True:
+            ok, w, s = settled(self, lambda w, s: name in (s.get(key) or {}))
+            if not ok:
+                return None
+            box, t = s[key][name], s.get("t") or 0
+            if not steady or (seen and seen[0] == box and t - seen[1] >= 0.4):
+                return w["buffer"][0] + box[0] + box[2] / 2, w["buffer"][1] + box[1] + box[3] / 2
+            if not seen or seen[0] != box:
+                seen = (box, t)
+            if time.time() > end:
+                return None
+            time.sleep(0.1)
 
-    def press(self, name, key="buttons"):
+    def press(self, name, key="buttons", steady=True):
         """A real click on it."""
-        at = self.where(name, key)
+        at = self.where(name, key, steady)
         if at is None:
             return False
         click(*at)
@@ -392,7 +403,7 @@ def page_changes(app):
     the release to the first frame, then from frame to frame for CHANGE_S."""
     marks = []
     for eid in CLICKS:
-        at = app.where("row:" + eid)
+        at = app.where("row:" + eid, steady=False)   # rows never move; the timing stays one click a second
         released = person_click(*at) if at else None
         time.sleep(1.0)
         marks.append((eid, released, app.look().get("shownPage")))
