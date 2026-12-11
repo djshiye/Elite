@@ -90,9 +90,9 @@ def install(src: Path, destdir: Path, shell: int, prefix: str = "/usr") -> None:
 
     _put(aux / "wheelguard.service", lib / "systemd/user/wheelguard.service", 0o644)
     if os.environ.get("ELITE_PACKAGE_FORMAT") == "deb":
-        # Ubuntu stops the user manager from setting up the unit's namespaces
-        # (kernel.apparmor_restrict_unprivileged_userns=1): the service would fail with
-        # status=218/CAPABILITIES. This keeps every sandbox option that needs no namespace.
+        # Under Ubuntu's kernel.apparmor_restrict_unprivileged_userns=1 the user manager can't
+        # apply three of the unit's options and the service fails with status=218/CAPABILITIES.
+        # This drop-in turns off only those three (see the file).
         _put(Path(__file__).resolve().parent / "ubuntu-sandbox.conf",
              lib / "systemd/user/wheelguard.service.d/50-elite-ubuntu-sandbox.conf", 0o644)
     _put(aux / "80-wheelguard.preset", lib / "systemd/user-preset/80-wheelguard.preset", 0o644)
