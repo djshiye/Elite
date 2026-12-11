@@ -18,6 +18,7 @@ virtual pointer and keyboard. Prints one line per check, then a JSON summary; ex
 
 import json
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -215,7 +216,7 @@ class App:
         for f in (self.state, self.frames):
             if os.path.exists(f):
                 os.remove(f)
-        e = dict(os.environ, ELITE_TEST_HOOKS="1", **(env or {}))
+        e = dict(os.environ, ELITE_TEST_HOOKS="1", **QT_TIMING, **(env or {}))
         e.pop("DISPLAY", None)
         self.started = time.time()
         with open(self.log, "w") as out:
@@ -319,6 +320,32 @@ class App:
 NOT_THE_APP = ("dbus-daemon[", "MESA", "qt.qpa.theme.gnome: dbus reply error",
                "qt.qpa.services: Failed to register with host portal")
 
+# Qt's own timing of each frame (GUI thread: polish, animations, waiting for the render thread; render
+# thread: sync, render, swap, and with QSG_RHI_PROFILE the time the driver itself spent drawing the frame
+# before), each line stamped with the time, so a slow frame can be read back. Only debug lines carry the
+# stamp: warnings print as they always do.
+QT_TIMING = {"QT_LOGGING_RULES": "qt.scenegraph.time.renderloop.debug=true", "QSG_RHI_PROFILE": "1",
+             "QT_MESSAGE_PATTERN": "%{if-debug}%{time yyyy-MM-ddTHH:mm:ss.zzz} %{endif}"
+                                   "%{if-category}%{category}: %{endif}%{message}"}
+TIMING_LINE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\.(\d{3}) qt\.scenegraph\.time\.renderloop: (.*)$")
+
+
+def qt_timing(log_path, t0, t1):
+    """Qt's frame timing lines stamped between t0 and t1 (seconds since the epoch, local clock)."""
+    out = []
+    try:
+        with open(log_path, encoding="utf-8", errors="replace") as fh:
+            for ln in fh:
+                m = TIMING_LINE.match(ln.rstrip("\n"))
+                if not m:
+                    continue
+                t = time.mktime(time.strptime(m[1], "%Y-%m-%dT%H:%M:%S")) + int(m[2]) / 1000
+                if t0 <= t <= t1:
+                    out.append(f"{(t - t0) * 1000:+6.0f} ms {m[3][:160]}")
+    except OSError:
+        pass
+    return out
+
 
 def bare_memory_mb():
     """A bare Qt Quick window's memory on this system (bare.py)."""
@@ -332,9 +359,15 @@ def bare_memory_mb():
         return {}
 
 
+def untimed(log):
+    """The log without Qt's frame timing lines."""
+    return "".join(ln for ln in log.splitlines(keepends=True) if not TIMING_LINE.match(ln.rstrip("\n")))
+
+
 def warnings_in(log):
-    """What the app itself printed."""
-    return [ln for ln in log.splitlines() if ln.strip() and not ln.startswith(NOT_THE_APP)]
+    """What the app itself printed (Qt's frame timing, asked for by the test, is not the app's)."""
+    return [ln for ln in log.splitlines()
+            if ln.strip() and not ln.startswith(NOT_THE_APP) and not TIMING_LINE.match(ln)]
 
 
 def near(a, b, tol=2):
@@ -409,10 +442,13 @@ def page_changes(app):
         marks.append((eid, released, app.look().get("shownPage")))
     time.sleep(0.8)
     ts = app.frame_times()
-    per = []
+    per, app.slow = [], []
     for eid, r, shown in marks:
         f = [x for x in ts if r is not None and r < x <= r + CHANGE_S]
         per.append((eid, shown, [(b - a) * 1000 for a, b in zip([r, *f], f, strict=False)] if f else []))
+        for a, b in zip([r, *f], f, strict=False):
+            if (b - a) * 1000 > FRAME_MAX_MS:     # where the time went, in Qt's own words
+                app.slow.append((eid, round((b - a) * 1000, 1), qt_timing(app.log, a - 0.02, b + 0.005)))
     return per
 
 
@@ -420,8 +456,12 @@ def p95(gaps):
     return gaps[int(len(gaps) * 0.95)]
 
 
-def frame_notes(what, per):
-    """Prints the frame times the way the review's bar reads them, and returns them sorted."""
+def frame_notes(what, per, app=None):
+    """Prints the frame times the way the review's bar reads them, and returns them sorted. With the app,
+    every frame over FRAME_MAX_MS also shows Qt's timing lines from the frame before it to its end."""
+    for eid, ms, lines in getattr(app, "slow", []):
+        note(f"{what}: {eid} drew a {ms:g} ms frame; Qt's timing from the frame before (render thread: "
+             "sync, render, swap; swap includes the driver's own drawing)", lines[:14] or "no timing lines")
     gaps = sorted(g for _eid, _shown, gs in per for g in gs)
     slow = {}
     for eid, _shown, gs in per:
@@ -438,7 +478,7 @@ def frame_notes(what, per):
 
 def started(app, what):
     w = app.window()
-    if not check(w is not None, f"{what}: the window opens", None if w else app.stop()[-1500:]):
+    if not check(w is not None, f"{what}: the window opens", None if w else untimed(app.stop())[-1500:]):
         return None, {}
     s = app.until(lambda s: s.get("buttons") and (s.get("app") or {}).get("shownPage"))
     activate(app.pid)
@@ -472,7 +512,7 @@ def part_main():
     per = page_changes(app)
     missed = [eid for eid, shown, _gaps in per if shown != eid]
     check(not missed, "each sidebar click shows its page", missed or None)
-    frame_notes("page changes", per)
+    frame_notes("page changes", per, app)
 
     # Every page made: each module's All settings in turn (through the app's page action, as a
     # notification opens a page), the largest last. The app keeps only the last of those.
@@ -712,7 +752,7 @@ def part_frames():
     warm = App("frames0")
     if started(warm, "warm-up launch")[0] is not None:
         time.sleep(3.0)
-        frame_notes("warm-up launch", page_changes(warm))
+        frame_notes("warm-up launch", page_changes(warm), warm)
     warm.stop()
     runs = []
     for n in (1, 2):
@@ -726,7 +766,7 @@ def part_frames():
         missed = [eid for eid, shown, _gaps in per if shown != eid]
         check(not missed, f"launch {n}: each sidebar click shows its page", missed or None)
         check(not noise, f"launch {n}: the app printed no warnings", noise[:20] or None)
-        gaps = frame_notes(f"launch {n}", per)
+        gaps = frame_notes(f"launch {n}", per, app)
         if not check(len(gaps) > 50, f"launch {n}: frames were drawn during the page changes", len(gaps)):
             return
         check(p95(gaps) <= FRAME_P95_MS, f"launch {n}: 95th percentile frame {FRAME_P95_MS:g} ms or less",
@@ -825,7 +865,8 @@ def main():
         rc = app.proc.poll()
         if failed and rc not in (None, 0, -15):
             with open(app.log, encoding="utf-8", errors="replace") as fh:
-                note(f"{os.path.basename(app.log)}: the app ended by itself, exit {rc}", fh.read()[-3000:])
+                last = untimed(fh.read())[-3000:]
+            note(f"{os.path.basename(app.log)}: the app ended by itself, exit {rc}", last)
     with open(os.path.join(WORK, f"{PART}.json"), "w", encoding="utf-8") as fh:
         json.dump(results, fh, indent=1)
     total = sum(1 for r in results if "ok" in r)

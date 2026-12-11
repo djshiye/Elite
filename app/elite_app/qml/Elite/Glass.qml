@@ -38,7 +38,9 @@ Item {
         source: behind
         visible: !g.solid && g.backdrop !== null
         autoPaddingEnabled: false
-        blurEnabled: true
+        // No frost, no blur passes: at blur 0 the five passes (each a render target) change no pixel,
+        // and software rendering paid for them on the page's first draw.
+        blurEnabled: g.frost > 0
         blur: Math.min(1, g.frost * 1.5)
         blurMax: 48
         saturation: (g.vibrancy - 0.5) * 0.5
