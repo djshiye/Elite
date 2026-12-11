@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Make the README's pictures in docs/media from the Qt app's own screenshots.
+
+    python3 -I tools/readme_art.py SHOTS ICONS OUT
+
+SHOTS  folder with dark/ and light/ shots from app/tools/screenshot.py --up-to-date
+       (ELITE_MODULES_DIR=modules ELITE_DEMO_STATES="extension-list=on", so versions are the pinned ones)
+ICONS  folder with elite.png (the app icon at 512 px) and <module id>.png (each module's tile at 256 px)
+OUT    docs/media
+
+Needs Pillow, numpy and the Inter font (fonts-inter). Pictures are stripped of metadata.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+FONTS = Path("/usr/share/fonts/opentype/inter")
+W, H = 2560, 1120          # banner, drawn at 2x: shown about 830 px wide on github.com
+
+SCHEMES = {
+    "dark": {
+        "base": (11, 13, 26), "blobs": [((0.12, 0.05), 0.55, (53, 132, 228), 0.55),
+                                         ((0.55, 0.95), 0.60, (134, 69, 214), 0.50),
+                                         ((0.98, 0.20), 0.45, (33, 144, 164), 0.35),
+                                         ((0.30, 1.05), 0.35, (235, 90, 30), 0.22)],
+        "title": (255, 255, 255), "text": (214, 219, 235), "muted": (150, 158, 184),
+    },
+    "light": {
+        "base": (244, 246, 252), "blobs": [((0.12, 0.05), 0.55, (120, 175, 255), 0.45),
+                                            ((0.55, 0.95), 0.60, (190, 150, 245), 0.40),
+                                            ((0.98, 0.20), 0.45, (120, 215, 225), 0.35),
+                                            ((0.30, 1.05), 0.35, (255, 170, 120), 0.30)],
+        "title": (17, 19, 34), "text": (52, 58, 82), "muted": (96, 104, 130),
+    },
+}
+
+
+def font(name: str, size: int) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(str(FONTS / name), size)
+
+
+def aurora(scheme: dict, w: int, h: int) -> Image.Image:
+    """Soft coloured light on a plain base, like a blurred wallpaper."""
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    img = np.zeros((h, w, 3), np.float32) + np.array(scheme["base"], np.float32)
+    for (cx, cy), radius, colour, strength in scheme["blobs"]:
+        d = np.hypot(x / w - cx, (y / h - cy) * h / w) / radius
+        a = np.clip(1 - d, 0, 1) ** 2 * strength
+        img = img * (1 - a[..., None]) + np.array(colour, np.float32) * a[..., None]
+    noise = np.random.default_rng(7).normal(0, 1.6, (h, w, 1))   # a little grain, so gradients never band
+    return Image.fromarray(np.clip(img + noise, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+
+
+def rounded(im: Image.Image, radius: int) -> Image.Image:
+    mask = Image.new("L", im.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, im.width - 1, im.height - 1), radius, fill=255)
+    out = im.copy()
+    out.putalpha(Image.fromarray(np.minimum(np.array(im.getchannel("A")), np.array(mask))))
+    return out
+
+
+def shadow(size: tuple[int, int], box: tuple[int, int, int, int], radius: int, blur: int, alpha: int) -> Image.Image:
+    layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    ImageDraw.Draw(layer).rounded_rectangle(box, radius, fill=(0, 0, 0, alpha))
+    return layer.filter(ImageFilter.GaussianBlur(blur))
+
+
+def banner(name: str, shots: Path, icons: Path) -> Image.Image:
+    s = SCHEMES[name]
+    img = aurora(s, W, H)
+
+    # The app window, large, running off the right and bottom edges.
+    shot = Image.open(shots / name / ("overview.png" if name == "dark" else "overview-light.png")).convert("RGBA")
+    scale = 1620 / shot.width
+    shot = shot.resize((round(shot.width * scale), round(shot.height * scale)), Image.LANCZOS)
+    x, y = 1080, 190
+    img.alpha_composite(shadow(img.size, (x + 40, y + 60, x + shot.width - 20, y + shot.height + 40), 40, 50,
+                               150 if name == "dark" else 70))
+    img.alpha_composite(shot, (x, y))
+
+    d = ImageDraw.Draw(img)
+    icon = Image.open(icons / "elite.png").convert("RGBA").resize((176, 176), Image.LANCZOS)
+    img.alpha_composite(icon, (128, 212))
+    d.text((330, 300), "Elite", font=font("InterDisplay-ExtraBold.otf", 150), fill=s["title"], anchor="lm")
+    tag = font("InterDisplay-SemiBold.otf", 76)
+    d.text((132, 520), "Nine GNOME extensions.", font=tag, fill=s["title"])
+    d.text((132, 612), "One beautiful app.", font=tag, fill=s["title"])
+    body = font("Inter-Medium.otf", 40)
+    d.text((134, 750), "A finished desktop the moment you log in.", font=body, fill=s["text"])
+    d.text((134, 806), "Change anything. Keep it all up to date.", font=body, fill=s["text"])
+
+    # The nine module tiles in a row: what's inside, at a glance.
+    order = ["fedora-glass", "just-perfection", "dash-to-panel", "spawn", "trayicons",
+             "clipperino", "deja-window", "wheelguard", "extension-list"]
+    tx, size, gap = 134, 76, 22
+    for i, mid in enumerate(order):
+        tile = Image.open(icons / f"{mid}.png").convert("RGBA").resize((size, size), Image.LANCZOS)
+        img.alpha_composite(tile, (tx + i * (size + gap), 920))
+    return rounded(img, 36)
+
+
+def framed(src: Path, width: int = 1600) -> Image.Image:
+    """A window screenshot on transparent ground, trimmed to the window and its shadow, 2x size."""
+    im = Image.open(src).convert("RGBA")
+    bbox = im.getchannel("A").point(lambda a: 255 if a > 3 else 0).getbbox()
+    im = im.crop(bbox)
+    return im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+
+
+def save(im: Image.Image, path: Path) -> None:
+    # No metadata: Pillow writes none unless asked.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.suffix == ".webp":
+        im.save(path, quality=90, alpha_quality=100, method=6)
+    else:
+        im.save(path, optimize=True)
+    print(f"{path} {im.width}x{im.height} {path.stat().st_size // 1024} KB")
+
+
+def main() -> int:
+    shots, icons, out = (Path(a) for a in sys.argv[1:4])
+    for name in ("dark", "light"):
+        save(banner(name, shots, icons), out / f"hero-{name}.webp")
+    pages = ["fedora-glass", "dash-to-panel", "search", "updates"]
+    for page in pages:
+        save(framed(shots / "dark" / f"{page}.png"), out / f"{page}-dark.png")
+        save(framed(shots / "light" / f"{page}-light.png"), out / f"{page}-light.png")
+    for icon in sorted(icons.glob("*.png")):
+        if icon.stem != "elite":
+            save(Image.open(icon).convert("RGBA").resize((96, 96), Image.LANCZOS), out / "icons" / icon.name)
+    save(Image.open(icons / "elite.png").convert("RGBA").resize((256, 256), Image.LANCZOS), out / "icons" / "elite.png")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
