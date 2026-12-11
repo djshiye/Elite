@@ -52,6 +52,7 @@ LICENCE_NAME = "Apache License 2.0"
 # Elite's licence text, for About: install.py puts it beside the app's data; a source tree has its own.
 LICENCE_FILES = (DATA_DIR / "LICENSE", Path(__file__).resolve().parents[3] / "LICENSE")
 MAX_LICENCE = 64 * 1024
+LOG_OUT_FAILED = "Elite couldn’t log you out. Use Log Out in the system menu."
 
 
 def _sentence(err) -> str:
@@ -993,17 +994,29 @@ class Bridge(QObject):
 
     @Slot()
     def logOut(self):  # noqa: N802
-        """GNOME's own log out dialog (it asks before anything closes)."""
+        """GNOME's own log out dialog (it asks before anything closes). When GNOME can't be asked, a
+        sentence says where to log out instead: the button never just does nothing."""
         if self._demo:
             return
+
+        def failed(err):
+            log.warning("log out: %s", err.message)
+            self.message.emit(LOG_OUT_FAILED)
+
+        def on_reply(conn, res):
+            try:
+                conn.call_finish(res)
+            except GLib.Error as err:
+                failed(err)
 
         def on_bus(_src, res):
             try:
                 conn = Gio.bus_get_finish(res)
-            except GLib.Error:
+            except GLib.Error as err:
+                failed(err)
                 return
             conn.call("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Logout",
-                      GLib.Variant("(u)", (0,)), None, Gio.DBusCallFlags.NONE, -1, None, None)
+                      GLib.Variant("(u)", (0,)), None, Gio.DBusCallFlags.NONE, -1, None, on_reply)
         Gio.bus_get(Gio.BusType.SESSION, None, on_bus)
 
     @Slot(str)

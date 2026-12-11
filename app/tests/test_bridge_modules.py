@@ -312,6 +312,20 @@ def test_shortcuts_keep_their_text_copy(dash_to_panel):
     assert s.get_user_value("shortcut") is None and s.get_user_value("shortcut-text") is None
 
 
+def test_ranges_are_dash_to_panels_own(dash_to_panel):
+    # Dash to Panel stores its corner radius as 0 to 5 and draws 4 px a step (class br4 to br20): a
+    # pixel slider to 24 wrote values it squares off. Its spacing goes to 32 px and its border 1 to 10.
+    model, s = dash_to_panel
+    rows = {r["key"]: r for r in model.rows}
+    radius = rows["global-border-radius"]
+    assert radius["kind"] == "choice" and radius["choices"] == [[0, "None"], [1, "4 px"], [2, "8 px"], [3, "12 px"],
+                                                                 [4, "16 px"], [5, "20 px"]], radius
+    assert [(rows[k]["min"], rows[k]["max"]) for k in ("appicon-margin", "appicon-padding", "panel-top-bottom-padding",
+                                                        "trans-border-width")] == [(0, 32), (0, 32), (0, 32), (1, 10)]
+    model.set("global-border-radius", 3)
+    assert s.get_int("global-border-radius") == 3
+
+
 def test_per_monitor_needs_a_valid_fallback(schemas):
     schema = find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas])
     if schema is None:

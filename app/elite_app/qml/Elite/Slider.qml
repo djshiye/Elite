@@ -51,9 +51,10 @@ Item {
         function rebind() { value = Qt.binding(function() { return root.value }) }
         Accessible.role: Accessible.Slider
         Accessible.name: root.accessibleName
-        // The value in words with its unit ("18 px"), then where Elite's default is.
-        Accessible.description: root.defaultValue !== undefined
-            ? qsTr("%1. Elite default %2").arg(root.valueText).arg(root.format(root.defaultValue)) : root.valueText
+        // The value in words with its unit ("18 px"), then Elite's default when it is another value
+        // (at the default it read "Default. Elite default Default", review 12-11).
+        Accessible.description: root.defaultValue !== undefined && root.format(root.defaultValue) !== root.valueText
+            ? qsTr("%1. Elite default: %2").arg(root.valueText).arg(root.format(root.defaultValue)) : root.valueText
 
         background: Item {
             x: slider.leftPadding

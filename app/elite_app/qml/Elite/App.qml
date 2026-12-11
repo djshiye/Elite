@@ -383,7 +383,6 @@ Item {
                     else inc.onStatusChanged = function() { done() }
                 }
                 function next() {
-                    if (!app.backgroundPages) queue = []      // a screen reader started: pages wait to be asked for
                     while (queue.length) {
                         var k = queue.shift()
                         if (!made[k] && !making[k]) { make(k, false, true); return }

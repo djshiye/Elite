@@ -180,7 +180,7 @@ def start(argv, opts, gapp=None) -> Running | None:
     Qt's event loop. Test drivers and the screenshot tool call this too."""
     import shiboken6
     from PySide6.QtCore import Q_ARG, QMetaObject, QSizeF, QTimer, QUrl
-    from PySide6.QtGui import QAccessible, QGuiApplication, QIcon
+    from PySide6.QtGui import QGuiApplication, QIcon
     from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
     from PySide6.QtQuick import QQuickWindow
 
@@ -246,21 +246,6 @@ def start(argv, opts, gapp=None) -> Running | None:
     screen_size()
     win.screenChanged.connect(screen_size)
 
-    # With a screen reader running, pages are made when first opened instead of all in the background
-    # after start-up: each page made tells the screen reader about every control on it (thousands of
-    # messages at start for pages nobody opened). Qt hears from the accessibility bus a moment after
-    # start, so this looks again for the first seconds, before the background pages are made.
-    def screen_reader():
-        if QAccessible.isActive() and card.property("backgroundPages"):
-            card.setProperty("backgroundPages", False)
-            log.info("a screen reader is running: pages are made when first opened")
-    reader_watch = QTimer(card)
-    reader_watch.setInterval(100)
-    reader_watch.timeout.connect(screen_reader)
-    reader_watch.start()
-    QTimer.singleShot(5000, reader_watch.stop)
-    screen_reader()
-
     def show_page(p):
         if isinstance(p, str) and PAGE_NAME.match(p):
             QTimer.singleShot(0, lambda: QMetaObject.invokeMethod(card, "openPage", Q_ARG("QVariant", p)))
@@ -322,12 +307,17 @@ def _hook_file(path: str):
 def _test_hooks(opts, win, card, shell):
     """For test drivers, and only with ELITE_TEST_HOOKS=1 in the environment, so no launcher, desktop
     file or notification can turn them on. --state=FILE and --frames=FILE: a JSON line per change and
-    every 500 ms, and the time of every frame. --quit-after=MS: quit after that long."""
+    every 500 ms, and the time of every frame. --quit-after=MS: quit after that long. With
+    ELITE_TEST_CONTROLS=1 as well, each state line has where the current page's setting controls are
+    (a walk over that page, so frame tests leave it off)."""
     if os.environ.get(TEST_HOOKS) != "1":
         if any(k in opts for k in ("quit-after", "state", "frames")):
             log.warning("--quit-after, --state and --frames are for test drivers and need %s=1", TEST_HOOKS)
         return
+    import faulthandler
+
     from PySide6.QtCore import Qt, QTimer
+    faulthandler.enable()           # a crash under a test prints where it happened
     quit_after = opts.get("quit-after", "")
     if quit_after.isdigit():
         QTimer.singleShot(int(quit_after), win.close)
@@ -336,6 +326,7 @@ def _test_hooks(opts, win, card, shell):
     if state_out is None and frames_out is None:
         return
     frames = []
+    controls = os.environ.get("ELITE_TEST_CONTROLS") == "1"
 
     def dump(event):
         if state_out is None:
@@ -345,6 +336,8 @@ def _test_hooks(opts, win, card, shell):
         rec["app"] = {k: card.property(k) for k in ("dark", "accentName", "buttonLayout", "textScale", "reduceMotion",
                                                      "highContrast", "fedoraGlass", "glass", "fontFamily", "page",
                                                      "shownPage", "pagesMade", "radius", "overlay")}
+        if controls:
+            rec["controls"] = shell.controls()
         state_out.write(json.dumps(rec, default=str) + "\n")
 
     def flush():

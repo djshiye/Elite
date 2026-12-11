@@ -111,16 +111,25 @@ def test_every_page_and_editor_shows_without_a_warning_or_a_dead_button(schemas,
     assert st["licence"] == ["Apache License 2.0", True], st
     assert st["links"] == ["https://github.com/djshiye/Elite", "https://github.com/djshiye/Elite/issues"], st
     assert st["reordered"] == ["Same 2 items, new order", "the same 2 items, in another order"], st
+    # A slider or stepper says its value as shown, and Elite's default only when it is another value
+    # (review 12-11: "Default. Elite default Default"; steppers said nothing but the number).
+    assert st["controls"] == {"slider-at-default": "Default", "slider-changed": "4 px. Elite default: Default",
+                              "stepper-at-default": "Default", "stepper-changed": "3 px. Elite default: Default"}, st
     # Enter on a part of the overview's map opens its module, and focus follows to the page's title
     # with its ring (review round 3: it stayed on the hidden overview).
     (enter,) = [f for f in res["focus"] if f["case"] == "map-enter"]
     assert enter.get("shown") in res["modules"], enter
     assert enter["focus"] == "pageHeading" and enter["visible"] and enter["ring"], enter
+    # Home and End in the sidebar after a row was clicked: the page, the list's row and focus agree.
+    (home,) = [f for f in res["focus"] if f["case"] == "sidebar-home"]
+    assert home["shown"] == home["row"] == home["focus"] == "overview", home
+    (end,) = [f for f in res["focus"] if f["case"] == "sidebar-end"]
+    assert end["shown"] == end["row"] == end["focus"] and end["shown"] in res["modules"], end
 
 
-def test_with_a_screen_reader_pages_are_made_when_opened(schemas, tmp_path):
-    """Each page made tells a screen reader about every control on it: with one running, the app
-    doesn't make all its pages in the background at start (Orca pass: about 6,300 messages)."""
+def test_with_a_screen_reader_pages_are_still_made_in_the_background(schemas, tmp_path):
+    """With accessibility on, the pages are made in the background after start, as without: a page made
+    when first opened kept Orca silent for a second or more on each first visit (review, 12-11)."""
     log = tmp_path / "app.log"
     out = subprocess.run(["dbus-run-session", "--", "sh", "-c", 'exec "$0" -I "$1" --screen-reader 2>"$2"',
                           sys.executable, str(CHILD), str(log)], env=_env(schemas, tmp_path),
@@ -129,8 +138,8 @@ def test_with_a_screen_reader_pages_are_made_when_opened(schemas, tmp_path):
     assert line, f"no result (rc {out.returncode})\n{log.read_text() if log.exists() else ''}\n{out.stderr[-3000:]}"
     res = json.loads(line[7:])
     assert res["started"] and res["messages"] == [], res
-    assert res["background"] is False and res["afterStart"] == 1, res
-    assert res["shown"] == "spawn" and res["afterOpening"] == 2, res
+    assert res["background"] is True and res["afterStart"] == 3 + len(res["modules"]), res
+    assert res["shown"] == "spawn" and res["afterOpening"] == res["afterStart"], res
 
 
 def test_second_launch_hands_over_to_the_running_app(schemas, tmp_path):

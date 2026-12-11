@@ -9,6 +9,7 @@ virtual pointer and keyboard. Prints one line per check, then a JSON summary; ex
            GNOME live (dark and light, all nine accents, text size, animations), one window per
            desktop, a notification's page, Close
     setup  Elite's first-login setup: every part after it runs with the nine modules on in GNOME Shell
+    glass  Fedora Glass's blur behind the card, turned off and on again from Elite's own switch
     frames the frame times of the page changes, in two fresh launches
     warm   start-up again with Qt's compiled-QML cache warm: time to the first frame
     hidpi  the window at 200% on a 3840 x 2400 screen
@@ -38,6 +39,11 @@ CLICKS = ("dash-to-panel", "spawn", "trayicons", "fedora-glass", "updates", "ove
 # part holds a click to 50 ms by the better of two fresh launches; a frame over 100 ms fails at once.
 # The very first launch compiles every shader as it first draws it (main's numbers show that once).
 FRAME_P95_MS, FRAME_MAX_MS, FRAME_HANG_MS = 33.0, 50.0, 100.0
+# A click as a person makes one: the pointer comes to rest on the row (its hover fade, 120 ms, is over),
+# then a short press. A page change is timed from the release: to the first frame, then frame to frame
+# while the page comes in (320 ms). The pause before the press is not a frame: the app has nothing to
+# draw then (review, 12-11: an 86 ms "frame" on the Overview was that pause, not work).
+REST_S, HOLD_S, CHANGE_S = 0.15, 0.06, 0.5
 FIRST_FRAME_S = 1.0
 CARD = [1180, 700]                 # the card at most (native/window.py): a 1920 x 1200 screen has room
 # Elite's own share: the app's memory less a bare Qt Quick window's on the same system (bare.py), so
@@ -47,6 +53,7 @@ OWN_MEMORY_MB = 330
 SUPER, LEFT, RIGHT, UP, DOWN = 0xFFEB, 0xFF51, 0xFF53, 0xFF52, 0xFF54
 
 results = []
+launched = []                      # every App, so the end of a part can say how each one ended
 
 
 def check(ok, what, detail=None):
@@ -142,6 +149,26 @@ def click(x, y, double=False):
         time.sleep(0.06)
 
 
+def scroll_down(x, y, notches):
+    """Mouse-wheel notches with the pointer at (x, y)."""
+    move(x, y)
+    time.sleep(0.05)
+    js = INPUT + "const t = GLib.get_monotonic_time();"
+    for i in range(notches):
+        js += f"ptr.notify_discrete_scroll(t + {i}, Clutter.ScrollDirection.DOWN, Clutter.ScrollSource.WHEEL);"
+    ev(js + "true")
+
+
+def person_click(x, y):
+    """A click with the pointer at rest first (REST_S); returns the time of the release."""
+    move(x, y)
+    time.sleep(REST_S)
+    button(True)
+    time.sleep(HOLD_S)
+    button(False)
+    return time.time()
+
+
 def drag(x0, y0, x1, y1, steps=8):
     move(x0, y0)
     time.sleep(0.1)
@@ -195,6 +222,7 @@ class App:
             self.proc = subprocess.Popen([APP, f"--state={self.state}", f"--frames={self.frames}", *args],
                                          env=e, stdout=out, stderr=subprocess.STDOUT)
         self.pid = self.proc.pid
+        launched.append(self)
 
     def last(self):
         try:
@@ -237,14 +265,22 @@ class App:
         except OSError:
             return []
 
-    def press(self, name):
-        """A real click on a named button or sidebar row (from the app's own list of where they are,
-        once that list is about the window as it is now)."""
-        ok, w, s = settled(self, lambda w, s: name in (s.get("buttons") or {}))
+    def where(self, name, key="buttons"):
+        """The middle of a named button or sidebar row (or, with key="controls", a setting's control) on
+        the screen, from the app's own list of where they are, once that list is about the window as it
+        is now. None when it isn't showing."""
+        ok, w, s = settled(self, lambda w, s: name in (s.get(key) or {}))
         if not ok:
+            return None
+        box = s[key][name]
+        return w["buffer"][0] + box[0] + box[2] / 2, w["buffer"][1] + box[1] + box[3] / 2
+
+    def press(self, name, key="buttons"):
+        """A real click on it."""
+        at = self.where(name, key)
+        if at is None:
             return False
-        box = s["buttons"][name]
-        click(w["buffer"][0] + box[0] + box[2] / 2, w["buffer"][1] + box[1] + box[3] / 2)
+        click(*at)
         return True
 
     def memory_mb(self):
@@ -351,20 +387,21 @@ def wait_for_shell():
 
 
 def page_changes(app):
-    """The review's real-session frame test: twelve clicks in the sidebar, one a second. For each click,
-    the page that showed and the gaps, in ms, between the frames drawn in the 0.6 s after it."""
+    """The review's real-session frame test: twelve clicks in the sidebar, one a second, each as a
+    person clicks (person_click). For each click, the page that showed and its page change in ms: from
+    the release to the first frame, then from frame to frame for CHANGE_S."""
     marks = []
     for eid in CLICKS:
-        t = time.time()
-        pressed = app.press("row:" + eid)
+        at = app.where("row:" + eid)
+        released = person_click(*at) if at else None
         time.sleep(1.0)
-        marks.append((eid, t if pressed else None, app.look().get("shownPage")))
+        marks.append((eid, released, app.look().get("shownPage")))
     time.sleep(0.8)
     ts = app.frame_times()
     per = []
-    for eid, t, shown in marks:
-        f = [x for x in ts if t is not None and t <= x <= t + 0.6]
-        per.append((eid, shown, [(b - a) * 1000 for a, b in zip(f, f[1:], strict=False)]))
+    for eid, r, shown in marks:
+        f = [x for x in ts if r is not None and r < x <= r + CHANGE_S]
+        per.append((eid, shown, [(b - a) * 1000 for a, b in zip([r, *f], f, strict=False)] if f else []))
     return per
 
 
@@ -380,6 +417,7 @@ def frame_notes(what, per):
         if [g for g in gs if g > 34]:
             slow.setdefault(eid, []).extend(round(g) for g in gs if g > 34)
     note(f"{what}: frames over 34 ms, by page", slow)
+    note(f"{what}: from each release to the first frame, ms", [(eid, round(gs[0], 1)) for eid, _s, gs in per if gs])
     if gaps:
         note(f"{what}: frame times, ms (the review's bar: 95th percentile 33, none over 50)",
              {"frames": len(gaps), "median": round(statistics.median(gaps), 1), "p95": round(p95(gaps), 1),
@@ -569,6 +607,90 @@ def part_setup():
     note("work area with the modules on", work_area())
 
 
+GLASS_UUID = "liquid-glass@djshiye.github.io"
+
+
+def window_glass(pid):
+    """Fedora Glass's glass behind the app's window, as the extension holds it: the extension's state
+    (1 is running), whether the window has glass and shows it, and the glass's box in the window's buffer."""
+    return on_window(pid, f"const e = Main.extensionManager.lookup('{GLASS_UUID}');"
+                          " const f = w.get_frame_rect(), b = w.get_buffer_rect();"
+                          " const m = e && e.stateObj ? e.stateObj._manager : null;"
+                          " const part = m ? (m._parts || []).find(p => typeof p.glassOf === 'function') : null;"
+                          " const g = part ? part.glassOf(w.get_compositor_private()) : null;"
+                          " const hb = g && g._holder ? g._holder._box : null;"
+                          " return {state: e ? e.state : null, frame: [f.x, f.y, f.width, f.height],"
+                          " buffer: [b.x, b.y, b.width, b.height], glass: !!g, shown: !!(g && g.shown),"
+                          " box: hb ? Array.from(hb) : null};") or {}
+
+
+def glass_on_card(g):
+    """The glass is shown and covers Mutter's frame, the card, exactly: its box less the same pad on
+    every side (Fedora Glass's pane is padded for its blur) is the frame, so the shadow gets no glass."""
+    if not g.get("shown") or not g.get("box"):
+        return False
+    bx, by, bw, bh = g["box"]
+    f, b = g["frame"], g["buffer"]
+    pad = f[0] - b[0] - bx
+    return pad >= 0 and near([b[0] + bx + pad, b[1] + by + pad, bw - 2 * pad, bh - 2 * pad], f, tol=1)
+
+
+def glass_until(pid, test, timeout=10.0):
+    end = time.time() + timeout
+    while True:
+        g = window_glass(pid)
+        if test(g) or time.time() > end:
+            return g
+        time.sleep(0.2)
+
+
+def part_glass():
+    """Fedora Glass, running in GNOME Shell since setup, draws its glass behind Elite's card and nowhere
+    else, and Elite's own switch for it ("Behind app windows") turns it off and on again, live."""
+    app = App("glass", env={"ELITE_TEST_CONTROLS": "1"})
+    w, s = started(app, "glass")
+    if w is None:
+        return
+    g = window_glass(app.pid)
+    if not check(g.get("state") == 1, "Fedora Glass is running in GNOME Shell", g.get("state")):
+        app.stop()
+        return
+    settled(app, is_card)
+    g = glass_until(app.pid, glass_on_card)
+    check(glass_on_card(g) and app.look().get("glass") is True, "its glass is behind the card, and only the card",
+          f"glass {g.get('box')} in buffer {g.get('buffer')}, frame {g.get('frame')}, shown {g.get('shown')}")
+    # The switch, on the Fedora Glass page: scrolled to with the mouse wheel, as a person would.
+    key = "setting-blur_app_windows"
+    app.press("row:fedora-glass")
+    app.until(lambda s: s["app"]["shownPage"] == "fedora-glass")
+
+    def on_screen(w, s):
+        box, m = (s.get("controls") or {}).get(key), s.get("margin") or 0
+        return box is not None and m <= box[0] and box[0] + box[2] <= s["geometry"][2] - m and \
+            m + 8 <= box[1] and box[1] + box[3] <= s["geometry"][3] - m - 8
+
+    ok, w, s = settled(app, on_screen, timeout=2.0)
+    for _ in range(30):
+        if ok or w is None or key not in (s.get("controls") or {}):
+            break
+        m = s.get("margin") or 0
+        scroll_down(w["buffer"][0] + m + (w["frame"][2] * 0.6), w["buffer"][1] + s["geometry"][3] / 2, 2)
+        ok, w, s = settled(app, on_screen, timeout=0.6)
+    note("the switch, in the window", [(s.get("controls") or {}).get(key), s.get("geometry")])
+    if not check(ok, "Elite's switch for it is on the Fedora Glass page", sorted(s.get("controls") or {})[:12]):
+        app.stop()
+        return
+    for on in (False, True):
+        app.press(key, "controls")
+        s = app.until(lambda s, on=on: s["app"]["glass"] is on, timeout=8.0)
+        g = glass_until(app.pid, (lambda g: glass_on_card(g)) if on else (lambda g: not g.get("shown")))
+        check(s["app"]["glass"] is on and (glass_on_card(g) if on else not g.get("shown")),
+              "turned back on: the glass is behind the card again" if on else "turned off: the glass goes, live",
+              f"app glass {s['app']['glass']}, window glass shown {g.get('shown')}")
+    noise = warnings_in(app.stop())
+    check(not noise, "the app printed no warnings", noise[:20] or None)
+
+
 def part_frames():
     """The page changes' frames in two fresh launches under the same conditions, as on any launch after
     the first: a warm-up launch first draws every page once, so Mesa's and Qt's shader caches are filled
@@ -683,11 +805,16 @@ def part_plain():
 def main():
     wait_for_shell()
     try:
-        {"setup": part_setup, "main": part_main, "frames": part_frames, "warm": part_warm, "hidpi": part_hidpi,
-         "plain": part_plain}[PART]()
+        {"setup": part_setup, "glass": part_glass, "main": part_main, "frames": part_frames, "warm": part_warm,
+         "hidpi": part_hidpi, "plain": part_plain}[PART]()
     except Exception as err:   # a check that could not run is a failure, with what stopped it
         check(False, f"{PART}: the checks ran to the end", repr(err))
     failed = [r["check"] for r in results if r.get("ok") is False]
+    for app in launched:               # an app that ended by itself, not by stop(): how, and its last words
+        rc = app.proc.poll()
+        if failed and rc not in (None, 0, -15):
+            with open(app.log, encoding="utf-8", errors="replace") as fh:
+                note(f"{os.path.basename(app.log)}: the app ended by itself, exit {rc}", fh.read()[-3000:])
     with open(os.path.join(WORK, f"{PART}.json"), "w", encoding="utf-8") as fh:
         json.dump(results, fh, indent=1)
     total = sum(1 for r in results if "ok" in r)

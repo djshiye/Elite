@@ -68,8 +68,12 @@ Item {
             var m = Store.modules[i]
             entries.append({ kind: "module", eid: m.id, title: m.name, glyph: "", group: m.group })
         }
+        list.syncCurrent()
     }
     Component.onCompleted: rebuild()
+    // The list's current row is the page on screen, however that page was opened: a row (click,
+    // Return, Space), the arrows, Home and End, the map, search, a notification.
+    onCurrentChanged: list.syncCurrent()
 
     ListView {
         id: list
@@ -86,16 +90,19 @@ Item {
         activeFocusOnTab: true
         keyNavigationEnabled: true
         boundsBehavior: Flickable.StopAtBounds
-        currentIndex: {
-            for (var i = 0; i < entries.count; i++) if (entries.get(i).eid === side.current) return i
-            return 0
+        // Set, never bound: a click or a key writes currentIndex too, and that write would end a
+        // binding, leaving the list on the old row while another page shows (review round 5).
+        currentIndex: 0
+        function syncCurrent() {
+            for (var i = 0; i < entries.count; i++)
+                if (entries.get(i).eid === side.current) { if (currentIndex !== i) currentIndex = i; return }
         }
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Pages and modules")
         Keys.onReturnPressed: side.navigate(entries.get(currentIndex).eid)
         Keys.onSpacePressed: side.navigate(entries.get(currentIndex).eid)
-        // Home and End go to the first and last row, as in any list. (Through navigate, like the
-        // arrows: currentIndex stays bound to the page on screen.)
+        // Home and End go to the first and last row, as in any list: they open that page, and the
+        // row follows the page on screen (syncCurrent).
         Keys.onPressed: function(e) {
             if ((e.key === Qt.Key_Home || e.key === Qt.Key_End) && entries.count > 0) {
                 side.navigate(entries.get(e.key === Qt.Key_Home ? 0 : entries.count - 1).eid)
@@ -142,7 +149,7 @@ Item {
             Accessible.name: title + (mstate && mstate !== "on" ? ", " + stateWords.cur.text
                                       : (updateBadge ? ", " + qsTr("update ready") : ""))
             Accessible.selected: sel
-            onClicked: { list.currentIndex = index; side.navigate(eid) }
+            onClicked: side.navigate(eid)          // the row follows the page (syncCurrent)
             onHoveredChanged: side.hovered(hovered && mod ? eid : "")
             StatusLine { id: stateWords; visible: false; Accessible.ignored: true; status: item.mstate || "on" }
 

@@ -69,6 +69,18 @@ jobs:
           dnf install -y --setopt=install_weak_deps=False gnome-shell python3-dbusmock dbus-daemon dbus-tools \
             dconf procps-ng mesa-dri-drivers mesa-libEGL util-linux shadow-utils
           bash tests/smoke/app-gnome/run.sh
+      - name: Keep the real-GNOME test's logs when it fails
+        if: failure() && inputs.install_test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: app-gnome-logs-fedora-${{ matrix.release }}
+          path: |
+            /tmp/elite-app-e2e/*.log
+            /tmp/elite-app-e2e/*.json
+            /tmp/elite-app-e2e/*.jsonl
+            /tmp/elite-app-e2e/*.txt
+          retention-days: 7
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: matrix.keep
         with:
@@ -120,6 +132,18 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gnome-shell python3-dbusmock \
             dbus-user-session dconf-service libglib2.0-bin procps libgl1-mesa-dri libegl-mesa0
           bash tests/smoke/app-gnome/run.sh
+      - name: Keep the real-GNOME test's logs when it fails
+        if: failure() && inputs.install_test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: app-gnome-logs-ubuntu-${{ matrix.release }}
+          path: |
+            /tmp/elite-app-e2e/*.log
+            /tmp/elite-app-e2e/*.json
+            /tmp/elite-app-e2e/*.jsonl
+            /tmp/elite-app-e2e/*.txt
+          retention-days: 7
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: matrix.keep
         with:
@@ -159,6 +183,18 @@ jobs:
         run: |
           pacman -S --noconfirm --needed gnome-shell python-dbusmock dbus dconf procps-ng mesa
           bash tests/smoke/app-gnome/run.sh
+      - name: Keep the real-GNOME test's logs when it fails
+        if: failure() && inputs.install_test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: app-gnome-logs-arch
+          path: |
+            /tmp/elite-app-e2e/*.log
+            /tmp/elite-app-e2e/*.json
+            /tmp/elite-app-e2e/*.jsonl
+            /tmp/elite-app-e2e/*.txt
+          retention-days: 7
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: arch

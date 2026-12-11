@@ -216,6 +216,7 @@ Item {
             value: Math.round(row.v)
             unit: row.spec.unit || ""
             special: row.spec.special || null
+            defaultValue: row.spec["default"] !== undefined ? Math.round(row.spec["default"]) : undefined
             accessibleName: Store.named(row.spec.title, row.spec.unit, false)
             onValueModified: row.write(value, st, "value", function() { return Math.round(row.v) })
         }

@@ -159,6 +159,21 @@ class WindowShell(QObject):
                 out["row:" + str(it.property("eid"))] = box
         return out
 
+    def controls(self) -> dict:
+        """The settings' controls on the page showing now ("setting-<key>"), in window coordinates. Only
+        the current page, and only for a test that asks for them (see application.py)."""
+        page = self.app_item.property("currentPage")
+        out, stack = {}, [page] if page is not None else []
+        while stack:
+            it = stack.pop()
+            if not it.isVisible():
+                continue
+            stack.extend(it.childItems())
+            if it.objectName().startswith("setting-") and it.width() > 0:
+                p = it.mapToScene(QPointF(0, 0))
+                out[it.objectName()] = [round(p.x()), round(p.y()), round(it.width()), round(it.height())]
+        return out
+
     def state(self) -> dict:
         from PySide6.QtCore import qVersion
 

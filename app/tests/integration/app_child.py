@@ -67,6 +67,22 @@ QtObject {
     }
 }
 """
+# What a screen reader hears from a slider and a stepper, at Elite's default and away from it.
+CONTROLS_PROBE = b"""
+import QtQuick
+import Elite
+Column {
+    width: 600
+    Slider { objectName: "slider-at-default"; accessibleName: "Size"; from: 0; to: 10; stepSize: 1; value: 0
+             defaultValue: 0; format: function(x) { return x === 0 ? "Default" : x + " px" } }
+    Slider { objectName: "slider-changed"; accessibleName: "Size"; from: 0; to: 10; stepSize: 1; value: 4
+             defaultValue: 0; format: function(x) { return x === 0 ? "Default" : x + " px" } }
+    Stepper { objectName: "stepper-at-default"; accessibleName: "Gap"; from: 0; to: 10; value: 0; defaultValue: 0
+              unit: "px"; special: ({"0": "Default"}) }
+    Stepper { objectName: "stepper-changed"; accessibleName: "Gap"; from: 0; to: 10; value: 3; defaultValue: 0
+              unit: "px"; special: ({"0": "Default"}) }
+}
+"""
 # A press of a button reaches one of these; a button with none of them connected does nothing.
 PRESS_SIGNALS = ("clicked()", "toggled()", "pressed()", "released()", "pressAndHold()", "doubleClicked()")
 
@@ -103,7 +119,8 @@ def _name(item) -> str:
 
 
 def reader_main() -> int:
-    """As with a screen reader running: no page is made in the background, a page is made when opened."""
+    """With accessibility on, as with a screen reader running: the pages are still made in the background,
+    so a first visit is ready to be read at once."""
     harden_environment()
     prepare()
     app = QGuiApplication(["elite-app"])
@@ -112,7 +129,7 @@ def reader_main() -> int:
     if running is None:
         print("RESULT " + json.dumps({"started": False, "messages": messages}))
         return 2
-    card, out = running.card, {"started": True}
+    card, out = running.card, {"started": True, "modules": [m["id"] for m in running.bridge.property("modules")]}
 
     def opened():
         out["afterOpening"] = card.property("pagesMade")
@@ -148,9 +165,9 @@ def main() -> int:
     steps += [("page", m) for m in mods] + [("page", "all:" + m) for m in mods]
     steps += [("search", "panel"), ("search", ""), ("overlay", "takeover"), ("overlay", "")]
     steps += [("overlay", "shortcuts"), ("overlay", ""), ("overlay", "about"), ("overlay", "")]
-    steps += [("store", "probe")]
+    steps += [("store", "probe"), ("store", "controls")]
     steps += [("editors", m) for m in mods]
-    steps += [("keys", "map")]
+    steps += [("keys", "map"), ("keys", "sidebar")]
     seen, dead, editors, focus, store = [], [], [], [], {}
 
     counts, popups = {}, {}
@@ -220,6 +237,62 @@ def main() -> int:
         card.setProperty("page", "overview")
         QTimer.singleShot(SETTLE * 2, press)
 
+    def keys_sidebar(then):
+        """Home and End in the sidebar after a row was clicked: the focused row follows the page shown
+        (review 12-11, with Orca: Return on a row, then Home, opened the Overview with focus left on
+        the old row, because the click's write had removed currentIndex's binding)."""
+        lists = [it for it in _items(card) if it.objectName() == "sidebarList"]
+        rows = [it for it in _items(lists[0]) if it.property("eid") == "wheelguard"] if lists else []
+        if not rows:
+            focus.append({"case": "sidebar-home", "error": "no sidebar row for wheelguard"})
+            then()
+            return
+        lists[0].forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        QMetaObject.invokeMethod(rows[0], "clicked")
+
+        def key(k, case, after):
+            def send():
+                for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+                    QGuiApplication.sendEvent(win, QKeyEvent(kind, k, Qt.KeyboardModifier.NoModifier))
+                QTimer.singleShot(SETTLE * 2, look)
+
+            def look():
+                fi, cur = win.activeFocusItem(), lists[0].property("currentItem")
+                focus.append({"case": case, "shown": card.property("shownPage"),
+                              "row": cur.property("eid") if cur is not None else None,
+                              "focus": fi.property("eid") if fi is not None else None})
+                after()
+            QTimer.singleShot(SETTLE * 2, send)
+        key(Qt.Key.Key_Home, "sidebar-home", lambda: key(Qt.Key.Key_End, "sidebar-end", then))
+
+    def controls_probe(then):
+        comp = QQmlComponent(running.engine)
+        comp.setData(CONTROLS_PROBE, QUrl.fromLocalFile(str(QML_DIR / "ControlsProbe.qml")))
+        obj = comp.create()
+        if obj is None:
+            store["controlsErrors"] = [e.toString() for e in comp.errors()]
+            QTimer.singleShot(SETTLE, then)
+            return
+        obj.setParent(win.contentItem())     # owned by the window while it is looked at
+        obj.setParentItem(win.contentItem())
+        keep = (comp, obj)
+
+        def look():
+            said = {}
+            for it in _items(obj):
+                iface = QAccessible.queryAccessibleInterface(it)
+                if iface is None or iface.role() not in (QAccessible.Role.Slider, QAccessible.Role.SpinBox):
+                    continue
+                named = it
+                while named is not None and not named.objectName():
+                    named = named.parentItem()
+                said[named.objectName() if named is not None else "?"] = iface.text(QAccessible.Text.Description)
+            store["controls"] = said
+            keep[1].setParentItem(None)
+            keep[1].deleteLater()
+            then()
+        QTimer.singleShot(SETTLE, look)
+
     def store_probe(then):
         comp = QQmlComponent(running.engine)
         comp.setData(STORE_PROBE, QUrl.fromLocalFile(str(QML_DIR / "StoreProbe.qml")))
@@ -240,10 +313,10 @@ def main() -> int:
             return
         kind, value = steps[i]
         if kind == "keys":
-            keys_map(lambda: step(i + 1))
+            {"map": keys_map, "sidebar": keys_sidebar}[value](lambda: step(i + 1))
             return
         if kind == "store":
-            store_probe(lambda: step(i + 1))
+            {"probe": store_probe, "controls": controls_probe}[value](lambda: step(i + 1))
             return
         if kind == "editors":
             card.setProperty("page", "all:" + value)

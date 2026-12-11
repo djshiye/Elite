@@ -17,7 +17,7 @@ from elite_app import demo
 from elite_app.backends.updates import Report, UpdateInfo
 from elite_app.bridge import notices
 from elite_app.backends.store import find_schema
-from elite_app.bridge.store import DISPLAY_STATE, ISSUES, RELEASES, WEBSITE, Bridge, licence_text
+from elite_app.bridge.store import DISPLAY_STATE, ISSUES, LOG_OUT_FAILED, RELEASES, WEBSITE, Bridge, licence_text
 from elite_app.registry import load_modules
 
 from ._bridge_fixtures import compile_schemas, reset_schemas, spin
@@ -416,6 +416,32 @@ def test_links_are_checked(env, monkeypatch):
     assert b.openLink(RELEASES) == "" and b.openLink("https://github.com/home-sweet-gnome/dash-to-panel") == ""
     assert b.openLink(WEBSITE) == "" and b.openLink(ISSUES) == ""          # About's two links
     assert opened == [RELEASES, "https://github.com/home-sweet-gnome/dash-to-panel", WEBSITE, ISSUES]
+
+
+def test_log_out_that_fails_says_where_to_log_out(env, monkeypatch):
+    """Log out asks GNOME's session manager (stood in for here: nothing logs out). When there is no bus
+    or GNOME refuses, a sentence says where to log out instead of the button doing nothing."""
+    class Refused:
+        calls = []
+
+        def call(self, *args):
+            self.calls.append(args[3])
+            args[-1](self, None)
+
+        def call_finish(self, _res):
+            raise GLib.Error("The name org.gnome.SessionManager was not provided by any .service files")
+
+    def no_bus(_res):
+        raise GLib.Error("Cannot autolaunch D-Bus without X11 $DISPLAY")
+
+    b = make(env, demo_mode=False)
+    monkeypatch.setattr(Gio, "bus_get", lambda _kind, _cancel, done: done(None, None))
+    for finish in (no_bus, lambda _res: Refused()):
+        b.toasts.clear()
+        monkeypatch.setattr(Gio, "bus_get_finish", finish)
+        b.logOut()
+        assert b.toasts == [LOG_OUT_FAILED]
+    assert Refused.calls == ["Logout"]
 
 
 def test_about_has_the_licence(env):
