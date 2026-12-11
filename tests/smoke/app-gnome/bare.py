@@ -1,8 +1,11 @@
 """A bare Qt Quick window (no Elite code) the size of Elite's, on the same Qt and graphics stack: its memory
-is what any Qt Quick app costs here, so the check can tell Elite's own share apart. Prints JSON and exits."""
+is what any Qt Quick app costs here, so the check can tell Elite's own share apart. Prints JSON and exits.
+With --first-frame it prints instead the time (seconds since the epoch) of its first frame, at once: what
+starting Python, Qt and a Qt Quick window costs in this session, so the check can tell Elite's own start apart."""
 import json
 import os
 import sys
+import time
 
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QGuiApplication
@@ -36,8 +39,16 @@ def report():
     os._exit(0)
 
 
-app = QGuiApplication(sys.argv)
+def first_frame():
+    print(json.dumps({"first_frame": time.time()}), flush=True)
+    os._exit(0)
+
+
+app = QGuiApplication(sys.argv[:1])
 engine = QQmlApplicationEngine()
 engine.loadData(QML)
-QTimer.singleShot(3000, report)
+if "--first-frame" in sys.argv[1:]:
+    engine.rootObjects()[0].frameSwapped.connect(first_frame)
+else:
+    QTimer.singleShot(3000, report)
 app.exec()

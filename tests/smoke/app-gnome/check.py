@@ -347,6 +347,23 @@ def qt_timing(log_path, t0, t1):
     return out
 
 
+def bare_first_frame_s():
+    """Seconds from launch to a bare Qt Quick window's first frame here (bare.py), the better of two."""
+    env = dict(os.environ, QT_QPA_PLATFORM="wayland")
+    env.pop("DISPLAY", None)
+    best = None
+    for _ in range(2):
+        t0 = time.time()
+        r = subprocess.run(["/usr/bin/python3", "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "bare.py"),
+                            "--first-frame"], env=env, capture_output=True, text=True, timeout=60, check=False)
+        try:
+            s = json.loads(r.stdout.strip().splitlines()[-1])["first_frame"] - t0
+        except (IndexError, KeyError, ValueError):
+            continue
+        best = s if best is None else min(best, s)
+    return None if best is None else round(best, 2)
+
+
 def bare_memory_mb():
     """A bare Qt Quick window's memory on this system (bare.py)."""
     env = dict(os.environ, QT_QPA_PLATFORM="wayland")
@@ -794,6 +811,7 @@ def part_warm():
         ts = app.frame_times()
         firsts.append(round(ts[0] - app.started, 2) if ts else None)
     note("time to the first frame, s (cold, warm)", firsts)
+    note("a bare Qt Quick window's first frame here, s", bare_first_frame_s())
     check(firsts[1] is not None and firsts[1] <= FIRST_FRAME_S,
           f"first frame within {FIRST_FRAME_S:g} s of launch, compiled-QML cache warm", firsts[1])
 
