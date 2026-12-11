@@ -70,17 +70,17 @@ if [ "${1:-}" = --from-source ]; then
     say "Building Elite for GNOME $shell_major…"
     case "$family" in
         fedora)
-            sudo dnf install -y rpm-build python3 glib2 glib2-devel gettext meson ninja-build sassc git gnome-shell hicolor-icon-theme polkit systemd
+            sudo dnf install -y rpm-build python3 glib2 glib2-devel gettext meson ninja-build sassc git gnome-shell hicolor-icon-theme polkit systemd cargo rustc gcc
             ver="$(sh packaging/version.sh)"
             git archive --format=tar.gz --prefix="elite-$ver/" -o "$work/elite-$ver.tar.gz" HEAD
             rpmbuild -bb --define "_topdir $work/rpm" --define "_sourcedir $work" \
                 --define "shell_major $shell_major" packaging/elite.spec >/dev/null
-            pkg="$(ls "$work"/rpm/RPMS/noarch/elite-*.rpm)" ;;
+            pkg="$(ls "$work"/rpm/RPMS/*/elite-*.rpm)" ;;
         debian)
-            sudo apt-get install -y dpkg-dev python3 libglib2.0-bin libglib2.0-dev-bin gettext meson ninja-build sassc
+            sudo apt-get install -y dpkg-dev python3 libglib2.0-bin libglib2.0-dev-bin gettext meson ninja-build sassc cargo rustc gcc libc6-dev
             pkg="$(sh packaging/deb/build-deb.sh "$work" "$shell_major")" ;;
         arch)
-            sudo pacman -S --needed base-devel python glib2 glib2-devel gettext meson ninja sassc git
+            sudo pacman -S --needed base-devel python glib2 glib2-devel gettext meson ninja sassc git rust
             pkg="$(sh packaging/arch/build-pkg.sh "$work" "$shell_major")" ;;
     esac
     say "Installing…"
@@ -91,10 +91,27 @@ fi
 [ -z "${1:-}" ] || fail "unknown option $1 (use --from-source or --remove)"
 
 # ---- the signed repository ------------------------------------------------------------------
+# The ready-made packages are for 64-bit PCs (x86_64); Wheelguard's service is a compiled program.
+case "$(uname -m)" in
+    x86_64|amd64) ;;
+    *) fail "Elite's ready-made packages are for 64-bit Intel and AMD PCs (x86_64). On $(uname -m), build it here instead:
+  git clone https://github.com/$REPO && sh Elite/install.sh --from-source" ;;
+esac
 # The signed repository's Fedora package is built for Fedora 45, Elite's target.
 if [ "$family" = fedora ] && [ "${VERSION_ID:-0}" -lt 45 ] 2>/dev/null; then
     fail "Elite's ready-made package is for Fedora 45. On Fedora ${VERSION_ID}, build it here instead:
   git clone https://github.com/$REPO && sh Elite/install.sh --from-source"
+fi
+# Ubuntu has one repository per GNOME version: GNOME 50 (Ubuntu 26.04) at apt/, GNOME 51
+# (Ubuntu 26.10) at apt/gnome51/.
+apt_dir=apt/
+if [ "$family" = debian ]; then
+    case "$shell_major" in
+        50) apt_dir=apt/ ;;
+        51) apt_dir=apt/gnome51/ ;;
+        *) fail "Elite's ready-made Ubuntu packages are for GNOME 50 (Ubuntu 26.04) and GNOME 51 (Ubuntu 26.10). On GNOME $shell_major, build it here instead:
+  git clone https://github.com/$REPO && sh Elite/install.sh --from-source" ;;
+    esac
 fi
 fetch() {
     if command -v curl >/dev/null 2>&1; then
@@ -134,7 +151,7 @@ case "$family" in
         # A temporary source for this install only. The package brings its own source and pin.
         setup=/etc/apt/sources.list.d/elite-setup.sources
         trap 'sudo rm -f "$setup"; rm -rf "$work"' EXIT
-        printf 'Types: deb\nURIs: %s/apt/\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n' "$SITE" \
+        printf 'Types: deb\nURIs: %s/%s\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n' "$SITE" "$apt_dir" \
             | sudo tee "$setup" >/dev/null
         say "Installing Elite…"
         sudo apt-get update

@@ -286,9 +286,15 @@ modules and turns back on what `replaces` turned off.
 | --- | --- |
 | Fedora 45 (the target Fedora) | 51 |
 | Fedora 44 | 50 (tested; install with `--from-source`) |
-| Ubuntu 26.04 LTS | 50 |
-| Ubuntu 26.10 | 51 |
+| Ubuntu 26.04 LTS | 50 (signed repository `apt/`) |
+| Ubuntu 26.10 | 51 (signed repository `apt/gnome51/`) |
 | Arch Linux | current stable (51) |
+
+- Ready-made packages are built for x86_64. Wheelguard's service is a Rust program (since
+  Wheelguard 1.15), so every package is architecture-specific; elsewhere, `install.sh
+  --from-source` builds one for the machine.
+- Ubuntu gets one package per GNOME major (Extension List ships one build per major), each in its
+  own signed flat repository. Each `.deb` carries the source for its own repository.
 
 - Elite's supported set is `SUPPORTED_SHELLS = ("50", "51")` in `core/elite/__init__.py`. Every
   module's `shell_versions` must include all of them; the build fails otherwise.

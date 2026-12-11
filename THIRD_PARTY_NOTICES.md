@@ -45,6 +45,14 @@ built copy and offered upstream. Current patches:
   (2026-12-11): a restored window is shrunk and moved to fit inside the
   current monitor's work area.
 
+## Code built into Dino's own modules
+
+- Wheelguard's service (`/usr/libexec/wheelguard-daemon`, a Rust program since
+  Wheelguard 1.15) is linked with the Rust `libc` crate 0.2.191 by The Rust
+  Project Developers, MIT OR Apache-2.0
+  (`vendor/wheelguard/rust/vendor/libc/LICENSE-MIT`, `LICENSE-APACHE`),
+  vendored by Wheelguard and built offline from that copy.
+
 ## Written offer / where to get the source
 
 Every Elite package is built from this repository. The corresponding source

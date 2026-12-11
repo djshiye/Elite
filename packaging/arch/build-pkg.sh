@@ -22,4 +22,4 @@ export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/
 (cd "$work" && PKGEXT=.pkg.tar.xz PKGDEST="$out" \
     PACKAGER="Dino Klisura <115914552+djshiye@users.noreply.github.com>" \
     makepkg --nodeps --noconfirm --clean --cleanbuild >/dev/null)
-ls "$out"/elite-"$ver"-1-any.pkg.tar.xz
+ls "$out"/elite-"$ver"-1-"$(uname -m)".pkg.tar.xz

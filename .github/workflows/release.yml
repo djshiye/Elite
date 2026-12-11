@@ -1,4 +1,4 @@
-# Makes a DRAFT GitHub release with the three packages, when a version tag (v0.1.0) is pushed
+# Makes a DRAFT GitHub release with the four packages (Fedora 45, Ubuntu 26.04, Ubuntu 26.10, Arch), when a version tag (v0.1.0) is pushed
 # or when run by hand from the Actions tab on main (that run makes the tag itself).
 #
 # Nobody can install from a draft. The packages are not signed here: Dino signs them on his
@@ -78,10 +78,13 @@ jobs:
           set -eu
           case "$VERSION" in ''|*[!0-9.]*) echo "bad version: $VERSION"; exit 1 ;; esac
           mkdir out
-          cp in/fedora/elite-"$VERSION"-*.noarch.rpm out/elite.noarch.rpm
-          cp in/ubuntu/elite_"$VERSION"-1_all.deb out/elite.deb
-          cp in/arch/elite-"$VERSION"-1-any.pkg.tar.xz out/elite.pkg.tar.xz
-          (cd out && sha256sum -- elite.noarch.rpm elite.deb elite.pkg.tar.xz > SHA256SUMS)
+          # 64-bit PCs (x86_64): Wheelguard's service is a compiled (Rust) program.
+          # elite.deb is for GNOME 50 (Ubuntu 26.04), elite-gnome51.deb for GNOME 51 (Ubuntu 26.10).
+          cp in/fedora/elite-"$VERSION"-*.x86_64.rpm out/elite.x86_64.rpm
+          cp in/ubuntu/elite_"$VERSION"-1_amd64.deb out/elite.deb
+          cp in/ubuntu-gnome51/elite_"$VERSION"-1_amd64.deb out/elite-gnome51.deb
+          cp in/arch/elite-"$VERSION"-1-x86_64.pkg.tar.xz out/elite.pkg.tar.xz
+          (cd out && sha256sum -- elite.x86_64.rpm elite.deb elite-gnome51.deb elite.pkg.tar.xz > SHA256SUMS)
           cat out/SHA256SUMS
       - name: Build provenance
         # Signed proof (Sigstore, stored with the repository) that this workflow built each
@@ -89,8 +92,9 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
           subject-path: |
-            out/elite.noarch.rpm
+            out/elite.x86_64.rpm
             out/elite.deb
+            out/elite-gnome51.deb
             out/elite.pkg.tar.xz
       - name: Draft release
         # The tag is made here, with this workflow's token, which starts no workflow: a tag
@@ -109,7 +113,7 @@ jobs:
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && { echo "release $tag already exists"; exit 1; }
           # SHA256SUMS goes up last, on its own: the signer starts as soon as it sees it, and
           # must then find every package it lists.
-          gh release create "$tag" out/elite.noarch.rpm out/elite.deb out/elite.pkg.tar.xz \
+          gh release create "$tag" out/elite.x86_64.rpm out/elite.deb out/elite-gnome51.deb out/elite.pkg.tar.xz \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Elite $VERSION" \
-            --notes "How to install on Fedora, Ubuntu and Arch: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/INSTALL.md. After that, your normal system update (dnf upgrade, apt upgrade or pacman -Syu) brings each new version."
+            --notes "How to install on Fedora, Ubuntu and Arch: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/INSTALL.md. After that, your normal system update (dnf upgrade, apt upgrade or pacman -Syu) brings each new version. Packages: elite.x86_64.rpm for Fedora 45, elite.deb for Ubuntu 26.04, elite-gnome51.deb for Ubuntu 26.10, elite.pkg.tar.xz for Arch (all for 64-bit PCs)."
           gh release upload "$tag" out/SHA256SUMS --repo "$GITHUB_REPOSITORY"

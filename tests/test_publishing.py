@@ -30,6 +30,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "packaging"
 SIGN = PKG / "elite-sign"
 FPR = "D49A308168257FDBF9D5AE14BD1AC1C6F56A7252"
+# What release.yml uploads and elite-sign signs: elite.deb is for GNOME 50 (Ubuntu 26.04),
+# elite-gnome51.deb for GNOME 51 (Ubuntu 26.10).
+ASSETS = ("elite.x86_64.rpm", "elite.deb", "elite-gnome51.deb", "elite.pkg.tar.xz")
 SHA = "a" * 40
 PY = sys.executable
 
@@ -51,8 +54,9 @@ def _tar(files: dict) -> bytes:
     return buf.getvalue()
 
 
-def _fake_deb(path: Path, version: str, name: str = "elite"):
-    control = f"Package: {name}\nVersion: {version}\nArchitecture: all\nDescription: x\n".encode()
+def _fake_deb(path: Path, version: str, name: str = "elite", arch: str = "all", shell: int = 50):
+    control = (f"Package: {name}\nVersion: {version}\nArchitecture: {arch}\n"
+               f"Depends: gnome-shell (>= {shell}~), python3\nDescription: x\n").encode()
     members = [("debian-binary", b"2.0\n"), ("control.tar.xz", lzma.compress(_tar({"./control": control}))),
                ("data.tar.xz", lzma.compress(_tar({})))]
     out = b"!<arch>\n"
@@ -63,9 +67,9 @@ def _fake_deb(path: Path, version: str, name: str = "elite"):
     path.write_bytes(out)
 
 
-def _fake_pkg(path: Path, version: str):
+def _fake_pkg(path: Path, version: str, arch: str = "any"):
     info = (f"pkgname = elite\npkgbase = elite\npkgver = {version}\npkgdesc = x\n"
-            "arch = any\nsize = 10\ndepend = gnome-shell\ndepend = python\n").encode()
+            f"arch = {arch}\nsize = 10\ndepend = gnome-shell\ndepend = python\n").encode()
     path.write_bytes(lzma.compress(_tar({".PKGINFO": info})))
     (path.parent / (path.name + ".sig")).write_bytes(b"sig-" + version.encode())
 
@@ -97,6 +101,7 @@ class RepoIndex(unittest.TestCase):
         self.assertIn(f" {hashlib.sha256(packages).hexdigest()} {len(packages)} Packages\n", release)
         # The apt pin names the repository by this Origin.
         self.assertIn("Origin: Elite\n", release)
+        self.assertIn("Architectures: all\n", release)
         self.assertIn("Pin: release o=Elite", (PKG / "deb/elite.pref").read_text())
 
     def test_arch_db_has_only_the_newest_with_its_signature(self):
@@ -110,6 +115,17 @@ class RepoIndex(unittest.TestCase):
         self.assertIn("%FILENAME%\nelite-0.10.0-1-any.pkg.tar.xz\n", desc)
         self.assertIn(f"%PGPSIG%\n{base64.b64encode(b'sig-0.10.0-1').decode()}\n", desc)
         self.assertIn("%DEPENDS%\ngnome-shell\npython\n", desc)
+
+    def test_apt_index_lists_every_architecture_and_meta_reads_the_gnome_major(self):
+        _fake_deb(self.tmp / "elite_0.1.0-1_all.deb", "0.1.0-1")
+        _fake_deb(self.tmp / "elite_0.2.0-1_amd64.deb", "0.2.0-1", arch="amd64", shell=51)
+        self.assertEqual(self.ri.deb_meta(str(self.tmp / "elite_0.2.0-1_amd64.deb")),
+                         ("elite", "0.2.0-1", "amd64", "51"))
+        self.ri.apt_index(str(self.tmp))
+        self.assertIn("Architectures: all amd64\n", (self.tmp / "Release").read_text())
+        _fake_pkg(self.tmp / "elite-0.2.0-1-x86_64.pkg.tar.xz", "0.2.0-1", arch="x86_64")
+        self.assertEqual(self.ri.pkg_meta(str(self.tmp / "elite-0.2.0-1-x86_64.pkg.tar.xz")),
+                         ("elite", "0.2.0-1", "x86_64"))
 
     def test_bad_names_are_refused(self):
         _fake_deb(self.tmp / "x.deb", "1.0; rm -rf /")
@@ -216,9 +232,10 @@ sys.exit(0 if "SIGNED" in open(a[-1]).read() else 1)
     "rpm": r'''
 import sys
 a = sys.argv[1:]
-name, ver, rel = open(a[-1]).read().split("\n")[0].split()
+name, ver, rel, arch = open(a[-1]).read().split("\n")[0].split()
 fmt = a[a.index("--qf") + 1].replace("\\n", "\n")
-sys.stdout.write(fmt.replace("%{name}", name).replace("%{version}", ver).replace("%{release}", rel))
+sys.stdout.write(fmt.replace("%{name}", name).replace("%{version}", ver).replace("%{release}", rel)
+                 .replace("%{arch}", arch))
 ''',
     "createrepo_c": r'''
 import os, sys
@@ -239,8 +256,8 @@ open(os.environ["FAKE"] + "/notify.log", "a").write(sys.argv[-2] + " | " + sys.a
 }
 
 
-def _rpm(path: Path, ver: str, signed=False, name="elite"):
-    path.write_text(f"{name} {ver} 1.fc44\n" + ("SIGNED\n" if signed else ""))
+def _rpm(path: Path, ver: str, signed=False, name="elite", arch="noarch"):
+    path.write_text(f"{name} {ver} 1.fc44 {arch}\n" + ("SIGNED\n" if signed else ""))
 
 
 def _add_release(fake: Path, tag: str, files: dict):
@@ -256,21 +273,22 @@ def _add_release(fake: Path, tag: str, files: dict):
 
 
 def _new_release(tmp: Path, fake: Path, ver: str):
-    """A release as release.yml makes it: the three packages under fixed names, plus SHA256SUMS."""
+    """A release as release.yml makes it: the four packages under fixed names, plus SHA256SUMS."""
     src = tmp / f"src-{ver}"
     src.mkdir()
-    _rpm(src / "e.rpm", ver)
-    _fake_deb(src / "e.deb", f"{ver}-1")
-    _fake_pkg(src / "e.pkg.tar.xz", f"{ver}-1")
-    _add_release(fake, f"v{ver}", {"elite.noarch.rpm": src / "e.rpm", "elite.deb": src / "e.deb",
-                                   "elite.pkg.tar.xz": src / "e.pkg.tar.xz"})
+    _rpm(src / "e.rpm", ver, arch="x86_64")
+    _fake_deb(src / "e.deb", f"{ver}-1", arch="amd64", shell=50)
+    _fake_deb(src / "e51.deb", f"{ver}-1", arch="amd64", shell=51)
+    _fake_pkg(src / "e.pkg.tar.xz", f"{ver}-1", arch="x86_64")
+    _add_release(fake, f"v{ver}", {"elite.x86_64.rpm": src / "e.rpm", "elite.deb": src / "e.deb",
+                                   "elite-gnome51.deb": src / "e51.deb", "elite.pkg.tar.xz": src / "e.pkg.tar.xz"})
 
 
 def _old_bundle(tmp: Path) -> bytes:
     """The signed repository published with 0.2.0: 0.2.0 and 0.1.0, with parts of 0.1.0 tampered
     with after signing (those must not be carried over)."""
     site = tmp / "oldsite"
-    for d in ("rpms/repodata", "apt", "arch"):
+    for d in ("rpms/repodata", "apt/gnome51", "arch"):
         (site / d).mkdir(parents=True)
     _rpm(site / "rpms/elite-0.2.0-1.fc44.noarch.rpm", "0.2.0", signed=True)
     _rpm(site / "rpms/elite-0.1.0-1.fc44.noarch.rpm", "0.1.0", signed=True)
@@ -282,6 +300,10 @@ def _old_bundle(tmp: Path) -> bytes:
     _load_repo_index().apt_index(str(site / "apt"))
     (site / "apt/Release.gpg").write_text("SIG\n")
     _fake_deb(site / "apt/elite_0.1.0-1_all.deb", "0.1.0-1+evil")                 # changed after signing
+    _fake_deb(site / "apt/gnome51/elite_0.2.0-1_amd64.deb", "0.2.0-1", arch="amd64", shell=51)
+    _fake_deb(site / "apt/gnome51/elite_0.1.0-1_amd64.deb", "0.1.0-1", arch="amd64", shell=50)  # wrong GNOME
+    _load_repo_index().apt_index(str(site / "apt/gnome51"))
+    (site / "apt/gnome51/Release.gpg").write_text("SIG\n")
     _fake_pkg(site / "arch/elite-0.2.0-1-any.pkg.tar.xz", "0.2.0-1")
     _fake_pkg(site / "arch/elite-0.1.0-1-any.pkg.tar.xz", "0.1.0-1")
     (site / "arch/elite-0.1.0-1-any.pkg.tar.xz.sig").write_text("BAD\n")           # bad signature
@@ -314,7 +336,7 @@ class Signer(unittest.TestCase):
         for v in ("0.1.0", "0.2.0", "0.3.0"):
             _new_release(tmp, fake, v)
         (fake / "releases/v0.2.0/elite-repo.tar.gz").write_bytes(_old_bundle(tmp))
-        (fake / "attested").write_text("elite.noarch.rpm elite.deb elite.pkg.tar.xz")
+        (fake / "attested").write_text(" ".join(ASSETS))
         self.env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", FAKE=str(fake),
                         XDG_CONFIG_HOME=str(conf), XDG_RUNTIME_DIR=str(tmp), HOME=str(tmp))
         self.fake, self.conf = fake, conf / "elite-signing"
@@ -330,21 +352,24 @@ class Signer(unittest.TestCase):
         r = self.run_sign("v0.3.0")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         # Only the new release's package was signed; the older ones were not signed again.
-        self.assertEqual(_read(self.fake / "rpmsign.log").split(), ["elite-0.3.0-1.fc44.noarch.rpm"])
+        self.assertEqual(_read(self.fake / "rpmsign.log").split(), ["elite-0.3.0-1.fc44.x86_64.rpm"])
         with tarfile.open(self.fake / "uploaded/elite-repo.tar.gz") as t:
             names = set(t.getnames())
-        for n in ("rpms/elite-0.3.0-1.fc44.noarch.rpm", "rpms/elite-0.2.0-1.fc44.noarch.rpm",
+        for n in ("rpms/elite-0.3.0-1.fc44.x86_64.rpm", "rpms/elite-0.2.0-1.fc44.noarch.rpm",
                   "rpms/elite-0.1.0-1.fc44.noarch.rpm", "rpms/repodata/repomd.xml.asc",
-                  "apt/elite_0.3.0-1_all.deb", "apt/elite_0.2.0-1_all.deb", "apt/InRelease",
-                  "arch/elite-0.3.0-1-any.pkg.tar.xz", "arch/elite-0.2.0-1-any.pkg.tar.xz",
+                  "apt/elite_0.3.0-1_amd64.deb", "apt/elite_0.2.0-1_all.deb", "apt/InRelease",
+                  "apt/gnome51/elite_0.3.0-1_amd64.deb", "apt/gnome51/elite_0.2.0-1_amd64.deb",
+                  "apt/gnome51/InRelease", "apt/gnome51/Release.gpg",
+                  "arch/elite-0.3.0-1-x86_64.pkg.tar.xz", "arch/elite-0.2.0-1-any.pkg.tar.xz",
                   "arch/elite.db", "arch/elite.db.sig"):
             self.assertIn(n, names)
         # Another package, outside the window, changed after signing, or a bad signature: left out.
         for n in ("rpms/evil-0.1.0-1.fc44.noarch.rpm", "rpms/elite-0.0.9-1.fc44.noarch.rpm",
-                  "apt/elite_0.1.0-1_all.deb", "arch/elite-0.1.0-1-any.pkg.tar.xz"):
+                  "apt/elite_0.1.0-1_all.deb", "apt/gnome51/elite_0.1.0-1_amd64.deb",
+                  "arch/elite-0.1.0-1-any.pkg.tar.xz"):
             self.assertNotIn(n, names)
         log = "\n".join(self.calls())
-        self.assertGreaterEqual(log.count("attestation verify"), 3)
+        self.assertGreaterEqual(log.count("attestation verify"), 4)
         self.assertIn(f"--source-digest {SHA}", log)
         self.assertIn("workflow run repo.yml --repo djshiye/Elite --ref main -f tag=v0.3.0",
                       _read(self.fake / "workflow_runs"))
@@ -367,12 +392,12 @@ class Signer(unittest.TestCase):
         self.assertIn("release edit v0.3.0", "\n".join(self.calls()))
 
     def test_nothing_is_signed_without_build_provenance(self):
-        for missing in ("elite.deb", "elite.pkg.tar.xz", "elite.noarch.rpm"):
+        for missing in ASSETS:
             with self.subTest(missing=missing):
                 for f in ("rpmsign.log", "signed.log", "gh.log"):
                     (self.fake / f).unlink(missing_ok=True)
                 (self.fake / "drafts").write_text("v0.3.0")
-                kept = [n for n in ("elite.noarch.rpm", "elite.deb", "elite.pkg.tar.xz") if n != missing]
+                kept = [n for n in ASSETS if n != missing]
                 (self.fake / "attested").write_text(" ".join(kept))
                 r = self.run_sign("v0.3.0")
                 self.assertEqual(r.returncode, 3, r.stderr)
@@ -401,6 +426,18 @@ class Signer(unittest.TestCase):
         r = self.run_sign("v0.3.0")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("elite.deb", r.stderr)
+        self.assertFalse((self.fake / "uploaded").exists())
+
+    def test_a_package_for_the_wrong_gnome_stops_it(self):
+        rel = self.fake / "releases/v0.3.0"
+        a, b = (rel / "elite.deb").read_bytes(), (rel / "elite-gnome51.deb").read_bytes()
+        (rel / "elite.deb").write_bytes(b)
+        (rel / "elite-gnome51.deb").write_bytes(a)
+        sums = "".join(f"{hashlib.sha256((rel / n).read_bytes()).hexdigest()}  {n}\n" for n in ASSETS)
+        (rel / "SHA256SUMS").write_text(sums)
+        r = self.run_sign("v0.3.0")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("built for GNOME 51, not GNOME 50", r.stderr)
         self.assertFalse((self.fake / "uploaded").exists())
 
     def test_auto_signs_then_says_published_once(self):
@@ -504,7 +541,7 @@ class PublishingFiles(unittest.TestCase):
         self.assertIn("--verify-tag", job)
         self.assertIn('git merge-base --is-ancestor "$GITHUB_SHA" origin/main', rel)
         sign = SIGN.read_text()
-        for name in ("elite.noarch.rpm", "elite.deb", "elite.pkg.tar.xz"):
+        for name in ASSETS:
             self.assertIn(f"out/{name}", job)
             self.assertIn(name, sign)
         # SHA256SUMS goes up last: the signer starts when it sees it.
@@ -530,7 +567,8 @@ class PublishingFiles(unittest.TestCase):
         self.assertIn("needs: [apt, pacman]", pub)
         self.assertNotIn("pages: write", pub)
         for check in ("refusing: links or devices", "refusing: unexpected paths", "rpmkeys --root",
-                      "gpgv --keyring ./key.gpg site/apt/InRelease", "refusing: $EVR is older"):
+                      "for d in site/apt site/apt/gnome51; do", "gpgv --keyring ./key.gpg \"$d/InRelease\"",
+                      "refusing: $EVR is older"):
             self.assertIn(check, pub)
         self.assertLess(pub.index("Never go back"), pub.index("upload-pages-artifact"))
         for job in ("apt", "pacman", "publish", "deploy"):

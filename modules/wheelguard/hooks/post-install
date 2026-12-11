@@ -13,6 +13,8 @@ for unit in $(systemctl list-units 'user@*.service' --state=running --no-legend 
     uid=${unit#user@}; uid=${uid%%.service}
     user=$(id -nu "$uid" 2>/dev/null) || continue
     if [ "${ELITE_HOOK_PHASE:-post-install}" = post-upgrade ]; then
+        # Re-read the units first, so a changed unit or drop-in applies now, not at the next login.
+        systemctl --user -M "$user@" daemon-reload >/dev/null 2>&1 || :
         systemctl --user -M "$user@" try-restart wheelguard.service >/dev/null 2>&1 || :
     else
         systemctl --user -M "$user@" start wheelguard.service >/dev/null 2>&1 || :

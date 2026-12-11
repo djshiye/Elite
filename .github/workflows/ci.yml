@@ -29,6 +29,7 @@ jobs:
       install_test: ${{ steps.changed.outputs.install_test }}
       core_e2e: ${{ steps.changed.outputs.core_e2e }}
       app: ${{ steps.changed.outputs.app }}
+      wheelguard: ${{ steps.changed.outputs.wheelguard }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -65,7 +66,7 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ -z "$BASE" ] || ! git cat-file -e "$BASE" 2>/dev/null; then
             echo "install_test=true" >> "$GITHUB_OUTPUT"; echo "core_e2e=true" >> "$GITHUB_OUTPUT"
-            echo "app=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "app=true" >> "$GITHUB_OUTPUT"; echo "wheelguard=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           changed="$(git diff --name-only "$BASE" HEAD)"
           if echo "$changed" | grep -qE '^(packaging/|install\.sh|VERSION|modules/[^/]+/(defaults|module\.json)|\.github/workflows/)'; then
@@ -82,6 +83,11 @@ jobs:
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$changed" | grep -qE '^(modules/wheelguard/|vendor/wheelguard/|tests/smoke/wheelguard-sandbox/|\.github/workflows/ci\.yml)'; then
+            echo "wheelguard=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "wheelguard=false" >> "$GITHUB_OUTPUT"
           fi
 
   # The core against a real headless GNOME Shell, on GNOME 50 and 51. Only when the core, tools,
@@ -113,6 +119,19 @@ jobs:
         env:
           ELITE_EXPECT_GNOME: ${{ matrix.gnome }}  # stops at once if the image has another GNOME
         run: bash tests/smoke/core-e2e/run.sh
+
+  # Wheelguard's user service on Ubuntu's AppArmor rule (kernel.apparmor_restrict_unprivileged_userns=1),
+  # on the runner itself (a real systemd user manager, which a container has not): it must start
+  # with the drop-in Elite's Ubuntu package adds. Only when Wheelguard changed.
+  wheelguard-sandbox:
+    needs: checks
+    if: needs.checks.outputs.wheelguard == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: The service starts under Ubuntu's AppArmor rule
+        run: sh tests/smoke/wheelguard-sandbox/run.sh
 
   # The control app (app/): its tests and lint, then the app itself started on each Qt it supports
   # (6.10, the floor, and the two newer releases): every page opened with no Qt or QML warning,

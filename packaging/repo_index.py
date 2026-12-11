@@ -6,6 +6,9 @@ the same: tests/test_publishing.py checks that they are.
 
   repo_index.py deb-info FILE.deb        prints "name version"
   repo_index.py pkg-info FILE.pkg.tar.xz prints "name version"
+  repo_index.py deb-meta FILE.deb        prints "name version architecture gnome-major"
+                                         (the major from its gnome-shell (>= NN~) dependency)
+  repo_index.py pkg-meta FILE.pkg.tar.xz prints "name version architecture"
   repo_index.py apt DIR                  writes DIR/Packages, Packages.gz and Release
   repo_index.py arch DIR NAME            writes DIR/NAME.db (and NAME.db.tar.gz); every
                                          package needs its detached .sig next to it already
@@ -23,6 +26,8 @@ import time
 
 NAME = re.compile(r"[a-z0-9][a-z0-9.+_-]*")
 VERSION = re.compile(r"[0-9A-Za-z.:~+_-]+")
+ARCH = re.compile(r"[a-z0-9_]+")
+SHELL_DEP = re.compile(r"(?:^|,)\s*gnome-shell\s*\(>=\s*([0-9]+)~?\)")
 MAX = 64 << 20
 
 
@@ -102,14 +107,37 @@ def pkg_info(path):
     return _checked(i.get("pkgname", [""])[0], i.get("pkgver", [""])[0])
 
 
+def deb_meta(path):
+    """Name, version, architecture and the GNOME major it was built for."""
+    _, f = deb_control(path)
+    name, version = _checked(f.get("Package", ""), f.get("Version", ""))
+    arch = f.get("Architecture", "")
+    m = SHELL_DEP.search(f.get("Depends", ""))
+    if not ARCH.fullmatch(arch) or not m:
+        raise SystemExit(f"{path}: no architecture or gnome-shell dependency")
+    return name, version, arch, m.group(1)
+
+
+def pkg_meta(path):
+    i = pkginfo(path)
+    name, version = _checked(i.get("pkgname", [""])[0], i.get("pkgver", [""])[0])
+    arch = i.get("arch", [""])[0]
+    if not ARCH.fullmatch(arch):
+        raise SystemExit(f"{path}: bad architecture {arch!r}")
+    return name, version, arch
+
+
 def apt_index(d):
     debs = sorted(n for n in os.listdir(d) if n.endswith(".deb"))
     if not debs:
         raise SystemExit("no .deb files")
-    stanzas = []
+    stanzas, archs = [], set()
     for n in debs:
         p = os.path.join(d, n)
-        text, _ = deb_control(p)
+        text, f = deb_control(p)
+        if not ARCH.fullmatch(f.get("Architecture", "")):
+            raise SystemExit(f"{n}: bad architecture")
+        archs.add(f["Architecture"])
         blob = _read(p)
         stanzas.append(text + f"Filename: ./{n}\nSize: {len(blob)}\n"
                        f"MD5sum: {hashlib.md5(blob).hexdigest()}\n"
@@ -120,7 +148,7 @@ def apt_index(d):
         with open(os.path.join(d, name), "wb") as f:
             f.write(data)
     date = time.strftime("%a, %d %b %Y %H:%M:%S UTC", time.gmtime(int(os.environ.get("SOURCE_DATE_EPOCH", time.time()))))
-    rel = ["Origin: Elite", "Label: Elite", "Architectures: all", f"Date: {date}",
+    rel = ["Origin: Elite", "Label: Elite", f"Architectures: {' '.join(sorted(archs))}", f"Date: {date}",
            "Acquire-By-Hash: no", "SHA256:"]
     rel += [f" {hashlib.sha256(v).hexdigest()} {len(v)} {k}" for k, v in files.items()]
     with open(os.path.join(d, "Release"), "w") as f:
@@ -190,6 +218,10 @@ def main(argv):
         print(*deb_info(argv[1]))
     elif len(argv) >= 2 and argv[0] == "pkg-info":
         print(*pkg_info(argv[1]))
+    elif len(argv) >= 2 and argv[0] == "deb-meta":
+        print(*deb_meta(argv[1]))
+    elif len(argv) >= 2 and argv[0] == "pkg-meta":
+        print(*pkg_meta(argv[1]))
     elif len(argv) >= 2 and argv[0] == "apt":
         apt_index(argv[1])
     elif len(argv) >= 3 and argv[0] == "arch":
