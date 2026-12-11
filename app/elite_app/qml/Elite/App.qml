@@ -352,7 +352,7 @@ Item {
                 property bool done: false
                 property var todo: []
                 function go() {
-                    if (done || Store.preparePages()) return
+                    if (done || pages.closing || Store.preparePages()) return
                     done = true
                     todo = ["fedora-glass", "dash-to-panel", "trayicons", "wheelguard"]
                            .filter(function(m) { return !!Store.module(m) })
@@ -388,6 +388,15 @@ Item {
                 property var making: ({})
                 property var queue: []
                 property bool reader: false        // a screen reader (or another assistive tool) is on
+                // The app is quitting: nothing new is started. The page still being made is finished
+                // after the event loop ends (application.finish_incubation); without this, finishing it
+                // started the next page in the queue, and so on, until the time ran out with one left
+                // half made, and Qt warned at engine destruction.
+                property bool closing: false
+                Connections {
+                    target: Qt.application
+                    function onAboutToQuit() { pages.closing = true; pages.queue = [] }
+                }
                 readonly property string want: app.pageKey
                 onWantChanged: show(want)
                 Component.onCompleted: show(want)
@@ -412,7 +421,7 @@ Item {
                     app.pagesMade = Object.keys(made).length
                 }
                 function make(k, now, queued) {
-                    if (made[k] || making[k]) return
+                    if (closing || made[k] || making[k]) return
                     reader = Store.preparePages()
                     var s = spec(k)
                     var props = Object.assign({ visible: false, width: pages.width, height: pages.height }, s[1])
@@ -429,7 +438,7 @@ Item {
                             adopt(k, inc.object)
                             if (norm(want) === k) show(want)
                         }
-                        if (queued) { if (reader) pace.restart(); else next() }
+                        if (queued && !closing) { if (reader) pace.restart(); else next() }
                     }
                     if (inc.status !== Component.Loading) done()
                     else inc.onStatusChanged = function() { done() }
