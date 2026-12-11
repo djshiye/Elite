@@ -43,7 +43,7 @@ def _options(argv: list[str]) -> dict[str, str]:
     return dict(a[2:].split("=", 1) for a in argv[1:] if a.startswith("--") and "=" in a)
 
 
-def _gio_application(app_id: str):
+def _gio_application(app_id: str, service: bool = False):
     import gi
     gi.require_version("Gio", "2.0")
     from gi.repository import Gio, GLib
@@ -53,7 +53,10 @@ def _gio_application(app_id: str):
         that reach this object (a second launch, a notification, gapplication) arrive while Qt runs."""
 
         def __init__(self):
-            super().__init__(application_id=app_id, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+            flags = Gio.ApplicationFlags.DEFAULT_FLAGS
+            if service:   # started by D-Bus (a notification's action, GNOME launching the app)
+                flags |= Gio.ApplicationFlags.IS_SERVICE
+            super().__init__(application_id=app_id, flags=flags)
             GLib.set_application_name("Elite")
             self.token = ""
             self.on_activate = None          # set once the window exists
@@ -109,10 +112,16 @@ def main(argv=None) -> int:
     from PySide6.QtGui import QGuiApplication
     qt_app = QGuiApplication(argv[:1])    # Qt reads no options of its own from the command line
     # A demo has a bus name of its own: it never hands over to, or stands in for, the real app.
-    gapp = _gio_application(APP_ID + ".Demo" if demo else APP_ID)
+    # D-Bus starts the app with --gapplication-service; the call that started it (Activate, or a
+    # notification's show-page) arrives once Qt's loop runs.
+    service = "--gapplication-service" in argv[1:]
+    gapp = _gio_application(APP_ID + ".Demo" if demo else APP_ID, service)
     try:
         gapp.register(None)
     except Exception as err:  # noqa: BLE001 - no session bus (a test, a broken session): run on our own
+        if service:
+            log.error("D-Bus started Elite, but it could not take its name on the bus: %s", err)
+            return 1
         log.warning("running without single-instance support: %s", err)
         gapp = None
     if gapp is not None and gapp.get_is_remote():
@@ -189,7 +198,7 @@ def start(argv, opts, gapp=None) -> Running | None:
     """Build the app and show its window; None when the window could not be made. The caller runs
     Qt's event loop. Test drivers and the screenshot tool call this too."""
     import shiboken6
-    from PySide6.QtCore import QSizeF, QTimer, QUrl
+    from PySide6.QtCore import Q_ARG, QMetaObject, QSizeF, QTimer, QUrl
     from PySide6.QtGui import QGuiApplication, QIcon
     from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
     from PySide6.QtQuick import QQuickWindow
@@ -255,9 +264,8 @@ def start(argv, opts, gapp=None) -> Running | None:
 
     def show_page(p):
         if isinstance(p, str) and PAGE_NAME.match(p):
-            QTimer.singleShot(0, lambda: card.setProperty("page", p))
-    if PAGE_NAME.match(opts.get("page", "")):
-        card.setProperty("page", opts["page"])
+            QTimer.singleShot(0, lambda: QMetaObject.invokeMethod(card, "openPage", Q_ARG("QVariant", p)))
+    show_page(opts.get("page", ""))
 
     shell_ = WindowShell(win, card)
     shell_.start()
@@ -311,7 +319,7 @@ def _test_hooks(opts, win, card, shell):
         rec["event"] = event
         rec["app"] = {k: card.property(k) for k in ("dark", "accentName", "buttonLayout", "textScale", "reduceMotion",
                                                      "highContrast", "fedoraGlass", "glass", "fontFamily", "page",
-                                                     "shownPage", "pagesMade", "radius")}
+                                                     "shownPage", "pagesMade", "radius", "overlay")}
         with open(state_file, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, default=str) + "\n")
 

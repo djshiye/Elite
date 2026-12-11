@@ -9,4 +9,4 @@ Terminal=false
 Categories=GNOME;Qt;Settings;DesktopSettings;
 Keywords=extensions;panel;glass;tray;clipboard;mouse;settings;
 StartupNotify=true
-DBusActivatable=false
+DBusActivatable=true

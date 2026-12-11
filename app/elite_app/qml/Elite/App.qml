@@ -98,6 +98,18 @@ Item {
         if (compact) sidebarOpen = false
     }
 
+    // A page asked for from outside the window: a launch with --page, a click on one of Elite's
+    // notifications, gapplication. "takeover" is the overview with the takeover sheet open.
+    function openPage(target) {
+        if (target === "takeover") {
+            go("overview")
+            overlay = ""
+            overlay = "takeover"
+        } else if (target !== "") {
+            go(target)
+        }
+    }
+
     // Frame strips: start one interaction the way a person would.
     function demo(action) {
         var i = action.indexOf(":"), verb = action.substring(0, i), arg = action.substring(i + 1)

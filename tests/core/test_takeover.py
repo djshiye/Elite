@@ -196,6 +196,24 @@ class Takeover(unittest.TestCase):
         self.assertTrue(takeover.notify(self.reg, send=send))
         self.assertEqual(sent[-1][0], "Elite took over 2 extensions you already had")
 
+    def test_a_notification_opens_its_page_in_the_app(self):
+        from gi.repository import Gio
+
+        calls = []
+
+        class Bus:
+            def call_sync(self, name, path, iface, method, params, *rest):
+                calls.append((name, method, params.unpack()))
+
+        with mock.patch.object(Gio, "bus_get_sync", return_value=Bus()):
+            self.assertTrue(takeover._send_notification("Took over", "Details"))
+            self.assertTrue(takeover._send_notification("Glass", "Turn it on", "login-glass"))
+        (name, method, (app_id, note_id, note)), second = calls[0], calls[1]
+        self.assertEqual((name, method, note_id), ("org.gtk.Notifications", "AddNotification", "takeover"))
+        self.assertEqual(app_id, "io.github.djshiye.Elite")
+        self.assertEqual((note["default-action"], note["default-action-target"]), ("app.show-page", "takeover"))
+        self.assertEqual(second[2][2]["default-action-target"], "overview")
+
     def test_the_login_notification_waits_when_it_cant_show(self):
         install_extension(self.root, PANEL, "1.5", user=True)
         takeover.take_over(self.reg)

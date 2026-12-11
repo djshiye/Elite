@@ -65,14 +65,18 @@ def _noise(stderr: str) -> list[str]:
 
 
 def test_every_page_shows_without_a_warning(schemas, tmp_path):
-    out = subprocess.run(["dbus-run-session", "--", sys.executable, "-I", str(CHILD)], env=_env(schemas, tmp_path),
+    # The app's own output only: services the bus starts for it (accessibility, portals) print to
+    # the bus's output, which isn't the app's to answer for.
+    log = tmp_path / "app.log"
+    out = subprocess.run(["dbus-run-session", "--", "sh", "-c", 'exec "$0" -I "$1" 2>"$2"',
+                          sys.executable, str(CHILD), str(log)], env=_env(schemas, tmp_path),
                          capture_output=True, text=True, timeout=180)
     line = next((ln for ln in out.stdout.splitlines() if ln.startswith("RESULT ")), None)
-    assert line, f"no result (rc {out.returncode})\n{out.stderr[-3000:]}"
+    assert line, f"no result (rc {out.returncode})\n{log.read_text() if log.exists() else ''}\n{out.stderr[-3000:]}"
     res = json.loads(line[7:])
     assert res["started"], res["messages"]
     assert res["messages"] == [], "\n".join(res["messages"])
-    assert _noise(out.stderr) == []
+    assert _noise(log.read_text()) == []
     assert len(res["modules"]) == 9
     shown = {tuple(s["step"]): s["shown"] for s in res["seen"]}
     for mid in res["modules"]:
@@ -107,6 +111,49 @@ echo "first $?"
     recs = [json.loads(ln) for ln in state.read_text().splitlines()]
     pages = [r["app"]["page"] for r in recs]
     assert pages[0] == "overview" and "updates" in pages   # one process showed both pages
+
+
+SESSION_CONF = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <include>/usr/share/dbus-1/session.conf</include>
+  <servicedir>{services}</servicedir>
+</busconfig>
+"""
+
+
+@pytest.mark.skipif(not Path("/usr/share/dbus-1/session.conf").is_file() or shutil.which("gdbus") is None,
+                    reason="needs the system's D-Bus session config and gdbus")
+def test_a_notification_click_starts_the_app_on_its_page(schemas, tmp_path):
+    """What GNOME Shell does when Elite isn't running and its notification is clicked: call the
+    app's show-page action on the bus, which starts the app through its D-Bus service file."""
+    state = tmp_path / "state.jsonl"
+    services = tmp_path / "services"
+    services.mkdir()
+    (services / "io.github.djshiye.Elite.Demo.service").write_text(
+        "[D-BUS Service]\nName=io.github.djshiye.Elite.Demo\n"
+        f"Exec={sys.executable} -I {APP / 'elite-app'} --gapplication-service --quit-after=15000 --state={state}\n")
+    conf = tmp_path / "session.conf"
+    conf.write_text(SESSION_CONF.format(services=services))
+    call = ("gdbus call --session --dest io.github.djshiye.Elite.Demo --object-path /io/github/djshiye/Elite/Demo "
+            "--method org.freedesktop.Application.ActivateAction")
+    script = f"""
+set -u
+{call} show-page "[<'takeover'>]" "{{}}" >/dev/null || exit 3
+for i in $(seq 1 100); do grep -q '"overlay": "takeover"' "{state}" 2>/dev/null && break; sleep 0.1; done
+{call} quit "[]" "{{}}" >/dev/null || exit 4
+for i in $(seq 1 100); do
+    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.NameHasOwner io.github.djshiye.Elite.Demo | grep -q true || exit 0
+    sleep 0.1
+done
+exit 5
+"""
+    out = subprocess.run(["dbus-run-session", f"--config-file={conf}", "--", "bash", "-c", script],
+                         env=_env(schemas, tmp_path), capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, f"rc {out.returncode}\n{out.stdout}\n{out.stderr[-3000:]}"
+    recs = [json.loads(ln) for ln in state.read_text().splitlines()]
+    assert any(r["app"]["overlay"] == "takeover" and r["app"]["page"] == "overview" for r in recs)
 
 
 def test_launcher_runs_python_isolated():

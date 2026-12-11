@@ -40,6 +40,15 @@ def install(destdir: Path, prefix: str = "/usr") -> list[Path]:
     out.write_text(launcher, encoding="utf-8")
     out.chmod(0o755)
     done.append(out)
+    # D-Bus starts the app on demand (a click on a notification, GNOME launching it): the service
+    # file names the launcher at this prefix.
+    service = (HERE / "data/io.github.djshiye.Elite.service").read_text(encoding="utf-8")
+    service = service.replace("Exec=/usr/bin/elite-app", f"Exec={prefix.rstrip('/')}/bin/elite-app")
+    out = root / "share/dbus-1/services/io.github.djshiye.Elite.service"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(service, encoding="utf-8")
+    out.chmod(0o644)
+    done.append(out)
     for src, dest in (
         ("data/io.github.djshiye.Elite.desktop", "share/applications/io.github.djshiye.Elite.desktop"),
         ("data/io.github.djshiye.Elite.metainfo.xml", "share/metainfo/io.github.djshiye.Elite.metainfo.xml"),

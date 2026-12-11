@@ -63,12 +63,13 @@ run() {
         sleep 0.1
     done
     # Settings stay in memory: the probe changes nothing. Qt Quick draws in software, as a headless
-    # weston has no GPU buffers to offer.
+    # weston has no GPU buffers to offer. Only the app's own output is judged: services the bus
+    # starts for it (accessibility, portals) print to the bus's output, shown here as is.
     rc=0
     env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=elite-probe QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software \
         GSETTINGS_BACKEND=memory HOME="$runtime" \
-        dbus-run-session -- /usr/bin/elite-app --quit-after=5000 --state="$runtime/state.jsonl" \
-        >"$runtime/app.out" 2>"$runtime/app.log" || rc=$?
+        dbus-run-session -- sh -c 'exec /usr/bin/elite-app --quit-after=5000 --state="$1/state.jsonl" >"$1/app.out" 2>"$1/app.log"' \
+        probe "$runtime" || rc=$?
     kill "$weston_pid" 2>/dev/null || true
     /usr/bin/python3 -I - "$rc" "$runtime/state.jsonl" "$runtime/app.log" <<'EOF'
 import json

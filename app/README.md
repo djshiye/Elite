@@ -70,6 +70,7 @@ readers found. `ELITE_UI=gtk` still starts the previous GTK app until the Qt app
 | `elite_app/` | `/usr/share/elite/app/elite_app/` |
 | `elite-app` | `/usr/bin/elite-app` |
 | `data/io.github.djshiye.Elite.desktop` | `/usr/share/applications/` |
+| `data/io.github.djshiye.Elite.service` (D-Bus activation, `Exec` set to the prefix) | `/usr/share/dbus-1/services/` |
 | `data/io.github.djshiye.Elite.metainfo.xml` | `/usr/share/metainfo/` |
 | `elite_app/qml/assets/io.github.djshiye.Elite.svg` | `/usr/share/icons/hicolor/scalable/apps/` |
 
