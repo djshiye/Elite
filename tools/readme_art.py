@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Make the README's pictures in docs/media from the Qt app's own screenshots.
 
-    python3 -I tools/readme_art.py SHOTS ICONS OUT
+    python3 -I tools/readme_art.py SHOTS ICONS OUT [NARROW]
 
 SHOTS  folder with dark/ and light/ shots from app/tools/screenshot.py --up-to-date
        (ELITE_MODULES_DIR=modules ELITE_DEMO_STATES="extension-list=on", so versions are the pinned ones)
 ICONS  folder with elite.png (the app icon at 512 px) and <module id>.png (each module's tile at 256 px)
 OUT    docs/media
+NARROW optional: dark/ and light/ shots of fedora-glass, dash-to-panel, search and updates taken the
+       same way with --size=680x980 (the app's narrow layout), for the phone versions of the page shots
 
 Needs Pillow, numpy and the Inter font (fonts-inter). Pictures are stripped of metadata.
 """
@@ -155,6 +157,21 @@ def pane(src: Path, page: str) -> Image.Image:
     return out
 
 
+# Phone page shots from the narrow window (2x px, top and bottom in the screenshot), on row edges.
+# Dash to Panel shows its Panel settings: its taskbar preview is meant for wide windows.
+PHONE_CROP = {"fedora-glass": (40, 1125), "dash-to-panel": (965, 1595), "search": (40, 1312), "updates": (40, 1795)}
+
+
+def phone_pane(src: Path, page: str) -> Image.Image:
+    top, bottom = PHONE_CROP[page]
+    card = rounded(Image.open(src).convert("RGBA").crop((40, top, 1320, bottom)), 28)
+    m = 36
+    out = Image.new("RGBA", (card.width + 2 * m, card.height + 2 * m), (0, 0, 0, 0))
+    out.alpha_composite(shadow(out.size, (m, m + 8, m + card.width, m + card.height + 4), 28, 14, 70))
+    out.alpha_composite(card, (m, m))
+    return out
+
+
 def save(im: Image.Image, path: Path) -> None:
     # No metadata: Pillow writes none unless asked.
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -167,6 +184,7 @@ def save(im: Image.Image, path: Path) -> None:
 
 def main() -> int:
     shots, icons, out = (Path(a) for a in sys.argv[1:4])
+    narrow = Path(sys.argv[4]) if len(sys.argv) > 4 else None
     for name in ("dark", "light"):
         save(banner(name, shots, icons), out / f"hero-{name}.webp")
         save(phone_banner(name, shots, icons), out / f"hero-phone-{name}.webp")
@@ -174,6 +192,9 @@ def main() -> int:
     for page in pages:
         save(pane(shots / "dark" / f"{page}.png", page), out / f"{page}-dark.png")
         save(pane(shots / "light" / f"{page}-light.png", page), out / f"{page}-light.png")
+        if narrow:
+            save(phone_pane(narrow / "dark" / f"{page}.png", page), out / f"{page}-phone-dark.png")
+            save(phone_pane(narrow / "light" / f"{page}-light.png", page), out / f"{page}-phone-light.png")
     for icon in sorted(icons.glob("*.png")):
         if icon.stem != "elite":
             save(Image.open(icon).convert("RGBA").resize((96, 96), Image.LANCZOS), out / "icons" / icon.name)

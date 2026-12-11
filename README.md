@@ -54,6 +54,8 @@ Each module gets its own page with a live preview, its settings in everyday lang
 way back to Elite's defaults. The full settings window is one click away.
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/fedora-glass-phone-dark.png">
+  <source media="(max-width: 600px)" srcset="docs/media/fedora-glass-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/fedora-glass-dark.png">
   <img src="docs/media/fedora-glass-light.png" width="100%" alt="The Fedora Glass page: a preview of the glass panel and quick settings, then the Style and Frost settings.">
 </picture>
@@ -63,8 +65,10 @@ way back to Elite's defaults. The full settings window is one click away.
 Previews redraw as you change things, at real size, like this Dash to Panel taskbar.
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/dash-to-panel-phone-dark.png">
+  <source media="(max-width: 600px)" srcset="docs/media/dash-to-panel-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/dash-to-panel-dark.png">
-  <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar, then Position, Size and Panel on every screen.">
+  <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar and the panel's Position and Size settings.">
 </picture>
 
 ### Search all nine at once
@@ -72,6 +76,8 @@ Previews redraw as you change things, at real size, like this Dash to Panel task
 Type a word and find the setting, whichever extension it lives in.
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/search-phone-dark.png">
+  <source media="(max-width: 600px)" srcset="docs/media/search-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/search-dark.png">
   <img src="docs/media/search-light.png" width="100%" alt="Searching for panel: results from Fedora Glass and Just Perfection, each with its switch or control right there.">
 </picture>
@@ -81,6 +87,8 @@ Type a word and find the setting, whichever extension it lives in.
 The nine modules ship as one tested set and update with the rest of your system.
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/updates-phone-dark.png">
+  <source media="(max-width: 600px)" srcset="docs/media/updates-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/updates-dark.png">
   <img src="docs/media/updates-light.png" width="100%" alt="The Updates page: Elite 0.1.0 is up to date, with the version of each module it includes.">
 </picture>
