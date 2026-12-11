@@ -65,12 +65,13 @@ pid="$(systemctl --user show -p MainPID --value wheelguard.service)"
 grep -E '^(NoNewPrivs|Seccomp):' "/proc/$pid/status"
 [ "$(sed -n 's/^NoNewPrivs:[[:space:]]*//p' "/proc/$pid/status")" = 1 ] || { echo "FAIL: NoNewPrivileges is off"; exit 1; }
 [ "$(sed -n 's/^Seccomp:[[:space:]]*//p' "/proc/$pid/status")" = 2 ] || { echo "FAIL: no system-call filter"; exit 1; }
-# The mount sandbox (read-only system and home, private /tmp) is on: its own mount namespace,
-# with /usr read-only and no network but loopback.
-[ "$(readlink "/proc/$pid/ns/mnt")" != "$(readlink /proc/self/ns/mnt)" ] || { echo "FAIL: no private mounts"; exit 1; }
-[ "$(readlink "/proc/$pid/ns/net")" != "$(readlink /proc/self/ns/net)" ] || { echo "FAIL: not off the network"; exit 1; }
-awk '$5 == "/usr" { print "/usr is mounted", ($6 ~ /(^|,)ro(,|$)/ ? "read-only" : "read-write") }' "/proc/$pid/mountinfo" \
-    | tee "$work/usr" | grep -q read-only || { echo "FAIL: /usr is writable"; exit 1; }
+# What else of the sandbox Ubuntu lets the user manager apply (reported, not required: under
+# this AppArmor rule the user manager may get no namespaces for the unit at all).
+for ns in user mnt net uts; do
+    if [ "$(readlink "/proc/$pid/ns/$ns")" != "$(readlink "/proc/$$/ns/$ns")" ]; then on=own; else on="shared with the session"; fi
+    echo "namespace $ns: $on"
+done
+awk '$5 == "/usr" { print "/usr is mounted", ($6 ~ /(^|,)ro(,|$)/ ? "read-only" : "read-write"), "for the service" }' "/proc/$pid/mountinfo"
 journalctl --user -u wheelguard.service --no-pager | tail -n 5
 
 # Which of the options the drop-in turns off would break the service on their own.
