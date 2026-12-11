@@ -1,0 +1,38 @@
+Fit a restored window inside the current monitor's work area.
+
+Deja Window restores the saved width and height as they were. After the screen
+gets smaller, or the display scale goes up, the saved size can be larger than
+the work area (seen: 1300x780 restored into a 1280x752 work area at 150%), so
+the window comes back partly under the panel or off screen. This shrinks the
+size to the work area and then keeps the whole frame inside it.
+
+Elite carries this change while it is not upstream; it is meant to be sent to
+https://github.com/ihpled/deja-window. License: GPL-3.0, as Deja Window.
+
+--- a/src/extension.js
++++ b/src/extension.js
+@@ -850,6 +850,12 @@
+             const workArea = workspace.get_work_area_for_monitor(monitorIndex);
+             if (!workArea) return GLib.SOURCE_REMOVE;
+ 
++            // A size saved on a bigger screen, or before the scale went up, can be larger than
++            // this monitor's work area now: shrink it to fit, so the window never comes back
++            // wider or taller than the space between the panels.
++            targetW = Math.min(targetW, workArea.width);
++            targetH = Math.min(targetH, workArea.height);
++
+             // Default to centered position as fallback
+             targetX = workArea.x + (workArea.width - targetW) / 2;
+             targetY = workArea.y + (workArea.height - targetH) / 2;
+@@ -871,6 +877,11 @@
+                 if (targetY > workArea.y + workArea.height - 50) targetY = workArea.y + workArea.height - 50;
+             }
+ 
++            // Keep the whole frame inside the work area: a saved position near the edge, or the
++            // overlap offset above, must not push part of the window off screen or under a panel.
++            targetX = Math.round(Math.max(workArea.x, Math.min(targetX, workArea.x + workArea.width - targetW)));
++            targetY = Math.round(Math.max(workArea.y, Math.min(targetY, workArea.y + workArea.height - targetH)));
++
+             debug(`[DejaWindow] Applying State for ${identity}: ${targetW}x${targetH} @ ${targetX},${targetY}`);
+ 
+             const isMaximized = window.maximized_horizontally || window.maximized_vertically;

@@ -16,6 +16,16 @@ echo "extensions installed: $n"
 if command -v rpm >/dev/null 2>&1 && rpm -q elite >/dev/null 2>&1; then files="$(rpm -ql elite)"
 elif command -v dpkg >/dev/null 2>&1 && dpkg -s elite >/dev/null 2>&1; then files="$(dpkg -L elite)"
 else files="$(pacman -Qlq elite)"; fi
+# Where updates come from: the signed repository and the key it is checked against.
+if command -v rpm >/dev/null 2>&1 && rpm -q elite >/dev/null 2>&1; then
+    grep -qx 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite' /etc/yum.repos.d/elite.repo
+    test -s /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
+elif command -v dpkg >/dev/null 2>&1 && dpkg -s elite >/dev/null 2>&1; then
+    grep -qx 'Signed-By: /usr/share/keyrings/elite.asc' /etc/apt/sources.list.d/elite.sources
+    test -f /etc/apt/preferences.d/elite.pref
+    test -s /usr/share/keyrings/elite.asc
+fi
+echo "ok: the signed update source is in place"
 # Every typelib Elite's own extensions import (gi://Name) must be present: Spawn needs GMenu.
 # Only Elite's extensions: the system's own ones may import optional typelibs.
 has_typelib() {
@@ -43,7 +53,9 @@ check() {   # schema key expected
     [ "$got" = "$3" ] || { echo "$1 $2: expected $3, got $got" >&2; exit 1; }
     echo "ok: $1 $2 = $got"
 }
-check org.gnome.shell.extensions.dash-to-panel panel-sizes "'{\"SAM-H1AK500000\":44,\"DP-2\":44,\"DP-1\":44}'"
+check org.gnome.shell.extensions.dash-to-panel panel-sizes "'{\"0\":44,\"1\":44,\"2\":44,\"3\":44,\"4\":44,\"5\":44}'"
+check org.gnome.shell.extensions.dash-to-panel panel-size 44
+check org.gnome.shell.extensions.dash-to-panel panel-position "'BOTTOM'"
 check org.gnome.shell.extensions.spawn pinned-apps-display "'List'"
 check org.gnome.shell.extensions.trayicons icon-size 18
 check org.gnome.shell.extensions.just-perfection support-notifier-type 0

@@ -4,7 +4,7 @@ Dino's GNOME desktop in one package: **Fedora Glass, Dash to Panel, Just Perfect
 Clipperino, Wheelguard, Extension List, Deja Window and Tray Icons**, plus the Elite app to turn
 each one on or off, change its settings and keep it up to date.
 
-Works on Fedora 45 (and 44), Ubuntu and Arch with GNOME 50 or newer.
+Works on Fedora 45, Ubuntu and Arch with GNOME 50 or newer.
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/djshiye/Elite/main/install.sh

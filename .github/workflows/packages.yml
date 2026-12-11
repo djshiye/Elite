@@ -8,8 +8,9 @@
 # on the system's own Qt (packaging/ci-app-probe.sh). Last, the installed app runs inside a real,
 # headless GNOME Shell (tests/smoke/app-gnome): the window as GNOME sees it, tiling, the window buttons,
 # page changes and their frame times, memory, 200%, the look following GNOME live, one window per
-# desktop. Fedora's target is its newest release, 45 (GNOME 51); 44 (GNOME 50) is built, tested and
-# shipped beside it. Ubuntu also builds and tests on 26.10 (GNOME 51); that package is not kept.
+# desktop. Fedora's target is its newest release, 45 (GNOME 51): the signed repository's one Fedora
+# package. 44 (GNOME 50) is built and tested too, not kept. Ubuntu also builds and tests on 26.10
+# (GNOME 51); that package is not kept.
 # Called by CI and by Release.
 name: Packages
 
@@ -34,9 +35,9 @@ jobs:
           - release: "45"   # GNOME 51: Elite's target Fedora, the newest release
             image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c  # pinned; bump on purpose
             keep: true
-          - release: "44"   # GNOME 50: still shipped while Fedora supports it
+          - release: "44"   # GNOME 50: built and tested only (install it with --from-source)
             image: fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e  # pinned; bump on purpose
-            keep: true
+            keep: false
     name: fedora ${{ matrix.release }}
     container: ${{ matrix.image }}
     steps:
@@ -89,7 +90,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: matrix.keep
         with:
-          name: fedora-${{ matrix.release }}
+          name: fedora
           path: out/*.rpm
           if-no-files-found: error
 
@@ -174,11 +175,11 @@ jobs:
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
           su builder -c "git config --global --add safe.directory '$GITHUB_WORKSPACE' && cd '$GITHUB_WORKSPACE' && sh packaging/arch/build-pkg.sh out"
-          bsdtar -tf out/*.pkg.tar.zst | grep -E 'gnome-shell/extensions/[^/]+/metadata.json$|90_elite|usr/bin/elite$'
+          bsdtar -tf out/*.pkg.tar.xz | grep -E 'gnome-shell/extensions/[^/]+/metadata.json$|90_elite|usr/bin/elite$'
       - name: Install and read the defaults back
         if: inputs.install_test
         run: |
-          pacman -U --noconfirm out/*.pkg.tar.zst
+          pacman -U --noconfirm out/*.pkg.tar.xz
           sh packaging/ci-probe.sh
       - name: The app's Qt pieces, then the app on Wayland
         if: inputs.install_test
@@ -210,5 +211,5 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: arch
-          path: out/*.pkg.tar.zst
+          path: out/*.pkg.tar.xz
           if-no-files-found: error

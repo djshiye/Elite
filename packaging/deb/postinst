@@ -1,7 +1,32 @@
 #!/bin/sh
 set -e
-# glib's dpkg trigger compiles the schemas and the override.
 if [ "$1" = configure ]; then
+    # The apt source that `apt upgrade` updates Elite from, and the pin that lets only elite
+    # through. They are not conffiles, so the rules are ours:
+    #  - a file with the same entries as ours (comments aside, such as the one made by hand
+    #    from the install steps) is kept up to date with ours;
+    #  - a file you changed (or turned off with "Enabled: no") is left as you made it;
+    #  - a missing file is only put back at the first install, or where an earlier
+    #    `apt remove` took it away: a file you deleted stays deleted.
+    removed_mark=/var/lib/elite/apt-entry-removed
+    entries() { sed -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' "$1"; }
+    for pair in sources.list.d/elite.sources preferences.d/elite.pref; do
+        f="/etc/apt/$pair"
+        new="/usr/share/elite/apt/${pair#*/}"
+        if [ -L "$f" ] || { [ -e "$f" ] && ! [ -f "$f" ]; }; then
+            :                                   # something unusual there: not ours to touch
+        elif [ -f "$f" ]; then
+            if [ "$(entries "$f")" = "$(entries "$new")" ] && ! cmp -s "$f" "$new"; then
+                install -m644 "$new" "$f"
+            fi
+        elif [ -z "${2:-}" ] || [ -e "$removed_mark" ]; then
+            install -Dm644 "$new" "$f"
+        fi
+    done
+    rm -f "$removed_mark"
+    rmdir /var/lib/elite 2>/dev/null || :
+
+    # glib's dpkg trigger compiles the schemas and the override.
     if [ -z "${2:-}" ]; then
         /usr/lib/elite/elite-hooks post-install || :
     else

@@ -98,3 +98,60 @@ def install_extension_tree(tree: Path, destdir: Path, prefix: str = "/usr") -> P
         for f in files:
             os.chmod(Path(root) / f, 0o644)
     return target
+
+
+def apply_patch(patch: Path, root: Path, strip: str = "") -> None:
+    """Apply a unified diff to the copied files under root, with no fuzz.
+
+    Every hunk's old lines must appear exactly once in the target file, so a patch that no longer
+    fits the vendored upstream fails the build instead of landing in the wrong place. Text before
+    the first `--- ` line is the patch's description. Only edits to existing files are supported.
+    `strip` drops a leading folder from the patch's paths (upstream's src/ when root is the built
+    extension).
+    """
+    lines = patch.read_text(encoding="utf-8").splitlines(keepends=True)
+    i = 0
+    while i < len(lines):
+        if not lines[i].startswith("--- "):
+            i += 1
+            continue
+        if i + 1 >= len(lines) or not lines[i + 1].startswith("+++ "):
+            raise SystemExit(f"{patch.name}: malformed file header")
+        rel = lines[i + 1][4:].strip().split("\t")[0]
+        rel = rel[2:] if rel.startswith("b/") else rel
+        if strip:
+            if not rel.startswith(strip):
+                raise SystemExit(f"{patch.name}: {rel} is not under {strip}")
+            rel = rel[len(strip):]
+        target = (root / rel).resolve()
+        if root.resolve() not in target.parents:
+            raise SystemExit(f"{patch.name}: refuses a path outside the tree: {rel}")
+        text = target.read_text(encoding="utf-8")
+        i += 2
+        while i < len(lines) and lines[i].startswith("@@"):
+            i += 1
+            old, new = [], []
+            while i < len(lines) and lines[i][:1] in (" ", "-", "+", "\\", "\n"):
+                tag, body = lines[i][:1], lines[i][1:]
+                if tag == "\n":                       # an empty context line whose space was trimmed
+                    tag, body = " ", "\n"
+                if tag in (" ", "-"):
+                    old.append(body)
+                if tag in (" ", "+"):
+                    new.append(body)
+                i += 1
+            before, after = "".join(old), "".join(new)
+            if text.count(before) != 1:
+                raise SystemExit(f"{patch.name}: a hunk does not fit {rel} "
+                                 "(upstream changed; update the patch)")
+            text = text.replace(before, after)
+        target.write_text(text, encoding="utf-8")
+
+
+def apply_patches(module_dir: Path, root: Path, strip: str = "") -> list[str]:
+    """Apply modules/<id>/patches/*.patch in name order; returns the names applied."""
+    applied = []
+    for p in sorted((module_dir / "patches").glob("*.patch")):
+        apply_patch(p, root, strip)
+        applied.append(p.name)
+    return applied

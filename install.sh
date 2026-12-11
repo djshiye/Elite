@@ -1,16 +1,21 @@
 #!/bin/sh
 # Installs Elite on Fedora, Ubuntu or Arch with GNOME, using your system's own package manager.
 #
-#   sh install.sh                 download the newest release for this system and install it
+#   sh install.sh                 add Elite's signed repository and install Elite from it
 #   sh install.sh --from-source   build the package here from this checkout, then install it
 #   sh install.sh --remove        uninstall Elite
 #
-# It asks for your password once (sudo) to install the package. Run it as yourself, not as root:
-# at your next login Elite turns its extensions on for you.
+# It asks for your password (sudo) to install. Run it as yourself, not as root: at your next
+# login Elite turns its extensions on for you.
+#
+# Every Elite package and repository index is signed with Dino's own key (docs/SIGNING.md).
+# This script trusts that key only if its fingerprint is exactly the one below. After that,
+# your normal system update brings each new version.
 set -eu
 
 REPO="djshiye/Elite"
-API="https://api.github.com/repos/$REPO/releases/latest"
+SITE="https://djshiye.github.io/Elite"
+FPR="D49A308168257FDBF9D5AE14BD1AC1C6F56A7252"
 
 say()  { printf '\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\033[31mElite: %s\033[0m\n' "$*" >&2; exit 1; }
@@ -33,12 +38,6 @@ done
 command -v gnome-shell >/dev/null 2>&1 || fail "GNOME Shell is not installed. Elite needs a GNOME desktop."
 shell_major="$(gnome-shell --version | sed 's/[^0-9]*\([0-9]*\).*/\1/')"
 [ "${shell_major:-0}" -ge 50 ] || fail "Elite needs GNOME 50 or newer; this is GNOME $shell_major."
-
-case "$family" in
-    fedora) asset="elite-fedora-${VERSION_ID}.noarch.rpm" ;;
-    debian) asset="elite-ubuntu-${VERSION_ID}_all.deb" ;;
-    arch)   asset="elite-arch-any.pkg.tar.zst" ;;
-esac
 
 install_file() {
     case "$family" in
@@ -91,34 +90,63 @@ if [ "${1:-}" = --from-source ]; then
 fi
 [ -z "${1:-}" ] || fail "unknown option $1 (use --from-source or --remove)"
 
-# ---- download the release -------------------------------------------------------------------
-command -v curl >/dev/null 2>&1 || fail "curl is needed to download Elite."
-say "Looking up the newest Elite release…"
-curl -fsSL --proto '=https' --tlsv1.2 "$API" -o "$work/release.json" || fail "could not reach GitHub."
-url_of() {
-    python3 -I -c 'import json,sys
-r=json.load(open(sys.argv[1]))
-for a in r.get("assets",[]):
-    if a["name"]==sys.argv[2]: print(a["browser_download_url"])' "$work/release.json" "$1"
-}
-pkg_url="$(url_of "$asset")"
-sums_url="$(url_of SHA256SUMS)"
-[ -n "$pkg_url" ] || fail "no Elite package for ${PRETTY_NAME:-this system} in the newest release.
-Build it here instead:  git clone https://github.com/$REPO && sh Elite/install.sh --from-source"
-[ -n "$sums_url" ] || fail "the release has no SHA256SUMS; not installing an unchecked package."
-case "$pkg_url$sums_url" in *[!A-Za-z0-9:/._~%+-]*) fail "unexpected download address." ;; esac
-
-say "Downloading $asset…"
-curl -fsSL --proto '=https' --tlsv1.2 "$pkg_url" -o "$work/$asset"
-curl -fsSL --proto '=https' --tlsv1.2 "$sums_url" -o "$work/SHA256SUMS"
-(cd "$work" && grep -E "^[0-9a-f]{64}  $asset\$" SHA256SUMS | sha256sum -c --status) \
-    || fail "the download does not match its checksum; nothing was installed."
-# Stronger than a checksum: proof that GitHub Actions built it from this repository.
-if command -v gh >/dev/null 2>&1; then
-    gh attestation verify "$work/$asset" --repo "$REPO" >/dev/null 2>&1 \
-        || fail "GitHub cannot confirm this package was built from $REPO; nothing was installed."
+# ---- the signed repository ------------------------------------------------------------------
+# The signed repository's Fedora package is built for Fedora 45, Elite's target.
+if [ "$family" = fedora ] && [ "${VERSION_ID:-0}" -lt 45 ] 2>/dev/null; then
+    fail "Elite's ready-made package is for Fedora 45. On Fedora ${VERSION_ID}, build it here instead:
+  git clone https://github.com/$REPO && sh Elite/install.sh --from-source"
 fi
+fetch() {
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --proto '=https' --tlsv1.2 "$1" -o "$2"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q --https-only -O "$2" "$1"
+    else
+        fail "curl or wget is needed to download Elite."
+    fi
+}
+command -v gpg >/dev/null 2>&1 || fail "gpg is needed to check Elite's signing key (install the gnupg package)."
+say "Getting Elite's signing key…"
+key="$work/RPM-GPG-KEY-elite"
+fetch "$SITE/RPM-GPG-KEY-elite" "$key" \
+    || fail "could not download Elite's signing key from $SITE.
+If Elite has no published release yet, build it here instead:
+  git clone https://github.com/$REPO && sh Elite/install.sh --from-source"
+# Exactly one key in the file, and it must be Dino's.
+fprs="$(GNUPGHOME="$work" gpg --batch --with-colons --import-options show-only --import "$key" 2>/dev/null \
+        | awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }')"
+[ "$fprs" = "$FPR" ] || fail "the downloaded key is not Elite's signing key; nothing was installed."
+say "Key checked: $FPR"
 
-say "Installing…"
-install_file "$work/$asset"
+case "$family" in
+    fedora)
+        sudo install -Dm644 "$key" /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
+        sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
+        # A temporary repository for this install only. The package brings its own elite.repo.
+        setup=/etc/yum.repos.d/elite-setup.repo
+        trap 'sudo rm -f "$setup"; rm -rf "$work"' EXIT
+        printf '[elite-setup]\nname=Elite\nbaseurl=%s/rpms/\nincludepkgs=elite\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite\nmetadata_expire=1h\n' "$SITE" \
+            | sudo tee "$setup" >/dev/null
+        say "Installing Elite…"
+        sudo dnf install -y --refresh elite ;;
+    debian)
+        sudo install -Dm644 "$key" /usr/share/keyrings/elite.asc
+        # A temporary source for this install only. The package brings its own source and pin.
+        setup=/etc/apt/sources.list.d/elite-setup.sources
+        trap 'sudo rm -f "$setup"; rm -rf "$work"' EXIT
+        printf 'Types: deb\nURIs: %s/apt/\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n' "$SITE" \
+            | sudo tee "$setup" >/dev/null
+        say "Installing Elite…"
+        sudo apt-get update
+        sudo apt-get install -y elite ;;
+    arch)
+        sudo pacman-key --add "$key"
+        sudo pacman-key --lsign-key "$FPR"
+        if ! grep -q '^\[elite\]' /etc/pacman.conf; then
+            printf '\n[elite]\nSigLevel = Required DatabaseRequired\nServer = %s/arch\n' "$SITE" | sudo tee -a /etc/pacman.conf >/dev/null
+        fi
+        say "Installing Elite (pacman upgrades the rest of your system with it, as Arch requires)…"
+        sudo pacman -Syu --needed elite ;;
+esac
 say "Elite is installed. Log out and back in: your extensions and settings will be ready."
+say "Updates come with your normal system update."

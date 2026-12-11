@@ -1,0 +1,547 @@
+"""Elite's signed publishing: the signer (packaging/elite-sign) run against fake gh, gpg, rpm
+and curl, the apt and pacman indexes it builds, and the files and workflows around it.
+
+    python3 -I -m unittest discover -s tests -v
+
+The signer must sign only what the Release workflow built from a commit on main, carry older
+releases over only when they are already signed by Dino's key, publish a draft only after every
+check passed, and in auto mode keep publishing until the site has it.
+"""
+from __future__ import annotations
+
+import base64
+import gzip
+import hashlib
+import importlib.util
+import io
+import lzma
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PKG = ROOT / "packaging"
+SIGN = PKG / "elite-sign"
+FPR = "D49A308168257FDBF9D5AE14BD1AC1C6F56A7252"
+SHA = "a" * 40
+PY = sys.executable
+
+
+def _load_repo_index():
+    spec = importlib.util.spec_from_file_location("repo_index", PKG / "repo_index.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _tar(files: dict) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as t:
+        for name, data in files.items():
+            i = tarfile.TarInfo(name)
+            i.size = len(data)
+            t.addfile(i, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def _fake_deb(path: Path, version: str, name: str = "elite"):
+    control = f"Package: {name}\nVersion: {version}\nArchitecture: all\nDescription: x\n".encode()
+    members = [("debian-binary", b"2.0\n"), ("control.tar.xz", lzma.compress(_tar({"./control": control}))),
+               ("data.tar.xz", lzma.compress(_tar({})))]
+    out = b"!<arch>\n"
+    for n, data in members:
+        out += f"{n:<16}{0:<12}{0:<6}{0:<6}{'100644':<8}{len(data):<10}`\n".encode() + data
+        if len(data) & 1:
+            out += b"\n"
+    path.write_bytes(out)
+
+
+def _fake_pkg(path: Path, version: str):
+    info = (f"pkgname = elite\npkgbase = elite\npkgver = {version}\npkgdesc = x\n"
+            "arch = any\nsize = 10\ndepend = gnome-shell\ndepend = python\n").encode()
+    path.write_bytes(lzma.compress(_tar({".PKGINFO": info})))
+    (path.parent / (path.name + ".sig")).write_bytes(b"sig-" + version.encode())
+
+
+# ---- the repository indexes ----------------------------------------------------------------
+
+class RepoIndex(unittest.TestCase):
+    def setUp(self):
+        self.ri = _load_repo_index()
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def test_signer_carries_the_same_repo_index(self):
+        sign = SIGN.read_text()
+        m = re.search(r"REPO_INDEX_PY=\$\(cat <<'REPO_INDEX_EOF'\n(.*?)REPO_INDEX_EOF\n\)", sign, re.S)
+        self.assertTrue(m)
+        self.assertEqual(m.group(1), (PKG / "repo_index.py").read_text())
+
+    def test_apt_index(self):
+        _fake_deb(self.tmp / "elite_0.1.0-1_all.deb", "0.1.0-1")
+        _fake_deb(self.tmp / "elite_0.2.0-1_all.deb", "0.2.0-1")
+        self.assertEqual(self.ri.deb_info(str(self.tmp / "elite_0.2.0-1_all.deb")), ("elite", "0.2.0-1"))
+        self.ri.apt_index(str(self.tmp))
+        packages = (self.tmp / "Packages").read_bytes()
+        self.assertEqual(gzip.decompress((self.tmp / "Packages.gz").read_bytes()), packages)
+        self.assertEqual(packages.count(b"Package: elite"), 2)
+        self.assertIn(b"Filename: ./elite_0.2.0-1_all.deb", packages)
+        release = (self.tmp / "Release").read_text()
+        self.assertIn(f" {hashlib.sha256(packages).hexdigest()} {len(packages)} Packages\n", release)
+        # The apt pin names the repository by this Origin.
+        self.assertIn("Origin: Elite\n", release)
+        self.assertIn("Pin: release o=Elite", (PKG / "deb/elite.pref").read_text())
+
+    def test_arch_db_has_only_the_newest_with_its_signature(self):
+        for v in ("0.1.0-1", "0.9.0-1", "0.10.0-1"):
+            _fake_pkg(self.tmp / f"elite-{v}-any.pkg.tar.xz", v)
+        self.ri.arch_db(str(self.tmp), "elite")
+        with tarfile.open(self.tmp / "elite.db") as t:
+            names = t.getnames()
+            desc = t.extractfile("elite-0.10.0-1/desc").read().decode()
+        self.assertEqual(names, ["elite-0.10.0-1", "elite-0.10.0-1/desc"])
+        self.assertIn("%FILENAME%\nelite-0.10.0-1-any.pkg.tar.xz\n", desc)
+        self.assertIn(f"%PGPSIG%\n{base64.b64encode(b'sig-0.10.0-1').decode()}\n", desc)
+        self.assertIn("%DEPENDS%\ngnome-shell\npython\n", desc)
+
+    def test_bad_names_are_refused(self):
+        _fake_deb(self.tmp / "x.deb", "1.0; rm -rf /")
+        with self.assertRaises(SystemExit):
+            self.ri.deb_info(str(self.tmp / "x.deb"))
+
+
+# ---- the signer, against fake tools -------------------------------------------------------
+
+FAKES = {
+    "gh": r'''
+import os, shutil, sys
+F = os.environ["FAKE"]; a = sys.argv[1:]
+open(f"{F}/gh.log", "a").write(" ".join(a) + "\n")
+def rd(name, default=""):
+    p = f"{F}/{name}"
+    return open(p).read() if os.path.exists(p) else default
+def opt(name):
+    return a[a.index(name) + 1] if name in a else None
+rel = f"{F}/releases"
+if a[:2] == ["auth", "status"]: sys.exit(0)
+if a[:2] == ["attestation", "verify"]:
+    if "--help" in a: sys.exit(0)
+    ref, ident = opt("--source-ref"), opt("--cert-identity")
+    ok = (os.path.basename(a[2]) in rd("attested").split()
+          and opt("--repo") == "djshiye/Elite" and opt("--source-digest") == rd("tagsha").strip()
+          and ident == f"https://github.com/djshiye/Elite/.github/workflows/release.yml@{ref}"
+          and ref == rd("attest_ref", ref) and "--deny-self-hosted-runners" in a)
+    sys.exit(0 if ok else 1)
+if a[0] == "api":
+    path = [x for x in a[1:] if x.startswith("repos/")][0]
+    if "/contents/packaging/" in path: print("PUBLIC KEY"); sys.exit(0)
+    if "/git/ref/tags/" in path: print("commit " + rd("tagsha").strip()); sys.exit(0)
+    if "/compare/main..." in path:
+        assert path.endswith("..." + rd("tagsha").strip()), path
+        print(rd("compare", "behind").strip()); sys.exit(0)
+    sys.exit(1)
+def newest_first():
+    return sorted(os.listdir(rel), key=lambda t: [int(x) for x in t[1:].split(".")], reverse=True)
+def drafts():
+    return rd("drafts").split()
+if a[:2] == ["release", "view"]:
+    tags = sorted(os.listdir(rel), key=lambda t: [int(x) for x in t[1:].split(".")])
+    if "isDraft" in a:
+        print("true" if a[2] in drafts() else "false"); sys.exit(0)
+    if "assets" in a:
+        print("\n".join(sorted(os.listdir(f"{rel}/{a[2]}")))); sys.exit(0)
+    print(tags[-1]); sys.exit(0)
+if a[:2] == ["release", "list"]:
+    # What `--json tagName,isDraft -q '.[] | "\\(.tagName) \\(.isDraft)"'` prints, newest first;
+    # a plain `gh release view` and `--exclude-drafts` never show a draft.
+    assert "--json" in a and "--exclude-drafts" not in a
+    rows = [f"{t} {'true' if t in drafts() else 'false'}" for t in newest_first()]
+    print("\n".join(rows[:int(opt("--limit"))])); sys.exit(0)
+if a[:2] == ["release", "edit"]:
+    assert a[2] in drafts() and "--draft=false" in a, a
+    open(f"{F}/drafts", "w").write(" ".join(t for t in drafts() if t != a[2])); sys.exit(0)
+if a[:2] == ["release", "download"]:
+    src = f"{rel}/{a[2]}/{opt('-p')}"
+    if not os.path.exists(src): sys.exit(1)
+    shutil.copy(src, opt("-D")); sys.exit(0)
+if a[:2] == ["release", "upload"]:
+    os.makedirs(f"{F}/uploaded", exist_ok=True); shutil.copy(a[3], f"{F}/uploaded/"); sys.exit(0)
+if a[:2] == ["workflow", "run"]:
+    open(f"{F}/workflow_runs", "a").write(" ".join(a) + "\n"); sys.exit(0)
+if a[:2] == ["run", "list"]:
+    print(rd("runs").strip()); sys.exit(0)
+sys.exit(f"fake gh: unexpected {a}")
+''',
+    "gpg": r'''
+import os, sys
+F = os.environ["FAKE"]; a = sys.argv[1:]; FPR = "{FPR}"
+if "--list-secret-keys" in a:
+    print(f"sec:u:4096:1:BD1AC1C6F56A7252:1::::::scESC:\nfpr:::::::::{FPR}:"); sys.exit(0)
+if "show-only" in a:
+    print(f"pub:-:4096:1:BD1AC1C6F56A7252:1::::::scESC:\nfpr:::::::::{FPR}:"); sys.exit(0)
+if "--dearmor" in a:
+    sys.stdout.write(sys.stdin.read()); sys.exit(0)
+if "--detach-sign" in a or "--clearsign" in a:
+    out = a[a.index("-o") + 1] if "-o" in a else a[-1] + ".asc"
+    open(f"{F}/signed.log", "a").write(os.path.basename(a[-1]) + "\n")
+    open(out, "w").write("SIG\n"); sys.exit(0)
+sys.exit(f"fake gpg: unexpected {a}")
+'''.replace("{FPR}", FPR),
+    "gpgv": r'''
+import sys
+files = [x for x in sys.argv[1:] if not x.startswith("--") and "main.gpg" not in x]
+sys.exit(1 if "BAD" in open(files[0]).read() else 0)
+''',
+    "rpmsign": r'''
+import os, sys
+F = os.environ["FAKE"]
+for p in sys.argv[1:]:
+    if p.endswith(".rpm"):
+        open(f"{F}/rpmsign.log", "a").write(os.path.basename(p) + "\n")
+        open(p, "a").write("SIGNED\n")
+''',
+    "rpmkeys": r'''
+import sys
+a = sys.argv[1:]
+if "--import" in a: sys.exit(0)
+sys.exit(0 if "SIGNED" in open(a[-1]).read() else 1)
+''',
+    "rpm": r'''
+import sys
+a = sys.argv[1:]
+name, ver, rel = open(a[-1]).read().split("\n")[0].split()
+fmt = a[a.index("--qf") + 1].replace("\\n", "\n")
+sys.stdout.write(fmt.replace("%{name}", name).replace("%{version}", ver).replace("%{release}", rel))
+''',
+    "createrepo_c": r'''
+import os, sys
+d = sys.argv[-1]; os.makedirs(f"{d}/repodata", exist_ok=True)
+open(f"{d}/repodata/repomd.xml", "w").write(" ".join(sorted(n for n in os.listdir(d) if n.endswith(".rpm"))))
+''',
+    "curl": r'''
+import os, sys
+F = os.environ["FAKE"]
+p = f"{F}/site_version"
+if not os.path.exists(p): sys.exit(22)
+sys.stdout.write(open(p).read())
+''',
+    "notify-send": r'''
+import os, sys
+open(os.environ["FAKE"] + "/notify.log", "a").write(sys.argv[-2] + " | " + sys.argv[-1] + "\n")
+''',
+}
+
+
+def _rpm(path: Path, ver: str, signed=False, name="elite"):
+    path.write_text(f"{name} {ver} 1.fc44\n" + ("SIGNED\n" if signed else ""))
+
+
+def _add_release(fake: Path, tag: str, files: dict):
+    d = fake / "releases" / tag
+    d.mkdir(parents=True)
+    sums = []
+    for name, src in files.items():
+        data = src.read_bytes() if isinstance(src, Path) else src
+        (d / name).write_bytes(data)
+        if name != "elite-repo.tar.gz":
+            sums.append(f"{hashlib.sha256(data).hexdigest()}  {name}")
+    (d / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+
+
+def _new_release(tmp: Path, fake: Path, ver: str):
+    """A release as release.yml makes it: the three packages under fixed names, plus SHA256SUMS."""
+    src = tmp / f"src-{ver}"
+    src.mkdir()
+    _rpm(src / "e.rpm", ver)
+    _fake_deb(src / "e.deb", f"{ver}-1")
+    _fake_pkg(src / "e.pkg.tar.xz", f"{ver}-1")
+    _add_release(fake, f"v{ver}", {"elite.noarch.rpm": src / "e.rpm", "elite.deb": src / "e.deb",
+                                   "elite.pkg.tar.xz": src / "e.pkg.tar.xz"})
+
+
+def _old_bundle(tmp: Path) -> bytes:
+    """The signed repository published with 0.2.0: 0.2.0 and 0.1.0, with parts of 0.1.0 tampered
+    with after signing (those must not be carried over)."""
+    site = tmp / "oldsite"
+    for d in ("rpms/repodata", "apt", "arch"):
+        (site / d).mkdir(parents=True)
+    _rpm(site / "rpms/elite-0.2.0-1.fc44.noarch.rpm", "0.2.0", signed=True)
+    _rpm(site / "rpms/elite-0.1.0-1.fc44.noarch.rpm", "0.1.0", signed=True)
+    _rpm(site / "rpms/elite-0.0.9-1.fc44.noarch.rpm", "0.0.9", signed=True)        # out of the window
+    _rpm(site / "rpms/evil-0.1.0-1.fc44.noarch.rpm", "0.1.0", signed=True, name="evil")
+    (site / "rpms/repodata/repomd.xml").write_text("old")
+    _fake_deb(site / "apt/elite_0.2.0-1_all.deb", "0.2.0-1")
+    _fake_deb(site / "apt/elite_0.1.0-1_all.deb", "0.1.0-1")
+    _load_repo_index().apt_index(str(site / "apt"))
+    (site / "apt/Release.gpg").write_text("SIG\n")
+    _fake_deb(site / "apt/elite_0.1.0-1_all.deb", "0.1.0-1+evil")                 # changed after signing
+    _fake_pkg(site / "arch/elite-0.2.0-1-any.pkg.tar.xz", "0.2.0-1")
+    _fake_pkg(site / "arch/elite-0.1.0-1-any.pkg.tar.xz", "0.1.0-1")
+    (site / "arch/elite-0.1.0-1-any.pkg.tar.xz.sig").write_text("BAD\n")           # bad signature
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        for d in ("rpms", "apt", "arch"):
+            t.add(site / d, arcname=d)
+    return buf.getvalue()
+
+
+def _read(p: Path) -> str:
+    return p.read_text() if p.exists() else ""
+
+
+@unittest.skipUnless(all(map(shutil.which, ("bash", "tar", "sha256sum"))), "needs bash, tar, sha256sum")
+class Signer(unittest.TestCase):
+    def setUp(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        fake, bin_, conf = tmp / "fake", tmp / "bin", tmp / "config"
+        fake.mkdir()
+        bin_.mkdir()
+        (conf / "elite-signing").mkdir(parents=True)
+        (conf / "elite-signing/key-fingerprint").write_text(FPR + "\n")
+        for name, body in FAKES.items():
+            p = bin_ / name
+            p.write_text(f"#!{PY}\n{body}")
+            p.chmod(0o755)
+        (fake / "tagsha").write_text(SHA + "\n")
+        for v in ("0.1.0", "0.2.0", "0.3.0"):
+            _new_release(tmp, fake, v)
+        (fake / "releases/v0.2.0/elite-repo.tar.gz").write_bytes(_old_bundle(tmp))
+        (fake / "attested").write_text("elite.noarch.rpm elite.deb elite.pkg.tar.xz")
+        self.env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", FAKE=str(fake),
+                        XDG_CONFIG_HOME=str(conf), XDG_RUNTIME_DIR=str(tmp), HOME=str(tmp))
+        self.fake, self.conf = fake, conf / "elite-signing"
+
+    def run_sign(self, *args):
+        return subprocess.run(["bash", str(SIGN), *args], env=self.env, capture_output=True, text=True,
+                              timeout=60, check=False)
+
+    def calls(self):
+        return _read(self.fake / "gh.log").splitlines()
+
+    def test_signs_only_the_attested_release_and_carries_over_only_signed_packages(self):
+        r = self.run_sign("v0.3.0")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        # Only the new release's package was signed; the older ones were not signed again.
+        self.assertEqual(_read(self.fake / "rpmsign.log").split(), ["elite-0.3.0-1.fc44.noarch.rpm"])
+        with tarfile.open(self.fake / "uploaded/elite-repo.tar.gz") as t:
+            names = set(t.getnames())
+        for n in ("rpms/elite-0.3.0-1.fc44.noarch.rpm", "rpms/elite-0.2.0-1.fc44.noarch.rpm",
+                  "rpms/elite-0.1.0-1.fc44.noarch.rpm", "rpms/repodata/repomd.xml.asc",
+                  "apt/elite_0.3.0-1_all.deb", "apt/elite_0.2.0-1_all.deb", "apt/InRelease",
+                  "arch/elite-0.3.0-1-any.pkg.tar.xz", "arch/elite-0.2.0-1-any.pkg.tar.xz",
+                  "arch/elite.db", "arch/elite.db.sig"):
+            self.assertIn(n, names)
+        # Another package, outside the window, changed after signing, or a bad signature: left out.
+        for n in ("rpms/evil-0.1.0-1.fc44.noarch.rpm", "rpms/elite-0.0.9-1.fc44.noarch.rpm",
+                  "apt/elite_0.1.0-1_all.deb", "arch/elite-0.1.0-1-any.pkg.tar.xz"):
+            self.assertNotIn(n, names)
+        log = "\n".join(self.calls())
+        self.assertGreaterEqual(log.count("attestation verify"), 3)
+        self.assertIn(f"--source-digest {SHA}", log)
+        self.assertIn("workflow run repo.yml --repo djshiye/Elite --ref main -f tag=v0.3.0",
+                      _read(self.fake / "workflow_runs"))
+
+    def test_a_draft_is_published_only_after_it_is_signed_and_uploaded(self):
+        (self.fake / "drafts").write_text("v0.3.0")
+        r = self.run_sign("v0.3.0")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        calls = self.calls()
+        pos = {k: next(i for i, c in enumerate(calls) if c.startswith(k)) for k in
+               ("attestation verify", "release upload", "release edit", "workflow run repo.yml")}
+        self.assertLess(pos["attestation verify"], pos["release upload"])
+        self.assertLess(pos["release upload"], pos["release edit"])
+        self.assertLess(pos["release edit"], pos["workflow run repo.yml"])
+        self.assertIn("release edit v0.3.0 --repo djshiye/Elite --draft=false", calls)
+
+    def test_the_newest_release_is_the_default_even_as_a_draft(self):
+        (self.fake / "drafts").write_text("v0.3.0")
+        self.assertEqual(self.run_sign().returncode, 0)
+        self.assertIn("release edit v0.3.0", "\n".join(self.calls()))
+
+    def test_nothing_is_signed_without_build_provenance(self):
+        for missing in ("elite.deb", "elite.pkg.tar.xz", "elite.noarch.rpm"):
+            with self.subTest(missing=missing):
+                for f in ("rpmsign.log", "signed.log", "gh.log"):
+                    (self.fake / f).unlink(missing_ok=True)
+                (self.fake / "drafts").write_text("v0.3.0")
+                kept = [n for n in ("elite.noarch.rpm", "elite.deb", "elite.pkg.tar.xz") if n != missing]
+                (self.fake / "attested").write_text(" ".join(kept))
+                r = self.run_sign("v0.3.0")
+                self.assertEqual(r.returncode, 3, r.stderr)
+                self.assertIn("NOT signed", r.stderr)
+                self.assertIn(missing, r.stderr)
+                self.assertFalse((self.fake / "rpmsign.log").exists())
+                self.assertFalse((self.fake / "signed.log").exists())
+                self.assertFalse((self.fake / "uploaded").exists())
+                self.assertFalse((self.fake / "workflow_runs").exists())
+                self.assertFalse(any(c.startswith("release edit") for c in self.calls()))
+
+    def test_nothing_is_signed_when_the_tag_is_not_on_main(self):
+        for status in ("ahead", "diverged", ""):
+            with self.subTest(status=status):
+                (self.fake / "gh.log").unlink(missing_ok=True)
+                (self.fake / "compare").write_text(status + "\n")
+                r = self.run_sign("v0.3.0")
+                self.assertEqual(r.returncode, 3)
+                self.assertIn("is not on main", r.stderr)
+                self.assertNotIn("release download", _read(self.fake / "gh.log"))
+                self.assertFalse((self.fake / "rpmsign.log").exists())
+
+    def test_a_package_missing_from_the_release_stops_it(self):
+        sums = self.fake / "releases/v0.3.0/SHA256SUMS"
+        sums.write_text("".join(line + "\n" for line in sums.read_text().splitlines() if "elite.deb" not in line))
+        r = self.run_sign("v0.3.0")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("elite.deb", r.stderr)
+        self.assertFalse((self.fake / "uploaded").exists())
+
+    def test_auto_signs_then_says_published_once(self):
+        (self.fake / "drafts").write_text("v0.3.0")
+        (self.fake / "site_version").write_text("0.2.0-1\n")
+        self.assertEqual(self.run_sign("auto").returncode, 0)
+        last = _read(self.fake / "notify.log").splitlines()[-1]
+        self.assertTrue(last.startswith("Elite 0.3.0 is signed, publishing it now"))
+        (self.fake / "releases/v0.3.0/elite-repo.tar.gz").write_bytes(b"x")
+        (self.fake / "runs").write_text("completed\n")
+        (self.fake / "site_version").write_text("0.3.0-1\n")
+        self.assertEqual(self.run_sign("auto").returncode, 0)
+        self.assertTrue(_read(self.fake / "notify.log").splitlines()[-1].startswith("Elite 0.3.0 is published"))
+        self.assertEqual(self.run_sign("auto").returncode, 0)
+        self.assertEqual(len(_read(self.fake / "notify.log").splitlines()), 2)
+
+    def test_auto_says_not_signed_and_why(self):
+        (self.fake / "attested").write_text("")
+        self.assertEqual(self.run_sign("auto").returncode, 1)
+        note = _read(self.fake / "notify.log")
+        self.assertIn("Elite 0.3.0 was NOT signed", note)
+        self.assertIn("build provenance", note)
+        self.assertTrue((self.conf / "auto-failed-v0.3.0").exists())
+
+    def test_auto_retries_a_failed_publish_a_few_times_then_stops(self):
+        (self.fake / "releases/v0.3.0/elite-repo.tar.gz").write_bytes(b"x")
+        (self.fake / "site_version").write_text("0.2.0-1\n")
+        (self.fake / "runs").write_text("completed\n")
+        marker = self.conf / "publishing-v0.3.0"
+        for n in (1, 2, 3):
+            self.assertEqual(self.run_sign("auto").returncode, 0)
+            self.assertEqual(len(_read(self.fake / "workflow_runs").splitlines()), n)
+            old = time.time() - 1300
+            os.utime(marker, (old, old))
+        self.assertEqual(self.run_sign("auto").returncode, 1)
+        self.assertIn("signed but NOT published", _read(self.fake / "notify.log").splitlines()[-1])
+
+
+# ---- the files and workflows around it ----------------------------------------------------
+
+class PublishingFiles(unittest.TestCase):
+    def test_the_key_is_dinos(self):
+        if not shutil.which("gpg"):
+            self.skipTest("needs gpg")
+        with tempfile.TemporaryDirectory() as home:
+            out = subprocess.run(["gpg", "--batch", "--with-colons", "--import-options", "show-only", "--import",
+                                  str(PKG / "RPM-GPG-KEY-elite")], env=dict(os.environ, GNUPGHOME=home),
+                                 capture_output=True, text=True, check=True).stdout
+        pubs = [ln for ln in out.splitlines() if ln.startswith("pub:")]
+        self.assertEqual(len(pubs), 1)
+        self.assertIn(f"fpr:::::::::{FPR}:", out)
+
+    def test_the_fingerprint_is_the_same_everywhere(self):
+        spaced = " ".join(FPR[i:i + 4] for i in range(0, 40, 4))
+        self.assertIn(f'FPR="{FPR}"', (ROOT / "install.sh").read_text())
+        self.assertEqual((ROOT / "docs/INSTALL.md").read_text().count(f"= {FPR} ]"), 3)
+        self.assertIn(spaced, (ROOT / "docs/SIGNING.md").read_text())
+        self.assertIn(spaced, (PKG / "site/index.html").read_text())
+
+    def test_packages_carry_the_repository_and_key(self):
+        repo = (PKG / "elite.repo").read_text()
+        for line in ("baseurl=https://djshiye.github.io/Elite/rpms/", "includepkgs=elite", "gpgcheck=1",
+                     "repo_gpgcheck=1", "gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite"):
+            self.assertIn(line + "\n", repo)
+        spec = (PKG / "elite.spec").read_text()
+        self.assertIn("packaging/elite.repo %{buildroot}%{_sysconfdir}/yum.repos.d/elite.repo", spec)
+        self.assertIn("packaging/RPM-GPG-KEY-elite %{buildroot}%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-elite", spec)
+        sources = (PKG / "deb/elite.sources").read_text()
+        self.assertIn("URIs: https://djshiye.github.io/Elite/apt/\n", sources)
+        self.assertIn("Signed-By: /usr/share/keyrings/elite.asc\n", sources)
+        deb = (PKG / "deb/build-deb.sh").read_text()
+        self.assertIn('packaging/RPM-GPG-KEY-elite "$root/usr/share/keyrings/elite.asc"', deb)
+        self.assertIn("-Zxz", deb)  # the signer reads the control file with Python alone
+        pref = (PKG / "deb/elite.pref").read_text()
+        self.assertIn("Package: *\nPin: release o=Elite\nPin-Priority: -1\n", pref)
+        self.assertIn("Package: elite\nPin: release o=Elite\nPin-Priority: 500\n", pref)
+
+    def test_arch_packages_are_xz_for_the_signer(self):
+        self.assertIn("PKGEXT=.pkg.tar.xz", (PKG / "arch/build-pkg.sh").read_text())
+        wf = ROOT / ".github/workflows"
+        for f in (PKG / "arch/build-pkg.sh", wf / "packages.yml", wf / "release.yml"):
+            self.assertNotIn(".pkg.tar.zst", f.read_text(), f.name)
+
+    def test_workflows_pin_every_action(self):
+        for f in (ROOT / ".github/workflows").glob("*.yml"):
+            for line in f.read_text().splitlines():
+                m = re.match(r"\s*(?:-\s*)?uses:\s*(\S+)", line)
+                if m and not m.group(1).startswith("./"):
+                    self.assertRegex(m.group(1), r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$", f"{f.name}: {line}")
+
+    def test_release_is_a_draft_with_provenance_and_the_names_the_signer_wants(self):
+        rel = (ROOT / ".github/workflows/release.yml").read_text()
+        job = rel[rel.index("\n  release:\n"):]
+        self.assertIn("needs: [gate, checks, packages]", job)
+        self.assertIn("      id-token: write", job)
+        self.assertIn("      attestations: write", job)
+        self.assertNotIn("id-token", rel[:rel.index("\n  release:\n")])
+        self.assertLess(job.index("- name: Fixed names and checksums"), job.index("- name: Build provenance"))
+        self.assertLess(job.index("- name: Build provenance"), job.index("- name: Draft release"))
+        self.assertIn("--draft", job)
+        self.assertIn("--verify-tag", job)
+        self.assertIn('git merge-base --is-ancestor "$GITHUB_SHA" origin/main', rel)
+        sign = SIGN.read_text()
+        for name in ("elite.noarch.rpm", "elite.deb", "elite.pkg.tar.xz"):
+            self.assertIn(f"out/{name}", job)
+            self.assertIn(name, sign)
+        # SHA256SUMS goes up last: the signer starts when it sees it.
+        self.assertGreater(job.index('gh release upload "$tag" out/SHA256SUMS'), job.index('gh release create "$tag"'))
+
+    def test_signer_checks_provenance_before_signing(self):
+        sign = SIGN.read_text()
+        body = sign[sign.index("cmd_publish() {"):sign.index("\nnotify() {")]
+        order = [body.index('check_on_main "$tag"'), body.index("gh release download"),
+                 body.index('attested "$f"'), body.index("rpmsign --define")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('--cert-identity "https://github.com/$REPO/.github/workflows/release.yml@$ref"', sign)
+        self.assertIn('--source-digest "$sha"', sign)
+        self.assertIn("--deny-self-hosted-runners", sign)
+        self.assertIn("REPO=djshiye/Elite\n", sign)
+
+    def test_repo_workflow_checks_before_it_publishes(self):
+        wf = (ROOT / ".github/workflows/repo.yml").read_text()
+        self.assertIn("workflow_dispatch:", wf)
+        self.assertNotIn("\n  push:", wf)
+        self.assertIn("permissions: {}", wf)
+        pub = wf[wf.index("\n  publish:\n"):wf.index("\n  deploy:\n")]
+        self.assertIn("needs: [apt, pacman]", pub)
+        self.assertNotIn("pages: write", pub)
+        for check in ("refusing: links or devices", "refusing: unexpected paths", "rpmkeys --root",
+                      "gpgv --keyring ./key.gpg site/apt/InRelease", "refusing: $EVR is older"):
+            self.assertIn(check, pub)
+        self.assertLess(pub.index("Never go back"), pub.index("upload-pages-artifact"))
+        for job in ("apt", "pacman", "publish", "deploy"):
+            part = wf[wf.index(f"\n  {job}:\n"):]
+            self.assertIn("if: github.repository == 'djshiye/Elite' && github.ref == 'refs/heads/main'",
+                          part[:part.index("steps:")])
+        # The signer and the workflow agree on what a bundle may hold.
+        sign = SIGN.read_text()
+        allow = re.search(r"grep -Evx '([^']+)'", sign).group(1)
+        self.assertIn(allow, wf)
+
+
+if __name__ == "__main__":
+    unittest.main()

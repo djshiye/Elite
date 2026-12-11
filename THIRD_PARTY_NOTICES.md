@@ -36,6 +36,15 @@ screenshot media under `media/` (except the logo SVG the extension uses), and
 Deja Window's store-listing logo `src/icons/deja-window.png`. None of these
 are needed to build or run the extensions.
 
+What Elite changes: the vendored copies stay exactly as upstream ships them.
+Where Elite needs a fix that upstream does not have yet, the change is a patch
+in `modules/<id>/patches/`, under that extension's license, applied to the
+built copy and offered upstream. Current patches:
+
+- Deja Window, `modules/deja-window/patches/0001-fit-restore-to-work-area.patch`
+  (2026-12-11): a restored window is shrunk and moved to fit inside the
+  current monitor's work area.
+
 ## Written offer / where to get the source
 
 Every Elite package is built from this repository. The corresponding source

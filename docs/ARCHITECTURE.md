@@ -285,7 +285,7 @@ modules and turns back on what `replaces` turned off.
 | Distribution | GNOME Shell |
 | --- | --- |
 | Fedora 45 (the target Fedora) | 51 |
-| Fedora 44 | 50 |
+| Fedora 44 | 50 (tested; install with `--from-source`) |
 | Ubuntu 26.04 LTS | 50 |
 | Ubuntu 26.10 | 51 |
 | Arch Linux | current stable (51) |
@@ -400,7 +400,8 @@ GPL-2.0-or-later, Just Perfection GPL-3.0-only, Extension List and Deja Window G
 projects as in their repositories). Modules stay separate programs that Elite talks to only over D-Bus and
 GSettings; Elite never imports or links their code. Packages list every license, and
 `THIRD-PARTY-NOTICES.md` names each module's source and license. If Elite ever needs to change a module's
-code, the change is a patch under that module's license, kept in `vendor/<id>/`, and sent upstream.
+code, the change is a patch under that module's license, kept in `modules/<id>/patches/` (applied to the
+built copy, so `vendor/<id>/` stays identical to upstream), and sent upstream.
 
 ## 13. Who builds what
 
