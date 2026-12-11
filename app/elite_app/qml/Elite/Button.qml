@@ -54,12 +54,10 @@ T.Button {
                     color: control.labelColor
                     visible: !control.busy
                 }
-                Spinner {
+                Loader {   // made only while busy
                     anchors.centerIn: parent
-                    size: Theme.bodySize
-                    color: control.labelColor
-                    running: control.busy
-                    visible: control.busy
+                    active: control.busy
+                    sourceComponent: Spinner { size: Theme.bodySize; color: control.labelColor }
                 }
             }
             Text {

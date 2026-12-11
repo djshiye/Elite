@@ -8,6 +8,7 @@ T.ComboBox {
     property var choices: []          // [[value, label], ...]
     property var current
     property string accessibleName: ""
+    property string listPlace: ""         // in a long list, where it is ("3 of 207"): said after the rest
     signal picked(var value)
     model: choices
     textRole: ""
@@ -26,7 +27,7 @@ T.ComboBox {
     hoverEnabled: true
     Accessible.role: Accessible.ComboBox
     Accessible.name: accessibleName
-    Accessible.description: displayText
+    Accessible.description: listPlace === "" ? displayText : displayText === "" ? listPlace : displayText + ". " + listPlace
     onActivated: function(i) { current = choices[i][0]; picked(current) }
     TextMetrics { id: labelMetrics; font: control.font; text: control.displayText }
 

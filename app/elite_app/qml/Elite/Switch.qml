@@ -6,6 +6,7 @@ import QtQuick.Templates as T
 T.Switch {
     id: control
     property string accessibleName: text
+    property string listPlace: ""         // in a long list, where it is ("3 of 207"): said after the rest
     property bool busy: false
     property string showState: ""
     readonly property bool isHover: hovered || showState === "hover"
@@ -19,6 +20,7 @@ T.Switch {
     Accessible.name: accessibleName
     Accessible.checkable: true
     Accessible.checked: checked
+    Accessible.description: listPlace
 
     indicator: Rectangle {
         id: track
@@ -52,12 +54,10 @@ T.Switch {
                 SpringAnimation { spring: Theme.springStiffness; damping: Theme.springDamping; epsilon: 0.25 }
             }
             Behavior on width { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
-            Spinner {
+            Loader {   // made only while busy
                 anchors.centerIn: parent
-                size: 12
-                running: control.busy
-                visible: control.busy
-                color: Theme.accentTrack
+                active: control.busy
+                sourceComponent: Spinner { size: 12; color: Theme.accentTrack }
             }
         }
         Rectangle {   // the knob's shadow, under it

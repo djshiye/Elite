@@ -202,8 +202,32 @@ def main() -> int:
     def edit_buttons():
         return [it for it in _items(card) if it.objectName().startswith("edit-") and it.isEnabled()]
 
+    def every_row(then):
+        """All settings makes a row only as it comes near the view, and keeps it: scrolled to its end, the
+        page has made every row (a person scrolling gets the same)."""
+        flick = next((it for it in _items(card.property("currentPage"))
+                      if it.inherits("QQuickFlickable") and it.property("contentHeight") > it.height()), None)
+        if flick is None:
+            then()
+            return
+
+        def down(last_count=-1, still=0):
+            end = max(0.0, flick.property("contentHeight") - flick.height())
+            y = flick.property("contentY")
+            rows = sum(1 for it in _items(card) if it.metaObject().className().startswith("SettingRow_QML"))
+            if y >= end and rows == last_count and still >= 2:
+                flick.setProperty("contentY", 0)
+                QTimer.singleShot(SETTLE, then)
+                return
+            flick.setProperty("contentY", min(end, y + flick.height() * 0.8))
+            QTimer.singleShot(60, lambda: down(rows, still + 1 if rows == last_count else 0))
+        down()
+
     def run_editors(mid, then):
         """Open each structured setting's editor on the module's All settings page, look, close it."""
+        every_row(lambda: (audit(f"all:{mid}, every row"), editors_on(mid, then)))
+
+    def editors_on(mid, then):
         buttons = edit_buttons()
 
         def one(i):

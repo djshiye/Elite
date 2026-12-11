@@ -1,30 +1,92 @@
 import QtQuick
 import QtQuick.Templates as T
+import "css.js" as Css
 
-// A colour: the swatch and its hex. Opens a small palette with a field for any hex colour.
+// A colour: the swatch and its code. Opens a small palette with a field for any colour code.
+// A colour with an opacity of its own (stored as CSS, like rgba(238,238,236,0.1)) also gets an
+// Opacity slider, keeps its opacity when a swatch is picked, and is written back as CSS.
 T.Button {
     id: control
-    property color value: "#8fa8c8"
+    // As stored: "#rrggbb" or "#rgb", or CSS: rgb(), rgba(), #rrggbbaa or transparent.
+    property string value: "#8fa8c8"
+    // The setting is stored as CSS and may let the background through.
+    property bool alpha: false
     property string accessibleName: ""
+    property string listPlace: ""         // in a long list, where it is ("3 of 207"): said after the rest
     property var swatches: ["#8fa8c8", "#a8b8d8", "#b8a8d8", "#d8a8c8", "#e8b8a8", "#d8c898",
                            "#a8d8b8", "#98c8d8", "#c8ccd4", "#ffffff", "#5e6b7a", "#1e2025"]
-    signal picked(color value)
-    // A colour code as typed: #rgb or #rrggbb, the # optional. Returns "#rrggbb", or "" if it isn't one.
+    // The new value, written the way the setting stores it.
+    signal picked(string value)
+    // {r, g, b, a}, or null when the stored text isn't a colour.
+    readonly property var c: Css.parse(value)
+    readonly property string codeText: c ? Css.hex(c).toUpperCase() + (c.a < 1 ? " · " + Math.round(c.a * 100) + "%" : "")
+                                         : String(value)
+    // A colour code as typed (the # optional), as this setting stores it, or "" if it can't be stored:
+    // a colour that lets the background through needs a setting that has an opacity. A plain code
+    // (#3584e4) changes the colour and keeps the opacity, as a swatch does; rgba() sets both.
     function parse(text) {
         var t = String(text).trim().toLowerCase()
-        if (t.charAt(0) === "#") t = t.substring(1)
-        if (/^[0-9a-f]{3}$/.test(t)) t = t.charAt(0) + t.charAt(0) + t.charAt(1) + t.charAt(1) + t.charAt(2) + t.charAt(2)
-        return /^[0-9a-f]{6}$/.test(t) ? "#" + t : ""
+        var plain = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/.test(t)
+        var n = plain ? Css.parse("#" + t.replace("#", "")) : Css.parse(t)
+        if (!n) return ""
+        if (!control.alpha) return n.a < 1 ? "" : Css.hex(n)
+        if (plain && control.c && control.c.a > 0) n.a = control.c.a
+        return Css.text(n)
     }
-    function choose(c) { control.value = c; control.picked(c); pop.close() }
+    function commit(text) { control.value = text; control.picked(text) }
+    // A swatch keeps the colour's own opacity: it picks the colour, not how much shows through.
+    function pickSwatch(hex) {
+        var n = Css.parse(hex)
+        if (control.alpha && control.c && control.c.a > 0) n.a = control.c.a
+        commit(control.alpha ? Css.text(n) : Css.hex(n))
+        pop.close()
+    }
+    function setOpacity(percent) {
+        var n = control.c || { r: 0, g: 0, b: 0, a: 1 }
+        commit(Css.text({ r: n.r, g: n.g, b: n.b, a: Math.round(percent) / 100 }))
+    }
     implicitHeight: Theme.controlHeight
     implicitWidth: row.implicitWidth + 2 * Theme.s2
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
     Accessible.role: Accessible.Button
     Accessible.name: accessibleName
-    Accessible.description: String(value).toUpperCase()
+    Accessible.description: (c ? Css.words(value) : String(value)) + (listPlace !== "" ? ". " + listPlace : "")
     onClicked: pop.open()
+
+    // A colour over a checkerboard when it lets the background through, so the transparency shows.
+    component Swatch: Item {
+        id: swatch
+        property var colour: null
+        property real radius: Theme.radiusInner
+        Loader {
+            anchors.fill: parent
+            active: swatch.colour !== null && swatch.colour.a < 1
+            sourceComponent: Grid {
+                columns: 4
+                Repeater {
+                    model: 8
+                    Rectangle {
+                        required property int index
+                        width: swatch.width / 4
+                        height: swatch.height / 2
+                        color: (index + Math.floor(index / 4)) % 2 ? "#c8ccd2" : "#ffffff"
+                        topLeftRadius: index === 0 ? swatch.radius : 0
+                        topRightRadius: index === 3 ? swatch.radius : 0
+                        bottomLeftRadius: index === 4 ? swatch.radius : 0
+                        bottomRightRadius: index === 7 ? swatch.radius : 0
+                    }
+                }
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: swatch.radius
+            color: swatch.colour ? Css.qt(swatch.colour) : "transparent"
+            border.width: Theme.hairline
+            border.color: Theme.edge
+        }
+    }
 
     contentItem: Item {
         Row {
@@ -32,18 +94,16 @@ T.Button {
             anchors.centerIn: parent
             spacing: Theme.s2
             Text {
-                text: String(control.value).toUpperCase()
+                text: control.codeText
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.bodySize
                 font.features: { "tnum": 1 }
                 color: Theme.fgDim
                 anchors.verticalCenter: parent.verticalCenter
             }
-            Rectangle {
-                width: 32; height: 20; radius: Theme.radiusInner
-                color: control.value
-                border.width: Theme.hairline
-                border.color: Theme.edge
+            Swatch {
+                width: 32; height: 20
+                colour: control.c
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
@@ -65,7 +125,7 @@ T.Button {
         rightMargin: Theme.popupInsets.width
         bottomMargin: Theme.popupInsets.height
         onAboutToShow: {
-            code.text = String(control.value)
+            code.text = control.c ? Css.hex(control.c) : String(control.value)     // the opacity has its own slider
             y = Theme.dropY(control, implicitHeight, 6, control.Window.height)
         }
         focus: true
@@ -80,20 +140,40 @@ T.Button {
                     T.Button {
                         id: sw
                         required property var modelData
+                        readonly property bool current: control.c !== null && Css.hex(control.c) === modelData
                         width: 28; height: 28
                         text: modelData
                         Accessible.name: text
                         focusPolicy: Qt.StrongFocus
-                        onClicked: control.choose(modelData)
+                        onClicked: control.pickSwatch(modelData)
                         background: Rectangle {
                             radius: Theme.radiusControl
                             color: sw.modelData
-                            border.width: Qt.colorEqual(sw.modelData, control.value) ? 2 : Theme.hairline
-                            border.color: Qt.colorEqual(sw.modelData, control.value) ? Theme.accentControl : Theme.edge
+                            border.width: sw.current ? 2 : Theme.hairline
+                            border.color: sw.current ? Theme.accentControl : Theme.edge
                         }
                         contentItem: Item {}
                         FocusRing { target: sw }
                     }
+                }
+            }
+            // How much of the background shows through: only for a setting that has an opacity.
+            Row {
+                visible: control.alpha
+                spacing: 8
+                Label {
+                    id: opacityLabel
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Opacity")
+                }
+                Slider {
+                    objectName: "colourOpacity"
+                    width: palette.width - 8 - opacityLabel.width
+                    from: 0; to: 100; stepSize: 1
+                    value: control.c ? Math.round(control.c.a * 100) : 100
+                    accessibleName: qsTr("Opacity, %1, percent").arg(control.accessibleName)
+                    format: function(x) { return Math.round(x) + "%" }
+                    onMoved: function(x) { control.setOpacity(x) }
                 }
             }
             // Any colour: its code, applied with Enter. The swatch beside it shows what Enter gives.
@@ -104,29 +184,30 @@ T.Button {
                     objectName: "colourCode"
                     width: palette.width - 8 - typed.width
                     mono: true
-                    accessibleName: qsTr("Colour code")
+                    accessibleName: qsTr("Color code")
                     hint: "#3584e4"
                     bad: text.trim() !== "" && control.parse(text) === ""
-                    Accessible.description: bad ? qsTr("Use a colour code like #3584e4") : qsTr("Enter applies it")
-                    onAccepted: if (control.parse(text) !== "") control.choose(control.parse(text))
+                    Accessible.description: bad ? badLine.text : qsTr("Enter applies it")
+                    onAccepted: if (control.parse(text) !== "") { control.commit(control.parse(text)); pop.close() }
                 }
-                Rectangle {
+                Swatch {
                     id: typed
                     width: 28; height: 28
                     anchors.verticalCenter: code.verticalCenter
                     radius: Theme.radiusControl
-                    color: control.parse(code.text) || "transparent"
-                    border.width: Theme.hairline
-                    border.color: Theme.edge
+                    colour: control.parse(code.text) !== "" ? Css.parse(control.parse(code.text)) : null
                     Accessible.ignored: true
                 }
             }
             Label {
+                id: badLine
                 visible: code.bad
                 width: palette.width
                 role: "caption"
                 color: Theme.danger
-                text: qsTr("Use a colour code like #3584e4")
+                wrapMode: Text.Wrap
+                text: control.alpha ? qsTr("Use a color code like #3584e4 or rgba(53,132,228,0.5)")
+                                    : qsTr("Use a color code like #3584e4")
                 Accessible.ignored: true      // the field's own description says it
             }
         }

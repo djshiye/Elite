@@ -7,6 +7,7 @@ T.SpinBox {
     property string unit: ""
     property string accessibleName: ""
     property var defaultValue: undefined
+    property string listPlace: ""         // in a long list, where it is ("3 of 207"): said after the rest
     editable: false
     implicitHeight: Theme.controlHeight
     implicitWidth: Math.ceil(Math.max(widest.advanceWidth, Theme.bodySize * 2)) + 2 * Theme.controlHeight + 2 * Theme.s3
@@ -20,8 +21,9 @@ T.SpinBox {
     Accessible.name: accessibleName
     // A screen reader reads the bare number: the value in words when they say more ("Automatic"),
     // and Elite's default when the value is not at it (Store.controlDescription, as sliders).
-    Accessible.description: Store.controlDescription(textFromValue(value), value,
+    readonly property string ownDescription: Store.controlDescription(textFromValue(value), value,
                                 defaultValue !== undefined && defaultValue !== null ? textFromValue(Math.round(defaultValue)) : "")
+    Accessible.description: listPlace === "" ? ownDescription : ownDescription === "" ? listPlace : ownDescription + ". " + listPlace
     // Qt's SpinBox makes its content item a Tab stop of its own: a silent stop with no role or
     // name right after the stepper. The stepper is one stop; its number is part of it.
     Component.onCompleted: contentItem.activeFocusOnTab = false

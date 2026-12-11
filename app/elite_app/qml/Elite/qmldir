@@ -2,6 +2,7 @@ module Elite
 singleton Theme 1.0 Theme.qml
 singleton Store 1.0 Store.qml
 Label 1.0 Label.qml
+QuietLabel 1.0 QuietLabel.qml
 Icon 1.0 Icon.qml
 ModuleIcon 1.0 ModuleIcon.qml
 FocusRing 1.0 FocusRing.qml
@@ -17,6 +18,7 @@ ListEditor 1.0 ListEditor.qml
 SearchField 1.0 SearchField.qml
 Section 1.0 Section.qml
 SettingRow 1.0 SettingRow.qml
+RowList 1.0 RowList.qml
 ActionRow 1.0 ActionRow.qml
 StatusLine 1.0 StatusLine.qml
 AttentionCard 1.0 AttentionCard.qml

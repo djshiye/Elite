@@ -476,8 +476,8 @@ Sheet {
                             value: Css.hex(oc.c)
                             accessibleName: qsTr("Color, %1").arg(ed.title)
                             onPicked: function(v) {
-                                var n = { r: Math.round(v.r * 255), g: Math.round(v.g * 255), b: Math.round(v.b * 255), a: oc.c.a > 0 ? oc.c.a : 1 }
-                                ed.work = [ed.work[0], Css.text(n)]
+                                var p = Css.parse(v)
+                                ed.work = [ed.work[0], Css.text({ r: p.r, g: p.g, b: p.b, a: oc.c.a > 0 ? oc.c.a : 1 })]
                             }
                         }
                         Rectangle {

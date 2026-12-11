@@ -21,9 +21,9 @@ from .test_app_boot import _env, _noise, schemas  # noqa: F401 - schemas is a fi
 CHILD = Path(__file__).with_name("budget_child.py")
 
 # Draw batches in the window's own pass, in one frame. Measured on Qt 6.10 to 6.12 (the same on each): 72 to
-# 143 on the Overview, Updates and the module pages, 140 on the launch, and 82 to 390 on All settings, which
-# makes every setting of a module, in view or not (Dash to Panel's 173).
-MOST_BATCHES = {"page": 175, "all": 450}
+# 146 on the Overview, Updates and the module pages, 140 on the launch, and 75 to 107 on All settings, which
+# makes only the rows near the view (it drew 82 to 390 when it made every row, in view or not).
+MOST_BATCHES = 175
 # Extra render passes in one frame: 23 on the launch (the desktop map's glass), 15 or 16 on Fedora Glass's
 # page with the demo's frost (0.4), 9 on Dash to Panel's and Tray Icons', 2 on Wheelguard's, 0 elsewhere.
 MOST_PASSES = {"start": 27, "page": 19}
@@ -53,9 +53,8 @@ def test_every_page_keeps_to_the_render_budget(schemas, tmp_path):  # noqa: F811
     assert len(pages) == 3 + 2 * 9, sorted(pages)      # the launch, Overview, Updates, each module and its all
     over = []
     for key, p in pages.items():
-        kind = "all" if key.startswith("all:") else "page"
-        if p["batches"] > MOST_BATCHES[kind]:
-            over.append(f"{key}: {p['batches']} draw batches in one frame (at most {MOST_BATCHES[kind]})")
+        if p["batches"] > MOST_BATCHES:
+            over.append(f"{key}: {p['batches']} draw batches in one frame (at most {MOST_BATCHES})")
         most = MOST_PASSES["start" if key == "start" else "page"]
         if p["passes"] > most:
             over.append(f"{key}: {p['passes']} extra render passes in one frame (at most {most})")

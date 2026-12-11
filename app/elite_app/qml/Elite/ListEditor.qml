@@ -14,6 +14,13 @@ Column {
     id: root
     property var values: []
     property string accessibleName: ""
+    property string listPlace: ""         // in a long list, where it is ("3 of 207"): said by the stop Tab enters by
+    property bool placeAtEnd: false        // entered from below (Shift+Tab): its last stop says the place, not the list
+    // The stop Shift+Tab enters by when the list has entries (null: the list itself).
+    readonly property Item lastStop: shortcuts ? (recording ? null : addShortcut)
+                                   : picker ? (pick.visible ? pick : null)
+                                   : (addButton.enabled ? addButton : field)
+    function placeOn(stop) { return values.length === 0 || (placeAtEnd && lastStop === stop) ? listPlace : "" }
     property bool shortcuts: false
     property string items: ""                // id lists: "trayicons-known", "extensions" or "apps"
     property bool ordered: false
@@ -96,7 +103,10 @@ Column {
         visible: root.values.length > 0        // hidden when empty, so Tab passes it by
         activeFocusOnTab: true
         Accessible.role: Accessible.List
-        Accessible.name: root.accessibleName
+        // Its place goes in its name: Orca says a list's name on the way in (focus lands on an
+        // entry inside it), never its description.
+        Accessible.name: root.listPlace !== "" && !(root.placeAtEnd && root.lastStop)
+                         ? qsTr("%1, %2").arg(root.accessibleName).arg(root.listPlace) : root.accessibleName
         Accessible.description: root.ordered
             ? qsTr("Delete removes the selected entry. Alt with the up or down arrow moves it.")
             : qsTr("Delete removes the selected entry.")
@@ -398,6 +408,7 @@ Column {
             text: root.addLabel
             iconName: "plus"
             Accessible.role: Accessible.ButtonMenu
+            Accessible.description: root.placeOn(pick)
             Keys.onPressed: function(e) {
                 if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) keyDown = true
                 e.accepted = false
@@ -548,6 +559,7 @@ Column {
             font.pixelSize: Theme.bodySize
             verticalAlignment: TextInput.AlignVCenter
             Accessible.name: root.addLabel
+            Accessible.description: root.placeOn(field)
             onAccepted: addButton.clicked()
             background: Rectangle {
                 radius: Theme.radiusControl
@@ -627,6 +639,7 @@ Column {
             text: root.addLabel
             iconName: "plus"
             Accessible.name: qsTr("Add a shortcut: %1").arg(root.accessibleName)   // two on a page: named by their setting
+            Accessible.description: root.placeOn(addShortcut)
             onClicked: root.recording = true
         }
         Button {
@@ -637,7 +650,9 @@ Column {
             text: root.recording ? qsTr("Cancel") : qsTr("Add")
             iconName: root.recording ? "" : "plus"
             enabled: root.shortcuts || field.text.trim().length > 0
-            Accessible.description: root.recording ? "" : root.addLabel
+            Accessible.description: root.recording ? ""
+                : root.placeAtEnd && root.lastStop === addButton && root.listPlace !== "" ? root.addLabel + ". " + root.listPlace
+                : root.addLabel
             onClicked: {
                 if (root.shortcuts) { root.recording = false; return }
                 root.add(field.text.trim())

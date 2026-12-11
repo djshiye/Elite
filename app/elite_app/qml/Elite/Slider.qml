@@ -11,6 +11,7 @@ Item {
     property real value: 0
     property var defaultValue: undefined
     property string accessibleName: ""
+    property string listPlace: ""         // in a long list, where it is ("3 of 207"): said after the rest
     property var format: function(v) { return String(v) }
     property alias pressed: slider.pressed
     property alias visualFocus: slider.visualFocus
@@ -55,8 +56,9 @@ Item {
         Accessible.name: root.accessibleName
         // The value in words when they say more than the number ("Automatic", "40%"), and
         // Elite's default when the value is not at it: Store.controlDescription, as steppers and fields.
-        Accessible.description: Store.controlDescription(root.valueText, slider.value,
+        readonly property string ownDescription: Store.controlDescription(root.valueText, slider.value,
                                     root.defaultValue !== undefined ? root.format(root.defaultValue) : "")
+        Accessible.description: root.listPlace === "" ? ownDescription : ownDescription === "" ? root.listPlace : ownDescription + ". " + root.listPlace
 
         background: Item {
             x: slider.leftPadding

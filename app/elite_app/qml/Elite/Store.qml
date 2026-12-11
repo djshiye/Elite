@@ -441,6 +441,7 @@ QtObject {
             return Number(x).toFixed(d) + u
         }
         if (spec.kind === "int") return Math.round(x) + u
+        if (spec.kind === "color") return Css.words(x)      // "#5294E2", "White, 10% opaque"
         return String(x)
     }
     // "<Super><Shift>v" as the keys a person presses: ["Super", "Shift", "V"].
@@ -488,7 +489,7 @@ QtObject {
         }
         if (spec.kind === "strv" && spec.shortcut) return x && x.length ? x.map(accelText).join(", ") : qsTr("None")
         if (spec.kind === "strv") return x && x.length ? plural(qsTr("%n item(s)", "", x.length), x.length) : qsTr("None")
-        if (spec.kind === "color") return String(x).toUpperCase()
+        if (spec.kind === "color") return Css.words(x)
         if (spec.kind === "string") return x === "" ? qsTr("Empty") : String(x)
         return fmt(spec, x)
     }

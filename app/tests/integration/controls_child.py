@@ -1,0 +1,540 @@
+"""Child for test_controls.py: each kind of setting control, worked with real input in the real app in demo mode.
+`controls_child.py switch|choices|numbers|stepsize|text|list|failed` prints one RESULT line. Not a test itself.
+
+switch:   a switch toggled with Space and back; the per-row reset button hidden, shown and used.
+choices:  a segmented control picked by a click, a drop-down opened by a click and an entry clicked.
+numbers:  a stepper moved by Up and by its + button, a whole-number slider and a decimal slider moved by an arrow key.
+stepsize: a stepper whose setting has a step of 100, moved by Up.
+text:     a text setting typed and applied with Enter.
+list:     a list of text: items added with Enter and one removed (no module page shows one in demo mode, so the
+          setting's row is made in the window the way a page makes it).
+failed:   writes of two settings fail; changing them says why and the controls show the stored value again.
+colour:   a colour stored as CSS with an opacity (shown with it, the opacity changed, a swatch picked, a CSS code
+          typed) and a plain #rrggbb colour (no opacity, a colour that lets the background through refused)."""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from PySide6.QtCore import QEvent, QPointF, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
+from PySide6.QtQml import QQmlComponent  # noqa: E402
+
+messages: list[str] = []
+
+
+def _handler(kind, _context, text):
+    if kind not in (QtMsgType.QtDebugMsg, QtMsgType.QtInfoMsg):
+        messages.append(f"{kind.name}: {text}")
+
+
+qInstallMessageHandler(_handler)
+
+from elite_app.application import QML_DIR, start  # noqa: E402
+from elite_app.demo import prepare  # noqa: E402
+from elite_app.security import harden_environment  # noqa: E402
+
+SETTLE = 250
+NONE = Qt.KeyboardModifier.NoModifier
+FAILING = {"clicklock_ignore_drag", "menu-button-text"}       # the keys whose writes fail in the "failed" scenario
+LIST_ROW = b"""
+import QtQuick
+import Elite
+SettingRow { moduleId: "dash-to-panel"; width: 700; z: 1000 }
+"""
+
+
+def walk(root, shown_only=True):
+    out, stack = [], [root]
+    while stack:
+        it = stack.pop()
+        if it is None or (shown_only and not it.isVisible()):
+            continue
+        out.append(it)
+        stack.extend(it.childItems())
+    return out
+
+
+def of_type(root, name, shown_only=True):
+    return [it for it in walk(root, shown_only) if it.metaObject().className().startswith(name + "_QML")]
+
+
+def named_in(root, name, shown_only=True):
+    return [it for it in walk(root, shown_only) if it.objectName() == name]
+
+
+def inheriting(root, cls, shown_only=True):
+    return [it for it in walk(root, shown_only) if it.inherits(cls)]
+
+
+def key(win, k, text="", mods=NONE):
+    for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+        QGuiApplication.sendEvent(win, QKeyEvent(kind, k, mods, text))
+
+
+def typed(win, text):
+    for ch in text:
+        key(win, Qt.Key(ord(ch.upper())), ch)
+
+
+def click(win, pos):
+    for kind, buttons in ((QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+                          (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
+        QGuiApplication.sendEvent(win, QMouseEvent(kind, pos, win.mapToGlobal(pos), Qt.MouseButton.LeftButton,
+                                                   buttons, NONE))
+
+
+def centre(item, dx=0.0):
+    return item.mapToScene(QPointF(item.width() / 2 + dx, item.height() / 2))
+
+
+def main() -> int:
+    scenario = sys.argv[1]
+    harden_environment()
+    prepare()
+    if scenario == "failed":
+        # Writes of two settings fail, as a locked file or a refusing settings service would make them.
+        from elite_app.bridge.modules import ModuleModel
+        real_set = ModuleModel.set
+
+        def set_or_fail(self, k, value):
+            if k in FAILING:
+                raise OSError("Permission denied")
+            real_set(self, k, value)
+        ModuleModel.set = set_or_fail
+    app = QGuiApplication(["elite-app"])
+    running = start(["elite-app"], {})
+    if running is None:
+        print("RESULT " + json.dumps({"started": False, "messages": messages}))
+        return 2
+    card, win, bridge = running.card, running.win, running.bridge
+    win.resize(1400, 900)
+    out = {"started": True}
+    steps = []
+    kept = []
+
+    def run(i=0):
+        if i == len(steps):
+            out["messages"] = messages
+            app.quit()
+            return
+        try:
+            steps[i](lambda: QTimer.singleShot(SETTLE, lambda: run(i + 1)))
+        except Exception as err:  # noqa: BLE001 - said, and the child ends
+            out["error"] = f"step {i}: {type(err).__name__}: {err}"
+            out["messages"] = messages
+            app.quit()
+
+    def page(name, then):
+        card.setProperty("page", name)
+        QTimer.singleShot(SETTLE * 2, then)
+
+    def stored(mid, k):
+        return bridge.property("values")[mid][k]
+
+    def row_of(k, parent=None):
+        for r in of_type(parent or card.property("currentPage"), "SettingRow"):
+            if r.property("spec")["key"] == k:
+                return r
+        raise LookupError(f"no row for {k} on the page")
+
+    def reveal(item):
+        # Scrolling the page is not under test: it is moved so the control is inside the window for real input.
+        p = item.parentItem()
+        while p is not None and p.property("contentY") is None:
+            p = p.parentItem()
+        if p is None:
+            return
+        y = item.mapToItem(p.property("contentItem"), QPointF(0, item.height() / 2)).y()
+        p.setProperty("contentY", max(0.0, min(y - p.height() / 2, p.property("contentHeight") - p.height())))
+
+    def focus(item):
+        reveal(item)
+        item.forceActiveFocus()
+
+    def reset_button(row):
+        found = [b for b in of_type(row, "IconButton", shown_only=False) if str(b.property("text")).startswith("Reset ")]
+        return found[0] if found else None
+
+    def reset_shown(row):
+        b = reset_button(row)
+        return bool(b is not None and b.isVisible())
+
+    def later(fn, ms=SETTLE):
+        QTimer.singleShot(ms, fn)
+
+    def toast_text():
+        return of_type(card, "Toast", shown_only=False)[0].property("text")
+
+    # ---- switch ------------------------------------------------------------------------------------
+    def switch_steps(then):
+        mid, k = "just-perfection", "type-to-search"
+        seen = out.setdefault("switch", {})
+
+        def start_():
+            row = row_of(k)
+            sw = of_type(row, "Switch")[0]
+            seen["before"] = {"stored": stored(mid, k), "checked": sw.property("checked"), "reset": reset_shown(row)}
+            focus(sw)
+            later(lambda: press_space(row, sw, "off"))
+
+        def press_space(row, sw, name, after=None):
+            reveal(sw)
+            key(win, Qt.Key.Key_Space, " ")
+            later(lambda: look(row, sw, name, after))
+
+        def look(row, sw, name, after):
+            seen[name] = {"stored": stored(mid, k), "checked": sw.property("checked"), "reset": reset_shown(row)}
+            nxt[name](row, sw)
+
+        def to_on(row, sw):
+            press_space(row, sw, "backOn")
+
+        def again(row, sw):
+            press_space(row, sw, "offAgain")
+
+        def reset(row, sw):
+            b = reset_button(row)
+            reveal(b)
+            later(lambda: (click(win, centre(b)), later(lambda: done(row, sw))))
+
+        def done(row, sw):
+            seen["afterReset"] = {"stored": stored(mid, k), "checked": sw.property("checked"), "reset": reset_shown(row)}
+            then()
+        nxt = {"off": to_on, "backOn": again, "offAgain": reset}
+        page(mid, start_)
+
+    # ---- choices -----------------------------------------------------------------------------------
+    def segmented(then):
+        mid, k = "wheelguard", "clicklock_button"
+
+        def start_():
+            row = row_of(k)
+            seg = of_type(row, "Segmented")[0]
+            spec = row.property("spec")
+            target = next(c for c in spec["choices"] if c[0] != stored(mid, k))
+            button = next(b for b in inheriting(seg, "QQuickAbstractButton") if b.property("text") == target[1])
+            reveal(seg)
+            out["segmented"] = {"before": stored(mid, k), "target": target[0]}
+            later(lambda: (click(win, centre(button)), later(lambda: look(row, seg, target))))
+
+        def look(row, seg, target):
+            out["segmented"].update(stored=stored(mid, k), shownAs=seg.property("current"))
+            then()
+        page(mid, start_)
+
+    def dropdown(then):
+        mid, k = "just-perfection", "animation"
+
+        def start_():
+            row = row_of(k)
+            dd = of_type(row, "DropDown")[0]
+            spec = row.property("spec")
+            current = stored(mid, k)
+            target = next(c for c in spec["choices"][:4] if c[0] != current)     # near the top: shown without scrolling
+            reveal(dd)
+            out["dropdown"] = {"before": current, "target": target[0], "label": target[1]}
+            later(lambda: (click(win, centre(dd)), later(lambda: pick(dd, target))))
+
+        def pick(dd, target):
+            entry = [it for it in inheriting(win.contentItem(), "QQuickItemDelegate") if it.property("text") == target[1]]
+            out["dropdown"]["entries"] = len(entry)
+            if not entry:
+                then()
+                return
+            click(win, centre(entry[0]))
+            later(lambda: look(dd, target))
+
+        def look(dd, target):
+            out["dropdown"].update(stored=stored(mid, k), shownAs=dd.property("displayText"))
+            then()
+        page(mid, start_)
+
+    # ---- numbers -----------------------------------------------------------------------------------
+    def stepper(then):
+        mid, k = "trayicons", "tray-index"
+
+        def start_():
+            row = row_of(k)
+            st = of_type(row, "Stepper")[0]
+            focus(st)
+            seen = out["stepper"] = {"before": stored(mid, k)}
+            later(lambda: (key(win, Qt.Key.Key_Up), later(lambda: after_key(row, st, seen))))
+
+        def after_key(row, st, seen):
+            seen["afterUp"] = stored(mid, k)
+            seen["text"] = st.property("value")
+            # The + button: the right-hand end of the stepper.
+            click(win, centre(st, st.width() / 2 - 14))
+            later(lambda: after_plus(st, seen))
+
+        def after_plus(st, seen):
+            seen["afterPlus"] = stored(mid, k)
+            then()
+        page(mid, start_)
+
+    def int_slider(then):
+        mid, k = "wheelguard", "scroll_speed"
+
+        def start_():
+            row = row_of(k)
+            sl = of_type(row, "Slider")[0]
+            knob = inheriting(sl, "QQuickSlider")[0]
+            focus(knob)
+            seen = out["intSlider"] = {"before": stored(mid, k), "step": row.property("spec")["step"]}
+            later(lambda: (key(win, Qt.Key.Key_Right), later(lambda: look(sl, seen))))
+
+        def look(sl, seen):
+            seen["after"] = stored(mid, k)
+            seen["text"] = sl.property("valueText")
+            seen["labels"] = [it.property("text") for it in of_type(sl, "Label")]
+            then()
+        page(mid, start_)
+
+    def double_slider(then):
+        mid, k = "fedora-glass", "frost"
+
+        def start_():
+            row = row_of(k)
+            sl = of_type(row, "Slider")[0]
+            knob = inheriting(sl, "QQuickSlider")[0]
+            focus(knob)
+            spec = row.property("spec")
+            seen = out["doubleSlider"] = {"before": stored(mid, k), "step": spec["step"]}
+            seen["labelsBefore"] = [it.property("text") for it in of_type(sl, "Label")]
+            later(lambda: (key(win, Qt.Key.Key_Right), later(lambda: look(sl, seen))))
+
+        def look(sl, seen):
+            seen["after"] = stored(mid, k)
+            seen["text"] = sl.property("valueText")
+            seen["labels"] = [it.property("text") for it in of_type(sl, "Label")]
+            then()
+        page(mid, start_)
+
+    def big_step(then):
+        mid, k = "wheelguard", "clicklock_ms"
+
+        def start_():
+            row = row_of(k)
+            st = of_type(row, "Stepper")[0]
+            focus(st)
+            seen = out["bigStep"] = {"before": stored(mid, k), "step": row.property("spec")["step"]}
+            later(lambda: (key(win, Qt.Key.Key_Up), later(lambda: look(seen))))
+
+        def look(seen):
+            seen["after"] = stored(mid, k)
+            then()
+        page(mid, start_)
+
+    # ---- text --------------------------------------------------------------------------------------
+    def text_setting(then):
+        mid, k = "spawn", "menu-button-text"
+
+        def start_():
+            row = row_of(k)
+            field = inheriting(row, "QQuickTextField")[0]
+            focus(field)
+            out["text"] = {"before": stored(mid, k)}
+            later(lambda: (key(win, Qt.Key.Key_A, "a", Qt.KeyboardModifier.ControlModifier), typed(win, "Launcher"),
+                           later(lambda: unapplied(field))))
+
+        def unapplied(field):
+            out["text"]["whileTyping"] = stored(mid, k)
+            key(win, Qt.Key.Key_Return, "\r")
+            later(lambda: look(field))
+
+        def look(field):
+            out["text"].update(stored=stored(mid, k), shown=field.property("text"), reset=reset_shown(row_of(k)))
+            then()
+        page(mid, start_)
+
+    # ---- list --------------------------------------------------------------------------------------
+    def list_setting(then):
+        mid, k = "dash-to-panel", "show-apps-button-context-menu-commands"
+        spec = next(r for m in bridge.property("modules") if m["id"] == mid for s in m["sections"] for r in s["rows"]
+                    if r["key"] == k)
+        comp = QQmlComponent(running.engine)
+        comp.setData(LIST_ROW, QUrl.fromLocalFile(str(QML_DIR / "ListRowProbe.qml")))
+        row = comp.createWithInitialProperties({"spec": spec})
+        if row is None:
+            out["list"] = {"error": [e.toString() for e in comp.errors()]}
+            then()
+            return
+        kept.append((comp, row))
+        row.setParentItem(win.contentItem())
+        row.setX(100)
+        row.setY(150)
+        seen = out["list"] = {"kind": spec["kind"], "before": list(stored(mid, k))}
+
+        def field():
+            return inheriting(row, "QQuickTextField")[0]
+
+        def add(text, then_):
+            field().forceActiveFocus()
+            typed(win, text)
+            key(win, Qt.Key.Key_Return, "\r")
+            later(then_, 150)
+
+        def step1():
+            add("alpha", lambda: add("beta", lambda: step2()))
+
+        def step2():
+            seen["afterTwo"] = list(stored(mid, k))
+            add("", lambda: add("   ", step3))
+
+        def step3():
+            seen["afterEmpty"] = list(stored(mid, k))
+            seen["fieldAfterAdd"] = field().property("text")
+            btn = [b for b in of_type(row, "IconButton") if b.property("text") == "Remove alpha"][0]
+            click(win, centre(btn))
+            later(step4)
+
+        def step4():
+            seen["afterRemove"] = list(stored(mid, k))
+            seen["shown"] = [b.property("text") for b in of_type(row, "IconButton") if str(b.property("text")).startswith("Remove ")]
+            row.setParentItem(None)
+            row.deleteLater()
+            then()
+        later(step1)
+
+    # ---- failed ------------------------------------------------------------------------------------
+    def failed_switch(then):
+        mid, k = "wheelguard", "clicklock_ignore_drag"
+
+        def start_():
+            row = row_of(k)
+            sw = of_type(row, "Switch")[0]
+            focus(sw)
+            seen = out["failedSwitch"] = {"title": row.property("spec")["title"], "before": stored(mid, k),
+                                          "checkedBefore": sw.property("checked")}
+            later(lambda: (key(win, Qt.Key.Key_Space, " "), later(lambda: look(row, sw, seen))))
+
+        def look(row, sw, seen):
+            seen.update(stored=stored(mid, k), checked=sw.property("checked"), toast=toast_text(), reset=reset_shown(row))
+            then()
+        page(mid, start_)
+
+    def failed_text(then):
+        mid, k = "spawn", "menu-button-text"
+
+        def start_():
+            row = row_of(k)
+            field = inheriting(row, "QQuickTextField")[0]
+            focus(field)
+            seen = out["failedText"] = {"title": row.property("spec")["title"], "before": stored(mid, k)}
+            later(lambda: (key(win, Qt.Key.Key_A, "a", Qt.KeyboardModifier.ControlModifier), typed(win, "Nope"),
+                           key(win, Qt.Key.Key_Return, "\r"), later(lambda: look(field, seen))))
+
+        def look(field, seen):
+            seen.update(stored=stored(mid, k), shown=field.property("text"), toast=toast_text())
+            then()
+        page(mid, start_)
+
+    # ---- colour ------------------------------------------------------------------------------------
+    def made_row(mid, k):
+        """The setting's row, made in the window the way a page makes it (All settings is the only page with
+        these rows, and its rows are made as they scroll into view)."""
+        spec = next(r for m in bridge.property("modules") if m["id"] == mid for s in m["sections"] for r in s["rows"]
+                    if r["key"] == k)
+        comp = QQmlComponent(running.engine)
+        comp.setData(LIST_ROW.replace(b"dash-to-panel", mid.encode()), QUrl.fromLocalFile(str(QML_DIR / "RowProbe.qml")))
+        row = comp.createWithInitialProperties({"spec": spec})
+        if row is None:
+            raise RuntimeError("; ".join(e.toString() for e in comp.errors()))
+        kept.append((comp, row))
+        row.setParentItem(win.contentItem())
+        row.setX(100)
+        row.setY(150)
+        return row
+
+    def well_of(row):
+        return of_type(row, "ColorWell")[0]
+
+    def palette():
+        found = named_in(win.contentItem(), "colourCode")
+        return found[0] if found else None
+
+    def checker(well):
+        loaders = [it for it in inheriting(well, "QQuickLoader", shown_only=False) if it.property("active")]
+        return bool(loaders)
+
+    def css_colour(then):
+        mid, k = "dash-to-panel", "highlight-appicon-hover-background-color"
+        row = made_row(mid, k)
+        well = well_of(row)
+        seen = out["cssColour"] = {"before": stored(mid, k), "alpha": well.property("alpha"),
+                                   "shown": well.property("codeText"), "checker": checker(well)}
+
+        def opened():
+            seen["opacityShown"] = bool(named_in(win.contentItem(), "colourOpacity"))
+            knob = inheriting(named_in(win.contentItem(), "colourOpacity")[0], "QQuickSlider")[0]
+            knob.forceActiveFocus()
+            key(win, Qt.Key.Key_Right)
+            later(moved)
+
+        def moved():
+            seen["afterOpacity"] = stored(mid, k)
+            swatch = [b for b in inheriting(win.contentItem(), "QQuickAbstractButton") if b.property("text") == "#8fa8c8"][0]
+            click(win, centre(swatch))
+            later(picked)
+
+        def picked():
+            seen["afterSwatch"] = stored(mid, k)
+            seen["closedAfterSwatch"] = palette() is None
+            seen["shownAfterSwatch"] = well.property("codeText")
+            click(win, centre(well))
+            later(typing)
+
+        def typing():
+            field = palette()
+            seen["codeShown"] = field.property("text")              # the colour; the opacity has its slider
+            field.forceActiveFocus()
+            field.setProperty("text", "3584e4")
+            key(win, Qt.Key.Key_Return, "\r")
+            later(lambda: (seen.update(afterPlainCode=stored(mid, k)), click(win, centre(well)), later(typing_css)))
+
+        def typing_css():
+            field = palette()
+            field.forceActiveFocus()
+            field.setProperty("text", "rgb(10,20,30)")
+            key(win, Qt.Key.Key_Return, "\r")
+            later(lambda: (seen.update(afterCode=stored(mid, k), checkerWhenOpaque=checker(well)),
+                           row.setParentItem(None), then()))
+        click(win, centre(well))
+        later(opened)
+
+    def hex_colour(then):
+        mid, k = "dash-to-panel", "dot-color-1"
+        row = made_row(mid, k)
+        well = well_of(row)
+        seen = out["hexColour"] = {"before": stored(mid, k), "alpha": well.property("alpha"),
+                                   "shown": well.property("codeText")}
+
+        def opened():
+            seen["opacityShown"] = bool(named_in(win.contentItem(), "colourOpacity"))
+            field = palette()
+            field.forceActiveFocus()
+            field.setProperty("text", "rgba(1,2,3,0.5)")
+            seen["seeThroughRefused"] = field.property("bad")
+            key(win, Qt.Key.Key_Return, "\r")
+            seen["afterRefused"] = stored(mid, k)
+            field.setProperty("text", "rgb(10,20,30)")
+            seen["cssAccepted"] = not field.property("bad")
+            key(win, Qt.Key.Key_Return, "\r")
+            later(lambda: (seen.update(afterCode=stored(mid, k)), row.setParentItem(None), then()))
+        click(win, centre(well))
+        later(opened)
+
+    steps += {"switch": [switch_steps], "choices": [segmented, dropdown],
+              "numbers": [stepper, int_slider, double_slider], "stepsize": [big_step], "text": [text_setting],
+              "list": [list_setting], "failed": [failed_switch, failed_text], "colour": [css_colour, hex_colour]}[scenario]
+    QTimer.singleShot(1500, run)          # the pages made ahead of time are on their way by then
+    app.exec()
+    running.look.close()
+    print("RESULT " + json.dumps(out), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

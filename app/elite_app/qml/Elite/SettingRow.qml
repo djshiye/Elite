@@ -15,6 +15,8 @@ Item {
     property bool highlighted: false          // search hit, flashes once
     property string query: ""
     property string context: ""               // search results: the group the setting lives in
+    property string note: ""                  // long lists: where the row is ("3 of 207"), said by its control
+    property bool noteAtEnd: false            // entered from below: a row with several stops says it on its last
     readonly property int rev: Store.revision
     readonly property var v: { rev; return Store.value(moduleId, spec.key) }
     readonly property bool changed: { rev; return Store.isChanged(moduleId, spec.key) }
@@ -90,19 +92,17 @@ Item {
         width: row.stacked ? row.width - 2 * Theme.s4
                            : row.width - 2 * Theme.s4 - row.controlW - resetSlot.width - row.gap
         spacing: 2
-        Label {
+        QuietLabel {
             width: parent.width
             visible: row.context !== ""
             text: row.context
             role: "caption"
             dim: true
-            Accessible.ignored: true
         }
-        Label {
+        QuietLabel {
             id: titleLabel
             width: parent.width
             text: row.spec.title
-            Accessible.ignored: true
             // Pointed at, the setting's own key (as in dconf or a bug report). Made only while pointed at:
             // a page of 170 settings would otherwise carry 170 tooltips.
             HoverHandler { id: titleHover }
@@ -136,21 +136,19 @@ Item {
                 }
             }
         }
-        Label {
+        QuietLabel {
             width: parent.width
             visible: text !== ""
             text: row.spec.subtitle || ""
             role: "caption"
             dim: true
-            Accessible.ignored: true
         }
-        Label {
+        QuietLabel {
             width: parent.width
             visible: row.changed && row.kind !== "bool"
             text: qsTr("Elite default: %1").arg(row.defaultText())
             role: "caption"
             dim: true
-            Accessible.ignored: true
         }
     }
 
@@ -160,18 +158,20 @@ Item {
         height: 32
         x: row.stacked ? row.width - Theme.s4 - width : controlLoader.x - width - Theme.s1
         y: row.stacked ? textCol.y - 4 : (row.height - height) / 2
-        IconButton {
+        Loader {   // made only while the setting differs from Elite's default
             anchors.fill: parent
-            visible: row.changed
-            iconName: "rotate-ccw"
-            iconSize: 15
-            text: qsTr("Reset %1 to Elite’s default (%2)").arg(row.spec.title).arg(row.defaultText())
-            tip: qsTr("Back to Elite’s default: %1").arg(row.defaultText())
-            onClicked: {
-                var before = row.v, mid = row.moduleId, k = row.spec.key, byKeys = visualFocus, had = activeFocus
-                if (Store.reset(mid, k)) return     // Store said why
-                Store.note(qsTr("Reset %1").arg(row.spec.title), function() { Store.setValue(mid, k, before) })
-                if (had) Qt.callLater(row.focusControl, byKeys)
+            active: row.changed
+            sourceComponent: IconButton {
+                iconName: "rotate-ccw"
+                iconSize: 15
+                text: qsTr("Reset %1 to Elite’s default (%2)").arg(row.spec.title).arg(row.defaultText())
+                tip: qsTr("Back to Elite’s default: %1").arg(row.defaultText())
+                onClicked: {
+                    var before = row.v, mid = row.moduleId, k = row.spec.key, byKeys = visualFocus, had = activeFocus
+                    if (Store.reset(mid, k)) return     // Store said why
+                    Store.note(qsTr("Reset %1").arg(row.spec.title), function() { Store.setValue(mid, k, before) })
+                    if (had) Qt.callLater(row.focusControl, byKeys)
+                }
             }
         }
     }
@@ -217,6 +217,7 @@ Item {
             objectName: "setting-" + row.spec.key
             checked: !!row.v
             accessibleName: row.spec.title
+            listPlace: row.note
             onToggled: row.write(checked, sw, "checked", function() { return !!row.v })
         }
     }
@@ -227,6 +228,7 @@ Item {
             model: row.spec.choices
             current: row.v
             accessibleName: row.spec.title
+            listPlace: row.note
             onActivated: function(value) { row.write(value, seg, "current", function() { return row.v }) }
         }
     }
@@ -237,6 +239,7 @@ Item {
             choices: row.spec.choices
             current: row.v
             accessibleName: row.spec.title
+            listPlace: row.note
             onPicked: function(value) { row.write(value, dd, "current", function() { return row.v }) }
         }
     }
@@ -250,10 +253,12 @@ Item {
             from: Math.max(isFinite(stored) ? Math.min(row.spec.min, stored) : row.spec.min, -999999)
             to: Math.min(isFinite(stored) ? Math.max(row.spec.max, stored) : row.spec.max, 999999)
             value: Math.round(row.v)
+            stepSize: Math.max(1, Math.round(row.spec.step || 1))
             defaultValue: row.spec["default"]
             unit: row.spec.unit || ""
             special: row.spec.special || null
             accessibleName: Store.named(row.spec.title, row.spec.unit, false)
+            listPlace: row.note
             onValueModified: row.write(value, st, "value", function() { return Math.round(row.v) })
         }
     }
@@ -268,6 +273,7 @@ Item {
             value: Number(row.v)
             defaultValue: row.spec["default"]
             accessibleName: Store.named(row.spec.title, row.spec.unit, row.spec.percent)
+            listPlace: row.note
             format: function(x) { return row.fmt(x) }
             // The slider binds its knob to the stored value again itself, once the drag ends.
             onMoved: function(x) { row.write(row.kind === "int" ? Math.round(x) : x) }
@@ -277,9 +283,12 @@ Item {
         id: colorC
         ColorWell {
             id: cw
-            value: row.v
+            value: row.v === undefined ? "" : String(row.v)
+            // Stored as CSS (rgb(), rgba()): it has an opacity, and is written back as CSS.
+            alpha: Css.isCss(row.spec["default"]) || Css.isCss(row.v)
             accessibleName: row.spec.title
-            onPicked: function(c) { row.write(String(c), cw, "value", function() { return row.v }) }
+            listPlace: row.note
+            onPicked: function(c) { row.write(c, cw, "value", function() { return row.v }) }
         }
     }
     Component {
@@ -298,7 +307,7 @@ Item {
             placeholderTextColor: Theme.fgDim
             Placeholder { hint: qsTr("Empty") }
             Accessible.name: row.spec.title
-            Accessible.description: text === "" ? qsTr("Empty") : ""
+            Accessible.description: text === "" ? (row.note !== "" ? qsTr("Empty") + ". " + row.note : qsTr("Empty")) : row.note
             onEditingFinished: row.write(text, tf, "text", function() { return row.v === undefined ? "" : String(row.v) })
             background: Rectangle {
                 radius: Theme.radiusControl
@@ -321,6 +330,7 @@ Item {
             }
             current: row.v
             accessibleName: row.spec.title
+            listPlace: row.note
             onPicked: function(value) { row.write(value, pk, "current", function() { return row.v }) }
         }
     }
@@ -336,6 +346,8 @@ Item {
                     : row.spec.shortcut ? qsTr("Add shortcut") : qsTr("Add to %1").arg(row.spec.title.toLowerCase())
             values: row.v || []
             accessibleName: row.spec.title
+            listPlace: row.note
+            placeAtEnd: row.noteAtEnd
             onChanged: function(vals) { row.write(vals, le, "values", function() { return row.v || [] }) }
         }
     }
@@ -360,14 +372,13 @@ Item {
                 Rectangle { x: 11; y: 11; width: 11; height: 11; color: "#c8ccd2"; bottomRightRadius: 6 }
                 Rectangle { anchors.fill: parent; radius: 6; color: parent.parent.colour || "transparent"; border.width: Theme.hairline; border.color: Theme.edge }
             }
-            Label {
+            QuietLabel {
                 text: parent.summary
                 dim: true
                 width: Math.min(implicitWidth, 260 * Math.min(Theme.textScale, 1.25))
                 wrapMode: Text.NoWrap
                 elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
-                Accessible.ignored: true
             }
             Button {
                 id: editButton
@@ -375,7 +386,7 @@ Item {
                 text: qsTr("Edit…")
                 anchors.verticalCenter: parent.verticalCenter
                 Accessible.name: qsTr("Edit %1").arg(row.spec.title)
-                Accessible.description: parent.summary
+                Accessible.description: row.note !== "" ? parent.summary + ". " + row.note : parent.summary
                 onClicked: row.openEditor(editButton)
             }
         }

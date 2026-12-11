@@ -24,6 +24,8 @@ function parse(s) {
     return c
 }
 function valid(s) { return parse(s) !== null }
+// Written in CSS's own notation (rgb(), rgba(), #rgba, #rrggbbaa, transparent), not as a plain #rrggbb.
+function isCss(s) { return typeof s === "string" && /^\s*(rgba?\(|transparent\s*$|#([0-9a-f]{4}|[0-9a-f]{8})\s*$)/i.test(s) }
 function text(c) {
     if (c.a >= 1) return "rgb(" + c.r + "," + c.g + "," + c.b + ")"
     if (c.a <= 0 && c.r === 0 && c.g === 0 && c.b === 0) return "transparent"

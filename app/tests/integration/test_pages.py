@@ -1,0 +1,122 @@
+"""The Updates page, the takeover sheet, a module page's cards and search, in the real app in demo mode with
+real key and mouse input: Check again and what the page says while checking, installing, or with no updater;
+the takeover sheet and its Done button; the own-copy card and Use Elite's copy; the card for settings that
+can't be read; and searching by a key, a section title and a module name. The child, pages_child.py, says
+what it saw."""
+from pathlib import Path
+
+from ._child import run_child
+from .test_app_boot import schemas  # noqa: F401 - a fixture
+
+CHILD = Path(__file__).with_name("pages_child.py")
+
+
+def _run(schemas, tmp_path, scenario, **extra):  # noqa: F811 - the fixture's value
+    return run_child(CHILD, schemas, tmp_path, scenario, **extra)
+
+
+def test_check_again_is_offered_when_a_check_can_run_and_starts_one(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "updates-unknown")
+    assert r["settled"]["checkAgain"] is True and r["settled"]["phase"] == "idle"
+    # Pressing it with the mouse starts a check, and while it runs the button is gone and the page says so.
+    assert r["during"]["phase"] == "checking" and r["during"]["checkAgain"] is False
+    assert "Checking for updates…" in r["during"]["texts"]
+    assert "Asking your package manager. This takes a few seconds." in r["during"]["texts"]
+    assert r["after"]["phase"] == "idle" and r["after"]["checkAgain"] is True
+
+
+def test_the_page_lists_every_module_with_the_version_elite_brings(schemas, tmp_path):  # noqa: F811
+    # The core reports one bundle (the modules update together), so the page lists the nine and their
+    # versions once, where the GTK app had a "What's new" and an "Installed" list per module.
+    r = _run(schemas, tmp_path, "updates-unknown")
+    assert len(r["modules"]) == 9
+    for name, version in r["modules"]:
+        assert name in r["settled"]["texts"] and version in r["settled"]["texts"], (name, version)
+
+
+def test_a_check_that_cant_tell_shows_the_reports_own_message(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "updates-unknown")
+    assert "Elite couldn’t check for updates" in r["settled"]["texts"]
+    assert "The package service did not answer in time." in r["settled"]["texts"]
+
+
+def test_with_no_updater_the_page_says_updates_come_with_the_package_and_offers_no_check(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "updates-none")
+    v = r["noUpdater"]
+    assert v["available"] is False and v["checkAgain"] is False and v["phase"] == "idle"
+    assert "Elite updates with your system" in v["texts"]
+    assert any(t.startswith("Updates come with Elite’s package, through your system’s software updates.")
+               for t in v["texts"]), v["texts"]
+
+
+def test_while_installing_the_page_says_so_in_words_and_offers_no_check(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "updates-install")
+    assert r["ready"]["checkAgain"] is False and "Elite 1.1.0 is ready" in r["ready"]["texts"]
+    v = r["installing"]
+    assert v["phase"] == "installing" and v["checkAgain"] is False
+    assert "Installing Elite 1.1.0…" in v["texts"]
+    assert "Don’t log out until this finishes. Your settings stay as they are." in v["texts"]
+
+
+def test_the_takeover_sheet_with_nothing_taken_over_says_so(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "takeover-empty")
+    assert "Elite hasn’t taken over any of your extensions." in r["sheet"]
+    assert r["hasDone"] is True and r["overlayAfter"] == ""
+
+
+def test_done_closes_the_takeover_sheet_and_marks_the_entries_seen(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "takeover-done", ELITE_DEMO_TAKEOVER="1")
+    assert r["seenBefore"] is False
+    assert "Extensions you already had" in r["sheet"]
+    assert "Elite hasn’t taken over any of your extensions." not in r["sheet"]
+    assert r["hasDone"] is True
+    assert r["overlayAfter"] == "" and r["seenAfter"] is True
+    assert "Extensions you already had" not in r["sheetAfter"]
+
+
+def test_a_module_on_the_persons_own_copy_offers_elites_copy_and_says_so_when_pressed(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "own-copy", ELITE_DEMO_OWN_COPY="wheelguard")
+    card = r["cards"]["ownCopyCard"]
+    assert card["title"] == f"You’re using your own copy of {r['name']}"
+    assert r["useShown"] is True
+    assert f"{r['name']} uses Elite’s copy from your next login" in r["toasts"]
+
+
+def test_a_module_whose_settings_cant_be_read_shows_the_reason_and_no_reset(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "unavailable")
+    card = r["cards"]["unavailableCard"]
+    assert card["title"] == f"{r['name']}’s settings aren’t available"
+    assert card["body"] == "The settings file is not readable."
+    assert r["resetOffered"] is False
+
+
+def test_search_finds_a_setting_by_its_key_a_section_title_and_a_module_name(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "search")
+    f, s = r["facts"], r["search"]
+    assert f["showIndicator"] == "Icon in the top bar"
+    # By key: the field holds what was typed, the page counts the hits, and the first one in view is Deja Window's.
+    assert s["key"]["field"] == ["show-indicator"], s["key"]
+    assert s["key"]["subtitle"].startswith("1 setting for “show-indicator”"), s["key"]
+    assert s["key"]["first"] == f["showIndicator"] and s["key"]["firstKey"] == "show-indicator"
+    # By a section title: every hit is in that section's module, and the first is one of the section's settings.
+    sec = s["section"]
+    assert sec["subtitle"].endswith(f"for “{r['sectionTitle']}”"), sec
+    assert sec["first"] in f["sections"][r["sectionTitle"]], sec
+    # By a module name.
+    mod = s["module"]
+    assert mod["subtitle"].endswith(f"for “{f['wheelguardName']}”") and mod["first"] in f["wheelguardTitles"], mod
+    # Nonsense finds nothing and says so.
+    nope = s["nothing"]
+    assert nope["first"] is None and nope["subtitle"] in ("", None)
+    assert "No settings match “qzxjvkw”" in nope["texts"]
+
+
+def test_all_settings_filters_by_key_and_by_section_and_says_when_nothing_matches(schemas, tmp_path):  # noqa: F811
+    f = _run(schemas, tmp_path, "all-filter")["filter"]
+    # A setting's own key, as dconf and bug reports name it.
+    assert f["key"]["keys"] == ["trans-bg-color"] and f["key"]["count"].startswith("1 ")
+    # A word only the section's title has: every setting in Grouping, and only those.
+    assert f["section"]["count"].startswith("8 ") and len(f["section"]["keys"]) == 8
+    assert all(k.startswith("group-apps-") for k in f["section"]["keys"])
+    assert f["nothing"]["keys"] == []
+    assert sorted(f["nothing"]["empty"]) == ["No settings match “qzxjvkw”", "Try another word, or clear the filter."]

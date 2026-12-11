@@ -10,6 +10,8 @@ T.Control {
     property var model: []             // [[value, label], ...]
     property var current
     property string accessibleName: ""
+    property string listPlace: ""         // in a long list, where it is ("3 of 207"): said once on the way in
+    property bool _stepped: false           // Left or Right moved the choice: the place is not said again
     signal activated(var value)
     implicitHeight: Theme.controlHeight
     implicitWidth: row.implicitWidth + 8
@@ -33,8 +35,12 @@ T.Control {
         implicitHeight: row.implicitHeight
     Rectangle {   // the thumb, under the labels
         id: thumb
-        readonly property Item target: root.currentIndex >= 0 && segs.count > root.currentIndex
+        // Read again as each segment is made: a row made in the background (long lists) makes its
+        // segments after this first binds, and the Repeater's count doesn't change when they come.
+        readonly property Item target: segs.made >= 0 && root.currentIndex >= 0 && segs.count > root.currentIndex
                                        ? segs.itemAt(root.currentIndex) : null
+        // It appears where it belongs; only a later change (another choice) slides it.
+        property bool placed: false
         visible: target !== null
         x: target ? target.x : 0
         width: target ? target.width : 0
@@ -52,19 +58,23 @@ T.Control {
             color: Theme.thumbShadow
         }
         Behavior on x {
-            enabled: !Theme.reduceMotion
+            enabled: thumb.placed && !Theme.reduceMotion
             SpringAnimation { spring: Theme.springStiffness; damping: Theme.springDamping; epsilon: 0.25 }
         }
         Behavior on width {
-            enabled: !Theme.reduceMotion
+            enabled: thumb.placed && !Theme.reduceMotion
             SpringAnimation { spring: Theme.springStiffness; damping: Theme.springDamping; epsilon: 0.25 }
         }
     }
     Row {
         id: row
         spacing: 0
+        onPositioningComplete: if (thumb.target && !thumb.placed) Qt.callLater(function() { thumb.placed = thumb.target !== null })
         Repeater {
             id: segs
+            property int made: 0
+            onItemAdded: made++
+            onItemRemoved: made--
             model: root.model
             T.AbstractButton {
                 id: seg
@@ -82,6 +92,8 @@ T.Control {
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: text
                 Accessible.checked: sel
+                Accessible.description: sel && !root._stepped ? root.listPlace : ""
+                onActiveFocusChanged: if (!activeFocus) Qt.callLater(root._left)
                 onClicked: { root.current = modelData[0]; root.activated(modelData[0]) }
                 Keys.onLeftPressed: root._step(-1)
                 Keys.onRightPressed: root._step(1)
@@ -107,7 +119,12 @@ T.Control {
         }
     }
     }
+    function _left() {
+        for (var i = 0; i < segs.count; i++) if (segs.itemAt(i) && segs.itemAt(i).activeFocus) return
+        _stepped = false
+    }
     function _step(d) {
+        _stepped = true
         var i = Math.max(0, Math.min(model.length - 1, currentIndex + d))
         if (i === currentIndex) return
         current = model[i][0]

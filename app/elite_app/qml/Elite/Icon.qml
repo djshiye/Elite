@@ -13,7 +13,7 @@ Item {
     implicitHeight: size
     width: size
     height: size
-    Accessible.ignored: true
+    // Decoration: no Accessible here at all (an ignored one is still an object a screen reader is told about).
 
     Shape {
         width: 24

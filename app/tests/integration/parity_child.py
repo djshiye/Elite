@@ -233,7 +233,7 @@ def main() -> int:
             for row in of_type(card.property("currentPage"), "SettingRow"):
                 spec = row.property("spec")
                 for it in walk(row):
-                    if it.metaObject().className().startswith("Label_QML") and it.property("text") == spec["title"]:
+                    if it.inherits("QQuickText") and it.property("text") == spec["title"]:
                         pos = it.mapToScene(QPointF(4, it.height() / 2))
                         if 0 < pos.y() < win.height() - 20 and 0 < pos.x() < win.width():
                             found = (row, spec, pos)

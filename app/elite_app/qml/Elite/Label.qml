@@ -1,30 +1,7 @@
 import QtQuick
 
-// Text in Elite's type ramp: caption 12, body 14, headline 17, title 22, large 28 (x text scale),
-// in three weights. Tracking follows Inter's dynamic metrics. Numbers can be tabular.
-Text {
-    id: label
-    property string role: "body"          // caption, body, headline, title, large
-    property bool strong: false            // semibold
-    property bool dim: false               // secondary text colour
-    property bool tabular: false
-    readonly property real _px: role === "caption" ? Theme.captionSize
-                              : role === "headline" ? Theme.headlineSize
-                              : role === "title" ? Theme.titleSize
-                              : role === "large" ? Theme.largeSize : Theme.bodySize
-    font.family: Theme.fontFamily
-    font.pixelSize: _px
-    font.weight: role === "title" || role === "large" ? Theme.bold
-               : (strong || role === "headline" ? Theme.semibold : Theme.regular)
-    font.letterSpacing: Theme.tracking(_px)
-    font.features: tabular ? { "tnum": 1 } : {}
-    lineHeightMode: Text.FixedHeight
-    lineHeight: Math.round(Theme.lineHeight(_px))
-    color: dim ? Theme.fgDim : Theme.fg
-    wrapMode: Text.Wrap
-    textFormat: Text.PlainText
-    // Keep the last line from ending on one short word.
-    elide: Text.ElideNone
+// Text in Elite's type ramp (QuietLabel), read by a screen reader as static text.
+QuietLabel {
     Accessible.role: Accessible.StaticText
     Accessible.name: text
 }

@@ -2,28 +2,46 @@ import QtQuick
 
 // Search across every module: results grouped by module, each a working setting, with the
 // group it lives in. Nothing found says so and suggests the next step.
+// The results follow the typing once it pauses for a moment, never key by key, so typing costs
+// nothing and a screen reader keeps up (review round 8). Rows that still match stay as they are,
+// and only rows near the view are made (RowList).
 Page {
     id: sp
-    property string query: ""
-    readonly property var results: Store.search(query)
-    readonly property int total: { var n = 0; for (var i = 0; i < results.length; i++) n += results[i].hits.length; return n }
+    property string query: ""                // what is typed (App)
+    property string shownQuery: ""           // what the results on screen are for
+    readonly property int total: results.total
     title: qsTr("Search")
-    subtitle: total ? Store.plural(qsTr("%n setting(s) for “%1”", "", total), total).arg(query) : ""
+    subtitle: total ? Store.plural(qsTr("%n setting(s) for “%1”", "", total), total).arg(shownQuery) : ""
     toolbarTitle: qsTr("Search")
 
-    // The count, said once typing pauses (a status message: focus stays in the search field).
+    // Cleared at once (the page is about to go); anything else once typing pauses.
+    onQueryChanged: { sayCount.stop(); if (query === "") refresh(); else settle.restart() }
+    Component.onCompleted: if (query !== "") settle.restart()
+    Timer { id: settle; interval: 300; onTriggered: sp.refresh() }
+    function refresh() {
+        settle.stop()
+        var q = query, found = q === "" ? [] : Store.search(q)
+        results.show(found.map(function(g) {
+            var mid = g.module.id
+            return { id: mid, title: g.module.name, mid: mid,
+                     rows: g.hits.map(function(h) { return { mid: mid, key: h.spec.key, spec: h.spec, context: h.section } }) }
+        }))
+        shownQuery = q
+        if (q !== "") sayCount.restart()
+    }
+
+    // The count, said once typing has paused for a second (a status message: focus stays where it
+    // is). Never key by key: a screen reader would talk over the letters it echoes.
     readonly property string countWords: total ? Store.plural(qsTr("%n setting(s) found", "", total), total)
-                                               : qsTr("No settings match “%1”").arg(query)
-    onCountWordsChanged: if (query !== "") sayCount.restart()
-    Component.onCompleted: if (query !== "") sayCount.restart()
+                                               : qsTr("No settings match “%1”").arg(shownQuery)
     Timer {
         id: sayCount
         interval: 700
-        onTriggered: sp.focusHeading.Accessible.announce(sp.countWords)
+        onTriggered: if (sp.shownQuery !== "") sp.focusHeading.Accessible.announce(sp.countWords)
     }
 
     Column {
-        visible: sp.total === 0
+        visible: sp.shownQuery !== "" && sp.total === 0
         width: parent.width
         topPadding: Theme.s10
         spacing: Theme.s2
@@ -38,7 +56,7 @@ Page {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             role: "headline"
-            text: qsTr("No settings match “%1”").arg(sp.query)
+            text: qsTr("No settings match “%1”").arg(sp.shownQuery)
         }
         Label {
             width: parent.width
@@ -48,48 +66,11 @@ Page {
         }
     }
 
-    Repeater {
-        model: sp.results
-        Column {
-            id: group
-            required property var modelData
-            width: parent.width
-            spacing: Theme.s2
-            Row {
-                spacing: Theme.s2
-                leftPadding: Theme.s1
-                ModuleIcon { module: group.modelData.module; size: 20; anchors.verticalCenter: parent.verticalCenter }
-                Label {
-                    text: group.modelData.module.name
-                    strong: true
-                    anchors.verticalCenter: parent.verticalCenter
-                    Accessible.role: Accessible.Heading
-                }
-                Label {
-                    text: Store.plural(qsTr("%n result(s)", "", group.modelData.hits.length), group.modelData.hits.length)
-                    role: "caption"; dim: true
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-            Card {
-                width: parent.width
-                height: hitCol.height
-                Column {
-                    id: hitCol
-                    width: parent.width
-                    Repeater {
-                        model: group.modelData.hits
-                        SettingRow {
-                            required property var modelData
-                            required property int index
-                            moduleId: group.modelData.module.id
-                            spec: modelData.spec
-                            context: modelData.section
-                            last: index === group.modelData.hits.length - 1
-                        }
-                    }
-                }
-            }
-        }
+    RowList {
+        id: results
+        objectName: "rows"
+        flick: sp
+        moduleGroups: true
+        onFocusDropped: sp.focusTitle(true)     // nothing matches now: the page's title, then the field
     }
 }

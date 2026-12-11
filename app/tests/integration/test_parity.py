@@ -3,28 +3,16 @@ real app in demo mode: modules that aren't installed, can't be read or are off f
 modules at all; and the takeover sheet, the login-glass question, a colour typed as a code, Back to Elite
 defaults with Undo, a setting's key, About's developer line and an old update check. The child,
 parity_child.py, says what it saw."""
-import json
-import subprocess
-import sys
 from pathlib import Path
 
-from .test_app_boot import _env, _noise, schemas  # noqa: F401 - schemas is a fixture
+from ._child import run_child
+from .test_app_boot import schemas  # noqa: F401 - a fixture
 
 CHILD = Path(__file__).with_name("parity_child.py")
 
 
 def _run(schemas, tmp_path, scenario, **extra):  # noqa: F811 - the fixture's value
-    log = tmp_path / "app.log"
-    out = subprocess.run(["dbus-run-session", "--", "sh", "-c", 'exec "$0" -I "$1" "$2" 2>"$3"',
-                          sys.executable, str(CHILD), scenario, str(log)], env=_env(schemas, tmp_path, **extra),
-                         capture_output=True, text=True, timeout=180)
-    line = next((ln for ln in out.stdout.splitlines() if ln.startswith("RESULT ")), None)
-    assert line, f"no result (rc {out.returncode})\n{log.read_text() if log.exists() else ''}\n{out.stderr[-3000:]}"
-    r = json.loads(line[7:])
-    assert r["started"] and "error" not in r, r
-    assert r["messages"] == [], "\n".join(r["messages"])
-    assert _noise(log.read_text()) == []
-    return r
+    return run_child(CHILD, schemas, tmp_path, scenario, **extra)
 
 
 def test_modules_not_installed_unreadable_or_off_for_a_reason_say_so(schemas, tmp_path):  # noqa: F811
