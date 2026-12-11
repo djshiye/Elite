@@ -62,13 +62,11 @@ way back to Elite's defaults. The full settings window is one click away.
 
 ### See it before you set it
 
-Previews redraw as you change things, at real size. Here: Dash to Panel's taskbar and the settings that shape it.
+Previews redraw as you change things, at real size, like this Dash to Panel taskbar.
 
 <picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/dash-to-panel-phone-dark.png">
-  <source media="(max-width: 600px)" srcset="docs/media/dash-to-panel-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/dash-to-panel-dark.png">
-  <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar and the panel's Position and Size settings.">
+  <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar, then Position, Size and Panel on every screen.">
 </picture>
 
 ### Search all nine at once

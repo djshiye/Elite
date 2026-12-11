@@ -158,8 +158,8 @@ def pane(src: Path, page: str) -> Image.Image:
 
 
 # Phone page shots from the narrow window (2x px, top and bottom in the screenshot), on row edges.
-# Dash to Panel shows its Panel settings: its taskbar preview is meant for wide windows.
-PHONE_CROP = {"fedora-glass": (40, 1125), "dash-to-panel": (965, 1595), "search": (40, 1312), "updates": (40, 1795)}
+# Dash to Panel has none: phones get its wide shot, whose taskbar preview reads fine scaled down.
+PHONE_CROP = {"fedora-glass": (40, 1125), "search": (40, 1312), "updates": (40, 1795)}
 
 
 def phone_pane(src: Path, page: str) -> Image.Image:
@@ -192,7 +192,7 @@ def main() -> int:
     for page in pages:
         save(pane(shots / "dark" / f"{page}.png", page), out / f"{page}-dark.png")
         save(pane(shots / "light" / f"{page}-light.png", page), out / f"{page}-light.png")
-        if narrow:
+        if narrow and page in PHONE_CROP:
             save(phone_pane(narrow / "dark" / f"{page}.png", page), out / f"{page}-phone-dark.png")
             save(phone_pane(narrow / "light" / f"{page}-light.png", page), out / f"{page}-phone-light.png")
     for icon in sorted(icons.glob("*.png")):
