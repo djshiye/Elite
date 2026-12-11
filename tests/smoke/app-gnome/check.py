@@ -11,7 +11,8 @@ virtual pointer and keyboard. Prints one line per check, then a JSON summary; ex
     setup  Elite's first-login setup: every part after it runs with the nine modules on in GNOME Shell
     glass  Fedora Glass's blur behind the card, turned off and on again from Elite's own switch
     frames the frame times of the page changes, in two fresh launches
-    warm   start-up again with Qt's compiled-QML cache warm: time to the first frame
+    warm   start-up again with Qt's compiled-QML cache warm: time to the first frame, beside a bare
+           Qt Quick window's in the same session
     hidpi  the window at 200% on a 3840 x 2400 screen
     plain  the window without Qt's private calls, as on a Qt release Elite has not tested
 """
@@ -46,7 +47,13 @@ FRAME_P95_MS, FRAME_MAX_MS, FRAME_HANG_MS = 33.0, 50.0, 100.0
 # while the page comes in (320 ms). The pause before the press is not a frame: the app has nothing to
 # draw then (review, 12-11: an 86 ms "frame" on the Overview was that pause, not work).
 REST_S, HOLD_S, CHANGE_S = 0.15, 0.06, 0.5
-FIRST_FRAME_S = 1.0
+# Start-up, compiled-QML cache warm: Elite's own share of the time to its first frame (its time less a bare
+# Qt Quick window's in the same session, bare.py) 0.9 s or less, so the bound means the same on a slow
+# runner as on a fast one; and 1.5 s at most in all, so a slow system can't hide a slow start. Measured
+# 2026-12-11 on five systems, three CI runs each: Elite 0.56 to 1.05 s, the bare window 0.20 to 0.38 s,
+# Elite's own share 0.32 to 0.67 s (the slowest runner was the slowest for both); on a busier
+# bench, 0.60 to 0.74 s. The bound leaves a fifth over the slowest seen.
+OWN_FIRST_FRAME_S, FIRST_FRAME_MAX_S = 0.9, 1.5
 CARD = [1180, 700]                 # the card at most (native/window.py): a 1920 x 1200 screen has room
 # Elite's own share: the app's memory less a bare Qt Quick window's on the same system (bare.py), so
 # the bound means the same on every distro's Qt and Mesa. Measured 2026-12-11 on Ubuntu 26.04 with
@@ -812,9 +819,14 @@ def part_warm():
         ts = app.frame_times()
         firsts.append(round(ts[0] - app.started, 2) if ts else None)
     note("time to the first frame, s (cold, warm)", firsts)
-    note("a bare Qt Quick window's first frame here, s", bare_first_frame_s())
-    check(firsts[1] is not None and firsts[1] <= FIRST_FRAME_S,
-          f"first frame within {FIRST_FRAME_S:g} s of launch, compiled-QML cache warm", firsts[1])
+    bare = bare_first_frame_s()
+    note("a bare Qt Quick window's first frame here, s", bare)
+    warm = firsts[1]
+    check(warm is not None and bare is not None and warm - bare <= OWN_FIRST_FRAME_S,
+          f"first frame, compiled-QML cache warm: Elite's own share {OWN_FIRST_FRAME_S:g} s or less",
+          None if warm is None or bare is None else round(warm - bare, 2))
+    check(warm is not None and warm <= FIRST_FRAME_MAX_S,
+          f"first frame within {FIRST_FRAME_MAX_S:g} s of launch in all", warm)
 
 
 def part_hidpi():
