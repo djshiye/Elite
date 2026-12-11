@@ -16,6 +16,16 @@ echo "extensions installed: $n"
 if command -v rpm >/dev/null 2>&1 && rpm -q elite >/dev/null 2>&1; then files="$(rpm -ql elite)"
 elif command -v dpkg >/dev/null 2>&1 && dpkg -s elite >/dev/null 2>&1; then files="$(dpkg -L elite)"
 else files="$(pacman -Qlq elite)"; fi
+# Where updates come from: the signed repository and the key it is checked against.
+if command -v rpm >/dev/null 2>&1 && rpm -q elite >/dev/null 2>&1; then
+    grep -qx 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite' /etc/yum.repos.d/elite.repo
+    test -s /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
+elif command -v dpkg >/dev/null 2>&1 && dpkg -s elite >/dev/null 2>&1; then
+    grep -qx 'Signed-By: /usr/share/keyrings/elite.asc' /etc/apt/sources.list.d/elite.sources
+    test -f /etc/apt/preferences.d/elite.pref
+    test -s /usr/share/keyrings/elite.asc
+fi
+echo "ok: the signed update source is in place"
 # Every typelib Elite's own extensions import (gi://Name) must be present: Spawn needs GMenu.
 # Only Elite's extensions: the system's own ones may import optional typelibs.
 has_typelib() {

@@ -1,6 +1,7 @@
 # Elite for Arch Linux. packaging/arch/build-pkg.sh fills in the version, the GNOME major and
 # the checksum of the source tarball (a `git archive` of the repository: every module's
-# source is in vendor/, so the build needs no network).
+# source is in vendor/, so the build needs no network). Served, signed with Dino's own key,
+# from the pacman repository at https://djshiye.github.io/Elite/arch (docs/SIGNING.md).
 pkgname=elite
 pkgver=@VERSION@
 pkgrel=1

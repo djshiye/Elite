@@ -127,13 +127,19 @@ sh packaging/install-tree.sh %{buildroot} %{shell_major}
 install -d %{buildroot}%{_docdir}/%{name} %{buildroot}%{_licensedir}/%{name}
 install -pm644 README.md docs/INSTALL.md %{buildroot}%{_docdir}/%{name}/
 install -pm644 LICENSE %{buildroot}%{_licensedir}/%{name}/
+# The signed repository that `dnf upgrade` updates Elite from, and the public key its
+# packages are signed with (docs/SIGNING.md). The key is a plain file, not configuration:
+# a new key arrives with an update.
+install -Dpm644 packaging/elite.repo %{buildroot}%{_sysconfdir}/yum.repos.d/elite.repo
+install -Dpm644 packaging/RPM-GPG-KEY-elite %{buildroot}%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-elite
 # The file list: every file the tree holds (what the app and service modules add varies with
 # them), plus the folders that are Elite's own. Docs and licence are listed by hand in %%files.
 (cd %{buildroot}
  find . \( -type f -o -type l \) ! -path './etc/*' ! -path '.%{_docdir}/%{name}/*' ! -path '.%{_licensedir}/%{name}/*' \
      | sed -e 's|^\.||' -e 's|.*|"&"|'
- # Files in /etc are configuration: your edits survive an upgrade.
- find ./etc \( -type f -o -type l \) | sed -e 's|^\.||' -e 's|.*|%%config(noreplace) "&"|'
+ # Files in /etc are configuration: your edits survive an upgrade. The signing key is not.
+ find ./etc \( -type f -o -type l \) ! -path './etc/pki/rpm-gpg/*' | sed -e 's|^\.||' -e 's|.*|%%config(noreplace) "&"|'
+ find ./etc/pki/rpm-gpg -type f | sed -e 's|^\.||' -e 's|.*|"&"|'
  # Folders: Elite owns every folder it adds that no installed package owns already
  # (BuildRequires below pull in the usual owners: filesystem, glib2, gnome-shell, hicolor,
  # polkit, systemd), so removing Elite leaves nothing behind.

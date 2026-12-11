@@ -22,11 +22,23 @@ licences (GPL-2.0-or-later, GPL-3.0-or-later, MIT): see each module's LICENSE un
 /usr/share/elite/modules and /usr/share/common-licenses on Debian and Ubuntu.
 TXT
 
+# The repository it updates from, its key and the pin that lets only elite through. The
+# source and the pin are not conffiles: postinst puts them in /etc/apt from here and postrm
+# takes them out again, so `apt remove` never leaves a source whose key is gone.
+install -Dm644 packaging/deb/elite.sources "$root/usr/share/elite/apt/elite.sources"
+install -Dm644 packaging/deb/elite.pref "$root/usr/share/elite/apt/elite.pref"
+install -Dm644 packaging/RPM-GPG-KEY-elite "$root/usr/share/keyrings/elite.asc"
+
 install -d "$root/DEBIAN"
 size="$(du -sk --exclude=DEBIAN "$root" | cut -f1)"
 sed -e "s/@VERSION@/$ver-1/" -e "s/@SIZE@/$size/" -e "s/@SHELL@/$shell_major/" \
     packaging/deb/control.in > "$root/DEBIAN/control"
 install -m755 packaging/deb/postinst packaging/deb/prerm "$root/DEBIAN/"
+# postrm knows our source and pin by their entries (comments aside), as postinst does.
+entries_sum() { sed -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' "$1" | sha256sum | cut -d' ' -f1; }
+sed -e "s/@SOURCES_SUM@/$(entries_sum packaging/deb/elite.sources)/" \
+    -e "s/@PREF_SUM@/$(entries_sum packaging/deb/elite.pref)/" packaging/deb/postrm > "$root/DEBIAN/postrm"
+chmod 755 "$root/DEBIAN/postrm"
 # Everything Elite puts in /etc is a conffile: your edits survive upgrades.
 (cd "$root" && find etc -type f 2>/dev/null | LC_ALL=C sort | sed 's|^|/|') > "$root/DEBIAN/conffiles"
 [ -s "$root/DEBIAN/conffiles" ] || rm "$root/DEBIAN/conffiles"

@@ -285,7 +285,7 @@ modules and turns back on what `replaces` turned off.
 | Distribution | GNOME Shell |
 | --- | --- |
 | Fedora 45 (the target Fedora) | 51 |
-| Fedora 44 | 50 |
+| Fedora 44 | 50 (tested; install with `--from-source`) |
 | Ubuntu 26.04 LTS | 50 |
 | Ubuntu 26.10 | 51 |
 | Arch Linux | current stable (51) |
