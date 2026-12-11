@@ -4,6 +4,7 @@ with the keyboard, and prints as one JSON line (after 'RESULT ') what Qt said, e
 does nothing when pressed and where focus went. Not a test itself."""
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -140,12 +141,21 @@ def reader_main() -> int:
         out["shown"] = card.property("shownPage")
         app.quit()
 
+    # With a reader on, the pages wait until the window has been active for a second (8 s at most),
+    # then come one at a time: wait for all of them, however slow the machine, up to 20 s.
+    want, began = 3 + len(out["modules"]), time.monotonic()
+
     def later():
+        made = card.property("pagesMade")
+        if made < want and time.monotonic() - began < 20:
+            QTimer.singleShot(100, later)
+            return
         out["background"] = card.property("backgroundPages")
-        out["afterStart"] = card.property("pagesMade")
+        out["afterStart"] = made
+        out["madeWithin"] = round(time.monotonic() - began, 1)
         card.setProperty("page", "spawn")
         QTimer.singleShot(SETTLE * 2, opened)
-    QTimer.singleShot(3000, later)
+    QTimer.singleShot(1000, later)
     app.exec()
     running.look.close()
     out["messages"] = messages
