@@ -1,15 +1,146 @@
-# Elite
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/hero-phone-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/media/hero-phone-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
+  <img src="docs/media/hero-light.webp" width="100%" alt="Elite: nine GNOME extensions, one beautiful app. The Elite app's overview page beside the nine module icons.">
+</picture>
 
-Dino's GNOME desktop in one package: **Fedora Glass, Dash to Panel, Just Perfection, Spawn,
-Clipperino, Wheelguard, Extension List, Deja Window and Tray Icons**, plus the Elite app to turn
-each one on or off, change its settings and keep it up to date.
+<p align="center">
+  <b>Nine GNOME extensions, set up and working together, with one app to run them all.</b><br>
+  For Fedora 45, Ubuntu and Arch with GNOME 50 or newer.
+</p>
 
-Works on Fedora 45, Ubuntu and Arch with GNOME 50 or newer.
+<p align="center">
+  <a href="https://github.com/djshiye/Elite/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/djshiye/Elite?label=release&color=3584e4"></a>
+  <a href="docs/SIGNING.md"><img alt="Packages signed with Dino's key" src="https://img.shields.io/badge/packages-signed-2ec27e"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-8645d6"></a>
+</p>
+
+## Install
+
+Open a terminal and run:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/djshiye/Elite/main/install.sh
 sh install.sh
 ```
 
-Then log out and back in. See [docs/INSTALL.md](docs/INSTALL.md) for other ways to install,
-and [docs/DEFAULTS.md](docs/DEFAULTS.md) for how the out-of-box settings work.
+Then **log out and back in**. Elite turns everything on for you, already set up.
+
+The script adds Elite's signed repository to `dnf`, `apt` or `pacman` and installs from it, so
+your normal system update keeps Elite current. It trusts the signing key only if its
+fingerprint is exactly `D49A 3081 6825 7FDB F9D5 AE14 BD1A C1C6 F56A 7252`.
+Prefer to type each step, or on Fedora 44? See [all the ways to install](docs/INSTALL.md).
+
+## See it in action
+
+<img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, taking over existing extensions, changing a Fedora Glass setting live, turning Dash to Panel off and on, searching all settings, switching to light mode, and the Updates page.">
+
+<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 40-second demo (MP4, 4.4 MB)</a></p>
+
+## What's inside
+
+- <img src="docs/media/icons/fedora-glass.png" width="20" height="20" alt="">&nbsp; [**Fedora Glass**](https://github.com/djshiye/fedora-glass): Real glass across the whole desktop, from the panel and menus to windows, the overview and the lock screen.
+- <img src="docs/media/icons/just-perfection.png" width="20" height="20" alt="">&nbsp; [**Just Perfection**](https://gitlab.gnome.org/jrahmatzadeh/just-perfection): Tweaks and hides parts of GNOME Shell you don't want.
+- <img src="docs/media/icons/dash-to-panel.png" width="20" height="20" alt="">&nbsp; [**Dash to Panel**](https://github.com/home-sweet-gnome/dash-to-panel): Merges the dash and top bar into one taskbar.
+- <img src="docs/media/icons/spawn.png" width="20" height="20" alt="">&nbsp; [**Spawn**](https://github.com/djshiye/spawn): A fast, tidy app menu with search. Brings your ArcMenu setup over in one click.
+- <img src="docs/media/icons/trayicons.png" width="20" height="20" alt="">&nbsp; [**Tray Icons**](https://github.com/djshiye/trayicons): App and legacy tray icons in the top bar, with hide, reorder and an overflow drawer.
+- <img src="docs/media/icons/clipperino.png" width="20" height="20" alt="">&nbsp; [**Clipperino**](https://github.com/djshiye/clipperino): Clipboard history in the shell. <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> to search and paste.
+- <img src="docs/media/icons/deja-window.png" width="20" height="20" alt="">&nbsp; [**Deja Window**](https://github.com/ihpled/deja-window): Remembers each window's size, place and workspace, and puts it back.
+- <img src="docs/media/icons/wheelguard.png" width="20" height="20" alt="">&nbsp; [**Wheelguard**](https://github.com/djshiye/wheelguard): Stops stray scroll-wheel ticks and tunes gaming mice (DPI, polling rate, battery).
+- <img src="docs/media/icons/extension-list.png" width="20" height="20" alt="">&nbsp; [**Extension List**](https://github.com/tuberry/extension-list): Turn GNOME extensions on and off from the top bar.
+
+## One app for all of it
+
+### Every setting, in plain words
+
+Each module gets its own page with a live preview, its settings in everyday language, and a
+way back to Elite's defaults. The full settings window is one click away.
+
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/fedora-glass-phone-dark.png">
+  <source media="(max-width: 600px)" srcset="docs/media/fedora-glass-phone-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/fedora-glass-dark.png">
+  <img src="docs/media/fedora-glass-light.png" width="100%" alt="The Fedora Glass page: a preview of the glass panel and quick settings, then the Style and Frost settings.">
+</picture>
+
+### See it before you set it
+
+Previews redraw as you change things, at real size, like this Dash to Panel taskbar.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/dash-to-panel-dark.png">
+  <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar, then Position, Size and Panel on every screen.">
+</picture>
+
+### Search all nine at once
+
+Type a word and find the setting, whichever extension it lives in.
+
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/search-phone-dark.png">
+  <source media="(max-width: 600px)" srcset="docs/media/search-phone-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/search-dark.png">
+  <img src="docs/media/search-light.png" width="100%" alt="Searching for panel: results from Fedora Glass and Just Perfection, each with its switch or control right there.">
+</picture>
+
+### Updated together, tested together
+
+The nine modules ship as one tested set and update with the rest of your system.
+
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/updates-phone-dark.png">
+  <source media="(max-width: 600px)" srcset="docs/media/updates-phone-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/updates-dark.png">
+  <img src="docs/media/updates-light.png" width="100%" alt="The Updates page: Elite 0.1.0 is up to date, with the version of each module it includes.">
+</picture>
+
+## Already using some of these?
+
+Elite never leaves two copies of the same extension. When you install it, it takes over any
+of the nine you already have: it keeps your settings and whether each one was on, and tells you
+once what it did. You can put your own copy back from the app at any time.
+
+It also turns off the extensions these ones replace: ArcMenu (for Spawn), AppIndicator (for
+Tray Icons), Blur my Shell (for Fedora Glass), Ubuntu Dock and Dash to Dock (for Dash to Panel)
+and Clipboard Indicator (for Clipperino). Turning one back on is your call.
+
+## Out of the box
+
+Elite starts with Dino's own settings for every module, so your desktop looks finished on the
+first login. Changed something and want it back? Each page has **Back to Elite defaults**.
+[How the defaults work](docs/DEFAULTS.md).
+
+## Signed, end to end
+
+Every package and repository index is signed with Dino's own key, on Dino's own PC. The key is
+never online, and every signature is checked again before anything is published.
+[How the signing works](docs/SIGNING.md).
+
+## Remove
+
+Use your package manager, as for any other app:
+
+```sh
+sudo dnf remove elite        # Fedora
+sudo apt remove elite        # Ubuntu
+sudo pacman -R elite         # Arch
+```
+
+Your own settings are kept. Log out and back in to finish. (If you still have `install.sh`,
+`sh install.sh --remove` does the same.)
+
+## Credits
+
+Elite bundles these extensions as their authors release them, each under its own license. The one
+change is a small Deja Window fix that keeps restored windows on screen, which Elite carries until
+it is upstream. Thank you to their authors.
+
+- [Dash to Panel](https://github.com/home-sweet-gnome/dash-to-panel) by Jason DeRose, Charles Gagnon and contributors (GPL-2.0-or-later)
+- [Just Perfection](https://gitlab.gnome.org/jrahmatzadeh/just-perfection) by Javad Rahmatzadeh and contributors (GPL-3.0-only)
+- [Extension List](https://github.com/tuberry/extension-list) by tuberry (GPL-3.0-or-later)
+- [Deja Window](https://github.com/ihpled/deja-window) by ihpled and contributors (GPL-3.0)
+- [Fedora Glass](https://github.com/djshiye/fedora-glass) (MIT, with some parts under other licenses), [Spawn](https://github.com/djshiye/spawn) (GPL-2.0-or-later), [Tray Icons](https://github.com/djshiye/trayicons) (GPL-2.0-or-later), [Clipperino](https://github.com/djshiye/clipperino) (MIT) and [Wheelguard](https://github.com/djshiye/wheelguard) (MIT) by Dino
+
+Full details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Elite's own code is
+under the [Apache License 2.0](LICENSE).

@@ -10,6 +10,8 @@ schemas (tests/fixtures/gnome-schemas plus vendor/). Options:
     --light              light style (default dark, as on Dino's desktop)
     --accent=NAME        GNOME accent colour (blue, teal, green, yellow, orange, red, pink, purple, slate)
     --only=a,b           only these shots (names below)
+    --size=WxH           window size in logical px (default: the app's own start size)
+    --up-to-date         Elite shows as up to date at this build's version (no made-up update)
     --width=N            window width in logical pixels (the window's smallest is the default narrowest)
 Xvfb needs OpenGL (Mesa) for the effects; the offscreen platform has none.
 """
@@ -31,6 +33,8 @@ os.environ["ELITE_DEMO"] = "1"
 os.environ["ELITE_DEMO_SCHEME"] = "light" if "light" in OPTS else "dark"
 if "accent" in OPTS:
     os.environ["ELITE_DEMO_ACCENT"] = OPTS["accent"]
+if "up-to-date" in OPTS:
+    os.environ["ELITE_DEMO_UPDATES"] = "current"
 os.environ["QT_SCALE_FACTOR"] = OPTS.get("scale", "2")
 os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
@@ -70,6 +74,9 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     suffix = "" if "light" not in OPTS else "-light"
     card = running.card
+    if "size" in OPTS:
+        w, h = (int(v) for v in OPTS["size"].split("x"))
+        running.win.resize(w, h)
     if "width" in OPTS:
         running.win.setWidth(max(running.win.minimumWidth(), int(OPTS["width"])))
 
