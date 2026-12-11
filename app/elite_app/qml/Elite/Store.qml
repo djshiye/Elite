@@ -120,6 +120,7 @@ QtObject {
     function loginGlassDone() { EliteBridge.loginGlassDone(); return "" }
     function logOut() { EliteBridge.logOut() }                              // GNOME's own dialog asks first
     function copyText(text) { EliteBridge.copyText(String(text)) }
+    function preparePages() { return EliteBridge.preparePages() }         // before a page is made or shown: true with a screen reader on
 
     // A theme icon by name, drawn by the app's image provider (names only, never a path), or "" when
     // the icon theme doesn't have it, so the screen draws its stand-in. The URL carries the icon

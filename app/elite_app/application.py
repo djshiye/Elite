@@ -187,6 +187,7 @@ def start(argv, opts, gapp=None) -> Running | None:
     from .bridge import icons
     from .bridge.store import Bridge
     from .bridge.system import SystemLook
+    from .native.a11y import QuietPages
     from .native.window import WindowShell
     from .security import block_external_urls, harden_engine, harden_library_paths
 
@@ -227,6 +228,12 @@ def start(argv, opts, gapp=None) -> Running | None:
     if card is None:
         log.error("the window has no app item")
         return None
+    # A screen reader hears nothing about pages made out of sight until each is shown.
+    quiet = QuietPages()
+    quiet.attach(win, _find_item(card, "pages"))
+    bridge.set_quiet_pages(quiet)
+    for note in quiet.notes:
+        log.info(note)
 
     # GNOME's look, live.
     def push(name):
@@ -253,7 +260,7 @@ def start(argv, opts, gapp=None) -> Running | None:
 
     shell_ = WindowShell(win, card)
     shell_.start()
-    _test_hooks(opts, win, card, shell_)
+    _test_hooks(opts, win, card, shell_, quiet)
 
     def raise_window(token=""):
         if token:
@@ -272,7 +279,7 @@ def start(argv, opts, gapp=None) -> Running | None:
     QTimer.singleShot(0, bridge.start)
     app.setQuitOnLastWindowClosed(True)
     return Running(app=app, engine=engine, factory=factory, win=win, card=card, bridge=bridge, look=look,
-                   icons=icon_theme, shell=shell_, show_page=show_page, raise_window=raise_window)
+                   icons=icon_theme, shell=shell_, show_page=show_page, raise_window=raise_window, quiet=quiet)
 
 
 def _run(gapp, argv, opts) -> int:
@@ -280,6 +287,7 @@ def _run(gapp, argv, opts) -> int:
     if running is None:
         return 2
     rc = running.app.exec()
+    running.quiet.close()
     running.look.close()
     return rc
 
@@ -304,7 +312,7 @@ def _hook_file(path: str):
     return os.fdopen(fd, "a", encoding="utf-8", buffering=1)
 
 
-def _test_hooks(opts, win, card, shell):
+def _test_hooks(opts, win, card, shell, quiet=None):
     """For test drivers, and only with ELITE_TEST_HOOKS=1 in the environment, so no launcher, desktop
     file or notification can turn them on. --state=FILE and --frames=FILE: a JSON line per change and
     every 500 ms, and the time of every frame. --quit-after=MS: quit after that long. With
@@ -336,6 +344,8 @@ def _test_hooks(opts, win, card, shell):
         rec["app"] = {k: card.property(k) for k in ("dark", "accentName", "buttonLayout", "textScale", "reduceMotion",
                                                      "highContrast", "fedoraGlass", "glass", "fontFamily", "page",
                                                      "shownPage", "pagesMade", "radius", "overlay")}
+        if quiet is not None:
+            rec["quiet"] = {"installed": quiet.installed, "held": quiet.held, "passed": quiet.passed}
         if controls:
             rec["controls"] = shell.controls()
         state_out.write(json.dumps(rec, default=str) + "\n")

@@ -34,6 +34,7 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | Bridge from Python to the screens | `bridge/store.py` (one object, `Elite.Native/EliteBridge`), with the settings rows in `bridge/modules.py` and wording from `data/presentation.json` over `data/presentation.generated.json` (made by `tools/presentation_pass.py` from the extensions' own sources) |
 | Window | a frameless card with its own shadow; on Wayland the window geometry is set to the card, so GNOME tiles and snaps the card itself (`native/`) |
 | One window | `Gio.Application`: a second launch, `gapplication` or a notification reaches the running app, which raises its window |
+| Screen readers | pages are made ahead of time, out of sight; until a page is first shown, a screen reader hears nothing about it, so Orca isn't kept busy with thousands of updates and speaks the window and each key at once (`native/a11y.py`, only while accessibility is on) |
 
 The app never downloads or runs anything on its own: no shell, no free-form commands
 from manifests, and file paths in its own config must stay inside the home folder. The

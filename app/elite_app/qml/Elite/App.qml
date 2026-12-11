@@ -337,6 +337,7 @@ Item {
                 property var made: ({})
                 property var making: ({})
                 property var queue: []
+                property bool reader: false        // a screen reader (or another assistive tool) is on
                 readonly property string want: app.pageKey
                 onWantChanged: show(want)
                 Component.onCompleted: show(want)
@@ -362,6 +363,7 @@ Item {
                 }
                 function make(k, now, queued) {
                     if (made[k] || making[k]) return
+                    reader = Store.preparePages()
                     var s = spec(k)
                     var props = Object.assign({ visible: false, width: pages.width, height: pages.height }, s[1])
                     if (now || !app.backgroundPages) {
@@ -377,7 +379,7 @@ Item {
                             adopt(k, inc.object)
                             if (norm(want) === k) show(want)
                         }
-                        if (queued) next()
+                        if (queued) { if (reader) pace.restart(); else next() }
                     }
                     if (inc.status !== Component.Loading) done()
                     else inc.onStatusChanged = function() { done() }
@@ -390,6 +392,7 @@ Item {
                 }
                 function show(key) {
                     var k = norm(key)
+                    reader = Store.preparePages()
                     if (!made[k]) make(k, current === null, false)
                     var page = made[k]
                     if (!page) hurry.restart()
@@ -433,10 +436,25 @@ Item {
                         if (inc && inc.status === Component.Loading) inc.forceCompletion()
                     }
                 }
+                // With a screen reader on, the pages made ahead of time wait until the window has been
+                // active for a second (the reader speaks the window then; 8 s at most), and each waits
+                // a moment after the one before, so the app answers the reader in between.
+                Timer { id: pace; interval: 50; onTriggered: pages.next() }
                 Timer {
                     interval: 300
                     running: app.backgroundPages
+                    property double started: Date.now()
+                    property double activeAt: 0
                     onTriggered: {
+                        if (Store.preparePages()) {
+                            var now = Date.now()
+                            if (!activeAt && app.Window.active) activeAt = now
+                            if ((!activeAt || now - activeAt < 1000) && now - started < 8000) {
+                                interval = 200
+                                start()
+                                return
+                            }
+                        }
                         var q = ["overview", "updates"]
                         for (var i = 0; i < Store.modules.length; i++) q.push(Store.modules[i].id)
                         pages.queue = q.concat(["search"])

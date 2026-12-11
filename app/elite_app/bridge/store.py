@@ -180,6 +180,7 @@ class Bridge(QObject):
         self._first_run = self._read_first_run()
         self._refresh_source = 0
         self._shell_conn = None
+        self._quiet = None                # native.a11y.QuietPages (set by the app), or None
 
         self._refresh_statuses_now()
         self._open_stores()
@@ -1024,3 +1025,17 @@ class Bridge(QObject):
         from PySide6.QtGui import QGuiApplication
         if isinstance(text, str) and QGuiApplication.instance() is not None:
             QGuiApplication.clipboard().setText(text[:64 * 1024])
+
+    # ------------------------------------------------------------------ pages and screen readers
+    def set_quiet_pages(self, quiet) -> None:
+        """native.a11y.QuietPages, which keeps a screen reader's queue clear of pages made out of sight."""
+        self._quiet = quiet
+
+    @Slot(result=bool)
+    def preparePages(self):  # noqa: N802
+        """App.qml, before it makes or shows a page. True while a screen reader (or another assistive
+        tool) is on: App.qml then makes pages ahead of time more slowly, so the app never keeps it waiting."""
+        if self._quiet is not None:
+            self._quiet.prepare()
+        from PySide6.QtGui import QAccessible
+        return bool(QAccessible.isActive())
