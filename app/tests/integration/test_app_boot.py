@@ -83,7 +83,9 @@ def test_every_page_and_editor_shows_without_a_warning_or_a_dead_button(schemas,
         assert shown[("page", mid)] == mid
         assert shown[("page", "all:" + mid)] == "all:" + mid
     assert shown[("search", "panel")] == "search"
-    assert res["pagesMade"] >= 2 + 2 * len(res["modules"])
+    # Overview, Updates, search and every module's page are kept; of the All settings pages (the
+    # heaviest by far), only the one opened last.
+    assert res["pagesMade"] == 3 + len(res["modules"]) + 1
     # Every button on every page, sheet and editor does something when pressed.
     assert res["dead"] == [], "\n".join(f"{d['where']}: {d['type']} {d['objectName']!r} {d['name']!r}"
                                          for d in res["dead"])

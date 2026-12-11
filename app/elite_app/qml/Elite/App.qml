@@ -40,7 +40,6 @@ Item {
     property string overlay: ""                 // takeover, or reset:<module id> (asks first)
     property string hoverModule: ""
     property bool sidebarOpen: false            // narrow window: the sidebar slides over the page
-    property real motionScale: 1                // frame strips only, see Theme.motionScale
     property bool backgroundPages: true         // make pages in the background (renders turn it off: one page each)
     property string shownPage: ""               // the page on screen now (pages can arrive a few frames after `page`)
     property int pagesMade: 0                   // for test drivers: pages made so far (they are kept)
@@ -64,7 +63,6 @@ Item {
     Binding { target: Theme; property: "reduceTransparency"; value: app.reduceTransparency }
     Binding { target: Theme; property: "highContrast"; value: app.highContrast }
     Binding { target: Theme; property: "reduceMotion"; value: app.reduceMotion }
-    Binding { target: Theme; property: "motionScale"; value: app.motionScale }
     Binding {
         target: Theme; property: "dpr"
         value: app.windowDpr > 0 ? app.windowDpr : (app.Screen.devicePixelRatio > 0 ? app.Screen.devicePixelRatio : 1)
@@ -398,6 +396,20 @@ Item {
                     }
                     app.shownPage = k
                     enter.go()
+                    if (k.indexOf("all:") === 0) Qt.callLater(release, k)
+                }
+                // Every setting of a module is the heaviest page by far (Dash to Panel's: over
+                // 6,000 items, about 70 MB): only the one opened last is kept. Going back to the
+                // module and in again stays instant; another module's is made again, in the
+                // background while the old page stays on screen, as the first time.
+                function release(keep) {
+                    for (var k in made) {
+                        if (k.indexOf("all:") !== 0 || k === keep || made[k] === current) continue
+                        var p = made[k]
+                        delete made[k]
+                        p.destroy()
+                    }
+                    app.pagesMade = Object.keys(made).length
                 }
                 // A page someone asked for never waits on the background: if it isn't ready after
                 // 150 ms, it is finished at once.

@@ -8,9 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from PySide6.QtCore import QMetaObject, Qt, QtMsgType, QTimer, qInstallMessageHandler  # noqa: E402
-from PySide6.QtGui import QGuiApplication  # noqa: E402
-from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtCore import QEvent, QMetaObject, Qt, QtMsgType, QTimer, qInstallMessageHandler  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QKeyEvent  # noqa: E402
 
 messages: list[str] = []
 
@@ -127,7 +126,10 @@ def main() -> int:
                 then()
                 return
             parts[0].forceActiveFocus(Qt.FocusReason.TabFocusReason)
-            QTest.keyClick(win, Qt.Key.Key_Return)
+            # A key press and release as the window gets them (Qt's test module is a separate package
+            # on Ubuntu, and the installed-package test runs on each distro's own Qt).
+            for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+                QGuiApplication.sendEvent(win, QKeyEvent(kind, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier, "\r"))
             QTimer.singleShot(SETTLE * 2, look)
 
         def look():

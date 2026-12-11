@@ -1,0 +1,622 @@
+"""The installed Elite app in a real, headless GNOME Shell on Wayland, driven the way a person would.
+
+Run by session.sh inside the test user's session. GNOME Shell runs in unsafe mode, a switch for tests
+only: it lets this script read what Mutter knows about the window (org.gnome.Shell.Eval) and drive a
+virtual pointer and keyboard. Prints one line per check, then a JSON summary; exits 1 if any check fails.
+
+    main   the window as GNOME sees it (app id, the card, maximize, tiling, moving, the window
+           buttons in three layouts), page changes and their frame times, memory with every page
+           made, the look following GNOME live (dark and light, all nine accents, text size,
+           animations), one window per desktop, a notification's page, Close
+    warm   start-up again with Qt's compiled-QML cache warm: time to the first frame
+    hidpi  the window at 200% on a 3840 x 2400 screen
+    plain  the window without Qt's private calls, as on a Qt release Elite has not tested
+"""
+
+import json
+import os
+import statistics
+import subprocess
+import sys
+import time
+
+from gi.repository import Gio, GLib
+
+APP = os.environ.get("ELITE_APP", "/usr/bin/elite-app")
+APP_ID = "io.github.djshiye.Elite"
+WORK = os.environ["ELITE_APP_E2E"]
+PART = sys.argv[1] if len(sys.argv) > 1 else "main"
+BUS = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+ACCENTS = ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate")
+# The order of the review's real-session frame test: twelve clicks in the sidebar, one a second.
+CLICKS = ("dash-to-panel", "spawn", "trayicons", "fedora-glass", "updates", "overview", "wheelguard",
+          "just-perfection", "clipperino", "overview", "extension-list", "deja-window")
+# Software rendering in a shared CI machine is slower than any real graphics card: these bounds catch
+# a page that blocks drawing, not a slow machine. The review's own bar (95th percentile 33 ms, no frame
+# over 50 ms) is printed beside them.
+FRAME_P95_MS, FRAME_MAX_MS = 33.0, 50.0
+FIRST_FRAME_S = 1.0
+# Elite's own share: the app's memory less a bare Qt Quick window's on the same system (bare.py), so
+# the bound means the same on every distro's Qt and Mesa. Measured 2026-12-11 on Ubuntu 26.04 with
+# software rendering: 421 MB with every page made, the bare window 143 MB, so 278 MB of Elite's own.
+OWN_MEMORY_MB = 330
+SUPER, LEFT, RIGHT, UP, DOWN = 0xFFEB, 0xFF51, 0xFF53, 0xFF52, 0xFF54
+
+results = []
+
+
+def check(ok, what, detail=None):
+    results.append({"check": what, "ok": bool(ok), "detail": detail})
+    print(("PASS  " if ok else "FAIL  ") + what + (f"  ({detail})" if detail is not None else ""), flush=True)
+    return bool(ok)
+
+
+def note(what, value):
+    results.append({"note": what, "value": value})
+    print(f"NOTE  {what}: {json.dumps(value)}", flush=True)
+
+
+# -- GNOME Shell ------------------------------------------------------------------------------------
+
+def ev(js, timeout=10000):
+    """Run JavaScript in GNOME Shell; the value comes back as JSON."""
+    ok, res = BUS.call_sync("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell", "Eval",
+                            GLib.Variant("(s)", (js,)), GLib.VariantType("(bs)"), 0, timeout, None).unpack()
+    if not ok:
+        raise RuntimeError(f"GNOME Shell refused: {res}\n{js[:300]}")
+    return json.loads(res) if res else None
+
+
+INPUT = ("const Clutter = imports.gi.Clutter; const GLib = imports.gi.GLib;"
+         "if (!global._eliteTest) { const seat = global.stage.context.get_backend().get_default_seat();"
+         " global._eliteTest = {kb: seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE),"
+         " ptr: seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE)}; }"
+         "const kb = global._eliteTest.kb, ptr = global._eliteTest.ptr;")
+WINDOWS = "global.get_window_actors().map(a => a.meta_window).filter(w => w.get_window_type() === 0)"
+MAXIMIZED = "(w.is_maximized ? w.is_maximized() : w.get_maximized() === 3)"
+
+
+def windows():
+    return ev("(() => " + WINDOWS + ".map(w => { const f = w.get_frame_rect(), b = w.get_buffer_rect();"
+              " return {title: w.get_title() || '', pid: w.get_pid(), frame: [f.x, f.y, f.width, f.height],"
+              " buffer: [b.x, b.y, b.width, b.height], maximized: " + MAXIMIZED + ", minimized: w.minimized,"
+              " focus: w.has_focus(), wayland: w.get_client_type() === 0}; }))()") or []
+
+
+def window(pid):
+    found = [w for w in windows() if w["pid"] == pid]
+    return found[0] if found else None
+
+
+def on_window(pid, body):
+    """Run body (JavaScript with `w`, the app's Meta.Window) and return its value."""
+    return ev(f"(() => {{ const w = {WINDOWS}.find(w => w.get_pid() === {int(pid)}); if (!w) return null; {body} }})()")
+
+
+def maximize(pid):
+    return on_window(pid, "try { w.maximize(); } catch (e) { w.maximize(3); } return true;")
+
+
+def unmaximize(pid):
+    return on_window(pid, "try { w.unmaximize(); } catch (e) { w.unmaximize(3); } return true;")
+
+
+def activate(pid):
+    return on_window(pid, "w.unminimize(); w.activate(global.get_current_time()); return true;")
+
+
+def work_area():
+    return ev("(() => { const r = global.workspace_manager.get_active_workspace().get_work_area_for_monitor(0);"
+              " return [r.x, r.y, r.width, r.height]; })()")
+
+
+def keys(*keyvals):
+    js = INPUT + "const t = GLib.get_monotonic_time();"
+    for i, k in enumerate(keyvals):
+        js += f"kb.notify_keyval(t + {i}, {k}, Clutter.KeyState.PRESSED);"
+    for i, k in enumerate(reversed(keyvals)):
+        js += f"kb.notify_keyval(t + {10 + i}, {k}, Clutter.KeyState.RELEASED);"
+    ev(js + "true")
+
+
+def move(x, y):
+    ev(INPUT + f"ptr.notify_absolute_motion(GLib.get_monotonic_time(), {float(x)}, {float(y)}); true")
+
+
+def button(down):
+    ev(INPUT + "ptr.notify_button(GLib.get_monotonic_time(), 1, Clutter.ButtonState.%s); true"
+       % ("PRESSED" if down else "RELEASED"))
+
+
+def click(x, y, double=False):
+    move(x, y)
+    time.sleep(0.05)
+    for _ in range(2 if double else 1):
+        button(True)
+        time.sleep(0.04)
+        button(False)
+        time.sleep(0.06)
+
+
+def drag(x0, y0, x1, y1, steps=8):
+    move(x0, y0)
+    time.sleep(0.1)
+    button(True)
+    time.sleep(0.15)
+    for i in range(1, steps + 1):
+        move(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps)
+        time.sleep(0.04)
+    time.sleep(0.15)
+    button(False)
+    time.sleep(0.8)
+
+
+def gset(schema, key, value):
+    subprocess.run(["gsettings", "set", schema, key, value], check=True)
+
+
+def set_scale(scale):
+    """The monitor's scale through Mutter's DisplayConfig, for this session only."""
+    serial, monitors, _logical, _props = BUS.call_sync(
+        "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig",
+        "GetCurrentState", None, None, 0, 5000, None).unpack()
+    (connector, _v, _p, _s), modes, _mprops = monitors[0]
+    mode = [m for m in modes if m[6].get("is-current")][0]
+    if scale not in mode[5]:
+        return False
+    config = [(0, 0, scale, 0, True, [(connector, mode[0], {})])]
+    BUS.call_sync("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig",
+                  "ApplyMonitorsConfig", GLib.Variant("(uua(iiduba(ssa{sv}))a{sv})", (serial, 1, config, {})),
+                  None, 0, 5000, None)
+    return True
+
+
+# -- the app ----------------------------------------------------------------------------------------
+
+class App:
+    """The installed app, with its test switches: a JSON line of its state every 500 ms and on every
+    change, and the time of every frame it draws."""
+
+    def __init__(self, tag, *args, env=None):
+        self.state = os.path.join(WORK, f"{tag}.state.jsonl")
+        self.frames = os.path.join(WORK, f"{tag}.frames.txt")
+        self.log = os.path.join(WORK, f"{tag}.app.log")
+        for f in (self.state, self.frames):
+            if os.path.exists(f):
+                os.remove(f)
+        e = dict(os.environ, ELITE_TEST_HOOKS="1", **(env or {}))
+        e.pop("DISPLAY", None)
+        self.started = time.time()
+        with open(self.log, "w") as out:
+            self.proc = subprocess.Popen([APP, f"--state={self.state}", f"--frames={self.frames}", *args],
+                                         env=e, stdout=out, stderr=subprocess.STDOUT)
+        self.pid = self.proc.pid
+
+    def last(self):
+        try:
+            with open(self.state, encoding="utf-8") as fh:
+                lines = fh.read().splitlines()
+            return json.loads(lines[-1]) if lines else {}
+        except (OSError, ValueError):
+            return {}
+
+    def look(self):
+        return self.last().get("app") or {}
+
+    def until(self, test, timeout=6.0):
+        """The state once test(state) holds, or the last state after the timeout."""
+        end = time.time() + timeout
+        while True:
+            s = self.last()
+            try:
+                if s and test(s):
+                    return s
+            except (KeyError, TypeError):
+                pass
+            if time.time() > end:
+                return s
+            time.sleep(0.1)
+
+    def window(self, timeout=20.0):
+        end = time.time() + timeout
+        while time.time() < end and self.proc.poll() is None:
+            w = window(self.pid)
+            if w and self.last():
+                return w
+            time.sleep(0.2)
+        return None
+
+    def frame_times(self):
+        try:
+            with open(self.frames, encoding="utf-8") as fh:
+                return sorted(float(x) for x in fh if x.strip())
+        except OSError:
+            return []
+
+    def press(self, name):
+        """A real click on a named button or sidebar row (from the app's own list of where they are,
+        once that list is about the window as it is now)."""
+        ok, w, s = settled(self, lambda w, s: name in (s.get("buttons") or {}))
+        if not ok:
+            return False
+        box = s["buttons"][name]
+        click(w["buffer"][0] + box[0] + box[2] / 2, w["buffer"][1] + box[1] + box[3] / 2)
+        return True
+
+    def memory_mb(self):
+        out = {}
+        with open(f"/proc/{self.pid}/smaps_rollup", encoding="ascii") as fh:
+            for line in fh:
+                k, _, v = line.partition(":")
+                if k in ("Rss", "Pss"):
+                    out[k] = round(int(v.split()[0]) / 1024)
+        return out
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        with open(self.log, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+
+
+# Lines a container prints that are not the app's: the bus starting services, Mesa looking for a GPU
+# that isn't there, and Qt finding no desktop portal (a real GNOME session has one).
+NOT_THE_APP = ("dbus-daemon[", "MESA", "qt.qpa.theme.gnome: dbus reply error",
+               "qt.qpa.services: Failed to register with host portal")
+
+
+def bare_memory_mb():
+    """A bare Qt Quick window's memory on this system (bare.py)."""
+    env = dict(os.environ, QT_QPA_PLATFORM="wayland")
+    env.pop("DISPLAY", None)
+    r = subprocess.run(["/usr/bin/python3", "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "bare.py")],
+                       env=env, capture_output=True, text=True, timeout=60, check=False)
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        return {}
+
+
+def warnings_in(log):
+    """What the app itself printed."""
+    return [ln for ln in log.splitlines() if ln.strip() and not ln.startswith(NOT_THE_APP)]
+
+
+def near(a, b, tol=2):
+    if a is None or b is None or len(a) != len(b):
+        return False
+    return all(abs(x - y) <= tol for x, y in zip(a, b, strict=True))
+
+
+def is_card(w, s):
+    """Mutter's frame is the card: the buffer is the frame plus the shadow margin on every side."""
+    m = s.get("margin") or 0
+    f, b = w["frame"], w["buffer"]
+    return bool(m) and near([b[0] + m, b[1] + m, b[2] - 2 * m, b[3] - 2 * m], f)
+
+
+def is_flat(w, s, area):
+    """Maximized or tiled: no shadow margin, the frame is the buffer, and it fills `area`."""
+    return near(w["frame"], area) and near(w["frame"], w["buffer"]) and not s.get("margin")
+
+
+def where(w, s):
+    return f"frame {w['frame']}, buffer {w['buffer']}, margin {s.get('margin')}" if w else "no window"
+
+
+def in_step(w, s):
+    """The app's last report is about the window Mutter has now: the same size (GNOME marks a window
+    maximized at once, and its size follows when the app has answered)."""
+    return near((s.get("geometry") or [0, 0, 0, 0])[2:], w["buffer"][2:], tol=1)
+
+
+def settled(app, test, timeout=4.0):
+    """Mutter's view of the window and the app's own state, once test(window, state) holds for both
+    (the app answers a change of size with a second commit, a frame or two later)."""
+    end = time.time() + timeout
+    while True:
+        w, s = window(app.pid), app.last()
+        try:
+            if w and s and in_step(w, s) and test(w, s):
+                return True, w, s
+        except (KeyError, TypeError):
+            pass
+        if time.time() > end:
+            return False, w, s
+        time.sleep(0.05)
+
+
+# -- the parts ----------------------------------------------------------------------------------------
+
+def wait_for_shell():
+    for _ in range(120):          # GNOME Shell exports Eval a moment after it owns its bus name
+        try:
+            ev("1")
+            break
+        except GLib.Error:
+            time.sleep(0.25)
+    time.sleep(1.0)
+    ev("Main.overview.hide(); true")   # a session starts in the Activities overview
+    time.sleep(0.8)
+    move(10, 600)                      # a new virtual pointer drops its first motion
+    time.sleep(0.2)
+
+
+def started(app, what):
+    w = app.window()
+    if not check(w is not None, f"{what}: the window opens", None if w else app.stop()[-1500:]):
+        return None, {}
+    s = app.until(lambda s: s.get("buttons") and (s.get("app") or {}).get("shownPage"))
+    activate(app.pid)
+    time.sleep(0.8)
+    return window(app.pid), s
+
+
+def part_main():
+    gset("org.gnome.desktop.wm.preferences", "button-layout", "'appmenu:close'")
+    for k, v in (("color-scheme", "'prefer-dark'"), ("accent-color", "'blue'"), ("text-scaling-factor", "1.0"),
+                 ("enable-animations", "true")):
+        gset("org.gnome.desktop.interface", k, v)
+    area = work_area()
+    note("work area", area)
+    app = App("main")
+    w, s = started(app, "start")
+    if w is None:
+        return
+    check(s.get("platform") == "wayland" and w["wayland"], "a native Wayland window", s.get("platform"))
+    note("Qt", s.get("qt"))
+    tracked = on_window(app.pid, "const a = imports.gi.Shell.WindowTracker.get_default().get_window_app(w);"
+                                 " return a ? a.get_id() : null;")
+    check(tracked == APP_ID + ".desktop", "GNOME knows the window is Elite (its name and icon in the dash)", tracked)
+    check(s.get("geometryCall") is True, "the window's geometry is set to the card before it shows")
+    ok, w, s = settled(app, is_card)
+    check(ok, "Mutter's frame is the card, the shadow outside it", where(w, s))
+
+    # Twelve page changes in the sidebar, one a second; frames drawn in the 0.6 s after each click.
+    time.sleep(3.0)                    # the other pages are made in the background after start
+    note("memory after start, MB", dict(app.memory_mb(), pages=app.look().get("pagesMade")))
+    marks = []
+    for eid in CLICKS:
+        t = time.time()
+        pressed = app.press("row:" + eid)
+        time.sleep(1.0)
+        marks.append((eid, t if pressed else None, app.look().get("shownPage")))
+    time.sleep(0.8)
+    missed = [m[0] for m in marks if m[2] != m[0]]
+    check(not missed, "each sidebar click shows its page", missed or None)
+    ts = app.frame_times()
+    gaps, slow = [], {}
+    for eid, t, _shown in marks:
+        if t is not None:
+            f = [x for x in ts if t <= x <= t + 0.6]
+            mine = [(b - a) * 1000 for a, b in zip(f, f[1:], strict=False)]
+            gaps += mine
+            if mine and max(mine) > 34:
+                slow[eid] = [round(g) for g in mine if g > 34]
+    note("frames over 34 ms, by page", slow)
+    if check(len(gaps) > 50, "frames were drawn during the page changes", len(gaps)):
+        gaps.sort()
+        p95, worst = gaps[int(len(gaps) * 0.95)], gaps[-1]
+        note("frame times, ms", {"frames": len(gaps), "median": round(statistics.median(gaps), 1),
+                                 "p95": round(p95, 1), "max": round(worst, 1),
+                                 "over_34": sum(1 for g in gaps if g > 34), "over_50": sum(1 for g in gaps if g > 50)})
+        check(p95 <= FRAME_P95_MS, f"page changes: 95th percentile frame {FRAME_P95_MS:g} ms or less", round(p95, 1))
+        check(worst <= FRAME_MAX_MS, f"page changes: no frame over {FRAME_MAX_MS:g} ms", round(worst, 1))
+
+    # Every page made: each module's All settings in turn (through the app's page action, as a
+    # notification opens a page), the largest last. The app keeps only the last of those.
+    mods = [r[4:] for r in (app.last().get("buttons") or {}) if r.startswith("row:")]
+    mods = [m for m in mods if m not in ("overview", "updates", "dash-to-panel")] + ["dash-to-panel"]
+    before = app.look().get("pagesMade")
+    for m in mods:
+        subprocess.run(["gapplication", "action", APP_ID, "show-page", f"'all:{m}'"], check=False, timeout=20)
+        app.until(lambda s, m=m: s["app"]["shownPage"] == "all:" + m, timeout=5)
+    time.sleep(1.0)
+    pages = app.look().get("pagesMade")
+    check(app.look().get("shownPage") == "all:dash-to-panel" and pages == (before or 0) + 1,
+          "every page made: the main pages and search, and the All settings opened last", f"{before} -> {pages}")
+    mem = app.memory_mb()
+    bare = bare_memory_mb()
+    note("memory with every page made, MB", dict(mem, bare_qt_quick_window=bare))
+    own = mem.get("Pss", 1e9) - bare.get("Pss", 0)
+    check(own <= OWN_MEMORY_MB, f"memory with every page made: Elite's own share {OWN_MEMORY_MB} MB or less", own)
+    subprocess.run(["gapplication", "action", APP_ID, "show-page", "'overview'"], check=False, timeout=20)
+    time.sleep(0.8)
+
+    # Maximize from GNOME (window menu, drag to the top), then back.
+    w0 = window(app.pid)
+    maximize(app.pid)
+    ok, w, s = settled(app, lambda w, s: w["maximized"] and is_flat(w, s, area))
+    check(ok, "maximized by GNOME: the card fills the work area, no shadow", where(w, s))
+    unmaximize(app.pid)
+    ok, w, s = settled(app, lambda w, s: not w["maximized"] and is_card(w, s))
+    check(ok and near(w["frame"][2:], w0["frame"][2:]), "restored: the same size, the shadow back",
+          f"{w0['frame']} -> {where(w, s)}")
+
+    # Tiled to the left half with Super+Left, then back with Super+Down.
+    activate(app.pid)
+    time.sleep(0.4)
+    keys(SUPER, LEFT)
+    half = [area[0], area[1], area[2] // 2, area[3]]
+    ok, w, s = settled(app, lambda w, s: s.get("tiled") and is_flat(w, s, half))
+    check(ok, "tiled left: the card fills the half, no gap and no shadow", where(w, s))
+    keys(SUPER, DOWN)
+    ok, w, s = settled(app, lambda w, s: not s.get("tiled") and is_card(w, s))
+    check(ok, "untiled: the shadow back", where(w, s))
+
+    # Moved by dragging the header; maximized and restored by double-clicking it.
+    f = window(app.pid)["frame"]
+    drag(f[0] + 600, f[1] + 22, f[0] + 450, f[1] + 82)
+    ok, w, s = settled(app, lambda w, s: near(w["frame"], [f[0] - 150, f[1] + 60, f[2], f[3]], tol=6))
+    check(ok, "the header drags the window", f"{f} -> {w['frame']}")
+    f = w["frame"]
+    click(f[0] + 600, f[1] + 22, double=True)
+    ok, w, s = settled(app, lambda w, s: w["maximized"] and is_flat(w, s, area))
+    check(ok, "double-clicking the header maximizes", where(w, s))
+    click(600, area[1] + 22, double=True)
+    ok, w, s = settled(app, lambda w, s: not w["maximized"] and is_card(w, s))
+    check(ok, "double-clicking it again restores", where(w, s))
+
+    # The window buttons follow GNOME's layout, live, and each one works.
+    def shown(s):
+        return {k: v for k, v in (s.get("buttons") or {}).items() if not k.startswith("row:")}
+
+    gset("org.gnome.desktop.wm.preferences", "button-layout", "':minimize,maximize,close'")
+    ok, w, s = settled(app, lambda w, s: set(shown(s)) == {"Minimize", "Maximize", "Close"})
+    check(ok, "Minimize, Maximize and Close shown, live", sorted(shown(s)))
+    activate(app.pid)
+    time.sleep(0.4)
+    app.press("Maximize")
+    ok, w, s = settled(app, lambda w, s: w["maximized"] and is_flat(w, s, area) and "Restore" in shown(s))
+    check(ok, "Maximize maximizes, and becomes Restore", where(w, s))
+    app.press("Restore")
+    ok, w, s = settled(app, lambda w, s: not w["maximized"] and is_card(w, s) and "Maximize" in shown(s))
+    check(ok, "Restore restores", where(w, s))
+    app.press("Minimize")
+    ok, w, s = settled(app, lambda w, s: w["minimized"])
+    check(ok, "Minimize minimizes")
+    activate(app.pid)
+    gset("org.gnome.desktop.wm.preferences", "button-layout", "'close,minimize,maximize:'")
+    ok, w, s = settled(app, lambda w, s: set(shown(s)) == {"Minimize", "Maximize", "Close"} and
+                       shown(s)["Close"][0] < shown(s)["Minimize"][0] < shown(s)["Maximize"][0] < 200)
+    check(ok, "a left-hand layout: Close, Minimize, Maximize at the left", shown(s))
+    gset("org.gnome.desktop.wm.preferences", "button-layout", "'appmenu:close'")
+    ok, w, s = settled(app, lambda w, s: set(shown(s)) == {"Close"} and shown(s)["Close"][0] > w["buffer"][2] - 200)
+    check(ok, "GNOME's default layout: Close only, at the right", shown(s))
+
+    # The look follows GNOME live: light, every accent, text size, animations; then back.
+    gset("org.gnome.desktop.interface", "color-scheme", "'default'")
+    check(app.until(lambda s: s["app"]["dark"] is False).get("app", {}).get("dark") is False, "light style, live")
+    seen = {}
+    for name in ACCENTS:
+        gset("org.gnome.desktop.interface", "accent-color", f"'{name}'")
+        seen[name] = app.until(lambda s, n=name: s["app"]["accentName"] == n).get("app", {}).get("accentName")
+    check(all(seen[n] == n for n in ACCENTS), "all nine accent colours, live",
+          {n: v for n, v in seen.items() if v != n} or None)
+    gset("org.gnome.desktop.interface", "text-scaling-factor", "1.25")
+    check(app.until(lambda s: abs(s["app"]["textScale"] - 1.25) < 0.01).get("app", {}).get("textScale") == 1.25,
+          "larger text, live")
+    gset("org.gnome.desktop.interface", "enable-animations", "false")
+    check(app.until(lambda s: s["app"]["reduceMotion"] is True).get("app", {}).get("reduceMotion") is True,
+          "animations off, live")
+    for k, v in (("color-scheme", "'prefer-dark'"), ("accent-color", "'blue'"), ("text-scaling-factor", "1.0"),
+                 ("enable-animations", "true")):
+        gset("org.gnome.desktop.interface", k, v)
+    s = app.until(lambda s: s["app"]["dark"] and s["app"]["accentName"] == "blue" and not s["app"]["reduceMotion"])
+    check(s["app"]["dark"] and s["app"]["accentName"] == "blue" and s["app"]["textScale"] == 1.0, "and back")
+    ok, w, s = settled(app, is_card)
+    check(ok, "the card is unchanged after all that", where(w, s))
+
+    # One window per desktop: a second launch shows the page it asks for in the open window.
+    t = time.time()
+    r = subprocess.run([APP, "--page=updates"], capture_output=True, text=True, timeout=30, check=False)
+    s = app.until(lambda s: s["app"]["shownPage"] == "updates")
+    others = [w for w in windows() if w["pid"] != app.pid and w["title"].startswith("Elite")]
+    check(r.returncode == 0 and s["app"]["shownPage"] == "updates" and not others,
+          "a second launch opens Updates in the window already open", f"{time.time() - t:.1f} s, exit {r.returncode}")
+    # What a notification's button does: the app's page action, over D-Bus.
+    r = subprocess.run(["gapplication", "action", APP_ID, "show-page", "'trayicons'"], capture_output=True,
+                       text=True, timeout=20, check=False)
+    s = app.until(lambda s: s["app"]["shownPage"] == "trayicons")
+    check(r.returncode == 0 and s["app"]["shownPage"] == "trayicons", "a notification's action opens its page")
+
+    activate(app.pid)
+    time.sleep(0.4)
+    app.press("Close")
+    try:
+        rc = app.proc.wait(10)
+    except subprocess.TimeoutExpired:
+        rc = None
+    log = app.stop()
+    check(rc == 0, "Close ends the app", rc)
+    noise = warnings_in(log)
+    check(not noise, "the app printed no warnings", noise[:20] or None)
+
+
+def part_warm():
+    """Started twice: the first run fills Qt's compiled-QML cache, the second is timed."""
+    firsts = []
+    for tag in ("cold", "warm"):
+        app = App(tag, "--quit-after=6000")
+        app.window()
+        try:
+            app.proc.wait(20)
+        except subprocess.TimeoutExpired:
+            pass
+        app.stop()
+        ts = app.frame_times()
+        firsts.append(round(ts[0] - app.started, 2) if ts else None)
+    note("time to the first frame, s (cold, warm)", firsts)
+    check(firsts[1] is not None and firsts[1] <= FIRST_FRAME_S,
+          f"first frame within {FIRST_FRAME_S:g} s of launch, compiled-QML cache warm", firsts[1])
+
+
+def part_hidpi():
+    check(set_scale(2.0), "GNOME offers 200% on this screen")
+    time.sleep(2.0)
+    ev("Main.overview.hide(); true")
+    time.sleep(0.6)
+    area = work_area()
+    note("work area at 200%, logical", area)
+    app = App("hidpi")
+    w, s = started(app, "200%")
+    if w is None:
+        return
+    check(s.get("dpr") == 2.0, "Qt draws at 2x", s.get("dpr"))
+    ok, w, s = settled(app, is_card)
+    check(ok, "the card at 200%: Mutter's frame is the card", where(w, s))
+    check(w["frame"][2] >= 1000 and w["frame"][3] >= 700, "the window opens at its full size, not squeezed",
+          w["frame"])
+    maximize(app.pid)
+    ok, w, s = settled(app, lambda w, s: w["maximized"] and is_flat(w, s, area))
+    check(ok, "maximized at 200%: fills the work area, no shadow", where(w, s))
+    noise = warnings_in(app.stop())
+    check(not noise, "the app printed no warnings at 200%", noise[:20] or None)
+
+
+def part_plain():
+    """As on a Qt release Elite has not tested: no private calls, so the shadow is drawn inside the
+    window and GNOME's frame is the whole window; maximized or tiled, the card still goes flat."""
+    area = work_area()
+    app = App("plain", env={"ELITE_WINDOW_GEOMETRY": "off"})
+    w, s = started(app, "without Qt's private calls")
+    if w is None:
+        return
+    check(s.get("geometryCall") is not True and near(w["frame"], w["buffer"]),
+          "no private calls: GNOME's frame is the whole window, the shadow inside it", where(w, s))
+    maximize(app.pid)
+    ok, w, s = settled(app, lambda w, s: w["maximized"] and is_flat(w, s, area))
+    check(ok, "it still maximizes flat to the work area", where(w, s))
+    unmaximize(app.pid)
+    settled(app, lambda w, s: not w["maximized"] and s.get("margin"))
+    activate(app.pid)
+    time.sleep(0.4)
+    keys(SUPER, LEFT)
+    half = [area[0], area[1], area[2] // 2, area[3]]
+    ok, w, s = settled(app, lambda w, s: is_flat(w, s, half))
+    check(ok, "tiled left: flat, no transparent gap at the edges", where(w, s))
+    noise = warnings_in(app.stop())
+    check(not noise, "the app printed no warnings without the private calls", noise[:20] or None)
+
+
+def main():
+    wait_for_shell()
+    try:
+        {"main": part_main, "warm": part_warm, "hidpi": part_hidpi, "plain": part_plain}[PART]()
+    except Exception as err:   # a check that could not run is a failure, with what stopped it
+        check(False, f"{PART}: the checks ran to the end", repr(err))
+    failed = [r["check"] for r in results if r.get("ok") is False]
+    with open(os.path.join(WORK, f"{PART}.json"), "w", encoding="utf-8") as fh:
+        json.dump(results, fh, indent=1)
+    total = sum(1 for r in results if "ok" in r)
+    print(f"{PART}: {len(failed)} of {total} checks failed" if failed else f"{PART}: all {total} checks passed",
+          flush=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

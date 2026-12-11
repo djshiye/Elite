@@ -113,6 +113,12 @@ class WindowShell(QObject):
             t = self.wl.tiling(win)
             if t is not None:
                 win.setProperty("tiled", bool(t) and not win.property("maximized"))
+            elif QGuiApplication.platformName() == "wayland" and win.screen() is not None:
+                # Without Qt's private calls (a Qt release Elite has not tested) Wayland doesn't say
+                # a window is tiled. One as tall as the screen less two panels is taken as tiled, so
+                # its card fills the tile instead of leaving a transparent gap at the edges.
+                tall = win.height() >= win.screen().geometry().height() - 2 * PANELS
+                win.setProperty("tiled", tall and not win.property("maximized"))
             m = int(win.property("margin"))
             if win.property("geometryCall") and self._applied != m and self.wl.set_margins(win, m):
                 self._applied = m
@@ -130,12 +136,16 @@ class WindowShell(QObject):
 
     # -- for test drivers ----------------------------------------------------------------------
     def buttons(self) -> dict:
-        """Window buttons and sidebar rows in window coordinates."""
+        """Window buttons and sidebar rows in window coordinates. Only what is showing, and never the
+        pages: a walk over every item of every page took 50 to 110 ms of the GUI thread, which showed up
+        as slow frames in the very measurements this serves."""
         out, stack = {}, [self.win.contentItem()]
         while stack:
             it = stack.pop()
+            if not it.isVisible() or it.objectName() == "pages":
+                continue
             stack.extend(it.childItems())
-            if it.metaObject().indexOfProperty("text") < 0 or not it.isVisible() or it.width() <= 0:
+            if it.metaObject().indexOfProperty("text") < 0 or it.width() <= 0:
                 continue
             t = it.property("text")
             p = it.mapToScene(QPointF(0, 0))
