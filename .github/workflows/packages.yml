@@ -34,7 +34,7 @@ jobs:
             image: fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e  # pinned; bump on purpose
             keep: true
           - release: "45"   # GNOME 51: built and tested only
-            image: fedora:45  # TODO pin by digest once the first run has pulled it
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c  # pinned; bump on purpose
             keep: false
     name: fedora ${{ matrix.release }}
     container: ${{ matrix.image }}
@@ -87,7 +87,7 @@ jobs:
             image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db  # pinned; bump on purpose
             keep: true
           - release: "26.10"   # GNOME 51: built and tested only
-            image: ubuntu:26.10  # TODO pin by digest once the first run has pulled it
+            image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd  # pinned; bump on purpose
             keep: false
     name: ubuntu ${{ matrix.release }}
     container: ${{ matrix.image }}
