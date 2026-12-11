@@ -351,11 +351,11 @@ def bare_first_frame_s():
     """Seconds from launch to a bare Qt Quick window's first frame here (bare.py), the better of two."""
     env = dict(os.environ, QT_QPA_PLATFORM="wayland")
     env.pop("DISPLAY", None)
-    best = None
+    best, bare = None, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bare.py")
     for _ in range(2):
         t0 = time.time()
-        r = subprocess.run(["/usr/bin/python3", "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "bare.py"),
-                            "--first-frame"], env=env, capture_output=True, text=True, timeout=60, check=False)
+        r = subprocess.run(["/usr/bin/python3", "-I", bare, "--first-frame"],
+                           env=env, capture_output=True, text=True, timeout=60, check=False)
         try:
             s = json.loads(r.stdout.strip().splitlines()[-1])["first_frame"] - t0
         except (IndexError, KeyError, ValueError):
