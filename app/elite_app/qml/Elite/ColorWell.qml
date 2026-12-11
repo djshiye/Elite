@@ -15,6 +15,10 @@ T.Button {
     property string listPlace: ""         // in a long list, where it is ("3 of 207"): said after the rest
     property var swatches: ["#8fa8c8", "#a8b8d8", "#b8a8d8", "#d8a8c8", "#e8b8a8", "#d8c898",
                            "#a8d8b8", "#98c8d8", "#c8ccd4", "#ffffff", "#5e6b7a", "#1e2025"]
+    // What a screen reader calls each swatch: a choice is named in words, its code after.
+    property var swatchNames: [qsTr("Soft blue"), qsTr("Periwinkle"), qsTr("Lavender"), qsTr("Orchid"),
+                               qsTr("Peach"), qsTr("Sand"), qsTr("Mint"), qsTr("Sky blue"), qsTr("Silver"),
+                               qsTr("White"), qsTr("Slate"), qsTr("Charcoal")]
     // The new value, written the way the setting stores it.
     signal picked(string value)
     // {r, g, b, a}, or null when the stored text isn't a colour.
@@ -129,6 +133,15 @@ T.Button {
             code.text = control.c ? Css.hex(control.c).toUpperCase() : String(control.value)
             y = Theme.dropY(control, implicitHeight, 6, control.Window.height)
         }
+        // Focus starts on the swatch of the current colour, or on the code field when none is: a
+        // keyboard or a screen reader is in the palette as soon as it opens, the first time too.
+        onOpened: {
+            for (var i = 0; i < swatchRep.count; i++) {
+                var sw = swatchRep.itemAt(i)
+                if (sw && sw.current) { sw.forceActiveFocus(Qt.PopupFocusReason); return }
+            }
+            code.forceActiveFocus(Qt.PopupFocusReason)
+        }
         focus: true
         contentItem: Column {
             spacing: 10
@@ -137,14 +150,18 @@ T.Button {
                 columns: 6
                 spacing: 8
                 Repeater {
+                    id: swatchRep
                     model: control.swatches
                     T.Button {
                         id: sw
                         required property var modelData
+                        required property int index
                         readonly property bool current: control.c !== null && Css.hex(control.c) === modelData
                         width: 28; height: 28
                         text: modelData
-                        Accessible.name: text
+                        // "Soft blue, #8FA8C8, current"
+                        Accessible.name: (index < control.swatchNames.length ? control.swatchNames[index] + ", " : "")
+                                         + String(modelData).toUpperCase() + (current ? ", " + qsTr("current") : "")
                         focusPolicy: Qt.StrongFocus
                         onClicked: control.pickSwatch(modelData)
                         background: Rectangle {

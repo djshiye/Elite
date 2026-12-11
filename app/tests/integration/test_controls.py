@@ -106,6 +106,10 @@ def test_a_colour_with_an_opacity_shows_it_and_keeps_it(schemas, tmp_path):  # n
     assert s["afterSwatch"] == "rgba(143,168,200,0.110)"           # a swatch changes the colour, not the opacity
     assert s["closedAfterSwatch"] is True and s["shownAfterSwatch"] == "#8FA8C8 · 11%"
     assert s["codeShown"] == "#8FA8C8"                    # in capitals, as the row shows it (review round 10)
+    # Focus is in the palette as soon as it opens, the first time too (review round 11): on the code field
+    # when no swatch is the colour, on the current swatch when one is, named in words and said as current.
+    assert s["focusOnOpen"]["object"] == "colourCode", s["focusOnOpen"]
+    assert s["focusOnReopen"] == {"object": "#8fa8c8", "name": "Soft blue, #8FA8C8, current"}, s["focusOnReopen"]
     assert s["afterPlainCode"] == "rgba(53,132,228,0.110)"         # a plain code keeps the opacity too
     assert s["afterCode"] == "rgb(10,20,30)" and s["checkerWhenOpaque"] is False
 

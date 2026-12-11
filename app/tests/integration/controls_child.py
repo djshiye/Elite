@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from PySide6.QtCore import QEvent, QPointF, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
-from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
+from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
 from PySide6.QtQml import QQmlComponent  # noqa: E402
 
 messages: list[str] = []
@@ -459,6 +459,15 @@ def main() -> int:
         loaders = [it for it in inheriting(well, "QQuickLoader", shown_only=False) if it.property("active")]
         return bool(loaders)
 
+    def focus_of(w):
+        """Where focus is: the item's objectName, or its text, and its accessible name."""
+        f = w.activeFocusItem()
+        if f is None:
+            return None
+        a = QAccessible.queryAccessibleInterface(f)
+        return {"object": f.objectName() or f.property("text"),
+                "name": a.text(QAccessible.Text.Name) if a is not None else None}
+
     def css_colour(then):
         mid, k = "dash-to-panel", "highlight-appicon-hover-background-color"
         row = made_row(mid, k)
@@ -468,6 +477,7 @@ def main() -> int:
 
         def opened():
             seen["opacityShown"] = bool(named_in(win.contentItem(), "colourOpacity"))
+            seen["focusOnOpen"] = focus_of(win)      # the first opening: no swatch is this colour
             knob = inheriting(named_in(win.contentItem(), "colourOpacity")[0], "QQuickSlider")[0]
             knob.forceActiveFocus()
             key(win, Qt.Key.Key_Right)
@@ -488,6 +498,7 @@ def main() -> int:
 
         def typing():
             field = palette()
+            seen["focusOnReopen"] = focus_of(win)    # now a swatch is: focus starts on it
             seen["codeShown"] = field.property("text")              # the colour; the opacity has its slider
             field.forceActiveFocus()
             field.setProperty("text", "3584e4")
