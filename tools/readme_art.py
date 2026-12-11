@@ -104,12 +104,21 @@ def banner(name: str, shots: Path, icons: Path) -> Image.Image:
     return rounded(img, 36)
 
 
-def framed(src: Path, width: int = 1600) -> Image.Image:
-    """A window screenshot on transparent ground, trimmed to the window and its shadow, 2x size."""
+def pane(src: Path, height: int = 1160) -> Image.Image:
+    """The page beside the sidebar, cut from a window screenshot, as a rounded card with a soft shadow.
+
+    The sidebar is left out so the page's text stays readable at the README's width; the hero
+    already shows the whole window. Screenshots are 2x: the window starts at (40, 40), the
+    sidebar ends at x = 536.
+    """
     im = Image.open(src).convert("RGBA")
-    bbox = im.getchannel("A").point(lambda a: 255 if a > 3 else 0).getbbox()
-    im = im.crop(bbox)
-    return im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+    card = im.crop((537, 40, 2400, 40 + height))
+    card = rounded(card, 28)
+    m = 48
+    out = Image.new("RGBA", (card.width + 2 * m, card.height + 2 * m), (0, 0, 0, 0))
+    out.alpha_composite(shadow(out.size, (m, m + 10, m + card.width, m + card.height + 6), 28, 18, 70))
+    out.alpha_composite(card, (m, m))
+    return out
 
 
 def save(im: Image.Image, path: Path) -> None:
@@ -128,8 +137,8 @@ def main() -> int:
         save(banner(name, shots, icons), out / f"hero-{name}.webp")
     pages = ["fedora-glass", "dash-to-panel", "search", "updates"]
     for page in pages:
-        save(framed(shots / "dark" / f"{page}.png"), out / f"{page}-dark.png")
-        save(framed(shots / "light" / f"{page}-light.png"), out / f"{page}-light.png")
+        save(pane(shots / "dark" / f"{page}.png"), out / f"{page}-dark.png")
+        save(pane(shots / "light" / f"{page}-light.png"), out / f"{page}-light.png")
     for icon in sorted(icons.glob("*.png")):
         if icon.stem != "elite":
             save(Image.open(icon).convert("RGBA").resize((96, 96), Image.LANCZOS), out / "icons" / icon.name)

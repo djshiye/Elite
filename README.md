@@ -34,17 +34,15 @@ Prefer to type each step, or on Fedora 44? See [all the ways to install](docs/IN
 
 ## What's inside
 
-| | Module | What it does |
-|:-:|---|---|
-| <img src="docs/media/icons/fedora-glass.png" width="28" alt=""> | [**Fedora Glass**](https://github.com/djshiye/fedora-glass) | Real glass for the whole desktop: panel, menus, quick settings, windows, overview and lock screen. |
-| <img src="docs/media/icons/just-perfection.png" width="28" alt=""> | [**Just Perfection**](https://gitlab.gnome.org/jrahmatzadeh/just-perfection) | Tweaks and hides parts of GNOME Shell you don't want. |
-| <img src="docs/media/icons/dash-to-panel.png" width="28" alt=""> | [**Dash to Panel**](https://github.com/home-sweet-gnome/dash-to-panel) | Merges the dash and top bar into one taskbar. |
-| <img src="docs/media/icons/spawn.png" width="28" alt=""> | [**Spawn**](https://github.com/djshiye/spawn) | A fast, tidy app menu with search. Brings your ArcMenu setup over in one click. |
-| <img src="docs/media/icons/trayicons.png" width="28" alt=""> | [**Tray Icons**](https://github.com/djshiye/trayicons) | App and legacy tray icons in the top bar, with hide, reorder and an overflow drawer. |
-| <img src="docs/media/icons/clipperino.png" width="28" alt=""> | [**Clipperino**](https://github.com/djshiye/clipperino) | Clipboard history in the shell. <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> to search and paste. |
-| <img src="docs/media/icons/deja-window.png" width="28" alt=""> | [**Deja Window**](https://github.com/ihpled/deja-window) | Remembers each window's size, place and workspace, and puts it back. |
-| <img src="docs/media/icons/wheelguard.png" width="28" alt=""> | [**Wheelguard**](https://github.com/djshiye/wheelguard) | Stops stray scroll-wheel ticks and tunes gaming mice: DPI, polling rate, battery. |
-| <img src="docs/media/icons/extension-list.png" width="28" alt=""> | [**Extension List**](https://github.com/tuberry/extension-list) | Turn GNOME extensions on and off from the top bar. |
+- <img src="docs/media/icons/fedora-glass.png" width="20" height="20" alt="">&nbsp; [**Fedora Glass**](https://github.com/djshiye/fedora-glass): Real glass across the whole desktop, from the panel and menus to windows, the overview and the lock screen.
+- <img src="docs/media/icons/just-perfection.png" width="20" height="20" alt="">&nbsp; [**Just Perfection**](https://gitlab.gnome.org/jrahmatzadeh/just-perfection): Tweaks and hides parts of GNOME Shell you don't want.
+- <img src="docs/media/icons/dash-to-panel.png" width="20" height="20" alt="">&nbsp; [**Dash to Panel**](https://github.com/home-sweet-gnome/dash-to-panel): Merges the dash and top bar into one taskbar.
+- <img src="docs/media/icons/spawn.png" width="20" height="20" alt="">&nbsp; [**Spawn**](https://github.com/djshiye/spawn): A fast, tidy app menu with search. Brings your ArcMenu setup over in one click.
+- <img src="docs/media/icons/trayicons.png" width="20" height="20" alt="">&nbsp; [**Tray Icons**](https://github.com/djshiye/trayicons): App and legacy tray icons in the top bar, with hide, reorder and an overflow drawer.
+- <img src="docs/media/icons/clipperino.png" width="20" height="20" alt="">&nbsp; [**Clipperino**](https://github.com/djshiye/clipperino): Clipboard history in the shell. <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> to search and paste.
+- <img src="docs/media/icons/deja-window.png" width="20" height="20" alt="">&nbsp; [**Deja Window**](https://github.com/ihpled/deja-window): Remembers each window's size, place and workspace, and puts it back.
+- <img src="docs/media/icons/wheelguard.png" width="20" height="20" alt="">&nbsp; [**Wheelguard**](https://github.com/djshiye/wheelguard): Stops stray scroll-wheel ticks and tunes gaming mice (DPI, polling rate, battery).
+- <img src="docs/media/icons/extension-list.png" width="20" height="20" alt="">&nbsp; [**Extension List**](https://github.com/tuberry/extension-list): Turn GNOME extensions on and off from the top bar.
 
 ## One app for all of it
 
