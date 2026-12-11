@@ -9,6 +9,9 @@
 #                                         card, prints no warning, and quits (needs weston and
 #                                         dbus-run-session, which the workflow installs after
 #                                         the "files" check so they can't stand in for a dependency)
+#   sh packaging/ci-app-probe.sh pages    the app's start-up and window tests on this system's own
+#                                         Qt: every page opened with no Qt or QML warning, one
+#                                         window per desktop, the window on weston (needs pytest)
 set -eu
 
 files() {
@@ -98,8 +101,14 @@ sys.exit(1 if problems else 0)
 EOF
 }
 
+pages() {
+    cd "$(dirname "$0")/../app"
+    /usr/bin/python3 -I -m pytest -q -p no:cacheprovider tests/integration
+}
+
 case "${1:-}" in
     files) files ;;
     run) run ;;
-    *) echo "usage: $0 files|run" >&2; exit 2 ;;
+    pages) pages ;;
+    *) echo "usage: $0 files|run|pages" >&2; exit 2 ;;
 esac
