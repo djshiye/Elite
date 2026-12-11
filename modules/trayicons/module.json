@@ -8,7 +8,7 @@
   "license": "GPL-2.0-or-later",
   "homepage": "https://github.com/djshiye/trayicons",
   "icon": "trayicons",
-  "version": "1.3",
+  "version": "1.4",
   "upstream": {
     "repo": "https://github.com/djshiye/trayicons",
     "branch": "main",
@@ -22,8 +22,8 @@
       "package-lock.json",
       "README.md"
     ],
-    "ref": "c2be339ccadee0961e24ce5692dcaff737cfefa24d844c4eda4530ff815e2dba",
-    "tree_sha256": "c1e82bc7acca1d47ab5d2088124d35e0a9876ebcbb266cb4342835fb6e68a877",
+    "ref": "42bb4c23679db21accb8b197e87a82dacf77c2d118b1e73ce120a604438cb944",
+    "tree_sha256": "d844053ce1ce2c936456a49f1b4e8dd3cdb6c2f1d5eaf2f3c746598758c02fe8",
     "license_sha256": "895db8304420836c3ac98bde66e6baa0e7874ec1aba48206a9d7db585e67d7f1"
   },
   "shell_versions": [
