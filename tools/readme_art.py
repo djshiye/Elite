@@ -70,18 +70,49 @@ def shadow(size: tuple[int, int], box: tuple[int, int, int, int], radius: int, b
     return layer.filter(ImageFilter.GaussianBlur(blur))
 
 
+def window_card(shots: Path, name: str, width: int) -> Image.Image:
+    """The overview window cut at x = 1720 (2x px), just past the desktop map, with a soft shadow."""
+    shot = Image.open(shots / name / ("overview.png" if name == "dark" else "overview-light.png")).convert("RGBA")
+    card = rounded(shot.crop((40, 40, 1720, 1440)), 40)
+    card = card.resize((width, round(card.height * width / card.width)), Image.LANCZOS)
+    m = 60
+    out = Image.new("RGBA", (card.width + 2 * m, card.height + 2 * m), (0, 0, 0, 0))
+    out.alpha_composite(shadow(out.size, (m + 10, m + 24, m + card.width - 10, m + card.height + 10), 36, 30,
+                               150 if name == "dark" else 60))
+    out.alpha_composite(card, (m, m))
+    return out
+
+
+def phone_banner(name: str, shots: Path, icons: Path) -> Image.Image:
+    """The hero for narrow screens: everything stacked, text large enough to read at 360 px."""
+    s = SCHEMES[name]
+    pw, ph = 1200, 1560
+    img = aurora(s, pw, ph)
+    d = ImageDraw.Draw(img)
+    icon = Image.open(icons / "elite.png").convert("RGBA").resize((150, 150), Image.LANCZOS)
+    img.alpha_composite(icon, (90, 90))
+    d.text((268, 165), "Elite", font=font("InterDisplay-ExtraBold.otf", 136), fill=s["title"], anchor="lm")
+    tag = font("InterDisplay-Bold.otf", 88)
+    d.text((92, 300), "Nine GNOME", font=tag, fill=s["title"])
+    d.text((92, 400), "extensions.", font=tag, fill=s["title"])
+    d.text((92, 500), "One beautiful app.", font=tag, fill=s["title"])
+    order = ["fedora-glass", "just-perfection", "dash-to-panel", "spawn", "trayicons",
+             "clipperino", "deja-window", "wheelguard", "extension-list"]
+    size, gap = 96, 25
+    for i, mid in enumerate(order):
+        tile = Image.open(icons / f"{mid}.png").convert("RGBA").resize((size, size), Image.LANCZOS)
+        img.alpha_composite(tile, (92 + i * (size + gap), 660))
+    img.alpha_composite(window_card(shots, name, 1080), (0, 800))
+    return rounded(img, 40)
+
+
 def banner(name: str, shots: Path, icons: Path) -> Image.Image:
     s = SCHEMES[name]
     img = aurora(s, W, H)
 
-    # The app window, large, running off the right and bottom edges.
-    shot = Image.open(shots / name / ("overview.png" if name == "dark" else "overview-light.png")).convert("RGBA")
-    scale = 1620 / shot.width
-    shot = shot.resize((round(shot.width * scale), round(shot.height * scale)), Image.LANCZOS)
-    x, y = 1080, 190
-    img.alpha_composite(shadow(img.size, (x + 40, y + 60, x + shot.width - 20, y + shot.height + 40), 40, 50,
-                               150 if name == "dark" else 70))
-    img.alpha_composite(shot, (x, y))
+    # The app window up to the end of its desktop map (the "Your changes" column is left out), as a
+    # rounded card that runs off the bottom edge.
+    img.alpha_composite(window_card(shots, name, 1310), (1170, 150))
 
     d = ImageDraw.Draw(img)
     icon = Image.open(icons / "elite.png").convert("RGBA").resize((176, 176), Image.LANCZOS)
@@ -104,16 +135,19 @@ def banner(name: str, shots: Path, icons: Path) -> Image.Image:
     return rounded(img, 36)
 
 
-def pane(src: Path, height: int = 1160) -> Image.Image:
+# Where each page shot ends (2x px from the window top): on a row edge, so no row is cut through.
+PANE_END = {"fedora-glass": 1070, "dash-to-panel": 1256, "search": 1176, "updates": 1206}
+
+
+def pane(src: Path, page: str) -> Image.Image:
     """The page beside the sidebar, cut from a window screenshot, as a rounded card with a soft shadow.
 
     The sidebar is left out so the page's text stays readable at the README's width; the hero
     already shows the whole window. Screenshots are 2x: the window starts at (40, 40), the
-    sidebar ends at x = 536.
+    sidebar ends at x = 536, page content runs from about x = 600 to 2336.
     """
     im = Image.open(src).convert("RGBA")
-    card = im.crop((537, 40, 2400, 40 + height))
-    card = rounded(card, 28)
+    card = rounded(im.crop((560, 40, 2376, 40 + PANE_END[page])), 28)
     m = 48
     out = Image.new("RGBA", (card.width + 2 * m, card.height + 2 * m), (0, 0, 0, 0))
     out.alpha_composite(shadow(out.size, (m, m + 10, m + card.width, m + card.height + 6), 28, 18, 70))
@@ -135,10 +169,11 @@ def main() -> int:
     shots, icons, out = (Path(a) for a in sys.argv[1:4])
     for name in ("dark", "light"):
         save(banner(name, shots, icons), out / f"hero-{name}.webp")
+        save(phone_banner(name, shots, icons), out / f"hero-phone-{name}.webp")
     pages = ["fedora-glass", "dash-to-panel", "search", "updates"]
     for page in pages:
-        save(pane(shots / "dark" / f"{page}.png"), out / f"{page}-dark.png")
-        save(pane(shots / "light" / f"{page}-light.png"), out / f"{page}-light.png")
+        save(pane(shots / "dark" / f"{page}.png", page), out / f"{page}-dark.png")
+        save(pane(shots / "light" / f"{page}-light.png", page), out / f"{page}-light.png")
     for icon in sorted(icons.glob("*.png")):
         if icon.stem != "elite":
             save(Image.open(icon).convert("RGBA").resize((96, 96), Image.LANCZOS), out / "icons" / icon.name)

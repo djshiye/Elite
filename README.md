@@ -1,4 +1,6 @@
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/hero-phone-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/media/hero-phone-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
   <img src="docs/media/hero-light.webp" width="100%" alt="Elite: nine GNOME extensions, one beautiful app. The Elite app's overview page beside the nine module icons.">
 </picture>
@@ -107,18 +109,27 @@ never online, and every signature is checked again before anything is published.
 
 ## Remove
 
+Use your package manager, as for any other app:
+
 ```sh
-sh install.sh --remove
+sudo dnf remove elite        # Fedora
+sudo apt remove elite        # Ubuntu
+sudo pacman -R elite         # Arch
 ```
+
+Your own settings are kept. Log out and back in to finish. (If you still have `install.sh`,
+`sh install.sh --remove` does the same.)
 
 ## Credits
 
-Elite bundles these extensions unchanged, each under its own license. Thank you to their authors.
+Elite bundles these extensions as their authors release them, each under its own license. The one
+change is a small Deja Window fix that keeps restored windows on screen, which Elite carries until
+it is upstream. Thank you to their authors.
 
 - [Dash to Panel](https://github.com/home-sweet-gnome/dash-to-panel) by Jason DeRose, Charles Gagnon and contributors (GPL-2.0-or-later)
 - [Just Perfection](https://gitlab.gnome.org/jrahmatzadeh/just-perfection) by Javad Rahmatzadeh and contributors (GPL-3.0-only)
 - [Extension List](https://github.com/tuberry/extension-list) by tuberry (GPL-3.0-or-later)
-- [Deja Window](https://github.com/ihpled/deja-window) by ihpled and contributors (GPL-3.0-only)
+- [Deja Window](https://github.com/ihpled/deja-window) by ihpled and contributors (GPL-3.0)
 - [Fedora Glass](https://github.com/djshiye/fedora-glass) (MIT, with some parts under other licenses), [Spawn](https://github.com/djshiye/spawn) (GPL-2.0-or-later), [Tray Icons](https://github.com/djshiye/trayicons) (GPL-2.0-or-later), [Clipperino](https://github.com/djshiye/clipperino) (MIT) and [Wheelguard](https://github.com/djshiye/wheelguard) (MIT) by Dino
 
 Full details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Elite's own code is
