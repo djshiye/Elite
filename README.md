@@ -34,9 +34,9 @@ Prefer to type each step, or on Fedora 44? See [all the ways to install](docs/IN
 
 ## See it in action
 
-<a href="docs/media/elite-demo.mp4"><img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, taking over existing extensions, changing a Fedora Glass setting live, turning Dash to Panel off and on, searching all settings, switching to light mode, and the Updates page."></a>
+<img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, taking over existing extensions, changing a Fedora Glass setting live, turning Dash to Panel off and on, searching all settings, switching to light mode, and the Updates page.">
 
-<p align="center"><a href="docs/media/elite-demo.mp4">Watch the full 40-second demo (MP4, 4.4 MB)</a></p>
+<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 40-second demo (MP4, 4.4 MB)</a></p>
 
 ## What's inside
 
