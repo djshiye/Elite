@@ -7,8 +7,10 @@ files of app modules go to a throwaway folder.
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -34,6 +36,7 @@ def prepare():
     os.environ.setdefault("ELITE_MODULES_DIR", str(FIXTURES / "modules"))
     if "XDG_CONFIG_HOME" not in os.environ or not os.environ.get("ELITE_DEMO_KEEP_CONFIG"):
         cfg = Path(tempfile.mkdtemp(prefix="elite-demo-"))
+        atexit.register(shutil.rmtree, cfg, True)      # the stand-in files go when the demo does
         os.environ["XDG_CONFIG_HOME"] = str(cfg)
         (cfg / "liquid-glass").mkdir()
         (cfg / "liquid-glass/settings.json").write_text(json.dumps({"frost": 0.4, "radius": 20, "tint": "#8fa8c8"}))

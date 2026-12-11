@@ -18,11 +18,17 @@ Column {
     property string items: ""                // id lists: "trayicons-known", "extensions" or "apps"
     property bool ordered: false
     property bool recording: false
+    // Lists of structured entries (Spawn's shortcuts, presets): the values are tokens, these
+    // say what each one is and what can be added. A token may be in the list more than once.
+    property var describe: null              // function(value) -> {title, caption, art, module, swatches}
+    property var choiceList: null            // what the add menu offers, when not an id list
+    property bool unique: true
+    property bool canAdd: true
     property string addLabel: shortcuts ? qsTr("Add shortcut")
                                         : qsTr("Add to %1").arg(accessibleName.toLowerCase())
-    readonly property bool picker: items !== ""
+    readonly property bool picker: items !== "" || describe !== null
     readonly property int rev: Store.revision
-    readonly property var choices: { rev; return picker ? Store.itemChoices(items, values) : [] }
+    readonly property var choices: { rev; return choiceList !== null ? choiceList : items !== "" ? Store.itemChoices(items, values) : [] }
     readonly property string noneLeft: items === "trayicons-known" ? qsTr("Every icon Tray Icons has seen is in this list.")
                                      : items === "extensions" ? qsTr("Every installed extension is in this list.")
                                      : qsTr("Every installed app is in this list.")
@@ -33,7 +39,7 @@ Column {
 
     function commit(v) { values = v; changed(v) }
     function add(v) {
-        if (!v || values.indexOf(v) >= 0) return
+        if (!v || unique && values.indexOf(v) >= 0) return
         var l = values.slice(); l.push(v); commit(l)
     }
     function removeAt(i) {
@@ -47,13 +53,29 @@ Column {
     function move(i, d) {
         var j = i + d
         if (i < 0 || j < 0 || j >= values.length) return
-        var l = values.slice(), t = l[i]; l[i] = l[j]; l[j] = t
-        cur = j
-        commit(l)
+        moveTo(i, d > 0 ? j + 1 : j)
     }
+    // Move row `from` into gap `gap` (0 is above the first row, values.length below the last),
+    // and say where it went: "Steam moved to 2 of 10".
+    function moveTo(from, gap) {
+        var to = gap > from ? gap - 1 : gap
+        if (from < 0 || from >= values.length || to < 0 || to >= values.length || to === from) return false
+        var name = nameOf(values[from])
+        var l = values.slice(), t = l.splice(from, 1)[0]
+        l.splice(to, 0, t)
+        cur = to
+        commit(l)
+        list.Accessible.announce(qsTr("%1 moved to %2 of %3").arg(name).arg(to + 1).arg(l.length))
+        return true
+    }
+    // Dragging a row (ordered lists): the pointer's way to reorder. The keys keep Alt+Up and Alt+Down.
+    property int dragFrom: -1                // the row being dragged
+    property int dropAt: -1                  // the gap it would land in
+    property real dragDy: 0                  // how far it has been dragged, in pixels
+    readonly property int dropTo: dragFrom < 0 || dropAt < 0 ? -1 : dropAt > dragFrom ? dropAt - 1 : dropAt   // the row it would become
     function picked(v) {
         add(v)
-        cur = Math.max(0, values.indexOf(v))
+        cur = Math.max(0, unique ? values.indexOf(v) : values.lastIndexOf(v))
         list.pointer = !pick.byKeys
         list.forceActiveFocus(Qt.OtherFocusReason)
     }
@@ -61,7 +83,7 @@ Column {
         var f = picker ? (choices.length > 0 ? pick : null) : shortcuts ? addShortcut : field
         if (f) f.forceActiveFocus(Qt.TabFocusReason)
     }
-    function info(v) { return picker ? Store.itemInfo(items, v) : null }
+    function info(v) { return describe !== null ? describe(v) : items !== "" ? Store.itemInfo(items, v) : null }
     function nameOf(v) { return shortcuts ? Store.accelText(v) : picker ? info(v).title : v }
 
     // ---- the rows: one Tab stop ----------------------------------------------------------------
@@ -110,12 +132,45 @@ Column {
                     height: root.picker ? Math.max(Theme.controlHeight + 14, texts.implicitHeight + 14)
                                         : Theme.controlHeight + 4
                     focus: index === root.cur
+                    readonly property bool lifted: root.dragFrom === index
+                    // While a row is dragged, the rows between its old and new place step aside,
+                    // so the gap shows where it will land.
+                    readonly property real shift: {
+                        var f = root.dragFrom, t = root.dropTo
+                        if (f < 0 || lifted || t < 0) return 0
+                        if (t < f && index >= t && index < f) return height
+                        if (t > f && index > f && index <= t) return -height
+                        return 0
+                    }
+                    z: lifted ? 2 : 0
+                    transform: Translate {
+                        y: entry.lifted ? root.dragDy : entry.shift
+                        Behavior on y { enabled: !entry.lifted && root.dragFrom >= 0; NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+                    }
                     Accessible.role: Accessible.ListItem
                     Accessible.name: caption !== "" ? name + ", " + caption : name
-                    Accessible.description: root.ordered ? qsTr("%1 of %2").arg(index + 1).arg(root.values.length) : ""
+                    Accessible.description: qsTr("%1 of %2").arg(index + 1).arg(root.values.length)
                     Accessible.focusable: true
                     Accessible.selected: selected
 
+                    Rectangle {   // lifted while dragged: a raised card that follows the pointer
+                        visible: entry.lifted
+                        x: -Theme.s2; y: 4
+                        width: parent.width + 2 * Theme.s2
+                        height: parent.height - 4
+                        radius: Theme.radiusControl
+                        color: Theme.alpha(Theme.shade, Theme.dark ? 0.5 : 0.16)
+                    }
+                    Rectangle {
+                        visible: entry.lifted
+                        x: -Theme.s2; y: 1
+                        width: parent.width + 2 * Theme.s2
+                        height: parent.height - 2
+                        radius: Theme.radiusControl
+                        color: Theme.floating
+                        border.width: Theme.hairline
+                        border.color: Theme.edge
+                    }
                     Rectangle {   // selected: a wash, plus the focus ring when reached by keys
                         id: wash
                         x: -Theme.s2
@@ -124,11 +179,36 @@ Column {
                         height: parent.height - 4
                         radius: Theme.radiusControl
                         color: Theme.selectionWash
-                        visible: entry.selected
+                        visible: entry.selected && !entry.lifted
                     }
                     FocusRing { target: wash; shown: entry.selected && root.keyboard }
                     MouseArea {
+                        id: rowMouse
                         anchors.fill: parent
+                        cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                        DragHandler {   // ahead of the MouseArea: it takes over once the pointer moves
+                            id: drag
+                            enabled: root.ordered && root.values.length > 1
+                            target: null
+                            xAxis.enabled: false
+                            onActiveChanged: {
+                                if (active) {
+                                    root.dragFrom = entry.index
+                                    root.cur = entry.index
+                                    root.dragDy = 0
+                                } else {
+                                    var from = root.dragFrom, gap = root.dropAt
+                                    root.dragFrom = -1; root.dropAt = -1; root.dragDy = 0
+                                    if (gap >= 0) root.moveTo(from, gap)
+                                }
+                            }
+                            onCentroidChanged: {
+                                if (!active) return
+                                root.dragDy = centroid.scenePosition.y - centroid.scenePressPosition.y
+                                var p = rows.mapFromItem(null, centroid.scenePosition.x, centroid.scenePosition.y)
+                                root.dropAt = Math.max(0, Math.min(root.values.length, Math.round(p.y / entry.height)))
+                            }
+                        }
                         onPressed: {
                             root.cur = entry.index
                             if (list.activeFocus) { root.keyboard = false; return }
@@ -137,23 +217,47 @@ Column {
                         }
                     }
 
+                    Icon {   // ordered lists: the handle that says a row can be dragged
+                        id: grip
+                        visible: root.ordered && root.values.length > 1
+                        x: -Theme.s1
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "grip-vertical"
+                        size: 16
+                        color: Theme.fgDim
+                        HoverHandler { cursorShape: Qt.OpenHandCursor }
+                    }
                     Item {   // the icon of an id: its module's tile, the app's icon, or an outline
                         id: art
+                        x: grip.visible ? grip.x + grip.width + Theme.s2 : 0
                         visible: root.picker
                         width: root.picker ? 28 : 0
                         height: 28
                         anchors.verticalCenter: parent.verticalCenter
+                        // an app: its real icon from the icon theme when the host has it, else a stand-in
+                        readonly property bool app: !!entry.inf && !entry.inf.module && !!entry.inf.iconName
                         ModuleIcon {
                             visible: !!entry.inf && !!entry.inf.module
                             module: entry.inf ? entry.inf.module : null
                             size: 28
                         }
+                        AppIcon {
+                            visible: art.app
+                            anchors.fill: parent
+                            size: 28
+                            iconName: art.app ? entry.inf.iconName : ""
+                            standIn: art.app ? entry.inf.art : null
+                            symbolicScale: 0.7
+                            tintColor: Theme.fg
+                        }
                         Rectangle {
-                            visible: !!entry.inf && !entry.inf.module && !!entry.inf.art
+                            visible: !!entry.inf && !entry.inf.module && !!entry.inf.art && !art.app
                             anchors.fill: parent
                             radius: 8
                             color: visible ? entry.inf.art[0] : "transparent"
-                            Icon { anchors.centerIn: parent; name: parent.visible ? entry.inf.art[1] : ""; size: 16; weight: 2.2; color: "#ffffff" }
+                            border.width: entry.inf && entry.inf.glyphColor ? Theme.hairline : 0
+                            border.color: Theme.edge
+                            Icon { anchors.centerIn: parent; name: parent.visible ? entry.inf.art[1] : ""; size: 16; weight: 2.2; color: entry.inf && entry.inf.glyphColor ? entry.inf.glyphColor : "#ffffff" }
                         }
                         Rectangle {
                             visible: !!entry.inf && !entry.inf.module && !entry.inf.art
@@ -168,9 +272,9 @@ Column {
                     Column {
                         id: texts
                         visible: !root.shortcuts
-                        x: root.picker ? art.width + Theme.s3 : 0
+                        x: root.picker ? art.x + art.width + Theme.s3 : grip.visible ? grip.x + grip.width + Theme.s2 : 0
                         anchors.verticalCenter: parent.verticalCenter
-                        width: buttons.x - x - Theme.s2
+                        width: (chips.visible ? chips.x - Theme.s3 : buttons.x) - x - Theme.s2
                         spacing: 1
                         Label {
                             width: parent.width
@@ -192,11 +296,31 @@ Column {
                     }
                     Row {
                         visible: root.shortcuts
+                        x: grip.visible ? grip.x + grip.width + Theme.s2 : 0
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: Theme.s1
                         Repeater {
                             model: root.shortcuts ? Store.accelKeys(entry.modelData) : []
                             Keycap { required property string modelData; text: modelData }
+                        }
+                    }
+                    Row {   // colour presets: their main colours, as small chips
+                        id: chips
+                        visible: !!entry.inf && !!entry.inf.swatches
+                        anchors.right: buttons.left
+                        anchors.rightMargin: Theme.s3
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: -4
+                        Repeater {
+                            model: chips.visible ? entry.inf.swatches : []
+                            Rectangle {
+                                required property var modelData
+                                width: 18; height: 18; radius: 9
+                                color: modelData
+                                border.width: Math.max(1, Theme.hairline)
+                                border.color: Theme.card
+                                Rectangle { anchors.fill: parent; radius: 9; color: "transparent"; border.width: Theme.hairline; border.color: Theme.edge }
+                            }
                         }
                     }
                     Row {
@@ -242,6 +366,18 @@ Column {
                 }
             }
         }
+        Rectangle {   // where a dragged row will land: a slot in the gap the other rows leave
+            visible: root.dropTo >= 0
+            x: -Theme.s2
+            y: root.dropTo * (rows.height / Math.max(1, root.values.length)) + 3
+            z: -1
+            width: parent.width + 2 * Theme.s2
+            height: rows.height / Math.max(1, root.values.length) - 6
+            radius: Theme.radiusControl
+            color: Theme.alpha(Theme.accentControl, 0.08)
+            border.width: Math.max(1.5, Theme.hairline)
+            border.color: Theme.accentControl
+        }
     }
 
     // ---- adding: a menu of known ids, a key recorder, or a text field ---------------------------
@@ -255,7 +391,7 @@ Column {
             objectName: root.objectName !== "" ? root.objectName + "-add" : ""
             property bool byKeys: false          // opened with Space or Enter, not the pointer
             property bool keyDown: false
-            visible: root.picker && root.choices.length > 0
+            visible: root.picker && root.canAdd && root.choices.length > 0
             kind: "plain"
             x: -Theme.s2
             anchors.verticalCenter: parent.verticalCenter
@@ -321,7 +457,7 @@ Column {
                     delegate: T.MenuItem {
                         id: mi
                         required property var modelData
-                        readonly property var inf: Store.itemInfo(root.items, modelData)
+                        readonly property var inf: root.info(modelData)
                         text: inf.title
                         implicitWidth: 260
                         implicitHeight: Theme.controlHeight + 6
@@ -336,9 +472,19 @@ Column {
                                 id: miArt
                                 width: 22; height: 22
                                 anchors.verticalCenter: parent.verticalCenter
+                                readonly property bool app: !mi.inf.module && !!mi.inf.iconName
                                 ModuleIcon { visible: !!mi.inf.module; module: mi.inf.module; size: 22 }
+                                AppIcon {
+                                    visible: miArt.app
+                                    anchors.fill: parent
+                                    size: 22
+                                    iconName: miArt.app ? mi.inf.iconName : ""
+                                    standIn: miArt.app ? mi.inf.art : null
+                                    symbolicScale: 0.75
+                                    tintColor: Theme.fg
+                                }
                                 Rectangle {
-                                    visible: !mi.inf.module && !!mi.inf.art
+                                    visible: !mi.inf.module && !!mi.inf.art && !miArt.app
                                     anchors.fill: parent
                                     radius: 6
                                     color: visible ? mi.inf.art[0] : "transparent"
@@ -376,7 +522,7 @@ Column {
             }
         }
         Label {    // ids, nothing left to add
-            visible: root.picker && root.choices.length === 0
+            visible: root.picker && root.canAdd && root.choices.length === 0
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width - (hint.visible ? hint.width + Theme.s4 : 0))
             text: root.noneLeft
@@ -408,7 +554,7 @@ Column {
                 radius: Theme.radiusControl
                 color: Theme.card
                 border.width: field.activeFocus ? 2 : Theme.hairline
-                border.color: field.activeFocus ? Theme.focusRing : Theme.edge
+                border.color: field.activeFocus ? Theme.focusRing : Theme.controlEdge
             }
         }
         T.Control {   // shortcuts: listens for the next key combination
@@ -424,6 +570,26 @@ Column {
             Accessible.name: qsTr("Press the new shortcut. Escape cancels.")
             onVisibleChanged: if (visible) forceActiveFocus()
             onActiveFocusChanged: if (!activeFocus) root.recording = false
+            // Every key is the recorder's while it listens, the window's own shortcuts (Ctrl+W) too.
+            Keys.onShortcutOverride: function(e) { e.accepted = true }
+            // The key as GTK names it in a shortcut, from the key itself: the text a key types is
+            // no use here (Ctrl+V types a control character, Super+Space types a space).
+            function keyName(k) {
+                if (k >= Qt.Key_A && k <= Qt.Key_Z) return String.fromCharCode(k + 32)
+                if (k >= Qt.Key_0 && k <= Qt.Key_9) return String.fromCharCode(k)
+                if (k >= Qt.Key_F1 && k <= Qt.Key_F35) return "F" + (k - Qt.Key_F1 + 1)
+                var named = {}
+                named[Qt.Key_Space] = "space"; named[Qt.Key_Return] = "Return"; named[Qt.Key_Enter] = "Return"
+                named[Qt.Key_Tab] = "Tab"; named[Qt.Key_Backspace] = "BackSpace"; named[Qt.Key_Delete] = "Delete"
+                named[Qt.Key_Insert] = "Insert"; named[Qt.Key_Home] = "Home"; named[Qt.Key_End] = "End"
+                named[Qt.Key_PageUp] = "Page_Up"; named[Qt.Key_PageDown] = "Page_Down"; named[Qt.Key_Print] = "Print"
+                named[Qt.Key_Left] = "Left"; named[Qt.Key_Right] = "Right"; named[Qt.Key_Up] = "Up"; named[Qt.Key_Down] = "Down"
+                named[Qt.Key_Period] = "period"; named[Qt.Key_Comma] = "comma"; named[Qt.Key_Slash] = "slash"
+                named[Qt.Key_Backslash] = "backslash"; named[Qt.Key_Minus] = "minus"; named[Qt.Key_Equal] = "equal"
+                named[Qt.Key_Semicolon] = "semicolon"; named[Qt.Key_Apostrophe] = "apostrophe"; named[Qt.Key_QuoteLeft] = "grave"
+                named[Qt.Key_BracketLeft] = "bracketleft"; named[Qt.Key_BracketRight] = "bracketright"
+                return named[k] || ""
+            }
             Keys.onPressed: function(e) {
                 e.accepted = true
                 if (e.key === Qt.Key_Escape) { root.recording = false; addShortcut.forceActiveFocus(Qt.TabFocusReason); return }
@@ -434,7 +600,7 @@ Column {
                 if (e.modifiers & Qt.ControlModifier) a += "<Control>"
                 if (e.modifiers & Qt.AltModifier) a += "<Alt>"
                 if (e.modifiers & Qt.ShiftModifier) a += "<Shift>"
-                var k = e.text && e.text.trim() !== "" ? e.text.toLowerCase() : ""
+                var k = keyName(e.key)
                 if (k === "" || a === "") return          // a shortcut needs a modifier and a key
                 root.add(a + k)
                 root.recording = false

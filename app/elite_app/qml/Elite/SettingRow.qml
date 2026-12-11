@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
+import "gvariant.js" as GV
+import "css.js" as Css
 
 // One setting: its name and what it does on the left, its control on the right.
 // A setting that differs from Elite's default shows a dot and a reset arrow.
@@ -31,9 +33,24 @@ Item {
     height: implicitHeight
     Accessible.role: Accessible.Grouping
     Accessible.name: spec.title
+    // Pointed at or focused: the module's preview may show what this setting does.
+    HoverHandler { id: rowHover }
+    readonly property string pointKey: moduleId + ":" + spec.key
+    readonly property bool pointed: rowHover.hovered || (!!controlLoader.item && controlLoader.item.activeFocus === true)
+    onPointedChanged: {
+        if (pointed) Store.setPointed(pointKey)
+        else Store.clearPointed(pointKey)
+    }
     Accessible.description: changed ? qsTr("Changed from Elite’s default") : ""
 
     function fmt(x) { return Store.fmt(spec, x) }
+    // Writes the setting. A control that moved its own value (or a write that failed) is bound to
+    // the stored value again, so it always shows what is really set. Returns "" or why not.
+    function write(x, control, prop, read) {
+        var err = Store.setValue(row.moduleId, row.spec.key, x)
+        if (control) control[prop] = Qt.binding(read)
+        return err
+    }
     function defaultText() {
         var d = spec["default"]
         if (kind === "bool") return d ? qsTr("On") : qsTr("Off")
@@ -116,7 +133,12 @@ Item {
             iconSize: 15
             text: qsTr("Reset %1 to Elite’s default (%2)").arg(row.spec.title).arg(row.defaultText())
             tip: qsTr("Back to Elite’s default: %1").arg(row.defaultText())
-            onClicked: Store.reset(row.moduleId, row.spec.key)
+            onClicked: {
+                var before = row.v, mid = row.moduleId, k = row.spec.key
+                if (Store.reset(mid, k)) return     // Store said why
+                Store.note(qsTr("Reset %1").arg(row.spec.title), function() { Store.setValue(mid, k, before) })
+                Qt.callLater(row.focusControl)
+            }
         }
     }
 
@@ -157,39 +179,44 @@ Item {
     Component {
         id: boolC
         Switch {
+            id: sw
+            objectName: "setting-" + row.spec.key
             checked: !!row.v
             accessibleName: row.spec.title
-            onToggled: Store.setValue(row.moduleId, row.spec.key, checked)
+            onToggled: row.write(checked, sw, "checked", function() { return !!row.v })
         }
     }
     Component {
         id: segC
         Segmented {
+            id: seg
             model: row.spec.choices
             current: row.v
             accessibleName: row.spec.title
-            onActivated: function(value) { Store.setValue(row.moduleId, row.spec.key, value) }
+            onActivated: function(value) { row.write(value, seg, "current", function() { return row.v }) }
         }
     }
     Component {
         id: dropC
         DropDown {
+            id: dd
             choices: row.spec.choices
             current: row.v
             accessibleName: row.spec.title
-            onPicked: function(value) { Store.setValue(row.moduleId, row.spec.key, value) }
+            onPicked: function(value) { row.write(value, dd, "current", function() { return row.v }) }
         }
     }
     Component {
         id: stepC
         Stepper {
+            id: st
             from: Math.max(row.spec.min, -999999)
             to: Math.min(row.spec.max, 999999)
             value: Math.round(row.v)
             unit: row.spec.unit || ""
             special: row.spec.special || null
-            accessibleName: row.spec.title
-            onValueModified: Store.setValue(row.moduleId, row.spec.key, value)
+            accessibleName: Store.named(row.spec.title, row.spec.unit, false)
+            onValueModified: row.write(value, st, "value", function() { return Math.round(row.v) })
         }
     }
     Component {
@@ -202,17 +229,19 @@ Item {
             stepSize: row.spec.step || (row.kind === "int" ? 1 : 0.01)
             value: Number(row.v)
             defaultValue: row.spec["default"]
-            accessibleName: row.spec.title
+            accessibleName: Store.named(row.spec.title, row.spec.unit, row.spec.percent)
             format: function(x) { return row.fmt(x) }
-            onMoved: function(x) { Store.setValue(row.moduleId, row.spec.key, row.kind === "int" ? Math.round(x) : x) }
+            // The slider binds its knob to the stored value again itself, once the drag ends.
+            onMoved: function(x) { row.write(row.kind === "int" ? Math.round(x) : x) }
         }
     }
     Component {
         id: colorC
         ColorWell {
+            id: cw
             value: row.v
             accessibleName: row.spec.title
-            onPicked: function(c) { Store.setValue(row.moduleId, row.spec.key, String(c)) }
+            onPicked: function(c) { row.write(String(c), cw, "value", function() { return row.v }) }
         }
     }
     Component {
@@ -232,18 +261,19 @@ Item {
             placeholderTextColor: Theme.fgDim
             Placeholder {}
             Accessible.name: row.spec.title
-            onEditingFinished: Store.setValue(row.moduleId, row.spec.key, text)
+            onEditingFinished: row.write(text, tf, "text", function() { return row.v === undefined ? "" : String(row.v) })
             background: Rectangle {
                 radius: Theme.radiusControl
                 color: Theme.card
                 border.width: tf.activeFocus ? 2 : Theme.hairline
-                border.color: tf.activeFocus ? Theme.focusRing : Theme.edge
+                border.color: tf.activeFocus ? Theme.focusRing : Theme.controlEdge
             }
         }
     }
     Component {   // an id (an app): picked by name from the ones installed, never typed
         id: pickC
         DropDown {
+            id: pk
             readonly property var known: { row.rev; return Store.itemChoices(row.spec.items, []) }
             choices: {
                 var c = known.map(function(k) { return [k, Store.itemInfo(row.spec.items, k).title] })
@@ -253,12 +283,13 @@ Item {
             }
             current: row.v
             accessibleName: row.spec.title
-            onPicked: function(value) { Store.setValue(row.moduleId, row.spec.key, value) }
+            onPicked: function(value) { row.write(value, pk, "current", function() { return row.v }) }
         }
     }
     Component {
         id: listC
         ListEditor {
+            id: le
             objectName: "list-" + row.spec.key
             shortcuts: !!row.spec.shortcut
             items: row.spec.items || ""
@@ -267,24 +298,62 @@ Item {
                     : row.spec.shortcut ? qsTr("Add shortcut") : qsTr("Add to %1").arg(row.spec.title.toLowerCase())
             values: row.v || []
             accessibleName: row.spec.title
-            onChanged: function(vals) { Store.setValue(row.moduleId, row.spec.key, vals) }
+            onChanged: function(vals) { row.write(vals, le, "values", function() { return row.v || [] }) }
         }
     }
+    // Structured values (lists of shortcuts, colour overrides, numbers per animation): what the
+    // value is, in words, and an Edit button named after its setting that opens the editor sheet.
     Component {
         id: variantC
         Row {
-            spacing: Theme.s2
+            spacing: Theme.s3
+            readonly property string summary: { row.rev; return Store.structuredSummary(row.spec, row.v) }
+            readonly property string colour: {
+                if (row.spec.type !== "(bs)") return ""
+                var x = GV.fromStore("(bs)", row.v)
+                return x && x[0] ? Css.qt(x[1]) : ""
+            }
+            Rectangle {   // a colour override: its colour, over a light check so transparency shows
+                visible: parent.colour !== ""
+                width: 22; height: 22; radius: 6
+                anchors.verticalCenter: parent.verticalCenter
+                color: "#ffffff"
+                Rectangle { x: 0; y: 0; width: 11; height: 11; color: "#c8ccd2"; topLeftRadius: 6 }
+                Rectangle { x: 11; y: 11; width: 11; height: 11; color: "#c8ccd2"; bottomRightRadius: 6 }
+                Rectangle { anchors.fill: parent; radius: 6; color: parent.parent.colour || "transparent"; border.width: Theme.hairline; border.color: Theme.edge }
+            }
             Label {
-                text: String(row.v)
+                text: parent.summary
                 dim: true
-                role: "caption"
-                width: Math.min(implicitWidth, 200)
+                width: Math.min(implicitWidth, 260 * Math.min(Theme.textScale, 1.25))
                 wrapMode: Text.NoWrap
                 elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
+                Accessible.ignored: true
             }
-            Button { text: qsTr("Edit"); anchors.verticalCenter: parent.verticalCenter; Accessible.description: row.spec.title }
+            Button {
+                id: editButton
+                objectName: "edit-" + row.spec.key
+                text: qsTr("Edit…")
+                anchors.verticalCenter: parent.verticalCenter
+                Accessible.name: qsTr("Edit %1").arg(row.spec.title)
+                Accessible.description: parent.summary
+                onClicked: row.openEditor(editButton)
+            }
         }
+    }
+    Component { id: editorC; ValueEditorSheet {} }
+    function openEditor(from, demo) {
+        var s = editorC.createObject(row, { moduleId: row.moduleId, spec: row.spec, origin: from, demo: demo || "" })
+        s.closed.connect(function() { Qt.callLater(function() { s.destroy() }) })
+        s.open()
+        return s
+    }
+    // After a reset the button under the pointer is gone: keep focus on the row's control.
+    function focusControl() {
+        var it = controlLoader.item
+        if (!it) return
+        if (it.activeFocusOnTab || it.focusPolicy !== undefined) it.forceActiveFocus(Qt.OtherFocusReason)
     }
 
     Rectangle {

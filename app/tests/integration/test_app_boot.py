@@ -53,7 +53,7 @@ def _env(schemas, tmp_path, **extra):
            if k not in ("DISPLAY", "WAYLAND_DISPLAY", "ELITE_UI", "ELITE_DEBUG", "QML_IMPORT_PATH")}
     runtime = tmp_path / "run"          # containers have none, and Qt warns without one
     runtime.mkdir(mode=0o700, exist_ok=True)
-    env.update(ELITE_DEMO="1", QT_QPA_PLATFORM="offscreen", GSETTINGS_SCHEMA_DIR=str(schemas),
+    env.update(ELITE_DEMO="1", ELITE_TEST_HOOKS="1", QT_QPA_PLATFORM="offscreen", GSETTINGS_SCHEMA_DIR=str(schemas),
                ELITE_SCHEMA_DIR=str(schemas), XDG_STATE_HOME=str(tmp_path / "state"),
                XDG_CACHE_HOME=str(tmp_path / "cache"), XDG_RUNTIME_DIR=str(runtime), **extra)
     return env
@@ -64,7 +64,7 @@ def _noise(stderr: str) -> list[str]:
     return [ln for ln in stderr.splitlines() if ln.strip() and not ln.startswith("dbus-daemon[")]
 
 
-def test_every_page_shows_without_a_warning(schemas, tmp_path):
+def test_every_page_and_editor_shows_without_a_warning_or_a_dead_button(schemas, tmp_path):
     # The app's own output only: services the bus starts for it (accessibility, portals) print to
     # the bus's output, which isn't the app's to answer for.
     log = tmp_path / "app.log"
@@ -84,6 +84,16 @@ def test_every_page_shows_without_a_warning(schemas, tmp_path):
         assert shown[("page", "all:" + mid)] == "all:" + mid
     assert shown[("search", "panel")] == "search"
     assert res["pagesMade"] >= 2 + 2 * len(res["modules"])
+    # Every button on every page, sheet and editor does something when pressed.
+    assert res["dead"] == [], "\n".join(f"{d['where']}: {d['type']} {d['objectName']!r} {d['name']!r}"
+                                         for d in res["dead"])
+    # The editor of every structured setting opens (Dash to Panel's animations, Spawn's lists, ...).
+    assert len(res["editors"]) >= 20 and all(e["opened"] >= 1 for e in res["editors"]), res["editors"]
+    # Enter on a part of the overview's map opens its module, and focus follows to the page's title
+    # with its ring (review round 3: it stayed on the hidden overview).
+    (enter,) = [f for f in res["focus"] if f["case"] == "map-enter"]
+    assert enter.get("shown") in res["modules"], enter
+    assert enter["focus"] == "pageHeading" and enter["visible"] and enter["ring"], enter
 
 
 def test_second_launch_hands_over_to_the_running_app(schemas, tmp_path):

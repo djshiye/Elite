@@ -44,10 +44,16 @@ Item {
         snapMode: T.Slider.SnapAlways
         focusPolicy: Qt.StrongFocus
         hoverEnabled: true
-        onMoved: root.moved(value)
+        onMoved: { root.moved(value); if (!pressed) rebind() }
+        onPressedChanged: if (!pressed) rebind()
+        // Once a move ends, the knob follows the stored value again, so a write that failed or a
+        // change made elsewhere shows on it.
+        function rebind() { value = Qt.binding(function() { return root.value }) }
         Accessible.role: Accessible.Slider
         Accessible.name: root.accessibleName
-        Accessible.description: root.defaultValue !== undefined ? qsTr("Elite default %1").arg(root.format(root.defaultValue)) : ""
+        // The value in words with its unit ("18 px"), then where Elite's default is.
+        Accessible.description: root.defaultValue !== undefined
+            ? qsTr("%1. Elite default %2").arg(root.valueText).arg(root.format(root.defaultValue)) : root.valueText
 
         background: Item {
             x: slider.leftPadding

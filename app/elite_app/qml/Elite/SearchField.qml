@@ -26,8 +26,8 @@ T.TextField {
     background: Rectangle {
         radius: height / 2
         color: control.onChrome ? Theme.fieldOnChrome : Theme.card
-        border.width: control.activeFocus ? 0 : (Theme.highContrast || !control.onChrome ? 1 : 0)
-        border.color: Theme.edge
+        border.width: control.activeFocus ? 0 : Theme.hairline
+        border.color: control.onChrome ? Theme.controlEdgeOnChrome : Theme.controlEdge
         Icon {
             x: 12
             anchors.verticalCenter: parent.verticalCenter

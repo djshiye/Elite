@@ -13,6 +13,7 @@ Text {
     font.pixelSize: field.font.pixelSize
     color: field.placeholderTextColor
     verticalAlignment: field.verticalAlignment
+    horizontalAlignment: field.horizontalAlignment
     elide: Text.ElideRight
     visible: field.length === 0 && field.preeditText === ""
     Accessible.ignored: true

@@ -12,6 +12,7 @@ T.Popup {
     default property alias body: bodyCol.data
     property alias footer: footerRow.data
     property alias footerLeft: footerLeftRow.data
+    property alias headerExtra: headerExtraRow.data
     property Item host: T.Overlay.overlay
     property real maxWidth: 520
     parent: host
@@ -23,6 +24,33 @@ T.Popup {
     height: Math.min(implicitHeight, parent ? parent.height - 2 * Theme.s6 : implicitHeight)
     padding: Theme.s6
     closePolicy: T.Popup.CloseOnEscape
+    // Focus goes back where it was when the sheet closes (with its ring if it came from the keyboard).
+    property Item returnFocus: null
+    property bool returnByKeys: false
+    onAboutToShow: {
+        Store.sheetOpened()
+        var f = host ? host.Window.activeFocusItem : null
+        if (!returnFocus) returnFocus = f
+        returnByKeys = !!returnFocus && returnFocus.visualFocus === true
+    }
+    onAboutToHide: Store.sheetClosed()
+    onClosed: {
+        var r = returnFocus, k = returnByKeys
+        returnFocus = null
+        Qt.callLater(function() { if (r && r.visible) r.forceActiveFocus(k ? Qt.TabFocusReason : Qt.OtherFocusReason) })
+    }
+    // Focus starts on the sheet's first control, and the sheet is named by its title, so a screen
+    // reader says "Extensions You Already Had, dialog" and then the control.
+    property bool autoFocus: true
+    onOpened: if (autoFocus) Qt.callLater(function() {
+        var n = sheet.contentItem ? sheet.contentItem.nextItemInFocusChain(true) : null
+        if (n && sheet.contentItem && isInside(n, sheet.contentItem)) n.forceActiveFocus(Qt.TabFocusReason)
+    })
+    function isInside(item, scope) { for (var p = item; p; p = p.parent) if (p === scope) return true; return false }
+    Component.onCompleted: if (contentItem && contentItem.parent) {
+        contentItem.parent.Accessible.name = Qt.binding(function() { return sheet.title })
+        contentItem.parent.Accessible.role = Accessible.Dialog
+    }
 
     // The window dims itself (rounded to the window); the overlay only blocks input.
     T.Overlay.modal: Item {}
@@ -57,31 +85,71 @@ T.Popup {
             }
         }
     }
-    contentItem: Flickable {
+    // The title and the buttons stay put; only the body scrolls when the sheet is taller than the
+    // window (large text, small windows), with a line at the edge that has more above or below it.
+    contentItem: Item {
+        id: frame
         Accessible.role: Accessible.Dialog
         Accessible.name: sheet.title
-        implicitHeight: col.implicitHeight
-        contentWidth: width
-        contentHeight: col.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        Column {
-            id: col
-            width: sheet.availableWidth
-            spacing: Theme.s5
+        implicitHeight: head.height + Theme.s5 + bodyCol.implicitHeight + Theme.s5 + foot.height
+        Item {
+            id: head
+            width: parent.width
+            height: Math.max(headCol.height, headerExtraRow.height)
             Column {
-                width: parent.width
+                id: headCol
+                width: parent.width - (headerExtraRow.width > 0 ? headerExtraRow.width + Theme.s4 : 0)
                 spacing: Theme.s1
-                Label { text: sheet.title; role: "headline"; width: parent.width; Accessible.role: Accessible.Heading }
-                Label { text: sheet.subtitle; dim: true; width: parent.width; visible: text !== "" }
+                Label { text: sheet.title; role: "headline"; width: parent.width; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
+                Label { text: sheet.subtitle; dim: true; width: parent.width; wrapMode: Text.Wrap; visible: text !== "" }
             }
-            Column { id: bodyCol; width: parent.width; spacing: Theme.s4 }
-            Item {
-                width: parent.width
-                height: Math.max(footerRow.height, footerLeftRow.height)
-                Row { id: footerLeftRow; anchors.left: parent.left; spacing: Theme.s2 }
-                Row { id: footerRow; anchors.right: parent.right; spacing: Theme.s2 }
-            }
+            Row { id: headerExtraRow; anchors.right: parent.right; anchors.top: parent.top; spacing: Theme.s2 }
         }
+        Flickable {
+            id: bodyFlick
+            // A focus ring's width past the body on every side, so rings at its edges aren't cut.
+            x: -Theme.s1
+            y: head.height + Theme.s5 - Theme.s1
+            width: parent.width + 2 * Theme.s1
+            height: Math.max(0, frame.height - head.height - foot.height - 2 * Theme.s5) + 2 * Theme.s1
+            contentWidth: width
+            contentHeight: bodyCol.implicitHeight + 2 * Theme.s1
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            acceptedButtons: Qt.NoButton          // wheel and touchpad scroll it; a mouse drag is for the controls
+            Column { id: bodyCol; x: Theme.s1; y: Theme.s1; width: frame.width; spacing: Theme.s4 }
+        }
+        Rectangle {
+            width: parent.width; height: Theme.hairline; y: bodyFlick.y + Theme.s1 - Theme.hairline
+            color: Theme.divider
+            visible: bodyFlick.contentY > 1
+        }
+        Rectangle {
+            width: parent.width; height: Theme.hairline; y: bodyFlick.y + bodyFlick.height - Theme.s1
+            color: Theme.divider
+            visible: bodyFlick.contentY + bodyFlick.height < bodyFlick.contentHeight - 1
+        }
+        Item {
+            id: foot
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: Math.max(footerRow.height, footerLeftRow.height)
+            Row { id: footerLeftRow; anchors.left: parent.left; spacing: Theme.s2 }
+            Row { id: footerRow; anchors.right: parent.right; spacing: Theme.s2 }
+        }
+    }
+    // Tab never lands on a control hidden past the scrolled body's edge.
+    Connections {
+        target: sheet.visible && sheet.host ? sheet.host.Window.window : null
+        function onActiveFocusItemChanged() { sheet.revealFocus() }
+    }
+    function revealFocus() {
+        var w = host ? host.Window.window : null, f = w ? w.activeFocusItem : null
+        if (!f || !isInside(f, bodyCol) || bodyFlick.contentHeight <= bodyFlick.height) return
+        var p = f.mapToItem(bodyCol, 0, 0)
+        var top = p.y - Theme.s3 + Theme.s1, bottom = p.y + f.height + Theme.s3 + Theme.s1
+        if (top < bodyFlick.contentY) bodyFlick.contentY = Math.max(0, top)
+        else if (bottom > bodyFlick.contentY + bodyFlick.height)
+            bodyFlick.contentY = Math.min(bodyFlick.contentHeight - bodyFlick.height, bottom - bodyFlick.height)
     }
 }

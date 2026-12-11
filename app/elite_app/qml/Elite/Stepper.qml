@@ -68,7 +68,7 @@ T.SpinBox {
         radius: Theme.radiusControl
         color: Theme.card
         border.width: Theme.hairline
-        border.color: Theme.edge
+        border.color: Theme.controlEdge
         Rectangle { x: Theme.controlHeight; width: Theme.hairline; height: parent.height - 12; y: 6; color: Theme.divider }
         Rectangle { x: parent.width - Theme.controlHeight - Theme.hairline; width: Theme.hairline; height: parent.height - 12; y: 6; color: Theme.divider }
     }

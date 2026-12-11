@@ -34,13 +34,16 @@ from .. import __version__ as APP_VERSION
 from ..backends.store import UnavailableStore, open_store
 from ..registry import load_presentation
 from . import notices, variants
-from .modules import ModuleModel, load_generated
+from .modules import ModuleModel, Screens, load_generated, screen_ids
 
 log = logging.getLogger("elite.bridge")
 
 ICON_NAME = re.compile(r"^[A-Za-z0-9_.+-]+$")
 MAX_KNOWN_ICONS = 200
 SHELL_BUS = ("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions", "org.gnome.Shell.Extensions")
+# Mutter's screens, read only: Dash to Panel keys its per-screen settings by them.
+DISPLAY_BUS = ("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig")
+DISPLAY_STATE = "(ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv})"
 RELEASES = "https://github.com/djshiye/Elite/releases"
 
 
@@ -110,12 +113,20 @@ class Bridge(QObject):
     itemsChanged = Signal()
     systemChanged = Signal()
     welcomeChanged = Signal()
+    iconsChanged = Signal()               # the person picked another icon theme
     message = Signal(str)                 # a sentence to show as a toast
     valueChanged = Signal(str, str)       # module id, key
 
     def __init__(self, modules, shell, updater, problems=(), *, demo: bool = False, gnome_major: str = "",
-                 state_dir: Path | None = None, parent=None):
+                 state_dir: Path | None = None, icons=None, bus=None, parent=None):
         super().__init__(parent)
+        # The app's own session bus connection (Gio.Application's), or None (tests, demo, no bus).
+        self._bus = bus if not demo else None
+        self._screens = Screens(self._read_screens_now())
+        self._screens_sub = 0
+        self._icons = icons               # bridge.icons.IconTheme, or None: no theme icons (tests)
+        if icons is not None:
+            icons.changed.connect(self.iconsChanged)
         self._mods = list(modules)
         self._by_id = {m.id: m for m in self._mods}
         self.shell, self.updater, self._demo = shell, updater, bool(demo)
@@ -151,6 +162,7 @@ class Bridge(QObject):
         self._refresh_statuses_now()
         self._open_stores()
         self._build_modules()
+        self._watch_screens()
         if hasattr(shell, "connect"):
             shell.connect("changed", lambda *_: self.refresh_statuses())
             try:
@@ -198,7 +210,7 @@ class Bridge(QObject):
         for m in self._mods:
             pres = pres_all.get(m.id) if isinstance(pres_all.get(m.id), dict) else {}
             try:
-                model = ModuleModel(m, self._stores[m.id], pres, generated, self._gnome)
+                model = ModuleModel(m, self._stores[m.id], pres, generated, self._gnome, self._screens)
             except Exception as err:  # noqa: BLE001
                 log.warning("couldn't lay out %s: %s", m.id, err)
                 model = ModuleModel(m, UnavailableStore(_sentence(err)), pres, {}, self._gnome)
@@ -218,6 +230,55 @@ class Bridge(QObject):
     def _bump(self) -> None:
         self._revision += 1
         self.revisionChanged.emit()
+
+    # ------------------------------------------------------------------ screens
+    # Dash to Panel's per-screen rows show the primary screen's value, so the bridge knows the
+    # screens before the first page shows (one short call to Mutter), and again when they change.
+    def _read_screens_now(self) -> list:
+        if self._bus is None:
+            return []
+        name, path, iface = DISPLAY_BUS
+        try:
+            reply = self._bus.call_sync(name, path, iface, "GetCurrentState", None, GLib.VariantType.new(DISPLAY_STATE),
+                                        Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+        except GLib.Error as err:
+            log.info("no screens from GNOME: %s", err.message)
+            return []
+        return screen_ids(reply.get_child_value(2).unpack())
+
+    def _watch_screens(self) -> None:
+        if self._bus is None:
+            return
+        name, path, iface = DISPLAY_BUS
+        self._screens_sub = self._bus.signal_subscribe(name, iface, "MonitorsChanged", path, None,
+                                                       Gio.DBusSignalFlags.NONE, self._on_monitors_changed)
+
+    def _on_monitors_changed(self, conn, *_args) -> None:
+        name, path, iface = DISPLAY_BUS
+        conn.call(name, path, iface, "GetCurrentState", None, GLib.VariantType.new(DISPLAY_STATE),
+                  Gio.DBusCallFlags.NO_AUTO_START, 3000, None, self._on_screens)
+
+    def _on_screens(self, conn, res) -> None:
+        try:
+            screens = screen_ids(conn.call_finish(res).get_child_value(2).unpack())
+        except GLib.Error as err:
+            log.info("no screens from GNOME: %s", err.message)
+            return
+        self.set_screens(screens)
+
+    def set_screens(self, screens: list) -> None:
+        """The screens changed: the per-screen rows show the new primary screen's value and default."""
+        if list(screens) == self._screens.connected:
+            return
+        self._screens.connected = list(screens)
+        touched = False
+        for mid, model in self._models.items():
+            for key in model.refresh_screen_defaults():
+                touched = True
+                self._sync_value(mid, key)
+        if touched:
+            self.modulesChanged.emit()      # the rows' defaults are part of the modules
+            self._bump()
 
     def _on_store_changed(self, mid: str, key: str) -> None:
         if mid == "trayicons" and key == "known-icons":
@@ -288,6 +349,7 @@ class Bridge(QObject):
     gnomeVersion = Property(str, lambda self: self._gnome, notify=systemChanged)
     distro = Property(str, lambda self: self._distro, notify=systemChanged)
     appVersion = Property(str, lambda self: APP_VERSION, constant=True)
+    releasesUrl = Property(str, lambda self: RELEASES, constant=True)        # what's new in each Elite release
     demo = Property(bool, lambda self: self._demo, constant=True)
     problems = Property("QVariantList", lambda self: self._problems, constant=True)
     firstRun = Property(bool, lambda self: self._first_run, notify=welcomeChanged)
@@ -317,6 +379,13 @@ class Bridge(QObject):
     knownIconsRaw = Property("QVariantList", lambda self: self._known_icons, notify=itemsChanged)
     otherExtensions = Property("QVariantList", lambda self: self._other_extensions, notify=itemsChanged)
     installedApps = Property("QVariantList", lambda self: self._apps(), notify=itemsChanged)
+    iconRevision = Property(int, lambda self: self._icons.revision if self._icons is not None else 0,
+                            notify=iconsChanged)
+
+    @Slot(str, result=bool)
+    def hasIcon(self, name):  # noqa: N802
+        """Whether the icon theme has this icon (plain names only); else the page draws a stand-in."""
+        return self._icons is not None and self._icons.has(name)
 
     # ------------------------------------------------------------------ settings
     def _module_name(self, mid: str) -> str:

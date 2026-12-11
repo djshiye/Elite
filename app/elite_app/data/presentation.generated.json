@@ -341,10 +341,6 @@
     "subtitle": "Keybinding to reveal the panel while in intellihide mode",
     "title": "Keybinding toggle intellihide"
    },
-   "intellihide-key-toggle-text": {
-    "subtitle": "Keybinding to reveal the panel while in intellihide mode",
-    "title": "Keybinding toggle intellihide"
-   },
    "intellihide-only-secondary": {
     "subtitle": "Whether to only hide secondary panels",
     "title": "Intellihide only secondary"
@@ -604,10 +600,6 @@
    "shortcut-previews": {
     "subtitle": "When multiple instances of the application are available, show their window previews",
     "title": "Show window previews"
-   },
-   "shortcut-text": {
-    "subtitle": "Behavior depends on hotkeys-show-dock and hotkeys-overlay",
-    "title": "Keybinding to show the dock and the number overlay"
    },
    "shortcut-timeout": {
     "max": 10000,

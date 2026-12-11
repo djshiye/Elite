@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import re
+import stat
 import sys
 import time
 from pathlib import Path
@@ -155,26 +156,6 @@ def _pick_font():
     QGuiApplication.setFont(font)
 
 
-def _icon_theme():
-    """Qt's icon theme when no platform theme told it GNOME's: GNOME's own, from its settings."""
-    from PySide6.QtGui import QIcon
-    if QIcon.themeName() and QIcon.themeName() != "hicolor":
-        return
-    name = "Adwaita"
-    try:
-        from gi.repository import Gio
-        source = Gio.SettingsSchemaSource.get_default()
-        schema = source.lookup("org.gnome.desktop.interface", True) if source else None
-        if schema is not None and schema.has_key("icon-theme"):
-            v = Gio.Settings.new("org.gnome.desktop.interface").get_string("icon-theme")
-            if v and len(v) < 128 and "/" not in v and not v.startswith("."):
-                name = v
-    except Exception:  # noqa: BLE001 - a look detail, never a reason not to start
-        pass
-    QIcon.setThemeName(name)
-    QIcon.setFallbackThemeName("hicolor")
-
-
 def _find_item(root, name):
     stack = [root]
     while stack:
@@ -215,7 +196,7 @@ def start(argv, opts, gapp=None) -> Running | None:
     app.setDesktopFileName(APP_ID)        # the Wayland app id: GNOME shows Elite's name and icon for the window
     harden_library_paths()
     block_external_urls()
-    _icon_theme()
+    icon_theme = icons.IconTheme(app)     # GNOME's icon theme, followed live
     app.setWindowIcon(QIcon.fromTheme(APP_ID))
     _pick_font()
 
@@ -224,7 +205,10 @@ def start(argv, opts, gapp=None) -> Running | None:
         from .demo import apply_look
         apply_look()
     shell, updater, modules, problems = _backends(demo)
-    bridge = Bridge(modules, shell, updater, problems, demo=demo)
+    # The app's own bus connection (taken when it registered as the one Elite): the bridge asks
+    # GNOME's display settings for the screens on it, read only. None in tests and the tools.
+    bus = gapp.get_dbus_connection() if gapp is not None else None
+    bridge = Bridge(modules, shell, updater, problems, demo=demo, icons=icon_theme, bus=bus)
     look = SystemLook()
 
     # Register before the engine exists: PySide registered after it breaks QML's type checks, and
@@ -288,7 +272,7 @@ def start(argv, opts, gapp=None) -> Running | None:
     QTimer.singleShot(0, bridge.start)
     app.setQuitOnLastWindowClosed(True)
     return Running(app=app, engine=engine, factory=factory, win=win, card=card, bridge=bridge, look=look,
-                   shell=shell_, show_page=show_page, raise_window=raise_window)
+                   icons=icon_theme, shell=shell_, show_page=show_page, raise_window=raise_window)
 
 
 def _run(gapp, argv, opts) -> int:
@@ -300,37 +284,61 @@ def _run(gapp, argv, opts) -> int:
     return rc
 
 
+TEST_HOOKS = "ELITE_TEST_HOOKS"
+
+
+def _hook_file(path: str):
+    """A test driver's output file, opened for appending: an ordinary file of the person's own, never a
+    link, a pipe or a device. None when it can't be opened."""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
+                     0o600)
+    except OSError as err:
+        log.warning("test output %s: %s", path, err.strerror)
+        return None
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+        os.close(fd)
+        log.warning("test output %s: not an ordinary file of yours", path)
+        return None
+    return os.fdopen(fd, "a", encoding="utf-8", buffering=1)
+
+
 def _test_hooks(opts, win, card, shell):
-    """For test drivers. --state=FILE and --frames=FILE: a JSON line per change and every 500 ms, and
-    the time of every frame. --quit-after=MS: quit after that long. Nothing happens unless asked."""
+    """For test drivers, and only with ELITE_TEST_HOOKS=1 in the environment, so no launcher, desktop
+    file or notification can turn them on. --state=FILE and --frames=FILE: a JSON line per change and
+    every 500 ms, and the time of every frame. --quit-after=MS: quit after that long."""
+    if os.environ.get(TEST_HOOKS) != "1":
+        if any(k in opts for k in ("quit-after", "state", "frames")):
+            log.warning("--quit-after, --state and --frames are for test drivers and need %s=1", TEST_HOOKS)
+        return
     from PySide6.QtCore import Qt, QTimer
     quit_after = opts.get("quit-after", "")
     if quit_after.isdigit():
         QTimer.singleShot(int(quit_after), win.close)
-    state_file, frames_file = opts.get("state"), opts.get("frames")
-    if not state_file and not frames_file:
+    state_out = _hook_file(opts["state"]) if opts.get("state") else None
+    frames_out = _hook_file(opts["frames"]) if opts.get("frames") else None
+    if state_out is None and frames_out is None:
         return
     frames = []
 
     def dump(event):
-        if not state_file:
+        if state_out is None:
             return
         rec = shell.state()
         rec["event"] = event
         rec["app"] = {k: card.property(k) for k in ("dark", "accentName", "buttonLayout", "textScale", "reduceMotion",
                                                      "highContrast", "fedoraGlass", "glass", "fontFamily", "page",
                                                      "shownPage", "pagesMade", "radius", "overlay")}
-        with open(state_file, "a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, default=str) + "\n")
+        state_out.write(json.dumps(rec, default=str) + "\n")
 
     def flush():
-        if frames_file and frames:
+        if frames_out is not None and frames:
             done = frames[:]
             del frames[:len(done)]
-            with open(frames_file, "a", encoding="utf-8") as f:
-                f.write("".join(f"{t:.6f}\n" for t in done))
+            frames_out.write("".join(f"{t:.6f}\n" for t in done))
 
-    if frames_file:
+    if frames_out is not None:
         # frameSwapped comes from the render thread: the slot only notes the time.
         win.frameSwapped.connect(lambda: frames.append(time.time()), Qt.ConnectionType.DirectConnection)
     beat = QTimer(win)

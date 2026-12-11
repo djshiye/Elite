@@ -67,7 +67,7 @@ run() {
     # starts for it (accessibility, portals) print to the bus's output, shown here as is.
     rc=0
     env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY=elite-probe QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software \
-        GSETTINGS_BACKEND=memory HOME="$runtime" \
+        GSETTINGS_BACKEND=memory HOME="$runtime" ELITE_TEST_HOOKS=1 \
         dbus-run-session -- sh -c 'exec /usr/bin/elite-app --quit-after=5000 --state="$1/state.jsonl" >"$1/app.out" 2>"$1/app.log"' \
         probe "$runtime" || rc=$?
     kill "$weston_pid" 2>/dev/null || true

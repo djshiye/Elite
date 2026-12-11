@@ -13,7 +13,9 @@ app never shows a value as something it isn't.
 
 Dash to Panel keeps its position and size per screen, as JSON text keyed by screen (``panel-positions``,
 ``panel-sizes``), and falls back to the deprecated ``panel-position`` and ``panel-size`` for screens it
-hasn't seen. Elite shows one value; a change sets every screen and the fallback in one write.
+hasn't seen. Elite shows the value Dash to Panel uses on the primary screen, found the way Dash to Panel
+finds it (the screen's id, then its index, then the fallback); a change sets every screen and the
+fallback in one write.
 """
 
 from __future__ import annotations
@@ -127,11 +129,41 @@ def _number(value, integral: bool):
     return float(value)
 
 
+# ---------------------------------------------------------------- screens
+def screen_ids(logical_monitors) -> list[tuple[str, int, bool]]:
+    """The screens GNOME shows now, as (id, index, primary), named as Dash to Panel names them for its
+    per-screen settings (panelSettings.js setMonitorsInfo): "<vendor>-<serial>"; the connector when two
+    screens share that; the index when there is neither. logical_monitors: the third value of Mutter's
+    org.gnome.Mutter.DisplayConfig.GetCurrentState, a(iiduba(ssss)a{sv})."""
+    out: list[tuple[str, int, bool]] = []
+    taken: set[str] = set()
+    for i, lm in enumerate(logical_monitors if isinstance(logical_monitors, (list, tuple)) else ()):
+        try:
+            primary = bool(lm[4])
+            connector, vendor, _product, serial = (str(x) for x in lm[5][0])
+        except (IndexError, TypeError, ValueError):
+            primary, connector, vendor, serial = False, "", "", ""
+        sid = f"{vendor}-{serial}" if vendor and serial else str(i)
+        if sid in taken:
+            sid = connector if connector and connector not in taken else str(i)
+        out.append((sid, i, primary))
+        taken.add(sid)
+    return out
+
+
+class Screens:
+    """The connected screens, shared by every per-screen setting; empty while GNOME hasn't said."""
+
+    def __init__(self, connected=()):
+        self.connected: list[tuple[str, int, bool]] = list(connected)
+
+
 class PerMonitor:
     """One value for a Dash to Panel per-screen key (JSON text keyed by screen id)."""
 
-    def __init__(self, store: GSettingsStore, key: str, conf: dict):
+    def __init__(self, store: GSettingsStore, key: str, conf: dict, screens: Screens | None = None):
         self.store, self.key, self.conf = store, key, conf
+        self.screens = screens if screens is not None else Screens()
         self.fallback = conf.get("fallback") if isinstance(conf.get("fallback"), str) else ""
         if self.fallback and not store.schema.has_key(self.fallback):
             self.fallback = ""
@@ -167,17 +199,40 @@ class PerMonitor:
     def _first(self, obj: dict):
         return next((v for v in obj.values() if self._valid(v)), None)
 
+    def _per_screen(self, default: bool) -> list[tuple[bool, object]]:
+        """(primary, value) for each connected screen, as Dash to Panel looks it up (getMonitorSetting):
+        the entry for the screen's id, else for its index, else the fallback key. With no screens known
+        (no GNOME session), one entry: screen 0's, else the first, else the fallback."""
+        s = self.store.settings
+        obj = self._parse(s.get_default_value(self.key).unpack() if default else s.get_string(self.key))
+        fallback = self._fallback(default)
+        if not self.screens.connected:
+            v = obj.get("0") if self._valid(obj.get("0")) else self._first(obj)
+            return [(True, v if v is not None else fallback)]
+        out = []
+        for sid, index, primary in self.screens.connected:
+            v = obj.get(sid)
+            if not self._valid(v):
+                v = obj.get(str(index))
+            out.append((primary, v if self._valid(v) else fallback))
+        return out
+
+    def _shown(self, default: bool):
+        each = self._per_screen(default)
+        return next((v for primary, v in each if primary), each[0][1])
+
     def value(self):
-        v = self._first(self._parse(self.store.settings.get_string(self.key)))
-        return v if v is not None else self._fallback(False)
+        return self._shown(False)
 
     def default(self):
-        v = self._first(self._parse(self.store.settings.get_default_value(self.key).unpack()))
-        return v if v is not None else self._fallback(True)
+        return self._shown(True)
 
     def mixed(self) -> bool:
-        vals = {json.dumps(v) for v in self._parse(self.store.settings.get_string(self.key)).values() if self._valid(v)}
-        return len(vals) > 1
+        """The connected screens don't all use the same value (no screens known: the entries differ)."""
+        if not self.screens.connected:
+            obj = self._parse(self.store.settings.get_string(self.key))
+            return len({json.dumps(v) for v in obj.values() if self._valid(v)}) > 1
+        return len({json.dumps(v) for _, v in self._per_screen(False)}) > 1
 
     def _writer(self) -> Gio.Settings:
         s = Gio.Settings.new_full(self.store.schema, None, None)
@@ -212,14 +267,16 @@ class ModuleModel:
     """A module's card and rows for QML, and reading and writing its settings."""
 
     def __init__(self, module, store, presentation: dict | None = None, generated: dict | None = None,
-                 gnome_major: str = ""):
+                 gnome_major: str = "", screens: Screens | None = None):
         self.module, self.store = module, store
+        self.screens = screens if screens is not None else Screens()
         self.pres = presentation if isinstance(presentation, dict) else {}
         gen = generated.get(module.id) if isinstance(generated, dict) else None
         self.gen_rows = gen.get("rows", {}) if isinstance(gen, dict) and isinstance(gen.get("rows"), dict) else {}
         self.hand_rows = self.pres.get("rows") if isinstance(self.pres.get("rows"), dict) else {}
         self.gnome_major = gnome_major
         self.adapters: dict[str, PerMonitor] = {}
+        self.text_copies = self._text_copies()
         self.specs: dict[str, KeySpec] = {}
         self.rows: list[dict] = []
         self.sections: list[dict] = []
@@ -227,6 +284,20 @@ class ModuleModel:
         self._build()
 
     # ---- building
+    def _text_copies(self) -> dict[str, str]:
+        """Keys an extension keeps a text copy of for its own window (Dash to Panel's "shortcut-text"
+        beside "shortcut"): a list of shortcuts, and a text key the first one is copied into."""
+        given = self.pres.get("textCopies")
+        if not isinstance(given, dict) or not isinstance(self.store, GSettingsStore):
+            return {}
+        schema, out = self.store.schema, {}
+        for key, copy in given.items():
+            if (isinstance(key, str) and isinstance(copy, str) and schema.has_key(key) and schema.has_key(copy)
+                    and schema.get_key(key).get_value_type().dup_string() == "as"
+                    and schema.get_key(copy).get_value_type().dup_string() == "s"):
+                out[key] = copy
+        return out
+
     def _baseline(self, spec: KeySpec) -> dict:
         r = {"key": spec.key, "title": spec.title, "subtitle": spec.subtitle, "kind": spec.kind}
         if spec.type_string:
@@ -320,7 +391,7 @@ class ModuleModel:
             return None
         if conf.get("adapter") != "per-monitor" or conf.get("kind") not in ("choice", "int"):
             return None
-        ad = PerMonitor(self.store, key, conf)
+        ad = PerMonitor(self.store, key, conf, self.screens)
         self.adapters[key] = ad
         for src in ad.sources:
             self._source_to_row[src] = key
@@ -446,6 +517,18 @@ class ModuleModel:
     def row(self, key: str) -> dict | None:
         return next((r for r in self.rows if r["key"] == key), None)
 
+    def refresh_screen_defaults(self) -> list[str]:
+        """After the screens changed: the per-screen rows' defaults again, as the new screens see them.
+        Returns those rows' keys (their values change too)."""
+        keys = []
+        for key, ad in self.adapters.items():
+            r = self.row(key)
+            if r is not None:
+                r["default"] = ad.default()
+                self._widen(r, r["default"])
+                keys.append(key)
+        return keys
+
     def row_for_source(self, source_key: str) -> str | None:
         """The row a changed store key belongs to (an adapter row has two source keys)."""
         return self._source_to_row.get(source_key)
@@ -506,12 +589,28 @@ class ModuleModel:
         v = self._coerce(r, value)
         if isinstance(self.store, GSettingsStore) and r["kind"] == "strv":
             v = GLib.Variant("as", v)
+        copy = self.text_copies.get(key)
+        if copy:                     # the list and its text copy in one change set
+            s = Gio.Settings.new_full(self.store.schema, None, None)
+            s.delay()
+            s.set_value(key, v)
+            s.set_string(copy, v.unpack()[0] if v.n_children() else "")
+            s.apply()
+            return
         self.store.set(key, v)
 
     def reset(self, key: str) -> None:
         if key in self.adapters:
             self.adapters[key].reset()
         elif self.row(key) is not None:
+            copy = self.text_copies.get(key)
+            if copy:
+                s = Gio.Settings.new_full(self.store.schema, None, None)
+                s.delay()
+                s.reset(key)
+                s.reset(copy)
+                s.apply()
+                return
             self.store.reset(key)
         else:
             raise variants.ValueMismatch("That setting isn’t here.")

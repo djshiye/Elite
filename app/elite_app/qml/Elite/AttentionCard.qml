@@ -12,7 +12,20 @@ Card {
     property string body
     property string detail: ""            // technical text, smaller; shown on request (Details)
     property bool detailShown: false
+    property string note: ""              // a line under the text, such as why something didn't work
     default property alias actions: actionRow.data
+    // The card's first button that can take focus: where focus goes when the card before it closes.
+    function firstAction() { return firstStop(actionRow) }
+    function firstStop(item) {
+        for (var i = 0; i < item.children.length; i++) {
+            var c = item.children[i]
+            if (!c.visible || !c.enabled) continue
+            if (c.activeFocusOnTab) return c
+            var d = firstStop(c)
+            if (d) return d
+        }
+        return null
+    }
     readonly property color toneColor: tone === "danger" ? Theme.danger : tone === "warning" ? Theme.warning
                                      : tone === "success" ? Theme.success : Theme.accentText
     width: parent ? parent.width : 600
@@ -68,13 +81,14 @@ Card {
             spacing: 2
             Label { text: card.title; strong: true; width: parent.width }
             Label { text: Theme.tidy(card.body); dim: true; width: parent.width; visible: text !== "" }
+            Label { text: Theme.tidy(card.note); width: parent.width; visible: text !== ""; topPadding: 2 }
             Text {
                 visible: card.detail !== "" && card.detailShown
                 text: card.detail
                 width: parent.width
                 topPadding: 4
                 wrapMode: Text.WrapAnywhere
-                font.family: "monospace"
+                font.family: Theme.monoFamily
                 font.pixelSize: Theme.captionSize
                 color: Theme.fgDim
                 Accessible.role: Accessible.StaticText

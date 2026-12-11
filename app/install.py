@@ -52,9 +52,12 @@ def install(destdir: Path, prefix: str = "/usr") -> list[Path]:
     for src, dest in (
         ("data/io.github.djshiye.Elite.desktop", "share/applications/io.github.djshiye.Elite.desktop"),
         ("data/io.github.djshiye.Elite.metainfo.xml", "share/metainfo/io.github.djshiye.Elite.metainfo.xml"),
-        # One icon: the one the app's own pages show.
+        # The app icon (the one the app's own pages show) and its symbolic form, which GNOME
+        # recolours where it draws icons as glyphs.
         ("elite_app/qml/assets/io.github.djshiye.Elite.svg",
          "share/icons/hicolor/scalable/apps/io.github.djshiye.Elite.svg"),
+        ("elite_app/qml/assets/io.github.djshiye.Elite-symbolic.svg",
+         "share/icons/hicolor/symbolic/apps/io.github.djshiye.Elite-symbolic.svg"),
     ):
         _copy(HERE / src, root / dest)
         done.append(root / dest)

@@ -12,7 +12,7 @@ from gi.repository import Gio, GLib
 
 from elite_app.backends.store import GSettingsStore, find_schema, open_store
 from elite_app.bridge import modules as bm
-from elite_app.bridge.modules import ModuleModel, PerMonitor, credit, normalize_version, typeset
+from elite_app.bridge.modules import ModuleModel, PerMonitor, credit, normalize_version, screen_ids, typeset
 from elite_app.bridge.variants import ValueMismatch
 from elite_app.registry import load_presentation, parse_manifest
 
@@ -257,6 +257,59 @@ def test_per_screen_write_is_one_change(dash_to_panel):
     model.reset("panel-sizes")
     assert s.get_user_value("panel-sizes") is None and s.get_user_value("panel-size") is None
     assert model.row_for_source("panel-size") == "panel-sizes" and model.row_for_source("panel-position") == "panel-positions"
+
+
+def _screen(connector, vendor, serial, primary=False):
+    """One logical monitor as Mutter's GetCurrentState lists it: (x, y, scale, transform, primary, monitors, props)."""
+    return (0, 0, 1.0, 0, primary, [(connector, vendor, "Model", serial)], {})
+
+
+def test_screens_are_named_as_dash_to_panel_names_them():
+    # panelSettings.js setMonitorsInfo: vendor-serial; the connector when two share that; else the index.
+    assert screen_ids([_screen("DP-1", "ACM", "1001", True), _screen("DP-2", "GSM", "0x01")]) == [
+        ("ACM-1001", 0, True), ("GSM-0x01", 1, False)]
+    assert screen_ids([_screen("DP-1", "DEL", "123"), _screen("DP-2", "DEL", "123", True)]) == [
+        ("DEL-123", 0, False), ("DP-2", 1, True)]
+    assert screen_ids([_screen("eDP-1", "", ""), _screen("", "DEL", "9"), _screen("", "DEL", "9")]) == [
+        ("0", 0, False), ("DEL-9", 1, False), ("2", 2, False)]
+    assert screen_ids([("damaged",), None]) == [("0", 0, False), ("1", 1, False)]
+    assert screen_ids(None) == []
+
+
+def test_per_screen_rows_show_the_primary_screen(dash_to_panel):
+    model, s = dash_to_panel
+    ad = model.adapters["panel-sizes"]
+    model.screens.connected = [("GSM-111", 0, False), ("SAM-222", 1, True)]
+    try:
+        s.set_string("panel-sizes", '{"GSM-111": 40, "SAM-222": 52}')
+        assert model.value("panel-sizes") == 52 and ad.mixed() is True         # this screen's, not the first
+        s.set_string("panel-sizes", '{"0": 40, "1": 36}')                      # index keys, as before ids
+        assert model.value("panel-sizes") == 36
+        s.set_string("panel-sizes", '{"OTHER-1": 40, "DP-9": 36}')             # another computer's screens
+        s.set_int("panel-size", 44)
+        assert model.value("panel-sizes") == 44 and ad.mixed() is False         # Dash to Panel's fallback
+        s.set_string("panel-sizes", '{"GSM-111": 40, "SAM-222": 52}')
+        model.set("panel-sizes", 60)                                            # every screen, one value
+        assert json.loads(s.get_string("panel-sizes")) == {"GSM-111": 60, "SAM-222": 60}
+        assert model.value("panel-sizes") == 60 and ad.mixed() is False
+        model.screens.connected = [("GSM-111", 0, True)]
+        assert model.refresh_screen_defaults() == ["panel-positions", "panel-sizes"]
+        assert model.row("panel-sizes")["default"] == 48                        # the schema's, for this screen
+    finally:
+        model.screens.connected = []
+
+
+def test_shortcuts_keep_their_text_copy(dash_to_panel):
+    # Dash to Panel's own window shows "shortcut-text"; Elite writes it with the shortcut, as that window does.
+    model, s = dash_to_panel
+    keys = {r["key"] for r in model.rows}
+    assert {"shortcut", "intellihide-key-toggle"} <= keys and not keys & {"shortcut-text", "intellihide-key-toggle-text"}
+    model.set("shortcut", ["<Super>w", "<Super>e"])
+    assert s.get_strv("shortcut") == ["<Super>w", "<Super>e"] and s.get_string("shortcut-text") == "<Super>w"
+    model.set("intellihide-key-toggle", [])
+    assert s.get_strv("intellihide-key-toggle") == [] and s.get_string("intellihide-key-toggle-text") == ""
+    model.reset("shortcut")
+    assert s.get_user_value("shortcut") is None and s.get_user_value("shortcut-text") is None
 
 
 def test_per_monitor_needs_a_valid_fallback(schemas):

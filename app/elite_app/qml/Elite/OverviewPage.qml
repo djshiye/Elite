@@ -8,9 +8,9 @@ Page {
     id: ov
     title: qsTr("Overview")
     subtitle: sentence()
-    subtitleIcon: { rev; return Store.needsYou().length ? "circle-alert"
+    subtitleIcon: { rev; return Store.modules.length === 0 ? "triangle-alert" : Store.needsYou().length ? "circle-alert"
                          : (Store.update.update_available === true ? "arrow-down-to-line" : "circle-check") }
-    subtitleColor: { rev; return Store.needsYou().length ? Theme.danger
+    subtitleColor: { rev; return Store.modules.length === 0 ? Theme.warning : Store.needsYou().length ? Theme.danger
                           : (Store.update.update_available === true ? Theme.accentText : Theme.success) }
     property string hoverModule: ""
     property url wallpaper: ""
@@ -32,11 +32,39 @@ Page {
     // What the attention area shows, as plain conditions. (A card's own `visible` reads false while its
     // column is hidden, so the column must not be shown or hidden from its children's `visible`.)
     readonly property bool showUpdate: { rev; return Store.update.update_available === true && Store.updatePhase !== "installed" }
-    readonly property bool showLoginGlass: { rev; return Store.loginGlass !== null && Store.loginGlassPhase !== "on" }
+    // Turned on: the card stays, saying so, until Done.
+    readonly property bool showLoginGlass: { rev; return Store.loginGlass !== null }
+    readonly property bool loginGlassOn: Store.loginGlassPhase === "on"
+    readonly property bool noModules: Store.modules.length === 0
     readonly property bool showTakeover: { rev; return Store.takeover.length > 0 && !Store.takeoverSeen }
 
+    // A card that closes itself (Try again, No thanks, Got it): focus goes to the first button of
+    // the card that takes its place, else the one above, else the page title, and the result is
+    // said aloud. byKeys: the button was pressed from the keyboard, so the focus ring shows.
+    // work: the Store call that closes the card; if it returns a sentence (which Store shows and
+    // says), the card stays and focus stays on it.
+    function closingCard(card, message, byKeys, work) {
+        var before = visibleCards(), i = Math.max(0, before.indexOf(card))
+        var err = work ? (work() || "") : ""     // Store says the sentence itself
+        Qt.callLater(function() {
+            var now = visibleCards(), target = null
+            if (now.length) target = now[Math.min(i, now.length - 1)].firstAction()
+            if (target) target.forceActiveFocus(byKeys ? Qt.TabFocusReason : Qt.OtherFocusReason)
+            else ov.focusTitle(byKeys)
+            if (!err) ov.Accessible.announce(message)
+        })
+    }
+    function visibleCards() {
+        var out = []
+        for (var i = 0; i < attention.children.length; i++) {
+            var c = attention.children[i]
+            if (c.visible && c.firstAction !== undefined) out.push(c)
+        }
+        return out
+    }
     function sentence() {
         rev
+        if (Store.modules.length === 0) return qsTr("No Elite modules were found.")
         var bad = Store.needsYou(), off = Store.offModules(), out = []
         var broken = bad.filter(function(id) { var s = Store.status(id).state; return s === "error" || s === "outdated" })
         var relog = bad.filter(function(id) { return Store.status(id).state === "needs-relogin" })
@@ -85,7 +113,11 @@ Page {
                     text: Theme.tidy(qsTr("The map shows what each module does on your desktop. To change one, pick it on the left or search for any setting."))
                 }
                 Item { width: 1; height: Theme.s2 }
-                Button { text: qsTr("Got it"); onClicked: Store.dismissWelcome() }
+                Button {
+                    text: qsTr("Got it")
+                    Accessible.name: qsTr("Got it, hide the welcome")
+                    onClicked: ov.closingCard(null, qsTr("Welcome hidden"), visualFocus, function() { return Store.dismissWelcome() })
+                }
             }
         }
     }
@@ -95,9 +127,17 @@ Page {
         id: attention
         width: parent.width
         spacing: Theme.s3
-        visible: problems.count > 0 || ov.showUpdate || ov.showLoginGlass || ov.showTakeover
+        visible: ov.noModules || problems.count > 0 || ov.showUpdate || ov.showLoginGlass || ov.showTakeover
         Accessible.role: Accessible.Grouping
         Accessible.name: qsTr("Needs you")
+
+        AttentionCard {
+            objectName: "noModulesCard"
+            visible: ov.noModules
+            tone: "warning"
+            title: qsTr("No Elite modules were found")
+            body: qsTr("Try installing Elite again. That brings the modules back.")
+        }
 
         Repeater {
             id: problems
@@ -118,10 +158,14 @@ Page {
                 detail: st.state === "error" ? st.detail : ""
                 Button {
                     visible: pc.st.state === "error"
+                    objectName: "tryAgain-" + pc.modelData
                     text: qsTr("Try again")
                     Accessible.name: qsTr("Try %1 again").arg(pc.m.name)
                     iconName: "refresh-cw"
-                    onClicked: Store.setEnabled(pc.modelData, true)
+                    onClicked: {
+                        ov.closingCard(pc, qsTr("%1 is working again").arg(pc.m.name), visualFocus,
+                                       function() { return Store.setEnabled(pc.modelData, true) })
+                    }
                 }
                 Button {
                     visible: pc.st.state === "error"
@@ -139,6 +183,7 @@ Page {
                     text: qsTr("Copy error")
                     Accessible.name: qsTr("Copy the error from %1").arg(pc.m.name)
                     iconName: "copy"
+                    onClicked: { Store.copyText(pc.st.detail || ""); Store.note(qsTr("Copied the error from %1").arg(pc.m.name), null) }
                 }
                 Button {
                     visible: pc.st.state === "outdated"
@@ -149,6 +194,7 @@ Page {
                     visible: pc.st.state === "needs-relogin"
                     text: qsTr("Log out…")
                     iconName: "log-out"
+                    onClicked: Store.logOut()
                 }
             }
         }
@@ -179,8 +225,10 @@ Page {
                 visible: updateCard.u.method !== "pacman"
                 kind: "plain"
                 text: qsTr("What’s new")
+                Accessible.name: qsTr("What’s new in Elite %1, opens in your browser").arg(updateCard.u.available)
                 iconName: "external-link"
                 trailingIcon: true
+                onClicked: Store.openLink(Store.releasesUrl)
             }
         }
 
@@ -188,10 +236,23 @@ Page {
             id: glassCard
             visible: ov.showLoginGlass
             module: Store.module("fedora-glass")
-            tone: "info"
-            title: Store.loginGlass ? Store.loginGlass.title : ""
-            body: Store.loginGlass ? Store.loginGlass.why + " " + qsTr("Turning it on asks for your password.") : ""
+            tone: ov.loginGlassOn ? "success" : Store.loginGlassWarn ? "warning" : "info"
+            title: ov.loginGlassOn ? qsTr("Turned back on") : Store.loginGlass ? Store.loginGlass.title : ""
+            body: ov.loginGlassOn ? (Store.loginGlassMessage || qsTr("The glass login screen is on."))
+                : Store.loginGlass ? Store.loginGlass.why + " " + qsTr("Turning it on asks for your password.") : ""
+            note: ov.loginGlassOn ? "" : Store.loginGlassNote
             Button {
+                visible: ov.loginGlassOn
+                kind: "primary"
+                text: qsTr("Done")
+                Accessible.name: qsTr("Done, hide this card")
+                onClicked: {
+                    ov.closingCard(glassCard, qsTr("Card hidden"), visualFocus,
+                                   function() { return Store.loginGlassDone() })
+                }
+            }
+            Button {
+                visible: !ov.loginGlassOn
                 kind: "primary"
                 text: qsTr("Turn on")
                 Accessible.name: qsTr("Turn on the glass login screen")
@@ -199,10 +260,14 @@ Page {
                 onClicked: Store.loginGlassTurnOn()
             }
             Button {
+                visible: !ov.loginGlassOn
                 kind: "plain"
                 text: qsTr("No thanks")
                 Accessible.name: qsTr("No thanks, leave the login screen as it is")
-                onClicked: Store.loginGlassDismiss()
+                onClicked: {
+                    ov.closingCard(glassCard, qsTr("The login screen stays as it is"), visualFocus,
+                                   function() { return Store.loginGlassDismiss() })
+                }
             }
         }
 
@@ -214,22 +279,36 @@ Page {
             title: qsTr("Elite took over %1 extensions you already had").arg(Store.count(Store.takeover.length))
             body: qsTr("Your settings and on or off choices came along. Your own copies are saved, in case you want one back.")
             Button {
-                text: qsTr("Details")
-                Accessible.name: qsTr("Details about the extensions Elite took over")
+                objectName: "reviewTakeover"
+                text: qsTr("Review…")
+                Accessible.name: qsTr("Review the extensions Elite took over")
                 onClicked: ov.openTakeover()
             }
             Button {
                 kind: "plain"
                 text: qsTr("Got it")
                 Accessible.name: qsTr("Got it, hide this notice")
-                onClicked: Store.markTakeoverSeen()
+                onClicked: {
+                    ov.closingCard(takeoverCard, qsTr("Notice hidden"), visualFocus,
+                                   function() { return Store.markTakeoverSeen() })
+                }
             }
         }
     }
 
+    // ---- your desktop and your changes ------------------------------------------------------------
+    // Side by side on a wide window, so the list you use most is in the first screen with the
+    // map; one above the other when the window is narrower.
+    Item {
+        id: duo
+        width: parent.width
+        readonly property bool beside: ov.showMap && ov.legendInSidebar && ov.sideBySide
+        readonly property real leftW: beside ? Math.round((width - Theme.s6) * 0.6) : width
+        height: beside ? Math.max(deskCol.height, changes.height) : deskCol.height + Theme.s6 + changes.height
     // ---- the desktop ----------------------------------------------------------------------------
     Column {
-        width: parent.width
+        id: deskCol
+        width: duo.leftW
         spacing: Theme.s3
         Label {
             text: qsTr("Your desktop")
@@ -400,7 +479,11 @@ Page {
     // ---- your changes ---------------------------------------------------------------------------
     Section {
         id: changes
-        width: parent.width
+        x: duo.beside ? duo.leftW + Theme.s6 : 0
+        y: duo.beside ? 0 : deskCol.height + Theme.s6
+        width: duo.beside ? duo.width - duo.leftW - Theme.s6 : duo.width
+        // Beside the map the list is narrow: each row puts its value under its name.
+        readonly property bool narrow: width < 440
         prominent: true
         title: qsTr("Your changes")
         readonly property var list: { ov.rev; return Store.allChanges() }
@@ -475,18 +558,22 @@ Page {
                         id: crText
                         anchors.left: crIcon.right
                         anchors.leftMargin: Theme.s3
-                        anchors.right: crValue.left
-                        anchors.rightMargin: Theme.s3
+                        anchors.right: changes.narrow ? parent.right : crValue.left
+                        anchors.rightMargin: changes.narrow ? Theme.s3 - cr.rightPadding + 32 + Theme.s2 : Theme.s3
                         anchors.verticalCenter: parent.verticalCenter
                         Label { text: cr.modelData.spec.title; width: parent.width; Accessible.ignored: true }
                         Label {
-                            text: qsTr("%1 · Elite default: %2").arg(cr.m.name).arg(Store.describe(cr.modelData.spec, cr.modelData.spec["default"]))
+                            text: changes.narrow
+                                  ? qsTr("%1 · Elite default: %2").arg(crValue.text).arg(Store.describe(cr.modelData.spec, cr.modelData.spec["default"]))
+                                  : qsTr("%1 · Elite default: %2").arg(cr.m.name).arg(Store.describe(cr.modelData.spec, cr.modelData.spec["default"]))
                             role: "caption"; dim: true; width: parent.width
+                            wrapMode: Text.Wrap
                             Accessible.ignored: true
                         }
                     }
                     Label {
                         id: crValue
+                        visible: !changes.narrow
                         anchors.right: parent.right
                         anchors.rightMargin: Theme.s3 - cr.rightPadding + 32 + Theme.s2
                         anchors.verticalCenter: parent.verticalCenter
@@ -512,6 +599,8 @@ Page {
             }
             }
         }
+    }
+
     }
 
     Label {

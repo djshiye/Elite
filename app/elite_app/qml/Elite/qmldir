@@ -27,3 +27,9 @@ WindowButtons 1.0 WindowButtons.qml
 Spinner 1.0 Spinner.qml
 ProgressBar 1.0 ProgressBar.qml
 Card 1.0 Card.qml
+NumberField 1.0 NumberField.qml
+Field 1.0 Field.qml
+SwitchLine 1.0 SwitchLine.qml
+ValueEditorSheet 1.0 ValueEditorSheet.qml
+Heading 1.0 Heading.qml
+AppIcon 1.0 AppIcon.qml

@@ -52,6 +52,12 @@ Item {
         placeholderText: qsTr("Search settings")
         objectName: "sidebarSearch"
     }
+    // Ctrl+F: into the search field, with what is there selected so typing replaces it.
+    function focusSearch() {
+        search.forceActiveFocus(Qt.ShortcutFocusReason)
+        search.selectAll()
+    }
+    readonly property bool searchFocused: search.activeFocus
 
     ListModel { id: entries }
     function rebuild() {

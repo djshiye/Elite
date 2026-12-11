@@ -1,13 +1,19 @@
 pragma Singleton
 import QtQuick
 import Elite.Native
+import "gvariant.js" as GV
+import "css.js" as Css
+import "spawnitems.js" as SI
 
-// The screens' one source of data and actions. Every field and action comes from the app's Python
-// bridge (elite_app/bridge/store.py, registered as Elite.Native/EliteBridge): the modules and their
-// settings, each setting's value, each module's state, the update report, the takeover note, the
-// Arch login-glass reminder and what ids in lists stand for. The pure helpers below (search,
-// wording, formatting) work on that data in QML, as the design prototype's Store did.
-// Screens never assign to Store: they call its functions, which call the bridge.
+// The screens' one source of data and actions: the app's side of the design's Store.
+// Every field and action comes from the app's Python bridge (elite_app/bridge/store.py, registered
+// as Elite.Native/EliteBridge): the modules and their settings, each setting's value, each module's
+// state, the update report, the takeover note, the Arch login-glass reminder, what ids in lists
+// stand for and whether the icon theme has an icon. The helpers below (search, wording, structured
+// values in words) work on that data in QML, as the design's Store does, and the state screens
+// share (sheets open, the setting being pointed at) lives here too.
+// Screens never assign to Store: they call its functions, which call the bridge. An action that
+// can fail returns "" or a sentence, and says the sentence once, through `message`.
 QtObject {
     id: store
 
@@ -18,57 +24,84 @@ QtObject {
     readonly property var statuses: EliteBridge.statuses
     readonly property string gnomeVersion: EliteBridge.gnomeVersion
     readonly property string distro: EliteBridge.distro
+    readonly property string appVersion: EliteBridge.appVersion
+    readonly property string releasesUrl: EliteBridge.releasesUrl     // the bridge opens it; QML never fetches it
     readonly property bool firstRun: EliteBridge.firstRun
     readonly property var update: EliteBridge.update
     readonly property string updatePhase: EliteBridge.updatePhase
     readonly property string checkedAt: EliteBridge.checkedAt
     readonly property string updateError: EliteBridge.updateError
+    readonly property bool updatesAvailable: EliteBridge.updatesAvailable   // the core can check and install
     readonly property var takeover: EliteBridge.takeover
+    readonly property var takeoverEntries: EliteBridge.takeoverEntries
     readonly property bool takeoverSeen: EliteBridge.takeoverSeen
     readonly property var putBack: EliteBridge.putBack
+    readonly property string backupFolder: EliteBridge.backupFolder
     readonly property var loginGlass: EliteBridge.loginGlass
     readonly property string loginGlassPhase: EliteBridge.loginGlassPhase
+    readonly property string loginGlassNote: EliteBridge.loginGlassNote       // why it didn't work, what to do
+    readonly property bool loginGlassWarn: EliteBridge.loginGlassWarn
+    readonly property string loginGlassMessage: EliteBridge.loginGlassMessage
     readonly property var knownIconsRaw: EliteBridge.knownIconsRaw
     readonly property var otherExtensions: EliteBridge.otherExtensions
     readonly property var installedApps: EliteBridge.installedApps
-    // The prototype drew stand-ins for app icons; the app draws the real theme icon (iconSource).
+    // The design draws made-up tiles for a few apps in its renders; the app draws the theme's own
+    // icon, or a plain tile when the theme has none.
     readonly property var standIns: ({})
 
-    // A sentence that finishes an action or reports a problem: App shows it in the toast.
+    // ---- said in words ---------------------------------------------------------------------------
+    // A finished action, for the toast and the screen reader ("Saved …", "Reset …"), with a function
+    // that undoes it, or null. Undo is a JavaScript function, so this stays on the QML side.
+    signal note(string text, var undo)
+    // A sentence from the bridge: the result of an action, or a problem from outside. App shows it.
     signal message(string text)
     property Connections _bridge: Connections {
         target: EliteBridge
         function onMessage(text) { store.message(text) }
     }
-    function _said(err) { if (err) message(err); return err }
+    function _said(err) { if (err) message(err); return err || "" }
 
-    // ---- actions ---------------------------------------------------------------------------------
+    // ---- what screens share ----------------------------------------------------------------------
+    // Sheets open now: the window dims under them and GNOME's shortcuts wait.
+    property int sheets: 0
+    function sheetOpened() { sheets++ }
+    function sheetClosed() { sheets = Math.max(0, sheets - 1) }
+    // The setting being pointed at or focused, "<module>:<key>": previews show what it does only then.
+    property string pointedSetting: ""
+    function setPointed(key) { pointedSetting = key }
+    function clearPointed(key) { if (pointedSetting === key) pointedSetting = "" }
+
+    // ---- actions -----------------------------------------------------------------------------------
     function setValue(mid, key, v) { return _said(EliteBridge.setValue(mid, key, v)) }
     function reset(mid, key) { return _said(EliteBridge.reset(mid, key)) }
-    function resetModule(mid) { return EliteBridge.resetModule(mid) }
+    function resetModule(mid) { return EliteBridge.resetModule(mid) }        // what they were, for Undo
     function restore(mid, saved) { return _said(EliteBridge.restore(mid, saved)) }
+    // A structured value as GLib text (`gsettings get` style), and back. The bridge checks the text
+    // with GLib's own parser against the setting's type.
     function variantText(mid, key) { return EliteBridge.variantText(mid, key) }
-    function setVariantText(mid, key, text) { return EliteBridge.setVariantText(mid, key, text) }
+    function setVariantText(mid, key, text) { return _said(EliteBridge.setVariantText(mid, key, text)) }
     function setEnabled(mid, on) { return _said(EliteBridge.setEnabled(mid, on)) }
     function openSettings(mid) { return _said(EliteBridge.openSettings(mid)) }
-    function checkUpdates() { EliteBridge.checkUpdates() }
-    function installUpdate() { EliteBridge.installUpdate() }
-    function dismissWelcome() { EliteBridge.dismissWelcome() }
-    function markTakeoverSeen() { EliteBridge.markTakeoverSeen() }
+    function openLink(url) { return _said(EliteBridge.openLink(url)) }    // only Elite's own project pages
+    function checkUpdates() { EliteBridge.checkUpdates(); return "" }
+    function installUpdate() { EliteBridge.installUpdate(); return "" }
+    function dismissWelcome() { EliteBridge.dismissWelcome(); return "" }
+    function markTakeoverSeen() { EliteBridge.markTakeoverSeen(); return "" }
     function putBackOwnCopy(mid) { return _said(EliteBridge.putBackOwnCopy(mid)) }
     function useEliteCopy(mid) { return _said(EliteBridge.useEliteCopy(mid)) }
     function openBackupFolder() { return _said(EliteBridge.openBackupFolder()) }
-    function loginGlassTurnOn() { EliteBridge.loginGlassTurnOn() }
+    function loginGlassTurnOn() { EliteBridge.loginGlassTurnOn(); return "" }
     function loginGlassDismiss() { return _said(EliteBridge.loginGlassDismiss()) }
-    function loginGlassDone() { EliteBridge.loginGlassDone() }
-    function openLink(url) { return _said(EliteBridge.openLink(url)) }
-    function logOut() { EliteBridge.logOut() }
-    function copyText(text) { EliteBridge.copyText(text) }
-    function applyScenario(name) { }          // the prototype's review states; the app shows the real ones
+    function loginGlassDone() { EliteBridge.loginGlassDone(); return "" }
+    function logOut() { EliteBridge.logOut() }                              // GNOME's own dialog asks first
+    function copyText(text) { EliteBridge.copyText(String(text)) }
 
-    // A theme icon by name, drawn by the app's image provider. Names are checked here and there.
+    // A theme icon by name, drawn by the app's image provider (names only, never a path), or "" when
+    // the icon theme doesn't have it, so the screen draws its stand-in. The URL carries the icon
+    // theme's revision, so every icon is asked for again when the person changes their icon theme.
     function iconSource(name) {
-        return typeof name === "string" && /^[A-Za-z0-9_.+-]+$/.test(name) ? "image://icon/" + name : ""
+        var rev = EliteBridge.iconRevision
+        return typeof name === "string" && EliteBridge.hasIcon(name) ? "image://icon/" + name + "?v=" + rev : ""
     }
 
     // ---- Tray Icons' known icons ------------------------------------------------------------------
@@ -83,7 +116,7 @@ QtObject {
             if (!o || typeof o !== "object" || Array.isArray(o) || typeof o.key !== "string" || o.key === "" || seen[o.key]) continue
             seen[o.key] = true
             out.push({ key: o.key, title: typeof o.title === "string" && o.title !== "" ? o.title : o.key,
-                       iconName: typeof o.iconName === "string" && /^[A-Za-z0-9_.+-]+$/.test(o.iconName) ? o.iconName : "",
+                       iconName: typeof o.iconName === "string" && /^[A-Za-z0-9_.+-]{1,128}$/.test(o.iconName) ? o.iconName : "",
                        active: o.active === true })
         }
         return out
@@ -105,33 +138,34 @@ QtObject {
     }
 
     // Lists whose values are ids (a setting's "items"): what each id stands for, as
-    // {title, caption, module, art, icon, seen}. Ids the computer doesn't know show as they are, with the reason.
+    // {title, caption, module, art: [colour, glyph] or null, iconName, seen}. Screens draw iconName
+    // through iconSource (AppIcon). Ids the computer doesn't know show as they are, with the reason.
     function itemInfo(source, key) {
         var i
         if (source === "trayicons-known") {
             var k = knownIcon(key)
-            return { title: k.title, module: k.module, seen: k.seen, art: null, icon: k.module ? "" : iconSource(k.iconName),
+            return { title: k.title, module: k.module, seen: k.seen, art: null,
+                     iconName: k.module ? "" : k.iconName,
                      caption: !k.seen ? qsTr("Not seen on this computer yet")
                             : k.module ? qsTr("Elite module")
                             : k.active ? qsTr("Running") : qsTr("Not running") }
         }
         if (source === "extensions") {
             var m = moduleByUuid(key)
-            if (m) return { title: m.name, module: m, seen: true, art: null, icon: "", caption: qsTr("Elite module") }
+            if (m) return { title: m.name, module: m, seen: true, art: null, caption: qsTr("Elite module") }
             for (i = 0; i < otherExtensions.length; i++)
                 if (otherExtensions[i].uuid === key)
-                    return { title: otherExtensions[i].name, module: null, seen: true, art: null,
-                             icon: iconSource("application-x-addon"), caption: "" }
-            return { title: key, module: null, seen: false, art: null, icon: "", caption: qsTr("Not installed on this computer") }
+                    return { title: otherExtensions[i].name, module: null, seen: true, art: ["#6f7785", "puzzle"], caption: "" }
+            return { title: key, module: null, seen: false, art: null, caption: qsTr("Not installed on this computer") }
         }
         if (source === "apps") {
             for (i = 0; i < installedApps.length; i++)
                 if (installedApps[i].id === key)
                     return { title: installedApps[i].name, module: null, seen: true, art: null,
-                             icon: iconSource(installedApps[i].icon), caption: "" }
-            return { title: key, module: null, seen: false, art: null, icon: "", caption: qsTr("Not installed on this computer") }
+                             iconName: installedApps[i].icon, caption: "" }
+            return { title: key, module: null, seen: false, art: null, caption: qsTr("Not installed on this computer") }
         }
-        return { title: key, module: null, seen: true, art: null, icon: "", caption: "" }
+        return { title: key, module: null, seen: true, art: null, caption: "" }
     }
     // What can be added to such a list: the ids the computer knows that aren't in it yet.
     function itemChoices(source, exclude) {
@@ -152,7 +186,7 @@ QtObject {
     }
     function rows(mid) {
         var m = module(mid), out = []
-        if (!m) return out
+        if (!m || !m.sections) return out
         for (var s = 0; s < m.sections.length; s++)
             for (var r = 0; r < m.sections[s].rows.length; r++) out.push(m.sections[s].rows[r])
         return out
@@ -174,7 +208,14 @@ QtObject {
     }
     function isChanged(mid, key) {
         var r = row(mid, key)
-        return r ? !same(value(mid, key), r["default"]) : false
+        if (!r) return false
+        return r.kind === "variant" ? !sameVariant(r, value(mid, key), r["default"]) : !same(value(mid, key), r["default"])
+    }
+    // Structured values come as plain JSON (GLib text for a type with no plain form). Compared as GLib
+    // prints them, dict entries in any order, so 1 and 1.0 in an a{sd} are the same value.
+    function sameVariant(spec, a, b) {
+        if (a === b) return true
+        return GV.same(spec.type, GV.fromStore(spec.type, a), GV.fromStore(spec.type, b))
     }
     function changedKeys(mid) {
         var out = [], rs = rows(mid)
@@ -205,7 +246,83 @@ QtObject {
         return n
     }
 
-    // ---- words ---------------------------------------------------------------------------------
+    // ---- structured settings, in words --------------------------------------------------------------
+    function joinNames(names, max) {
+        max = max || 3
+        if (names.length === 0) return qsTr("Empty")
+        if (names.length === 1) return names[0]
+        if (names.length <= max) return qsTr("%1 and %2").arg(names.slice(0, -1).join(", ")).arg(names[names.length - 1])
+        return qsTr("%1 and %2 more").arg(names.slice(0, max).join(", ")).arg(names.length - max)
+    }
+    function numText(x) { return Math.abs(x - Math.round(x)) < 1e-9 ? String(Math.round(x)) : String(Math.round(x * 1000) / 1000) }
+    function structuredSummary(spec, x) {
+        var t = spec.type, v = GV.fromStore(t, x), f = SI.FIELDS[spec.key] || {}
+        if (v === null) return typeof x === "string" ? x : JSON.stringify(x)
+        if (/^a\{s[ynqiuxtd]\}$/.test(t)) {
+            if (f.empty !== undefined && v.every(function(p) { return p[1] === f.empty })) return qsTr("Automatic")
+            var unit = f.unit ? (f.unit === "°" || f.unit === "×" ? f.unit : " " + f.unit) : ""
+            return v.map(function(p) {
+                return SI.keyName(p[0]) + " " + (f.empty !== undefined && p[1] === f.empty ? qsTr("automatic") : numText(p[1]) + unit)
+            }).join(" · ")
+        }
+        if (t === "(bi)") return v[0] ? v[1] + " px" : qsTr("From the theme")
+        if (t === "(bs)") return v[0] ? Css.words(v[1]) : qsTr("From the theme")
+        if (t === "aa{ss}") {
+            var names = v.filter(function(p) { return GV.get(p, "id") !== "Spawn_Separator" })
+                         .map(function(p) { return spawnEntry(p).title })
+            return joinNames(names)
+        }
+        if (t === "a(ib)") {
+            var shown = v.filter(function(p) { return p[1] }).map(function(p) { return SI.toggleName(spec.key, p[0]) })
+            if (shown.length === 0) return qsTr("None shown")
+            return shown.length <= 4 ? joinNames(shown, 4) : qsTr("%1 of %2 shown").arg(shown.length).arg(v.length)
+        }
+        if (t === "aas" && spec.key === "menu-themes") return joinNames(v.map(function(p) { return p[0] }), 2)
+        return GV.print(t, v)
+    }
+    // One entry of Spawn's shortcut lists, menus and pinned apps: its name, what it is, its icon.
+    function spawnEntry(pairs) {
+        var d = {}
+        for (var i = 0; i < pairs.length; i++) d[pairs[i][0]] = pairs[i][1]
+        var id = d.id || ""
+        if (d.isFolder === "true")
+            return { title: d.name || qsTr("Folder"), caption: qsTr("Folder of apps"), art: ["#7d8794", "folder-open"], module: null, seen: true }
+        if (id === "Spawn_PanelExtensionSettings" && status("dash-to-panel").state === "on")
+            return { title: qsTr("Dash to Panel settings"), caption: qsTr("The panel you use"), art: ["#6f7785", "sliders-horizontal"], module: null, seen: true }
+        var b = SI.BUILTIN[id]
+        if (b) return { title: b[0], module: null, seen: true, art: ["#6f7785", b[1]],
+                        caption: id === "Spawn_Separator" ? qsTr("A line between items") : id === "Spawn_Spacer" ? qsTr("An empty space") : qsTr("Built into Spawn") }
+        if (/^[a-z]+:\/\//.test(id) || id.charAt(0) === "/") {
+            var leaf = decodeURIComponent(id.replace(/\/+$/, "").split("/").pop() || id)
+            return { title: d.name || leaf, caption: id, art: ["#4a86c8", "folder-open"], module: null, seen: true }
+        }
+        var a = itemInfo("apps", id)
+        if (!a.seen && d.name) a = Object.assign({}, a, { title: d.name })
+        return a
+    }
+    // What can be added to one of those lists: Spawn's own entries that fit it, then apps.
+    function spawnEntryChoices(key, work) {
+        var ids = work.map(function(p) { return GV.get(p, "id") }), out = [], letter = SI.LIST_OF[key]
+        if (letter) for (var id in SI.BUILTIN) {
+            if (SI.BUILTIN[id][2].indexOf(letter) < 0) continue
+            var many = id === "Spawn_Separator" || id === "Spawn_Spacer"
+            if (!many && ids.indexOf(id) >= 0) continue
+            out.push(JSON.stringify(id === "Spawn_Separator" ? [["id", id], ["name", "Separator"], ["icon", "list-remove-symbolic"]] : [["id", id]]))
+        }
+        if (key !== "directory-shortcuts")
+            for (var i = 0; i < installedApps.length; i++)
+                if (ids.indexOf(installedApps[i].id) < 0) out.push(JSON.stringify([["id", installedApps[i].id]]))
+        return out
+    }
+    // One of Spawn's colour presets: its name, a sample of its text on its background, its colours.
+    function presetInfo(p) {
+        return { title: p[0], module: null, seen: true,
+                 caption: qsTr("Text %1 pt · corners %2 px · border %3 px").arg(p[6]).arg(p[5]).arg(p[4]),
+                 art: [Css.qt(p[1]), "type"], glyphColor: Css.qt(p[2]),
+                 swatches: [Css.qt(p[8]), Css.qt(p[9]), Css.qt(p[10]), Css.qt(p[3])] }
+    }
+
+    // ---- words -------------------------------------------------------------------------------------
     readonly property var numberWords: [qsTr("no"), qsTr("one"), qsTr("two"), qsTr("three"), qsTr("four"),
                                         qsTr("five"), qsTr("six"), qsTr("seven"), qsTr("eight"), qsTr("nine")]
     function count(n) { return n < numberWords.length ? numberWords[n] : String(n) }
@@ -222,8 +339,18 @@ QtObject {
         if (!m || !m.version) return ""
         return m.version.indexOf("Snapshot") === 0 ? m.version : qsTr("Version %1").arg(m.version)
     }
+    // A numeric control's name with its unit in words, as a screen reader should say it:
+    // "Icon size, in pixels". The value itself is read as a bare number.
+    readonly property var unitNames: ({ "px": qsTr("in pixels"), "ms": qsTr("in milliseconds"), "%": qsTr("in percent"),
+        "s": qsTr("in seconds"), "pt": qsTr("in points"), "°": qsTr("in degrees"), "×": qsTr("times the icon size"),
+        "items": qsTr("in items"), "days": qsTr("in days"), "/s": qsTr("per second") })
+    function named(title, unit, percent) {
+        var u = percent ? unitNames["%"] : unitNames[unit || ""]
+        return u ? qsTr("%1, %2").arg(title).arg(u) : title
+    }
     function fmt(spec, x) {
         if (x === undefined || x === null) return ""
+        if (spec.kind === "variant") return structuredSummary(spec, x)
         if (spec.special && spec.kind === "int" && spec.special[String(Math.round(x))] !== undefined)
             return spec.special[String(Math.round(x))]     // "Default", "Never", "None"
         if (spec.percent) return Math.round(Number(x) * 100) + "%"
@@ -273,7 +400,8 @@ QtObject {
         }
         return out
     }
-    // Settings whose name, description or module name contain every word of the query.
+    // Settings whose name, description, key (as gsettings names it), module or section contain every
+    // word of the query.
     function search(q) {
         var words = q.toLowerCase().split(/\s+/).filter(function(w) { return w.length > 0 })
         var out = []
@@ -284,7 +412,7 @@ QtObject {
                 var sec = m.sections[s]
                 for (var r = 0; r < sec.rows.length; r++) {
                     var row = sec.rows[r]
-                    var hay = (row.title + " " + (row.subtitle || "") + " " + m.name + " " + sec.title).toLowerCase()
+                    var hay = (row.title + " " + (row.subtitle || "") + " " + (row.key || "") + " " + m.name + " " + sec.title).toLowerCase()
                     var ok = true
                     for (var w = 0; w < words.length; w++) if (hay.indexOf(words[w]) < 0) { ok = false; break }
                     if (ok) hits.push({ section: sec.title, spec: row })
@@ -295,13 +423,6 @@ QtObject {
         return out
     }
 
-    function takeoverRows() {
-        var out = []
-        for (var i = 0; i < takeover.length; i++) {
-            var m = module(takeover[i][0])
-            out.push({ id: takeover[i][0], name: m ? m.name : takeover[i][0], yours: takeover[i][1],
-                       elite: m ? m.version : "", back: !!putBack[takeover[i][0]] })
-        }
-        return out
-    }
+    // The copies Elite took over: {id, name, yours, elite, versions, canRestore, back} each.
+    function takeoverRows() { return takeoverEntries || [] }
 }

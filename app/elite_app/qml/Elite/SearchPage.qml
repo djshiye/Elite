@@ -11,6 +11,17 @@ Page {
     subtitle: total ? Store.plural(qsTr("%n setting(s) for “%1”", "", total), total).arg(query) : ""
     toolbarTitle: qsTr("Search")
 
+    // The count, said once typing pauses (a status message: focus stays in the search field).
+    readonly property string countWords: total ? Store.plural(qsTr("%n setting(s) found", "", total), total)
+                                               : qsTr("No settings match “%1”").arg(query)
+    onCountWordsChanged: if (query !== "") sayCount.restart()
+    Component.onCompleted: if (query !== "") sayCount.restart()
+    Timer {
+        id: sayCount
+        interval: 700
+        onTriggered: sp.focusHeading.Accessible.announce(sp.countWords)
+    }
+
     Column {
         visible: sp.total === 0
         width: parent.width

@@ -38,6 +38,7 @@ T.Switch {
         }
         Rectangle {
             id: knob
+            objectName: "knob"
             width: control.isDown ? 26 : 22
             height: 22
             radius: 11

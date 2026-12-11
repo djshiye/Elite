@@ -26,6 +26,14 @@ def test_other_names_are_refused(name):
     assert icons.icon_name(name) == ""
 
 
+@pytest.mark.parametrize("id_,want", [("slack", "slack"), ("slack?v=3", "slack"), ("org.gnome.Nautilus?v=0", "org.gnome.Nautilus"),
+                                      ("slack?v=", ""), ("slack?v=1234567890", ""), ("slack?size=9", ""),
+                                      ("../x?v=1", ""), ("slack?v=1&v=2", ""), ("", ""), (None, "")])
+def test_requested_names(id_, want):
+    # The address carries the icon theme's revision, so icons load again when the theme changes.
+    assert icons.requested_name(id_) == want
+
+
 @pytest.mark.parametrize("w,h,want", [(-1, -1, (48, 48)), (0, 0, (48, 48)), (32, 32, (32, 32)), (4000, 10, (256, 10)),
                                       (0, 20, (20, 20)), (24, 0, (24, 24))])
 def test_sizes(w, h, want):
@@ -61,6 +69,38 @@ def test_provider_directly(theme):
     assert not pix.isNull() and pix.width() == 32 and size == QSize(32, 32)
     assert p.requestPixmap("no-such-icon", QSize(), QSize(32, 32)).isNull()
     assert p.requestPixmap("../elitetest/48x48/apps/elite-test-icon", QSize(), QSize(32, 32)).isNull()
+
+
+def test_provider_takes_the_revision(theme):
+    pix = icons.ThemeIconProvider().requestPixmap("elite-test-icon?v=7", QSize(), QSize(24, 24))
+    assert not pix.isNull() and pix.width() == 24
+
+
+class _Interface:
+    """org.gnome.desktop.interface's icon-theme, as IconTheme reads it."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def get_string(self, key):
+        assert key == "icon-theme"
+        return self.name
+
+
+def test_icon_theme_follows_gnome(theme):
+    t = icons.IconTheme(follow=False)
+    seen = []
+    t.changed.connect(lambda: seen.append(t.revision))
+    assert t.has("elite-test-icon") and not t.has("no-such-icon") and not t.has("../x")
+    t._settings = _Interface("Adwaita")           # the person picks another theme in GNOME
+    t._apply()
+    assert icons.QIcon.themeName() == "Adwaita" and t.revision == 1 and seen == [1]
+    t._apply()                                    # the same name again: nothing to reload
+    t._settings = _Interface("../../etc")         # never a path
+    t._apply()
+    assert icons.QIcon.themeName() == "Adwaita" and seen == [1]
+    t._settings = None
+    t.close()
 
 
 PAGE = """

@@ -40,7 +40,18 @@ StageFrame {
     readonly property var drawer: { var c = v("collapsed-icons") || []; return placed.filter(function(k) { return c.indexOf(k) >= 0 }) }
     readonly property var order: { var c = v("collapsed-icons") || []; return placed.filter(function(k) { return c.indexOf(k) < 0 }) }
     function info(key) { return Store.knownIcon(key) }
-    onText: qsTr("Preview at 1.5x, in your icon order. App icons are stand-ins for your apps’ own.")
+    // Apps whose icon name the icon theme lacks (some send their own picture instead) get a stand-in.
+    readonly property int standIns: {
+        var n = 0
+        for (var i = 0; i < order.length; i++) {
+            var k = info(order[i])
+            if (!k.module && String(Store.iconSource(k.iconName)) === "") n++
+        }
+        return n
+    }
+    onText: standIns === 0 ? qsTr("Preview at 1.5x, in your icon order.")
+          : standIns === order.length ? qsTr("Preview at 1.5x, in your icon order. Your icon theme has none of these apps’ icons, so stand-ins show.")
+          : qsTr("Preview at 1.5x, in your icon order. Icons your theme doesn’t have show as stand-ins.")
     offText: qsTr("Tray Icons is off, so apps’ status icons don’t show in the panel.")
 
     Glass {
@@ -123,20 +134,13 @@ StageFrame {
                     width: st.iconSize + 2 * st.spacing
                     height: tray.height
                     opacity: st.iconOpacity
-                    Rectangle {
-                        visible: ti.mod === "" && st.style === "original"
-                        anchors.centerIn: parent
-                        width: st.iconSize; height: st.iconSize
-                        radius: st.iconSize * 0.28
-                        color: ti.standIn ? ti.standIn[0] : "#888888"
-                    }
-                    Icon {
+                    AppIcon {
                         visible: ti.mod === ""
                         anchors.centerIn: parent
-                        name: ti.standIn ? ti.standIn[1] : "circle-dot"
-                        size: st.style === "original" ? st.iconSize * 0.62 : st.iconSize * 0.85
-                        weight: 2.2
-                        color: st.style === "desaturate" ? "#c9cbd1" : "#ffffff"
+                        iconName: ti.known.iconName
+                        standIn: ti.standIn
+                        size: st.iconSize
+                        tint: st.style
                     }
                     Shape {
                         id: mg
@@ -160,11 +164,14 @@ StageFrame {
                 }
             }
         }
-        // The tooltip of one icon, as Tray Icons shows it on hover.
+        // The tooltip of one icon, as Tray Icons shows it on hover: only while "App names on hover"
+        // is pointed at or focused, so it never reads as stuck.
         Rectangle {
             readonly property int idx: st.order.indexOf("ext:wheelguard@djshiye.github.io")
             readonly property real cell: st.iconSize + 2 * st.spacing
-            visible: st.on && !!st.v("show-tooltips") && idx >= 0
+            opacity: st.on && !!st.v("show-tooltips") && idx >= 0 && Store.pointedSetting === "trayicons:show-tooltips" ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
             width: tipText.implicitWidth + 14 * st.zoom
             height: 26 * st.zoom
             radius: 7 * st.zoom

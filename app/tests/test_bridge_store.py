@@ -16,7 +16,7 @@ from gi.repository import Gio, GLib, GObject
 from elite_app import demo
 from elite_app.backends.updates import Report, UpdateInfo
 from elite_app.bridge import notices
-from elite_app.bridge.store import RELEASES, Bridge
+from elite_app.bridge.store import DISPLAY_STATE, RELEASES, Bridge
 from elite_app.registry import load_modules
 
 from ._bridge_fixtures import compile_schemas, reset_schemas, spin
@@ -124,6 +124,54 @@ def test_changes_from_elsewhere_show(env, schemas):
     tmp.write_text(json.dumps(data))
     os.replace(tmp, cfg)                               # the module's own app saving its file
     assert spin(lambda: b.values["wheelguard"]["lock_ms"] == 999, timeout=6)
+
+
+# ---------------------------------------------------------------- screens
+class ScreensBus:
+    """The app's bus as the bridge uses it for screens: Mutter's GetCurrentState, MonitorsChanged."""
+
+    def __init__(self, logical):
+        self.logical, self.calls, self.subscribed = logical, [], []
+
+    def call_sync(self, name, path, iface, method, params, reply_type, flags, timeout, cancellable):
+        self.calls.append((name, path, iface, method, reply_type.dup_string(), flags, timeout))
+        return GLib.Variant(DISPLAY_STATE, (7, [], self.logical, {}))
+
+    def signal_subscribe(self, sender, iface, member, path, arg0, flags, callback):
+        self.subscribed.append((sender, iface, member, path))
+        return 1
+
+
+def _screen(connector, vendor, serial, primary=False):
+    return (0, 0, 1.0, 0, primary, [(connector, vendor, "Model", serial)], {})
+
+
+def test_per_screen_rows_follow_the_screens(env, schemas):
+    from elite_app.backends.store import find_schema
+    s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas]), None, None)
+    s.set_string("panel-sizes", '{"GSM-111": 40, "SAM-222": 52}')
+    bus = ScreensBus([_screen("DP-1", "GSM", "111"), _screen("HDMI-1", "SAM", "222", True)])
+    mods, _ = load_modules([demo.FIXTURES / "modules"])
+    b = Bridge(mods, demo.DemoShell(), demo.DemoUpdater(), (), demo=False, gnome_major="50",
+               state_dir=env / "state", bus=bus)
+    # Read only, never starting anything: one call before the first page, then GNOME's own signal.
+    assert bus.calls == [("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig",
+                          "org.gnome.Mutter.DisplayConfig", "GetCurrentState", DISPLAY_STATE,
+                          Gio.DBusCallFlags.NO_AUTO_START, 1000)]
+    assert bus.subscribed == [("org.gnome.Mutter.DisplayConfig", "org.gnome.Mutter.DisplayConfig",
+                               "MonitorsChanged", "/org/gnome/Mutter/DisplayConfig")]
+    assert b.values["dash-to-panel"]["panel-sizes"] == 52             # the primary screen's
+    rows = {r["key"]: r for sec in next(m for m in b.modules if m["id"] == "dash-to-panel")["sections"]
+            for r in sec["rows"]}
+    assert rows["panel-sizes"]["default"] == 48
+    seen = []
+    b.modulesChanged.connect(lambda: seen.append("modules"))
+    b.set_screens([("GSM-111", 0, True)])                              # the other screen unplugged
+    assert b.values["dash-to-panel"]["panel-sizes"] == 40 and seen == ["modules"]
+    b.set_screens([("GSM-111", 0, True)])
+    assert seen == ["modules"]                                         # nothing changed: nothing said
+    # Without a bus (tests, the demo), screen 0's entry or the first one shows, as before.
+    assert make(env).values["dash-to-panel"]["panel-sizes"] == 40
 
 
 # ---------------------------------------------------------------- on and off

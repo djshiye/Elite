@@ -51,7 +51,7 @@ T.ComboBox {
         radius: Theme.radiusControl
         color: control.down ? Theme.cardHover : Theme.card
         border.width: Theme.hairline
-        border.color: Theme.edge
+        border.color: Theme.controlEdge
         Rectangle { anchors.fill: parent; radius: parent.radius; color: Theme.hover; visible: control.hovered }
     }
     delegate: T.ItemDelegate {

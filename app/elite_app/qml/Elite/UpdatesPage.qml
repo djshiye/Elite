@@ -5,12 +5,16 @@ import QtQuick
 // and lists what the installed version carries.
 Page {
     id: up
+    // An action that couldn't start says why, in words (the bridge returns "" or a sentence).
     property url appIcon: "../assets/io.github.djshiye.Elite.svg"
     readonly property int rev: Store.revision
     readonly property var u: { rev; return Store.update }
     readonly property string phase: { rev; return Store.updatePhase }
     // One state, from the core's report plus what the app is doing.
-    readonly property string kind: phase === "checking" ? "checking"
+    // "system": this Elite can't check or install by itself (its core isn't there), so the package
+    // manager's own updates are the way.
+    readonly property string kind: !Store.updatesAvailable ? "system"
+                                 : phase === "checking" ? "checking"
                                  : phase === "installing" ? "installing"
                                  : phase === "installed" ? "installed"
                                  : phase === "failed" ? "failed"
@@ -81,6 +85,7 @@ Page {
                         "installing": qsTr("Installing Elite %1…").arg(up.u.available),
                         "installed": qsTr("Elite %1 is installed").arg(up.u.available),
                         "failed": qsTr("Elite couldn’t update"),
+                        "system": qsTr("Elite updates with your system"),
                         "file": qsTr("Elite can’t check for updates"),
                         "arch": qsTr("Elite updates with your system"),
                         "arch-ready": qsTr("Elite %1 is available").arg(up.u.available),
@@ -100,6 +105,7 @@ Page {
                         "installing": qsTr("Don’t log out until this finishes. Your settings stay as they are."),
                         "installed": qsTr("Log out and back in to finish. GNOME loads the new modules when you log in."),
                         "failed": qsTr("Nothing changed: Elite %1 is still installed and working.").arg(up.u.installed),
+                        "system": qsTr("Updates come with Elite’s package, through your system’s software updates. Elite %1 is installed.").arg(up.u.installed),
                         "file": up.u.message,
                         "arch": qsTr("On Arch, Elite comes with your regular system updates. Elite %1 is installed.").arg(up.u.installed),
                         "arch-ready": qsTr("On Arch, Elite updates with the rest of your system. Run this in a terminal:"),
@@ -175,14 +181,17 @@ Page {
                         visible: up.kind === "ready" || up.kind === "arch-ready"
                         kind: "plain"
                         text: qsTr("What’s new")
+                        Accessible.name: qsTr("What’s new in this Elite update, opens in your browser")
                         iconName: "external-link"
                         trailingIcon: true
+                        onClicked: Store.openLink(Store.releasesUrl)
                     }
                     Button {
                         visible: up.kind === "installed"
                         kind: "primary"
                         text: qsTr("Log out…")
                         iconName: "log-out"
+                        onClicked: Store.logOut()
                     }
                     Button {
                         visible: up.kind === "failed"
@@ -201,6 +210,7 @@ Page {
                         kind: "plain"
                         text: qsTr("Copy details")
                         iconName: "copy"
+                        onClicked: { Store.copyText(Store.updateError || Store.update.message || ""); Store.note(qsTr("Copied the update details"), null) }
                     }
                 }
             }
@@ -218,7 +228,7 @@ Page {
                 required property var modelData
                 required property int index
                 width: parent.width
-                height: 44
+                height: Math.max(44, Math.ceil(Theme.bodySize * 1.4 + 2 * Theme.s2))   // room at large text sizes
                 Accessible.role: Accessible.StaticText
                 Accessible.name: modelData.name + ", " + Store.versionText(modelData)
                 ModuleIcon { x: Theme.s4; anchors.verticalCenter: parent.verticalCenter; module: mr.modelData; size: 24 }

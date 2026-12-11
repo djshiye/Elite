@@ -36,6 +36,11 @@ QtObject {
         return (h <= below || below >= above) ? anchor.height + gap : -Math.min(h, above) - gap
     }
     property string fontFamily: _pickFont()
+    // Values written as code (the structured-setting editor's text view): GNOME's own monospace.
+    readonly property string monoFamily: {
+        var f = Qt.fontFamilies()
+        return f.indexOf("Adwaita Mono") >= 0 ? "Adwaita Mono" : f.indexOf("DejaVu Sans Mono") >= 0 ? "DejaVu Sans Mono" : "monospace"
+    }
 
     readonly property var gnomeAccents: ({
         blue: "#3584e4", teal: "#2190a4", green: "#3a944a", yellow: "#c88800", orange: "#ed5b00",
@@ -118,6 +123,10 @@ QtObject {
     // Lines and light
     readonly property color edge: highContrast ? (dark ? "#99ffffff" : "#99000000")
                                                : (dark ? "#17ffffff" : "#1a000000")
+    // The edge of a text field, a stepper or a drop-down: what shows where to type or pick, so it
+    // keeps 3:1 against the surfaces it sits on (WCAG 1.4.11).
+    readonly property color controlEdge: highContrast ? edge : ensure(ensure(dark ? "#5c5f68" : "#8d9099", card, uiRatio), floating, uiRatio)
+    readonly property color controlEdgeOnChrome: highContrast ? edge : ensure(dark ? "#5c5f68" : "#8d9099", chromeWorst, uiRatio)
     readonly property color glassEdge: _tok("edge", dark ? "#2bffffff" : "#1a000000")
     readonly property color divider: highContrast ? edge : _tok("divider", dark ? "#17ffffff" : "#14000000")
     readonly property color rim: _tok("highlight", dark ? "#60ffffff" : "#daffffff")
@@ -127,7 +136,7 @@ QtObject {
 
     // Text. fgDim is checked against the dimmest place it can land.
     readonly property color fg: alpha(_tok("fg", dark ? "#f4f5f9" : "#1a1b20"), 1)
-    readonly property color fgDim: highContrast ? fg : ensure(alpha(fg, 0.70), _dimmestSurface(), 4.5)
+    readonly property color fgDim: highContrast ? fg : ensure(alpha(fg, 0.70), _dimmestSurface(), textRatio)
     readonly property color fgDisabled: alpha(fg, 0.40)
     // Dim text on the sidebar: checked where it can land there at worst, which is on the search
     // field or a hovered or selected row, over glass with a white (dark look) or black (light look)
@@ -138,7 +147,7 @@ QtObject {
         // The least ink that passes everywhere: 70 % of the text colour, more only where needed.
         for (var a = 0.70; a < 1.0; a += 0.01) {
             var c = alpha(fg, a), ok = true
-            for (var i = 0; i < cands.length && ok; i++) if (contrast(over(c, cands[i]), cands[i]) < 4.5) ok = false
+            for (var i = 0; i < cands.length && ok; i++) if (contrast(over(c, cands[i]), cands[i]) < textRatio) ok = false
             if (ok) return c
         }
         return fg
@@ -153,6 +162,10 @@ QtObject {
         return worst
     }
 
+    // Contrast targets, with margin above WCAG's 4.5:1 and 3:1, so a rounding step, a wallpaper or
+    // a token change never lands a pair on the line.
+    readonly property real textRatio: 4.8
+    readonly property real uiRatio: 3.2
     // Accent: the GNOME accent, with shades derived so every use passes.
     readonly property color accentBase: gnomeAccents[accentName] || _tok("accent", gnomeAccents.blue)
     readonly property bool _yellowish: {
@@ -160,25 +173,45 @@ QtObject {
         return c.hslHue >= 0.09 && c.hslHue <= 0.19 && c.hslLightness > 0.3
     }
     // A filled control (primary button, switch track, selected segment) and the text on it.
-    readonly property color accentFill: _yellowish ? accentBase : _darkenFor(accentBase, "#ffffff", 4.5)
+    readonly property color accentFill: _yellowish ? _lightenFor(accentBase, "#1a1b20", textRatio) : _darkenFor(accentBase, "#ffffff", textRatio)
     readonly property color onAccent: _yellowish ? "#1a1b20" : "#ffffff"
     // The accent as text or an icon on the content, and as a control edge (3:1).
-    readonly property color accentText: ensure(accentBase, card, 4.5)
-    readonly property color accentTextOnCanvas: ensure(accentText, canvas, 4.5)
-    readonly property color accentControl: ensure(accentFill, card, 3.0)
-    readonly property color focusRing: ensure(accentBase, canvas, 3.0)
+    readonly property color accentText: ensure(accentBase, _accentTextSurface(), textRatio)
+    readonly property color accentTextOnCanvas: ensure(accentText, canvas, textRatio)
+    readonly property color accentControl: ensure(accentFill, card, uiRatio)
+    readonly property color focusRing: ensure(ensure(ensure(accentBase, canvas, uiRatio), floating, uiRatio), card, uiRatio)
     readonly property color selectionWash: alpha(accentBase, dark ? 0.26 : 0.14)
     // Every shade derived from one GNOME accent, as the properties above derive them, with the
     // contrast each one reaches. The components sheet shows all nine; the spec tabulates them.
     function accentPack(name) {
         var base = gnomeAccents[name] || gnomeAccents.blue, c = _hex(base)
         var yellow = c.hslHue >= 0.09 && c.hslHue <= 0.19 && c.hslLightness > 0.3
-        var fill = yellow ? _hex(base) : _darkenFor(base, "#ffffff", 4.5)
+        var fill = yellow ? _lightenFor(base, "#1a1b20", textRatio) : _darkenFor(base, "#ffffff", textRatio)
         var on = yellow ? "#1a1b20" : "#ffffff"
-        var text = ensure(base, card, 4.5), control = ensure(fill, card, 3.0), ring = ensure(base, canvas, 3.0)
+        var text = ensure(base, _accentTextSurface(), textRatio), control = ensure(fill, card, uiRatio), ring = ensure(ensure(ensure(base, canvas, uiRatio), floating, uiRatio), card, uiRatio)
         return { name: name, base: base, fill: fill, on: on, text: text, control: control, ring: ring,
                  rOn: contrast(on, fill), rText: contrast(over(text, card), card),
                  rControl: contrast(over(control, card), card), rRing: contrast(over(ring, canvas), canvas) }
+    }
+    // Coloured text and status colours sit on cards, the canvas and sheets: checked against the one
+    // of those that is closest to them in lightness.
+    function _accentTextSurface() {
+        var cands = [card, canvas, floating], worst = cands[0], w = 99
+        for (var i = 0; i < cands.length; i++) {
+            var r = contrast(accentBase, cands[i])
+            if (r < w) { w = r; worst = cands[i] }
+        }
+        return worst
+    }
+    function _lightenFor(c, fgc, ratio) {
+        c = _hex(c)
+        if (contrast(c, fgc) >= ratio) return c
+        var h = c.hslHue, s = c.hslSaturation, l = c.hslLightness, out = c
+        for (var i = 0; i < 100 && contrast(out, fgc) < ratio; i++) {
+            l += 0.005
+            out = Qt.hsla(h, s, l, 1)
+        }
+        return out
     }
     function _darkenFor(c, fgc, ratio) {
         c = _hex(c)
@@ -192,10 +225,10 @@ QtObject {
     }
 
     // Status colours, only for status. Text shades derived per surface.
-    readonly property color success: ensure(_tok("success", dark ? "#4ad48a" : "#1f9d55"), card, 4.5)
-    readonly property color warning: ensure(_tok("warning", dark ? "#f5c04f" : "#b87a00"), card, 4.5)
-    readonly property color danger: ensure(_tok("destructive", dark ? "#ff6b6b" : "#d32f3f"), card, 4.5)
-    readonly property color dangerFill: _darkenFor(dark ? "#e5484d" : "#d32f3f", "#ffffff", 4.5)
+    readonly property color success: ensure(_tok("success", dark ? "#4ad48a" : "#1f9d55"), _accentTextSurface(), textRatio)
+    readonly property color warning: ensure(_tok("warning", dark ? "#f5c04f" : "#b87a00"), _accentTextSurface(), textRatio)
+    readonly property color danger: ensure(_tok("destructive", dark ? "#ff6b6b" : "#d32f3f"), _accentTextSurface(), textRatio)
+    readonly property color dangerFill: _darkenFor(dark ? "#e5484d" : "#d32f3f", "#ffffff", textRatio)
     function statusWash(c) { return alpha(c, dark ? 0.16 : 0.10) }
 
     // ---- control materials: every wash, knob, edge and lip a control uses, named once --------
@@ -208,7 +241,9 @@ QtObject {
     readonly property color fillHover: "#21ffffff"                             // over a filled control: lighter
     readonly property color fillPressed: "#33000000"                           // pressed: darker
     readonly property color thumb: dark ? "#33ffffff" : "#ffffff"              // the segmented control's thumb
-    readonly property color thumbEdge: highContrast ? fg : (dark ? "#1affffff" : "#14000000")
+    // The selected segment's outline: 3:1 against the track, so the selected state doesn't rest
+    // on the fill and the weight alone (WCAG 1.4.11).
+    readonly property color thumbEdge: highContrast ? fg : ensure(dark ? "#6a6d76" : "#9a9da6", over(well, card), uiRatio)
     readonly property color thumbShadow: dark ? "#00000000" : "#14000000"
     readonly property color knob: "#ffffff"                                    // switch and slider knobs
     readonly property color knobDisabled: dark ? "#8a8c92" : "#d4d6db"
@@ -225,14 +260,14 @@ QtObject {
     readonly property color windowEdge: highContrast ? edge : (dark ? "#24ffffff" : "#1f000000")
     readonly property color shade: "#000000"                                   // dims under a sliding sidebar
     readonly property color onFill: "#ffffff"                                  // glyphs on a filled status disc
-    readonly property color successFill: _darkenFor(success, "#ffffff", 3.0)
+    readonly property color successFill: _darkenFor(success, "#ffffff", uiRatio)
     readonly property color warningFill: dark ? "#f5c04f" : "#f2b632"          // a "can't tell" disc: yellow
     readonly property color warningGlyph: "#2a1d00"                            // its glyph: dark, 11:1
     readonly property color mutedTileTop: dark ? "#6b6d75" : "#a6a8ae"         // a module icon when it is off
     readonly property color mutedTileBottom: dark ? "#4b4d55" : "#85878e"
 
     // Off switch and slider troughs: 3:1 against the card, so the control is visible without colour.
-    readonly property color trough: ensure(dark ? "#6b6d75" : "#9a9ca3", card, 3.0)
+    readonly property color trough: ensure(ensure(dark ? "#6b6d75" : "#9a9ca3", card, uiRatio), floating, uiRatio)
 
     // Keep a paragraph's last line from being one short word: join the last two words.
     function tidy(s) {
@@ -276,7 +311,8 @@ QtObject {
     readonly property int radiusSheet: 16       // sheets and dialogs
 
     readonly property int controlHeight: Math.max(32, Math.round(bodySize * 1.43) + 12)
-    readonly property int sidebarWidth: 248
+    // Wider with larger text, so module names never cut off (304 at text size 2.0).
+    readonly property int sidebarWidth: Math.round(248 + 56 * Math.max(0, Math.min(textScale, 2.0) - 1))
     readonly property int toolbarHeight: 52
     readonly property int contentMaxWidth: 880
 

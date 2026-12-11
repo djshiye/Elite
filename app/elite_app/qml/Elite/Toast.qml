@@ -7,8 +7,17 @@ Rectangle {
     property string text: ""
     property string actionText: ""
     property bool shown: text !== ""
+    property int timeout: 6000               // like GNOME's toasts; held while pointed at or focused
     signal action()
     signal dismissed()
+    onTextChanged: if (text !== "") life.restart()
+    HoverHandler { id: hover }
+    Timer {
+        id: life
+        interval: toast.timeout
+        running: toast.shown && !hover.hovered && !toast.activeFocus
+        onTriggered: toast.dismissed()
+    }
     width: Math.min(row.implicitWidth + 2 * Theme.s4, parent ? parent.width - 48 : 600)
     height: Theme.controlHeight + 16
     radius: height / 2

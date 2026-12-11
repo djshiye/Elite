@@ -31,7 +31,13 @@ FocusScope {
     readonly property real sh: Math.max(400, screenSize.height)
     readonly property real k: width / sw                                 // map px per screen px
     readonly property real pictureH: Math.round(width * sh / sw)
-    readonly property real barH: Math.round(Theme.controlHeight + 12)
+    // At large text sizes the bar takes more lines, so nothing in it is cut off: the name, its state
+    // and "Click to open" on the first, what the part does below it; the hint wraps. Its height is
+    // fixed for a text size, so pointing at parts never moves the page.
+    readonly property bool barTwoLines: Theme.textScale > 1.2
+    FontMetrics { id: barLine; font.family: Theme.fontFamily; font.pixelSize: Theme.bodySize }
+    readonly property real barH: barTwoLines ? Math.ceil(2 * Theme.s3 + 3 * barLine.height + 2)
+                                             : Math.round(Theme.controlHeight + 12)
     implicitHeight: pictureH + barH
     activeFocusOnTab: true
     Accessible.role: Accessible.Grouping
@@ -241,8 +247,8 @@ FocusScope {
         else if (edge === "LEFT") { area.x = P.x + P.w; area.w = W - area.x }
         else area.w = P.x
         if (!dtp && dEdge === "BOTTOM") area.h -= dRect.h
-        var win = { x: Math.round(area.x + area.w * 0.2), y: Math.round(area.y + area.h * 0.13),
-                    w: Math.round(area.w * 0.46), h: Math.round(area.h * 0.56) }
+        var win = { x: Math.round(area.x + area.w * 0.22), y: Math.round(area.y + area.h * 0.16),
+                    w: Math.round(area.w * 0.36), h: Math.round(area.h * 0.44) }
         var ghost = { x: win.x + Math.round(area.w * 0.115), y: win.y + Math.round(area.h * 0.11), w: win.w, h: win.h, ghost: true }
 
         // Fedora Glass: the panel's open middle, and the window.
@@ -281,6 +287,7 @@ FocusScope {
                  win: win, ghost: ghost, mid: mid, menu: menu, clip: clip }
     }
 
+    readonly property var trayGroup: ["trayicons", "wheelguard", "clipperino", "extension-list", "just-perfection"]
     // The parts, in the order the arrow keys visit them.
     readonly property var order: ["spawn", "dash-to-panel", "fedora-glass", "trayicons", "wheelguard", "clipperino",
                                   "extension-list", "just-perfection", "deja-window"]
@@ -297,7 +304,8 @@ FocusScope {
         var list = chips.ok ? chips.list : []
         for (var c = 0; c < list.length; c++) {
             var q = list[c]
-            if ((chipsRest || q.id === hoverModule) && px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h) return q.id
+            var on = q.group ? q.group.indexOf(hoverModule) >= 0 : q.id === hoverModule
+            if ((chipsRest || on) && px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h) return q.id
         }
         var x = px / k, y = py / k
         var tests = ["wheelguard", "clipperino", "extension-list", "spawn", "just-perfection", "trayicons"]
@@ -321,7 +329,7 @@ FocusScope {
     // (a narrow window, large text), the map shows a part's name only when it is pointed at.
     FontMetrics { id: fm; font.family: Theme.fontFamily; font.pixelSize: Theme.captionSize; font.weight: Theme.semibold }
     readonly property real chipH: Math.round(Theme.captionSize * 1.5 + 5)
-    readonly property var chips: { rev; width; Theme.captionSize; var a = layoutChips(true); return a.ok ? a : layoutChips(false) }
+    readonly property var chips: { rev; width; hoverModule; Theme.captionSize; var a = layoutChips(true); return a.ok ? a : layoutChips(false) }
     function layoutChips(withIcons) {
         var G = geo, pw = width, ph = pictureH, items = []
         if (pw < 100) return { ok: false, list: [] }
@@ -332,6 +340,25 @@ FocusScope {
             var w = Math.ceil(fm.advanceWidth(text)) + (withIcons ? chipH - 6 + 12 : 18) + (problem(id) ? Theme.captionSize + 6 : 0)
             items.push({ id: id, ax: a.x !== undefined ? Math.round(a.x * k) + 0.5 : 0, ay: Math.round(a.y * k), lane: a.lane,
                          dir: a.dir || -1, x0: a.x0, x1: a.x1, prefer: a.prefer, w: w, h: chipH, icon: withIcons, text: text, st: st })
+        }
+        // The five tray modules share one label, so the panel's right end isn't a ladder of lines:
+        // their icons, "In the tray", and a bracket over the part of the panel they live in. Pointed
+        // at or focused, one of them, the label says which.
+        var members = items.filter(function(c) { return c.lane === "panel" && trayGroup.indexOf(c.id) >= 0 })
+        if (members.length >= 2) {
+            items = items.filter(function(c) { return members.indexOf(c) < 0 })
+            var litId = trayGroup.indexOf(hoverModule) >= 0 && members.some(function(c) { return c.id === hoverModule }) ? hoverModule : ""
+            var gtext = litId ? chipText(litId) : qsTr("In the tray")
+            var iconW = withIcons ? (chipH - 6) + (members.length - 1) * (chipH - 6 - 4) : 0
+            var bad = members.some(function(c) { return problem(c.id) !== "" })
+            var gw = Math.ceil(fm.advanceWidth(gtext)) + (withIcons ? iconW + 15 : 18) + (bad ? Theme.captionSize + 6 : 0)
+            var axs = members.map(function(c) { return c.ax }), ays = members.map(function(c) { return c.ay })
+            var g = { id: litId || members[0].id, group: members.map(function(c) { return c.id }), lane: "panel", dir: -1,
+                      w: gw, h: chipH, icon: withIcons, text: gtext, st: litId ? mstate(litId) : "on", iconW: iconW,
+                      span: G.vertical ? [Math.min.apply(null, ays), Math.max.apply(null, ays)] : [Math.min.apply(null, axs), Math.max.apply(null, axs)] }
+            g.ax = G.vertical ? members[0].ax : Math.round((g.span[0] + g.span[1]) / 2) + 0.5
+            g.ay = G.vertical ? Math.round((g.span[0] + g.span[1]) / 2) : members[0].ay
+            items.push(g)
         }
         var gap = 6, rowGap = 5, lift = 10
         var lane = items.filter(function(c) { return c.lane === "panel" })
@@ -369,6 +396,23 @@ FocusScope {
                 c.pts = [Qt.point(c.ax + (toRight ? 1 : -1), c.ay), Qt.point(bend, c.ay), Qt.point(ex, c.y + c.h / 2)]
             })
         }
+        // The group's bracket: across the tray parts, with the stem from its middle.
+        items.forEach(function(c) {
+            if (!c.group) return
+            var a = c.span[0], b = c.span[1]
+            if (!G.vertical) {
+                var up = G.edge !== "TOP", by = up ? c.ay - 5 : c.ay + 5, ey = up ? c.y + c.h : c.y
+                c.pts = [Qt.point(a, c.ay + (up ? -1 : 1)), Qt.point(a, by), Qt.point(c.ax, by), Qt.point(c.ax, ey),
+                         Qt.point(c.ax, by), Qt.point(b, by), Qt.point(b, c.ay + (up ? -1 : 1))]
+                c.ends = [Qt.point(a, c.ay + (up ? -1 : 1)), Qt.point(b, c.ay + (up ? -1 : 1))]
+            } else {
+                var tr = G.edge === "LEFT", bx = tr ? c.ax + 8 : c.ax - 8, cy = c.y + c.h / 2, ex = tr ? c.x : c.x + c.w
+                var my = Math.max(a, Math.min(b, cy))
+                c.pts = [Qt.point(c.ax + (tr ? 1 : -1), a), Qt.point(bx, a), Qt.point(bx, my), Qt.point(ex, cy),
+                         Qt.point(bx, my), Qt.point(bx, b), Qt.point(c.ax + (tr ? 1 : -1), b)]
+                c.ends = [Qt.point(c.ax + (tr ? 1 : -1), a), Qt.point(c.ax + (tr ? 1 : -1), b)]
+            }
+        })
         // Labels for a whole edge (a window's top, an outline): placed after the panel's, sliding
         // along the edge to the first spot where they clear everything already placed.
         var placed = items.filter(function(c) { return c.lane !== "flag" })
@@ -985,7 +1029,7 @@ FocusScope {
             Item {
                 id: chip
                 required property var modelData
-                readonly property bool lit: map.hoverModule === modelData.id
+                readonly property bool lit: modelData.group ? modelData.group.indexOf(map.hoverModule) >= 0 : map.hoverModule === modelData.id
                 opacity: map.chipsRest || lit ? 1 : 0
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: Theme.fast } }
@@ -1002,12 +1046,16 @@ FocusScope {
                         PathPolyline { path: chip.modelData.pts }
                     }
                 }
-                Rectangle {   // where the line meets the part
-                    x: chip.modelData.pts[0].x - 2.5; y: chip.modelData.pts[0].y - 2.5
-                    width: 5; height: 5; radius: 2.5
-                    color: map.chipInk
-                    border.width: Theme.hairline
-                    border.color: map.chipHalo
+                Repeater {   // where the line meets the part (both ends of a group's bracket)
+                    model: chip.modelData.ends || [chip.modelData.pts[0]]
+                    Rectangle {
+                        required property var modelData
+                        x: modelData.x - 2.5; y: modelData.y - 2.5
+                        width: 5; height: 5; radius: 2.5
+                        color: map.chipInk
+                        border.width: Theme.hairline
+                        border.color: map.chipHalo
+                    }
                 }
                 Rectangle {
                     x: chip.modelData.x; y: chip.modelData.y
@@ -1018,16 +1066,44 @@ FocusScope {
                     border.color: chip.lit ? (map.activeFocus ? Theme.focusRing : map.chipInk) : Theme.glassEdge
                     ModuleIcon {
                         id: chipIcon
-                        visible: chip.modelData.icon
+                        visible: chip.modelData.icon && !chip.modelData.group
                         x: 3
                         anchors.verticalCenter: parent.verticalCenter
                         size: parent.height - 6
                         module: Store.module(chip.modelData.id)
                         muted: chip.modelData.st === "off"
                     }
+                    Item {   // a group: its modules' icons, overlapping; the one pointed at stands out
+                        id: groupIcons
+                        visible: chip.modelData.icon && !!chip.modelData.group
+                        x: 3
+                        width: chip.modelData.iconW || 0
+                        height: parent.height - 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        Repeater {
+                            model: chip.modelData.group || []
+                            Rectangle {
+                                required property string modelData
+                                required property int index
+                                readonly property bool on: map.hoverModule === modelData
+                                x: index * (groupIcons.height - 4) - 1.5
+                                y: -1.5
+                                z: on ? 10 : -index
+                                width: groupIcons.height + 3; height: width; radius: width * 0.3
+                                color: map.chipBg
+                                opacity: map.hoverModule === "" || on || chip.modelData.group.indexOf(map.hoverModule) < 0 ? 1 : 0.4
+                                ModuleIcon {
+                                    anchors.centerIn: parent
+                                    size: groupIcons.height
+                                    module: Store.module(parent.modelData)
+                                    muted: map.mstate(parent.modelData) === "off"
+                                }
+                            }
+                        }
+                    }
                     Text {
                         id: chipWords
-                        x: chip.modelData.icon ? chipIcon.x + chipIcon.width + 5 : 9
+                        x: !chip.modelData.icon ? 9 : chip.modelData.group ? groupIcons.x + groupIcons.width + 6 : chipIcon.x + chipIcon.width + 5
                         anchors.verticalCenter: parent.verticalCenter
                         text: chip.modelData.text
                         color: chip.modelData.st === "off" ? Theme.fgDim : map.chipInk
@@ -1036,7 +1112,11 @@ FocusScope {
                         font.weight: Theme.semibold
                     }
                     Icon {   // a problem, as a symbol as well as a colour
-                        readonly property string p: map.problem(chip.modelData.id)
+                        readonly property string p: {
+                            if (!chip.modelData.group || map.hoverModule !== "" && chip.modelData.group.indexOf(map.hoverModule) >= 0) return map.problem(chip.modelData.id)
+                            for (var i = 0; i < chip.modelData.group.length; i++) if (map.problem(chip.modelData.group[i]) !== "") return map.problem(chip.modelData.group[i])
+                            return ""
+                        }
                         visible: p !== ""
                         x: chipWords.x + chipWords.implicitWidth + 4
                         anchors.verticalCenter: parent.verticalCenter
@@ -1099,7 +1179,8 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 role: "caption"
                 dim: true
-                wrapMode: Text.NoWrap
+                wrapMode: map.barTwoLines ? Text.Wrap : Text.NoWrap
+                maximumLineCount: map.barTwoLines ? 4 : 1
                 elide: Text.ElideRight
                 text: map.legendOnLeft ? qsTr("Point at a part, or at a module on the left, to see what it does. Click to change it.")
                                        : qsTr("Point at a part, or at a module below, to see what it does. Click to change it.")
@@ -1111,7 +1192,7 @@ FocusScope {
             ModuleIcon {
                 id: barIcon
                 x: Theme.s4
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenter: map.barTwoLines ? barName.verticalCenter : parent.verticalCenter
                 size: 24
                 module: bar.mod
                 muted: bar.st === "off" || bar.st === "not-installed"
@@ -1120,7 +1201,8 @@ FocusScope {
                 id: barName
                 anchors.left: barIcon.right
                 anchors.leftMargin: Theme.s3
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenter: map.barTwoLines ? undefined : parent.verticalCenter
+                y: Theme.s3
                 text: bar.mod ? bar.mod.name : ""
                 strong: true
                 wrapMode: Text.NoWrap
@@ -1129,27 +1211,32 @@ FocusScope {
                 id: barState
                 anchors.left: barName.right
                 anchors.leftMargin: Theme.s2
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenter: barName.verticalCenter
                 visible: bar.st !== "" && bar.st !== "on"
                 status: bar.st || "on"
                 compact: true
             }
             Label {
-                anchors.left: barState.visible ? barState.right : barName.right
-                anchors.leftMargin: Theme.s3
-                anchors.right: barEnd.left
-                anchors.rightMargin: Theme.s3
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: map.barTwoLines ? barName.left : barState.visible ? barState.right : barName.right
+                anchors.leftMargin: map.barTwoLines ? 0 : Theme.s3
+                anchors.right: map.barTwoLines ? parent.right : barEnd.left
+                anchors.rightMargin: map.barTwoLines ? Theme.s4 : Theme.s3
+                anchors.verticalCenter: map.barTwoLines ? undefined : parent.verticalCenter
+                anchors.top: map.barTwoLines ? barName.bottom : undefined
                 text: bar.mid !== "" ? map.describe(bar.mid) : ""
                 dim: true
-                wrapMode: Text.NoWrap
+                wrapMode: map.barTwoLines ? Text.Wrap : Text.NoWrap
+                maximumLineCount: map.barTwoLines ? 2 : 1
                 elide: Text.ElideRight
             }
             Row {
                 id: barEnd
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.s4
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenter: map.barTwoLines ? barName.verticalCenter : parent.verticalCenter
+                // On one line with the name, only where it fits: the pointer and the Enter key say it too.
+                opacity: !map.barTwoLines || barIcon.x + barIcon.width + Theme.s3 + barName.width
+                         + (barState.visible ? Theme.s2 + barState.width : 0) + Theme.s3 + width + Theme.s4 <= bar.width ? 1 : 0
                 spacing: Theme.s1 + 2
                 Keycap { visible: map.activeFocus; text: qsTr("Enter"); anchors.verticalCenter: parent.verticalCenter }
                 Label {

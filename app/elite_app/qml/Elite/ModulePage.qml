@@ -10,9 +10,12 @@ Page {
     property url wallpaper: ""
     property url wallpaperBlur: ""
     signal askReset(string mid)
+    signal openTakeover()
     readonly property int rev: Store.revision
     readonly property var mod: Store.module(moduleId)
     readonly property var st: { rev; return Store.status(moduleId) }
+    readonly property bool unavailable: mod.available === false      // its settings couldn't be read
+    readonly property bool ownCopy: st.ownCopy === true              // the person put their own copy back
     readonly property bool isOn: st.state !== "off" && st.state !== "not-installed"
     readonly property int changedCount: { rev; return Store.changedKeys(moduleId).length }
     readonly property bool tookOver: { rev; for (var i = 0; i < Store.takeover.length; i++) if (Store.takeover[i][0] === moduleId) return true; return false }
@@ -23,6 +26,7 @@ Page {
     }
     largeTitle: false
     titleItem: header
+    focusHeading: modTitle
     title: mod.name
     toolbarModule: mod
 
@@ -44,11 +48,12 @@ Page {
             anchors.right: onSwitch.left
             anchors.rightMargin: Theme.s5
             spacing: Theme.s1
-            Label {
+            Heading {
+                id: modTitle
+                objectName: "pageHeading"
                 text: mp.mod.name
                 role: "title"
                 width: parent.width
-                Accessible.role: Accessible.Heading
             }
             Label {
                 text: Theme.tidy(mp.mod.summary)
@@ -71,9 +76,13 @@ Page {
             anchors.right: parent.right
             y: Math.round((Theme.lineHeight(Theme.titleSize) - height) / 2) + 2
             checked: mp.isOn
-            enabled: mp.st.state !== "not-installed" && mp.st.state !== "unknown"
+            // GNOME doesn't run an outdated module either way, so its switch would only bounce back.
+            enabled: mp.st.state !== "not-installed" && mp.st.state !== "unknown" && mp.st.state !== "outdated"
             accessibleName: qsTr("%1, turn on or off").arg(mp.mod.name)
-            onToggled: Store.setEnabled(mp.moduleId, checked)
+            onToggled: {
+                // A switch that couldn't turn it on or off shows how it really is again.
+                if (Store.setEnabled(mp.moduleId, checked)) checked = Qt.binding(function() { return mp.isOn })
+            }
         }
     }
 
@@ -88,16 +97,18 @@ Page {
             trailingIcon: true
             visible: mp.mod.hasPrefs
             enabled: mp.isOn || mp.mod.settingsUi === "app"
+            onClicked: Store.openSettings(mp.mod.id)
         }
         Button {
             text: qsTr("Back to Elite defaults")
             iconName: "rotate-ccw"
-            enabled: mp.changedCount > 0
+            enabled: mp.changedCount > 0 && !mp.unavailable
             Accessible.description: Store.plural(qsTr("%n setting(s) changed", "", mp.changedCount), mp.changedCount)
             onClicked: mp.askReset(mp.moduleId)
         }
         IconButton {
             iconName: "ellipsis"
+            visible: !!mp.mod.homepage || mp.tookOver      // a menu with nothing in it isn't shown
             bordered: true
             text: qsTr("More for %1").arg(mp.mod.name)
             tip: qsTr("More")
@@ -120,8 +131,23 @@ Page {
                     border.color: Theme.glassEdge
                 }
                 contentItem: Column {
-                    ActionRow { width: parent.width; title: qsTr("Project page"); trailingIcon: "external-link"; last: !mp.tookOver }
-                    ActionRow { visible: mp.tookOver; width: parent.width; title: qsTr("Put your own copy back"); trailingIcon: ""; last: true }
+                    ActionRow {
+                        visible: !!mp.mod.homepage
+                        width: parent.width
+                        title: qsTr("Project page")
+                        trailingIcon: "external-link"
+                        last: !mp.tookOver
+                        Accessible.name: qsTr("%1’s project page, opens in your browser").arg(mp.mod.name)
+                        onClicked: { moreMenu.close(); Store.openLink(mp.mod.homepage) }
+                    }
+                    ActionRow {
+                        visible: mp.tookOver
+                        width: parent.width
+                        title: qsTr("Put your own copy back…")
+                        trailingIcon: ""
+                        last: true
+                        onClicked: { moreMenu.close(); mp.openTakeover() }
+                    }
                 }
             }
         }
@@ -129,14 +155,64 @@ Page {
 
     // ---- what needs you -----------------------------------------------------------------------
     AttentionCard {
+        objectName: "unavailableCard"
+        visible: mp.unavailable
+        tone: "warning"
+        title: qsTr("%1’s settings aren’t available").arg(mp.mod.name)
+        body: mp.mod.problem || qsTr("Elite couldn’t read its settings right now.")
+    }
+    AttentionCard {
+        objectName: "ownCopyCard"
+        visible: mp.ownCopy
+        tone: "info"
+        iconName: "package"
+        title: qsTr("You’re using your own copy of %1").arg(mp.mod.name)
+        body: qsTr("Elite doesn’t update it while you do. Elite’s own copy is off.")
+        Button {
+            text: qsTr("Use Elite’s copy")
+            Accessible.name: qsTr("Use Elite’s copy of %1").arg(mp.mod.name)
+            onClicked: {
+                var byKeys = visualFocus
+                if (Store.useEliteCopy(mp.moduleId)) return     // Store said why
+                Qt.callLater(function() { mp.focusTitle(byKeys) })
+            }
+        }
+    }
+    AttentionCard {
+        id: errorCard
         visible: mp.st.state === "error"
         module: null
         tone: "danger"
         title: qsTr("%1 stopped working").arg(mp.mod.name)
-        body: qsTr("It ran into an error. Try again turns it off and back on. If it keeps happening, the error helps a bug report.")
+        body: qsTr("It ran into an error. Try again turns it off and back on. If it keeps happening, copy the error into a bug report.")
         detail: mp.st.detail || ""
-        Button { text: qsTr("Try again"); iconName: "refresh-cw"; onClicked: Store.setEnabled(mp.moduleId, true) }
-        Button { kind: "plain"; text: qsTr("Copy error"); iconName: "copy" }
+        Button {
+            objectName: "tryAgain"
+            text: qsTr("Try again")
+            Accessible.name: qsTr("Try %1 again").arg(mp.mod.name)
+            iconName: "refresh-cw"
+            onClicked: {
+                var byKeys = visualFocus, name = mp.mod.name
+                if (Store.setEnabled(mp.moduleId, true)) return     // Store said why
+                Qt.callLater(function() { mp.focusTitle(byKeys); mp.Accessible.announce(qsTr("%1 is working again").arg(name)) })
+            }
+        }
+        Button {
+            kind: "plain"
+            text: errorCard.detailShown ? qsTr("Hide details") : qsTr("Details")
+            Accessible.name: errorCard.detailShown ? qsTr("Hide the error from %1").arg(mp.mod.name)
+                                                   : qsTr("Show the error from %1").arg(mp.mod.name)
+            iconName: errorCard.detailShown ? "chevron-up" : "chevron-down"
+            trailingIcon: true
+            onClicked: errorCard.detailShown = !errorCard.detailShown
+        }
+        Button {
+            kind: "plain"
+            text: qsTr("Copy error")
+            Accessible.name: qsTr("Copy the error from %1").arg(mp.mod.name)
+            iconName: "copy"
+            onClicked: { Store.copyText(mp.st.detail || ""); Store.note(qsTr("Copied the error from %1").arg(mp.mod.name), null) }
+        }
     }
     AttentionCard {
         visible: mp.st.state === "needs-relogin"
@@ -144,7 +220,7 @@ Page {
         iconName: "log-out"
         title: qsTr("Log out to finish loading %1").arg(mp.mod.name)
         body: qsTr("GNOME finishes loading it the next time you log in. Until then, some of it may not show.")
-        Button { text: qsTr("Log out…"); iconName: "log-out" }
+        Button { text: qsTr("Log out…"); iconName: "log-out"; onClicked: Store.logOut() }
     }
     AttentionCard {
         visible: mp.st.state === "outdated"

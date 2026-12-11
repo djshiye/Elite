@@ -27,11 +27,29 @@ Flickable {
         return contentY > p.y - 6
     }
     signal navigate(string target)
+    // Put focus on the page's title (or its first control when it has none). byKeys: the move
+    // came from the keyboard, so the focus ring shows.
+    property Item focusHeading: heading     // pages with their own header name their title here
+    function focusTitle(byKeys) {
+        var h = focusHeading
+        if (h && h.visible) {
+            h.ring = byKeys
+            h.forceActiveFocus(byKeys ? Qt.TabFocusReason : Qt.OtherFocusReason)
+            return h
+        }
+        var n = page.nextItemInFocusChain(true)
+        if (n) n.forceActiveFocus(byKeys ? Qt.TabFocusReason : Qt.OtherFocusReason)
+        return n
+    }
+    property alias headingItem: heading
 
     contentWidth: width
     contentHeight: column.y + column.height + Theme.s10 + bottomInset
     boundsBehavior: Flickable.StopAtBounds
     flickableDirection: Flickable.VerticalFlick
+    // A desktop page scrolls with the wheel, the touchpad, the scroll bar and touch, never by
+    // dragging with the mouse (GTK doesn't either): a mouse drag is for text and for reordering.
+    acceptedButtons: Qt.NoButton
     pixelAligned: true
     clip: true
     Accessible.role: Accessible.Pane
@@ -48,11 +66,12 @@ Flickable {
             visible: page.largeTitle
             width: parent.width
             spacing: Theme.s1
-            Label {
+            Heading {
+                id: heading
+                objectName: "pageHeading"
                 text: page.title
                 role: "large"
                 width: parent.width
-                Accessible.role: Accessible.Heading
             }
             Item {
                 width: parent.width
