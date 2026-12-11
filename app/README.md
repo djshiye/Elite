@@ -60,7 +60,7 @@ ELITE_DEMO=1 GSETTINGS_SCHEMA_DIR=<schemas> ELITE_SCHEMA_DIR=<schemas> ./elite-a
 `<schemas>` is a folder with `gschemas.compiled` for GNOME's desktop schemas
 (`tests/fixtures/gnome-schemas`) and the extensions' schemas (`vendor/`); `ELITE_DEMO_SCHEME=light`
 and `ELITE_DEMO_ACCENT=<name>` set the look. `ELITE_DEBUG=1` logs what the window and look
-readers found. `ELITE_UI=gtk` still starts the previous GTK app until the Qt app replaces it.
+readers found.
 
 ## Install layout (for packaging)
 
@@ -77,8 +77,8 @@ readers found. `ELITE_UI=gtk` still starts the previous GTK app until the Qt app
 
 Runtime dependencies: `python3-gobject` (Fedora) / `python3-gi` (Ubuntu) / `python-gobject`
 (Arch), PySide6 6.10 or newer with Qt Quick, Qt Quick Shapes and Effects, Qt's Wayland
-client plugins and SVG image plugin, and the Adwaita Sans font. The previous GTK app also
-needs `gtk4` and `libadwaita`.
+client plugins and SVG image plugin, and the Adwaita Sans font. (The packages also need `gtk4` and
+`libadwaita`, for the modules' own settings windows.)
 
 ## Tests and screenshots
 

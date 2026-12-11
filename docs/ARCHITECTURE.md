@@ -78,7 +78,7 @@ tools/
     install.py              installs the core, registry and app into a DESTDIR (used by every package)
     registry.py             validates every manifest and writes registry.json
     vendor.py               verify / check-updates / update / build for vendored upstreams
-app/                        the control app (GTK 4 + libadwaita)
+app/                        the control app (Qt Quick on PySide6)
 packaging/                  rpm spec, Debian packaging, PKGBUILD, repository scripts
 tests/                      tests for the core (tests/core) and others
 ```

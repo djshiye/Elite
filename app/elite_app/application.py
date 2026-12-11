@@ -11,7 +11,6 @@ Start-up, in order:
    ask the core for anything slow: the update check, GNOME Shell's version, reminders.
 
 ELITE_DEMO=1 runs the real screens on stand-in data that never touches the desktop.
-ELITE_UI=gtk starts today's GTK app instead, until the Qt app reaches parity.
 """
 
 from __future__ import annotations
@@ -95,9 +94,6 @@ def _gio_application(app_id: str, service: bool = False):
 
 def main(argv=None) -> int:
     argv = list(sys.argv if argv is None else argv)
-    if os.environ.get("ELITE_UI") == "gtk":
-        from .ui.gtk_application import main as gtk_main
-        return gtk_main(argv)
     logging.basicConfig(level=logging.INFO if os.environ.get("ELITE_DEBUG") == "1" else logging.WARNING,
                         format="elite: %(message)s")
     harden_environment()

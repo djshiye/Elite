@@ -50,7 +50,7 @@ def schemas(tmp_path_factory):
 
 def _env(schemas, tmp_path, **extra):
     env = {k: v for k, v in os.environ.items()
-           if k not in ("DISPLAY", "WAYLAND_DISPLAY", "ELITE_UI", "ELITE_DEBUG", "QML_IMPORT_PATH")}
+           if k not in ("DISPLAY", "WAYLAND_DISPLAY", "ELITE_DEBUG", "QML_IMPORT_PATH")}
     runtime = tmp_path / "run"          # containers have none, and Qt warns without one
     runtime.mkdir(mode=0o700, exist_ok=True)
     env.update(ELITE_DEMO="1", ELITE_TEST_HOOKS="1", QT_QPA_PLATFORM="offscreen", GSETTINGS_SCHEMA_DIR=str(schemas),

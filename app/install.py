@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 _SKIP_DIRS = {"__pycache__"}
-_SUFFIXES = {".py", ".css", ".json", ".svg", ".qml", ".js", ".txt"}
+_SUFFIXES = {".py", ".json", ".svg", ".qml", ".js", ".txt"}
 _NAMES = {"qmldir"}                       # QML module files without a suffix
 
 

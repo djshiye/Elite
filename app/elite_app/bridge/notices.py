@@ -10,13 +10,6 @@
 from __future__ import annotations
 
 # ---- takeover --------------------------------------------------------------------------------
-TAKEOVER_TITLE = "Extensions You Already Had"
-TAKEOVER_INTRO = ("Elite now runs its own copy of each of these, so there is only one and it updates with Elite. "
-                  "Your settings, and which ones are on, stayed as they were. Your old copies are saved in case "
-                  "you want one back.")
-PUT_BACK_DONE = "Your own copy is back from your next login. Elite leaves it alone."
-
-
 def summary(entries: list[dict]) -> str:
     n = len(entries)
     return (f"Elite took over {n} extension{'s' if n != 1 else ''} you already had. "
@@ -49,7 +42,6 @@ LOGIN_GLASS_WHY = "If you had it on, switching to Elite turned it off."
 LOGIN_GLASS_HOW = "Turn it back on with the look you last applied in Fedora Glass."
 LOGIN_GLASS_TIP = ("Asks for your password, then turns on the glass login screen. You’ll see it the next time "
                    "you restart.")
-LOGIN_GLASS_DONE_TITLE = "Turned back on"
 LOGIN_GLASS_WAITING = "Fedora Glass is asking for your password…"
 LOGIN_GLASS_FALLBACK = ("Fedora Glass couldn’t do it from here, so it is open now. On its Lock page, click "
                         "Turn on glass login screen.")
