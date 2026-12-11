@@ -503,10 +503,33 @@ QtObject {
         }
         return out
     }
+    // The words of a search, each with its other spelling: GNOME's settings are written in American
+    // English, so "colour" finds "color" and "grey" finds "gray" (review round 10), and the other way.
+    readonly property var spellings: [["colour", "color"], ["grey", "gray"], ["centre", "center"],
+                                      ["behaviour", "behavior"], ["favourite", "favorite"]]
+    function queryWords(q) {
+        return String(q).toLowerCase().split(/\s+/).filter(function(w) { return w.length > 0 }).map(function(w) {
+            var forms = [w]
+            for (var i = 0; i < spellings.length; i++) {
+                if (w.indexOf(spellings[i][0]) >= 0) forms.push(w.replace(spellings[i][0], spellings[i][1]))
+                else if (w.indexOf(spellings[i][1]) >= 0) forms.push(w.replace(spellings[i][1], spellings[i][0]))
+            }
+            return forms
+        })
+    }
+    // Whether text (in lower case) has every word of queryWords(), in either spelling.
+    function hasWords(hay, words) {
+        for (var w = 0; w < words.length; w++) {
+            var forms = words[w], found = false
+            for (var f = 0; f < forms.length && !found; f++) found = hay.indexOf(forms[f]) >= 0
+            if (!found) return false
+        }
+        return true
+    }
     // Settings whose name, description, key (as gsettings names it), module or section contain every
     // word of the query.
     function search(q) {
-        var words = q.toLowerCase().split(/\s+/).filter(function(w) { return w.length > 0 })
+        var words = queryWords(q)
         var out = []
         if (!words.length) return out
         for (var i = 0; i < modules.length; i++) {
@@ -516,9 +539,7 @@ QtObject {
                 for (var r = 0; r < sec.rows.length; r++) {
                     var row = sec.rows[r]
                     var hay = (row.title + " " + (row.subtitle || "") + " " + (row.key || "") + " " + m.name + " " + sec.title).toLowerCase()
-                    var ok = true
-                    for (var w = 0; w < words.length; w++) if (hay.indexOf(words[w]) < 0) { ok = false; break }
-                    if (ok) hits.push({ section: sec.title, spec: row })
+                    if (hasWords(hay, words)) hits.push({ section: sec.title, spec: row })
                 }
             }
             if (hits.length) out.push({ module: m, hits: hits })

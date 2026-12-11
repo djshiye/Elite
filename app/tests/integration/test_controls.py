@@ -105,7 +105,7 @@ def test_a_colour_with_an_opacity_shows_it_and_keeps_it(schemas, tmp_path):  # n
     assert s["afterOpacity"] == "rgba(238,238,236,0.110)"          # one step of the Opacity slider
     assert s["afterSwatch"] == "rgba(143,168,200,0.110)"           # a swatch changes the colour, not the opacity
     assert s["closedAfterSwatch"] is True and s["shownAfterSwatch"] == "#8FA8C8 · 11%"
-    assert s["codeShown"] == "#8fa8c8"
+    assert s["codeShown"] == "#8FA8C8"                    # in capitals, as the row shows it (review round 10)
     assert s["afterPlainCode"] == "rgba(53,132,228,0.110)"         # a plain code keeps the opacity too
     assert s["afterCode"] == "rgb(10,20,30)" and s["checkerWhenOpaque"] is False
 

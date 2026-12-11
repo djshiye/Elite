@@ -84,7 +84,7 @@ T.Button {
             radius: swatch.radius
             color: swatch.colour ? Css.qt(swatch.colour) : "transparent"
             border.width: Theme.hairline
-            border.color: Theme.edge
+            border.color: Theme.controlEdge        // 3:1 on the card and the popup, so a colour like them still shows
         }
     }
 
@@ -125,7 +125,8 @@ T.Button {
         rightMargin: Theme.popupInsets.width
         bottomMargin: Theme.popupInsets.height
         onAboutToShow: {
-            code.text = control.c ? Css.hex(control.c) : String(control.value)     // the opacity has its own slider
+            // the code as the row shows it, in capitals; the opacity has its own slider
+            code.text = control.c ? Css.hex(control.c).toUpperCase() : String(control.value)
             y = Theme.dropY(control, implicitHeight, 6, control.Window.height)
         }
         focus: true
@@ -150,7 +151,8 @@ T.Button {
                             radius: Theme.radiusControl
                             color: sw.modelData
                             border.width: sw.current ? 2 : Theme.hairline
-                            border.color: sw.current ? Theme.accentControl : Theme.edge
+                            // 3:1 on the popup: the swatch of the popup's own color still shows as one
+                            border.color: sw.current ? Theme.accentControl : Theme.controlEdge
                         }
                         contentItem: Item {}
                         FocusRing { target: sw }
@@ -187,7 +189,7 @@ T.Button {
                     accessibleName: qsTr("Color code")
                     hint: "#3584e4"
                     bad: text.trim() !== "" && control.parse(text) === ""
-                    Accessible.description: bad ? badLine.text : qsTr("Enter applies it")
+                    description: bad ? badLine.text : qsTr("Enter applies it")
                     onAccepted: if (control.parse(text) !== "") { control.commit(control.parse(text)); pop.close() }
                 }
                 Swatch {

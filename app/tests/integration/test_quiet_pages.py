@@ -32,6 +32,11 @@ def test_pages_made_out_of_sight_stay_quiet_until_shown(tmp_path):
     assert s["shown_page_rows"] == 3 and s["shown_page_row_changes"] == 3
     assert s["shown_page_change"] == 5          # the page's name, its label and its three rows
     assert s["shown_page_hidden"] > 0
+    # A popup while closed is out of the window: nothing about its parts gets through (a screen reader that
+    # heard of one then found it in no window, and searched the whole window on every key once it opened).
+    # Open, its parts are heard: the code line and the two swatches.
+    assert s["closed_popup"] == 0 and s["closed_again"] == 0
+    assert s["open_popup"] == 3
     # The quiet was the hook's doing: without it, the same page tells the screen reader everything.
     assert not r["installed_after_close"]
     assert s["made_hidden_without_hook"] > 0

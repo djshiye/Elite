@@ -43,8 +43,9 @@ T.TextField {
         : parsed.ok && parsed.value !== null ? Store.withUnit(Store.numText(parsed.value), unit) : text
     // What a screen reader adds to the name (which says the unit): an error; otherwise the empty
     // text when the field is empty, and Elite's default when the value is not at it
-    // (Store.controlDescription, as sliders and steppers).
-    Accessible.description: bad ? error : Store.controlDescription(valueWords, text.trim(), defaultWords)
+    // (Store.controlDescription, as sliders and steppers). It rides on placeholderText, never
+    // Accessible.description, which Qt 6.10 drops (see Field.description).
+    placeholderText: bad ? error : Store.controlDescription(valueWords, text.trim(), defaultWords)
     // The value as text. It is put in the field when the value changes from outside (Use default,
     // a reorder), never in answer to the field's own typing: writing the text back while a key is
     // being handled made every second Backspace do nothing.

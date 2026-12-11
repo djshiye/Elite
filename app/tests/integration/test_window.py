@@ -54,6 +54,14 @@ def test_ctrl_q_quits_the_app_with_exit_code_0_within_5_seconds(schemas, tmp_pat
     assert _noise(log.read_text()) == []
 
 
+def test_ctrl_q_quits_while_a_menu_is_open(schemas, tmp_path):  # noqa: F811
+    # Qt blocks a window's shortcuts while a popup that Escape closes is open (a menu, a palette, a sheet);
+    # Ctrl+Q quits all the same, as in every GNOME app.
+    rc, took, log = _quit_with(schemas, tmp_path, "quit-q-menu")
+    assert rc == 0 and took < 5
+    assert _noise(log.read_text()) == []
+
+
 def test_ctrl_w_closes_the_window_and_the_app_ends_with_exit_code_0(schemas, tmp_path):  # noqa: F811
     rc, took, log = _quit_with(schemas, tmp_path, "quit-w")
     assert rc == 0 and took < 5

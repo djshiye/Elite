@@ -7,7 +7,14 @@ T.TextField {
     property string accessibleName: ""
     property bool bad: false
     property bool mono: false
-    property string hint: ""                 // the empty field's hint (see Placeholder: not placeholderText)
+    property string hint: ""                 // the empty field's hint, drawn (see Placeholder)
+    // What a screen reader says after the name and the text. Qt 6.10 replaces a text field's
+    // Accessible.description with its placeholderText when the field is made, and each time
+    // accessibility turns on, so with a screen reader running a description set in QML is lost
+    // (6.11 and later keep it). Every text field's description therefore rides on placeholderText,
+    // which QtQuick.Templates fields never draw: Qt then says it on every version.
+    property string description: ""
+    placeholderText: description
     implicitWidth: 220
     implicitHeight: Theme.controlHeight
     leftPadding: Theme.s3
@@ -22,7 +29,7 @@ T.TextField {
     placeholderTextColor: Theme.fgDim
     Accessible.role: Accessible.EditableText
     Accessible.name: accessibleName
-    Placeholder { hint: control.hint !== "" ? control.hint : control.placeholderText }
+    Placeholder { hint: control.hint }
     background: Rectangle {
         radius: Theme.radiusControl
         color: Theme.well

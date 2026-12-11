@@ -559,7 +559,7 @@ Column {
             font.pixelSize: Theme.bodySize
             verticalAlignment: TextInput.AlignVCenter
             Accessible.name: root.addLabel
-            Accessible.description: root.placeOn(field)
+            placeholderText: root.placeOn(field)     // its description (see Field.description)
             onAccepted: addButton.clicked()
             background: Rectangle {
                 radius: Theme.radiusControl

@@ -204,7 +204,9 @@ Item {
         onActivated: app.openSheet("shortcuts", app.Window.activeFocusItem, true)
     }
     Shortcut { sequence: "Ctrl+W"; onActivated: app.closeRequested() }   // close the window
-    Shortcut { sequence: "Ctrl+Q"; onActivated: app.closeRequested() }   // quit: Elite has one window
+    // quit: Elite has one window. Application-wide, so it also quits while a menu, a palette or a sheet
+    // is open (Qt blocks window shortcuts while any popup that Escape closes is open).
+    Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; onActivated: app.closeRequested() }
 
     // ---- sidebar ------------------------------------------------------------------------------
     Item {

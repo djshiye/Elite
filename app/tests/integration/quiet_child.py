@@ -19,6 +19,7 @@ from elite_app.native import a11y  # noqa: E402
 
 QML = b"""
 import QtQuick
+import QtQuick.Templates as T
 Window {
     width: 320; height: 200; visible: true
     Item {
@@ -49,6 +50,26 @@ Window {
         }
     }
     Text { objectName: "outside"; text: "a"; Accessible.role: Accessible.StaticText; Accessible.name: "Outside " + text }
+    Item {
+        id: host
+        objectName: "popupHost"
+        y: 170; width: 100; height: 20
+        property string word: "c"
+        T.Popup {
+            objectName: "popup"
+            width: 100; height: 40
+            contentItem: Column {
+                Text { text: host.word; Accessible.role: Accessible.StaticText; Accessible.name: "Code " + text }
+                Repeater {
+                    model: 2
+                    Rectangle {
+                        width: 10; height: 10
+                        Accessible.role: Accessible.Button; Accessible.name: "Swatch " + host.word + index
+                    }
+                }
+            }
+        }
+    }
     ListView {
         objectName: "list"
         y: 100; width: 100; height: 60
@@ -167,6 +188,29 @@ steps["shown_page_row_changes"] = sum(1 for o in seen if o in rows)
 seen.clear()
 p1.setProperty("visible", False)
 steps["shown_page_hidden"] = about(p1)
+# 4b. A popup's parts while it is closed (Qt takes its item out of the window): quiet. Open: they go
+# through. Closed again: quiet again.
+host = win.findChild(QQuickItem, "popupHost")
+popup = next(c for c in host.children() if c.objectName() == "popup")
+
+
+def popup_parts():
+    return sum(1 for o in seen if o in tree(popup))
+
+
+seen.clear()
+host.setProperty("word", "d")
+steps["closed_popup"] = popup_parts()
+QMetaObject.invokeMethod(popup, "open", Qt.ConnectionType.DirectConnection)
+settle()
+seen.clear()
+host.setProperty("word", "e")
+steps["open_popup"] = popup_parts()
+QMetaObject.invokeMethod(popup, "close", Qt.ConnectionType.DirectConnection)
+settle()
+seen.clear()
+host.setProperty("word", "f")
+steps["closed_again"] = popup_parts()
 # 5. A page made in the background (incubated over several event loop turns).
 seen.clear()
 QMetaObject.invokeMethod(pages, "makeLater", Qt.ConnectionType.DirectConnection, Q_ARG("QVariant", "p2"))

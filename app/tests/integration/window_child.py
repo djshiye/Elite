@@ -1,5 +1,5 @@
 """Child for test_window.py: the window, the main menu, the sidebar's marks and the Overview, in the real app in
-demo mode. `window_child.py quit-q|quit-w|menu|compact|marks|changes|update-card|takeover-dismiss|takeover-review`
+demo mode. `window_child.py quit-q|quit-q-menu|quit-w|menu|compact|marks|changes|update-card|takeover-dismiss|takeover-review`
 prints one RESULT line (the quit scenarios print it before the key, since the app ends on it). Not a test itself."""
 import json
 import sys
@@ -318,6 +318,8 @@ def main() -> int:
 
     if scenario == "quit-q":
         steps += [quit_by(Qt.Key.Key_Q)]
+    elif scenario == "quit-q-menu":
+        steps += [open_menu, quit_by(Qt.Key.Key_Q)]
     elif scenario == "quit-w":
         steps += [quit_by(Qt.Key.Key_W)]
     elif scenario == "menu":

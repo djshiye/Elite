@@ -19,13 +19,11 @@ Page {
     toolbarModule: mod
     function matches(r, group, words) {
         if (!words.length) return true
-        var hay = (r.title + " " + (r.subtitle || "") + " " + (r.key || "") + " " + group).toLowerCase()
-        for (var w = 0; w < words.length; w++) if (hay.indexOf(words[w]) < 0) return false
-        return true
+        return Store.hasWords((r.title + " " + (r.subtitle || "") + " " + (r.key || "") + " " + group).toLowerCase(), words)
     }
     function refresh() {
         settle.stop()
-        var words = filter.toLowerCase().split(/\s+/).filter(function(w) { return w.length > 0 }), groups = []
+        var words = Store.queryWords(filter), groups = []
         for (var s = 0; s < mod.sections.length; s++) {
             var sec = mod.sections[s], rows = []
             for (var r = 0; r < sec.rows.length; r++)

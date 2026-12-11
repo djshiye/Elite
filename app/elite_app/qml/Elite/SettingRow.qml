@@ -307,7 +307,8 @@ Item {
             placeholderTextColor: Theme.fgDim
             Placeholder { hint: qsTr("Empty") }
             Accessible.name: row.spec.title
-            Accessible.description: text === "" ? (row.note !== "" ? qsTr("Empty") + ". " + row.note : qsTr("Empty")) : row.note
+            // its description, on placeholderText (see Field.description)
+            placeholderText: text === "" ? (row.note !== "" ? qsTr("Empty") + ". " + row.note : qsTr("Empty")) : row.note
             onEditingFinished: row.write(text, tf, "text", function() { return row.v === undefined ? "" : String(row.v) })
             background: Rectangle {
                 radius: Theme.radiusControl

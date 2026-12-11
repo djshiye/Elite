@@ -4,7 +4,10 @@ import QtQuick
 // and All settings (grouped by section). Built for speed and for screen readers (review round 8):
 // - A row is made only when it comes near the view, or next to the row with focus, so a list of
 //   207 settings makes about a screenful. The others wait as space of about their height, on the
-//   card, and are made, a few each frame, as the view comes near them.
+//   card, and are made, a few each frame, as the view comes near them. The last screenful is made
+//   too, after the rows near the view: Shift+Tab into a list from past its end then lands on a
+//   made row, which a screen reader reads at once (review round 10: 1.6 to 1.8 s later while that
+//   row and the screen around it were made).
 // - When the list changes, the rows still in it are kept as they are; only rows that leave go and
 //   only new ones are made. The view stays where it is.
 // - Tab still reaches every row, in order: a row not made yet takes focus for an instant, is made
@@ -64,6 +67,20 @@ Column {
                 if (!sl.asked && y + sl.height > from) want.push(sl)
             }
         }
+        // The last screenful (see the top), from the end back. Asked for first, so made last.
+        var tail = height - viewHeight, end = []
+        for (var g2 = groupRep.count - 1; g2 >= 0; g2--) {
+            var last = groupRep.itemAt(g2)
+            if (!last || (g2 > 0 && last.y <= 0)) break           // not laid out yet: the next scan
+            if (last.y + last.height <= tail) break
+            for (var j = last.slots.count - 1; j >= 0; j--) {
+                var ts = last.slots.itemAt(j)
+                if (!ts || (j > 0 && ts.y <= 0)) break
+                if (last.y + last.cardTop + ts.y + ts.height <= tail) break
+                if (!ts.asked) end.push(ts)
+            }
+        }
+        for (var e = 0; e < end.length; e++) end[e].make()
         for (var k = want.length - 1; k >= 0; k--) want[k].make()
     }
 

@@ -261,7 +261,7 @@ Sheet {
                         hint: qsTr("Name")
                         bad: line.error !== "" && line.problem === "name"
                         accessibleName: qsTr("Name of entry %1 of %2").arg(line.index + 1).arg(rows.count)
-                        Accessible.description: line.problem === "name" ? qsTr("Give this entry a name.") : ""
+                        description: line.problem === "name" ? qsTr("Give this entry a name.") : ""
                         onTextEdited: ed.setAt(line.index, 0, text)
                         Keys.onPressed: function(e) {
                             line.keys(e, 0)
@@ -282,7 +282,7 @@ Sheet {
                         hint: qsTr("Command")
                         bad: line.error !== "" && line.problem !== "name"
                         accessibleName: qsTr("Command for %1").arg(line.label)
-                        Accessible.description: line.error !== "" ? line.error : line.note
+                        description: line.error !== "" ? line.error : line.note
                         onTextEdited: ed.setAt(line.index, 1, text)
                         Keys.onPressed: function(e) { line.keys(e, 1) }
                     }

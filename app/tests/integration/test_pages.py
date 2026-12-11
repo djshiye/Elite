@@ -109,6 +109,9 @@ def test_search_finds_a_setting_by_its_key_a_section_title_and_a_module_name(sch
     nope = s["nothing"]
     assert nope["first"] is None and nope["subtitle"] in ("", None)
     assert "No settings match “qzxjvkw”" in nope["texts"]
+    # Either spelling finds the same settings (review round 10).
+    assert s["american"]["first"] is not None and s["american"]["count"].endswith("found")
+    assert s["british"]["count"] == s["american"]["count"] and s["british"]["first"] == s["american"]["first"]
 
 
 def test_all_settings_filters_by_key_and_by_section_and_says_when_nothing_matches(schemas, tmp_path):  # noqa: F811
@@ -120,3 +123,27 @@ def test_all_settings_filters_by_key_and_by_section_and_says_when_nothing_matche
     assert all(k.startswith("group-apps-") for k in f["section"]["keys"])
     assert f["nothing"]["keys"] == []
     assert sorted(f["nothing"]["empty"]) == ["No settings match “qzxjvkw”", "Try another word, or clear the filter."]
+    # Either spelling (review round 10: "colour" found nothing, "color" found 46).
+    assert f["american"]["keys"] and f["british"]["keys"] == f["american"]["keys"], f
+    assert f["british"]["count"] == f["american"]["count"]
+    assert f["grey"]["keys"] == f["gray"]["keys"], f
+
+
+def test_text_fields_tell_a_screen_reader_their_place_and_hints_on_every_qt(schemas, tmp_path):  # noqa: F811
+    # Qt 6.10 swaps a text field's Accessible.description for its placeholderText whenever the field is made
+    # with accessibility on and each time accessibility turns on (review round 9): a search hit's text field
+    # lost "1 of 1", the color code field "Enter applies it", a number field "Elite default". Elite's fields
+    # carry their description on placeholderText, which Qt keeps on every version.
+    d = _run(schemas, tmp_path, "described")["described"]
+    assert set(d) == {"turned on", "changed", "made while on", "on again"}, d
+    for label, got in d.items():
+        assert got["active"] is True, (label, got)
+        for name in ("field", "number"):
+            said, meant = got[name]
+            assert meant and said == meant, (label, name, got)
+        said, note, text = got["row"]
+        assert note and text and said == note, (label, got)      # the search hit's place, "1 of 1"
+    assert d["changed"]["field"][1] == "Use a color code like #3584e4"
+    assert d["changed"]["number"][1] != "Elite default: 10 ms"    # a typed error replaces it, and is said
+    # The bare Qt field, its description set the plain QML way: lost on Qt 6.10, kept on later Qt.
+    assert d["turned on"]["bare"] in ("", "Said in QML"), d

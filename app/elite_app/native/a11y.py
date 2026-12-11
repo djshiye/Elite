@@ -9,9 +9,13 @@ that has never been shown, so nothing it is told about one is of use to it.
 
 QuietPages sits in Qt's own hook for accessibility updates (QAccessible::installUpdateHandler:
 public and exported, but not in PySide) and holds back the updates about the parts of a page that
-has not been shown yet, and about a tree of parts that is still being made and so is in no window
-(Qt itself announces no new part there). Every other update goes on to Qt unchanged, and once a
-page has been shown, all of its updates do, as Qt sends them. It is in place only while
+has not been shown yet, about a tree of parts that is still being made and so is in no window
+(Qt itself announces no new part there), and about the parts of a popup while it is closed. Qt
+takes a closed popup out of the window, so a screen reader told about a part of one (a color
+palette's code field gets its name when its row is made) finds that part in no window and keeps
+that: once the popup opens, Orca then searched the whole window on every key in it, about 0.9 s
+a Tab on the bench. Every other update goes on to Qt unchanged, and once a page has been shown,
+all of its updates do, as Qt sends them. It is in place only while
 accessibility is on (a screen reader or another assistive tool), and only when every check below
 passes; otherwise Qt behaves as it always does. Nothing here raises into Qt or crashes.
 
@@ -60,6 +64,7 @@ class QuietPages:
         self._born: set[int] = set()
         self._roots: dict[int, object] = {}       # page address -> its wrapper (for the signals)
         self._item_kinds: dict[int, bool] = {}     # vtable address -> is a QQuickItem
+        self._popup_kinds: dict[int, bool] = {}    # vtable address -> is a QQuickPopup
         self._handler = HANDLER(self._on_update)
         self._handler_ptr = ctypes.cast(self._handler, ctypes.c_void_p).value
         if active is None:
@@ -215,6 +220,8 @@ class QuietPages:
             d = _at(cur + D_PTR)
             if not d or _at(d + Q_PTR) != cur:
                 return False                       # not the layout checked: let Qt have it
+            if self._kind(cur, self._popup_kinds, "QQuickPopup"):
+                return not self._open(cur)         # a popup's part: quiet while it is closed
             parent = _at(d + PARENT)
             if parent == self._pages:
                 return cur not in self._born       # a page: quiet until it has been shown
@@ -238,12 +245,25 @@ class QuietPages:
         return False
 
     def _is_item(self, a: int) -> bool:
+        return self._kind(a, self._item_kinds, "QQuickItem")
+
+    @staticmethod
+    def _kind(a: int, kinds: dict[int, bool], name: str) -> bool:
+        """Whether the object at a is a name (one of Qt's own classes), known by its class's vtable."""
         vt = _at(a)
-        kind = self._item_kinds.get(vt)
+        kind = kinds.get(vt)
         if kind is None:
             import shiboken6
             from PySide6.QtCore import QObject
 
-            kind = bool(shiboken6.wrapInstance(a, QObject).inherits("QQuickItem"))
-            self._item_kinds[vt] = kind
+            kind = bool(shiboken6.wrapInstance(a, QObject).inherits(name))
+            kinds[vt] = kind
         return kind
+
+    @staticmethod
+    def _open(a: int) -> bool:
+        """Whether the popup at a is open: Qt takes a closed one's item out of the window."""
+        import shiboken6
+        from PySide6.QtCore import QObject
+
+        return bool(shiboken6.wrapInstance(a, QObject).property("visible"))

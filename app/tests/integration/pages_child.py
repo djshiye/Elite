@@ -8,15 +8,19 @@ updates-install: Update now, and the page while installing.
 takeover-empty / takeover-done: the takeover sheet with nothing, and with entries, closed with Done.
 own-copy:        a module on the person's own copy, and Use Elite's copy.
 unavailable:     a module whose settings can't be read.
-search:          Ctrl+F, then a settings key, a section title, a module name and nonsense."""
+search:          Ctrl+F, then a settings key, a section title, a module name and nonsense.
+all-filter:      All settings' own filter on Dash to Panel's page: a key, a section title and nonsense.
+described:       text fields' descriptions as a screen reader gets them: after accessibility turns on, after a
+                 change, for fields made while it is on, and after it turns off and on again."""
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from PySide6.QtCore import QEvent, QPointF, Qt, QtMsgType, QTimer, qInstallMessageHandler  # noqa: E402
-from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
+from PySide6.QtCore import QEvent, QPointF, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
+from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
+from PySide6.QtQml import QQmlComponent  # noqa: E402
 
 messages: list[str] = []
 
@@ -28,11 +32,27 @@ def _handler(kind, _context, text):
 
 qInstallMessageHandler(_handler)
 
-from elite_app.application import start  # noqa: E402
+from elite_app.application import QML_DIR, start  # noqa: E402
 from elite_app.demo import prepare  # noqa: E402
 from elite_app.security import harden_environment  # noqa: E402
 
 SETTLE = 300
+# Text fields as Elite's pages and sheets make them, and one bare Qt field with its description set the
+# plain QML way, which Qt 6.10 loses (it shows the test meets the rule; later Qt keeps it).
+FIELDS_PROBE = b"""
+import QtQuick
+import QtQuick.Templates as T
+import Elite
+Column {
+    width: 600
+    y: 400
+    Field { objectName: "probeField"; accessibleName: "Color code"; description: "Enter applies it" }
+    NumberField { objectName: "probeNumber"; accessibleName: "Delay, ms"; vtype: "i"; unit: "ms"; value: 5
+                  defaultWords: "10 ms" }
+    T.TextField { objectName: "probeBare"; width: 200; height: 30; Accessible.name: "Bare"
+                  Accessible.description: "Said in QML" }
+}
+"""
 
 
 def walk(root, shown_only=True):
@@ -295,6 +315,67 @@ def main() -> int:
         card.setProperty("page", "all:dash-to-panel")
         QTimer.singleShot(SETTLE * 3, then)
 
+    # ---- described: what a screen reader gets from each kind of text field (review round 9) -------------
+    probe = {}
+
+    def said(it):
+        iface = QAccessible.queryAccessibleInterface(it)
+        return iface.text(QAccessible.Text.Description) if iface is not None else None
+
+    def make_probe():
+        comp = QQmlComponent(running.engine)
+        comp.setData(FIELDS_PROBE, QUrl.fromLocalFile(str(QML_DIR / "FieldsProbe.qml")))
+        obj = comp.create()
+        if obj is None:
+            raise RuntimeError("; ".join(e.toString() for e in comp.errors()))
+        obj.setParent(win.contentItem())        # owned by the window while it is looked at
+        obj.setParentItem(win.contentItem())
+        probe.update(comp=comp, obj=obj, **{n: named(obj, n)[0] for n in ("probeField", "probeNumber", "probeBare")})
+
+    def drop_probe():
+        probe["obj"].setParentItem(None)
+        probe["obj"].deleteLater()
+
+    def read_fields(label):
+        def step(then):
+            row = next(r for r in of_type(card.property("currentPage"), "SettingRow")
+                       if r.property("spec") and r.property("spec")["key"] == "menu-button-text")
+            field = next(it for it in walk(row) if it.inherits("QQuickTextField"))
+            num = probe["probeNumber"]
+            out.setdefault("described", {})[label] = {
+                "active": QAccessible.isActive(),
+                "field": [said(probe["probeField"]), probe["probeField"].property("description")],
+                "number": [said(num), num.property("error") if num.property("bad") else "Elite default: 10 ms"],
+                "row": [said(field), row.property("note"), field.property("text")],
+                "bare": said(probe["probeBare"])}
+            then()
+        return step
+
+    def turn_on(then):
+        make_probe()                            # made with accessibility off, as at start
+        QAccessible.setActive(True)             # a screen reader arrives
+        QTimer.singleShot(SETTLE, then)
+
+    def change(then):
+        probe["probeField"].setProperty("description", "Use a color code like #3584e4")
+        probe["probeNumber"].setProperty("text", "abc")
+        QTimer.singleShot(SETTLE, then)
+
+    def remake(then):
+        drop_probe()
+        make_probe()                            # made while accessibility is on
+        QTimer.singleShot(SETTLE, then)
+
+    def off_and_on(then):
+        QAccessible.setActive(False)
+        QAccessible.setActive(True)
+        QTimer.singleShot(SETTLE, then)
+
+    def turn_off(then):
+        drop_probe()
+        QAccessible.setActive(False)
+        QTimer.singleShot(SETTLE, then)
+
     if scenario == "updates-unknown":
         steps += [updates_file]
     elif scenario == "updates-none":
@@ -316,13 +397,19 @@ def main() -> int:
             out["sectionTitle"] = section
             chain = [search_for("key", "show-indicator"), search_for("section", section),
                      search_for("module", f["wheelguardName"]),
-                     search_for("nothing", "qzxjvkw")]
+                     search_for("nothing", "qzxjvkw"), search_for("american", "color"),
+                     search_for("british", "colour")]
             steps.extend(chain)
             then()
         steps.append(make)
     elif scenario == "all-filter":
         steps += [filter_page, filter_for("key", "trans-bg-color"), filter_for("section", "grouping"),
-                  filter_for("nothing", "qzxjvkw")]
+                  filter_for("nothing", "qzxjvkw"), filter_for("american", "color"), filter_for("british", "colour"),
+                  filter_for("grey", "grey"), filter_for("gray", "gray")]
+    elif scenario == "described":
+        steps += [search_for("text", "button label"), turn_on, read_fields("turned on"), change,
+                  read_fields("changed"), remake, read_fields("made while on"), off_and_on,
+                  read_fields("on again"), turn_off]
     QTimer.singleShot(1500, run)          # the pages made ahead of time are on their way by then
     app.exec()
     running.look.close()

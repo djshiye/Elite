@@ -1,12 +1,12 @@
 import QtQuick
 
 // The hint in an empty text field. QtQuick.Templates leaves drawing it to the style, so
-// Elite's fields draw it themselves, in the secondary text colour (4.5:1). Fields pass the hint
-// here (hint) rather than as placeholderText: Qt makes a placeholderText the field's accessible
-// description, so a screen reader would read "Not set" or "Empty" for a field that holds a value.
+// Elite's fields draw it themselves, in the secondary text colour (4.5:1). The hint never goes in
+// placeholderText: Qt makes placeholderText a text field's accessible description, and Elite's
+// fields use it for just that (see Field.description).
 Text {
     property Item field: parent
-    property string hint: field.placeholderText
+    property string hint: ""
     x: field.leftPadding
     y: field.topPadding
     width: field.width - field.leftPadding - field.rightPadding
