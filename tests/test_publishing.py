@@ -543,5 +543,41 @@ class PublishingFiles(unittest.TestCase):
         self.assertIn(allow, wf)
 
 
+class TagCommit(unittest.TestCase):
+    """elite-sign finds the commit of a release tag in this SHA-256 repository (v0.1.0 was refused)."""
+
+    def run_tag_commit(self, answers: dict[str, str]) -> subprocess.CompletedProcess:
+        src = SIGN.read_text()
+        start = src.index("tag_commit() {")
+        func = src[start:src.index("\n}\n", start) + 3]
+        with tempfile.TemporaryDirectory() as tmp:
+            gh = Path(tmp, "gh")
+            cases = "".join(f'    *"{k}"*) echo "{v}" ;;\n' for k, v in answers.items())
+            gh.write_text('#!/bin/bash\ncase "$*" in\n' + cases + '    *) exit 1 ;;\nesac\n')
+            gh.chmod(0o755)
+            env = {"PATH": f"{tmp}:/usr/bin:/bin", "REPO": "djshiye/Elite"}
+            return subprocess.run(["bash", "-c", func + '\ntag_commit "$1"', "x", "v0.1.0"],
+                                  env=env, capture_output=True, text=True, timeout=30, check=False)
+
+    def test_sha256_commit(self):
+        sha = "f240b651d07a82e833baa164c7c4b886e82def9f5c8a047be1f00a14a5798e4d"
+        r = self.run_tag_commit({"git/ref/tags/v0.1.0": f"commit {sha}"})
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, sha))
+
+    def test_sha256_annotated_tag(self):
+        tag, sha = "a" * 64, "b" * 64
+        r = self.run_tag_commit({"git/ref/tags/v0.1.0": f"tag {tag}", f"git/tags/{tag}": f"commit {sha}"})
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, sha))
+
+    def test_sha1_commit(self):
+        sha = "c" * 40
+        r = self.run_tag_commit({"git/ref/tags/v0.1.0": f"commit {sha}"})
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, sha))
+
+    def test_bad_id_refused(self):
+        r = self.run_tag_commit({"git/ref/tags/v0.1.0": "commit " + "d" * 50})
+        self.assertNotEqual(r.returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
