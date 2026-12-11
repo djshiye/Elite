@@ -10,6 +10,7 @@ schemas (tests/fixtures/gnome-schemas plus vendor/). Options:
     --light              light style (default dark, as on Dino's desktop)
     --accent=NAME        GNOME accent colour (blue, teal, green, yellow, orange, red, pink, purple, slate)
     --only=a,b           only these shots (names below)
+    --width=N            window width in logical pixels (the window's smallest is the default narrowest)
 Xvfb needs OpenGL (Mesa) for the effects; the offscreen platform has none.
 """
 
@@ -69,6 +70,8 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     suffix = "" if "light" not in OPTS else "-light"
     card = running.card
+    if "width" in OPTS:
+        running.win.setWidth(max(running.win.minimumWidth(), int(OPTS["width"])))
 
     def step(i=0):
         if i >= len(shots):
