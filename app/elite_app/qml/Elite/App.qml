@@ -331,6 +331,53 @@ Item {
             // a little between frames, so a click never waits for one; a page that isn't made yet
             // is made the same way while the old page stays on screen. Pages not showing are
             // hidden: no Tab stops, nothing for a screen reader.
+            //
+            // Warm-up: the graphics driver turns the preview stages' effects (masks, glass) into
+            // GPU programs the first time they are drawn, and on a brand-new install, with no
+            // shader cache yet, that held the first module page's first frame for 50 to 80 ms.
+            // So once the pages made ahead are ready, each stage is drawn once, under the page
+            // and too faint to change a pixel, then let go: the programs stay
+            // (and are cached on disk for the next start), the stages' memory doesn't. Not with
+            // a screen reader on: nothing new is put in front of it.
+            Loader {
+                id: warmup
+                objectName: "warmup"
+                z: -1
+                width: parent.width
+                // Below half a step of 8-bit colour, so no pixel on screen changes, and above
+                // Qt Quick's cut-off (0.001), under which it would not be drawn at all.
+                opacity: 0.0015
+                enabled: false
+                active: false
+                property bool done: false
+                property var todo: []
+                function go() {
+                    if (done || Store.preparePages()) return
+                    done = true
+                    todo = ["fedora-glass", "dash-to-panel", "trayicons", "wheelguard"]
+                           .filter(function(m) { return !!Store.module(m) })
+                    step()
+                }
+                // One stage at a time, a few frames each: no frame draws more than that stage's own
+                // page does when it opens.
+                function step() {
+                    if (!todo.length) {
+                        active = false
+                        giveBack.restart()
+                        return
+                    }
+                    var m = todo.shift()
+                    sourceComponent = m === "fedora-glass" ? warmFg : m === "dash-to-panel" ? warmDtp
+                                    : m === "trayicons" ? warmTray : warmWg
+                    active = true
+                    warmupNext.restart()
+                }
+                Timer { id: warmupNext; interval: 120; onTriggered: warmup.step() }
+                Component { id: warmFg; StageFedoraGlass { width: warmup.width; Accessible.ignored: true } }
+                Component { id: warmDtp; StageDashToPanel { width: warmup.width; Accessible.ignored: true } }
+                Component { id: warmTray; StageTrayIcons { width: warmup.width; Accessible.ignored: true } }
+                Component { id: warmWg; StageWheelguard { width: warmup.width; Accessible.ignored: true } }
+            }
             Item {
                 id: pages
                 objectName: "pages"
@@ -392,6 +439,7 @@ Item {
                         var k = queue.shift()
                         if (!made[k] && !making[k]) { make(k, false, true); return }
                     }
+                    warmup.go()
                 }
                 function show(key) {
                     var k = norm(key)
@@ -426,9 +474,13 @@ Item {
                         var p = made[k]
                         delete made[k]
                         p.destroy()
+                        giveBack.restart()
                     }
                     app.pagesMade = Object.keys(made).length
                 }
+                // Memory freed by start-up's work and by a page let go goes back to the system, a
+                // moment later, when the app is idle (it takes a few milliseconds).
+                Timer { id: giveBack; interval: 1500; onTriggered: Store.giveBackMemory() }
                 // A page someone asked for never waits on the background: if it isn't ready after
                 // 150 ms, it is finished at once.
                 Timer {

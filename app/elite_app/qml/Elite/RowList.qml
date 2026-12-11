@@ -5,9 +5,12 @@ import QtQuick
 // - A row is made only when it comes near the view, or next to the row with focus, so a list of
 //   207 settings makes about a screenful. The others wait as space of about their height, on the
 //   card, and are made, a few each frame, as the view comes near them. The last screenful is made
-//   too, after the rows near the view: Shift+Tab into a list from past its end then lands on a
-//   made row, which a screen reader reads at once (review round 10: 1.6 to 1.8 s later while that
-//   row and the screen around it were made).
+//   too, after the rows near the view, and kept: Shift+Tab into a list from past its end then lands
+//   on a made row, which a screen reader reads at once (review round 10: 1.3 to 1.9 s later while
+//   that row and the screen around it were made, every control in them reaching the reader first).
+//   Rows the view has left far behind are let go again, a few each frame, and made rows away from
+//   the view are not drawn, so a long page scrolled to its end costs no more to draw, hold or
+//   filter than one just opened.
 // - When the list changes, the rows still in it are kept as they are; only rows that leave go and
 //   only new ones are made. The view stays where it is.
 // - Tab still reaches every row, in order: a row not made yet takes focus for an instant, is made
@@ -35,11 +38,16 @@ Column {
     readonly property real viewHeight: flick ? flick.height : 700
 
     // ---- making the rows near the view: a screen above and a screen below what is shown ----
+    // ---- and letting go of rows far from it: past a screen and a half above or below ----
     // Asked for after layout (a row's place is known only once its card has laid it out), at most
     // every 20 ms while scrolling. Asked for bottom first: Qt makes the last one asked first, so
     // the rows at the top of the view come first.
-    Timer { id: scanTimer; interval: 20; onTriggered: list.scan() }
+    Timer { id: scanTimer; interval: 20; onTriggered: { interval = 20; list.scan() } }
     function requestScan() { if (!scanTimer.running) scanTimer.start() }
+    // Focus came to a row far from the view (Shift+Tab from past the end, or a row not made yet): a
+    // screen reader is about to read it. Rows made around it now would reach the reader first, with
+    // every control in them, and hold its reading back over a second; so they wait a moment.
+    function quiet() { scanTimer.interval = 400; scanTimer.restart() }
     Connections {
         target: list.flick
         ignoreUnknownSignals: true
@@ -67,6 +75,7 @@ Column {
                 if (!sl.asked && y + sl.height > from) want.push(sl)
             }
         }
+        for (var k = want.length - 1; k >= 0; k--) want[k].make()
         // The last screenful (see the top), from the end back. Asked for first, so made last.
         var tail = height - viewHeight, end = []
         for (var g2 = groupRep.count - 1; g2 >= 0; g2--) {
@@ -77,11 +86,46 @@ Column {
                 var ts = last.slots.itemAt(j)
                 if (!ts || (j > 0 && ts.y <= 0)) break
                 if (last.y + last.cardTop + ts.y + ts.height <= tail) break
-                if (!ts.asked) end.push(ts)
+                end.push(ts)
             }
         }
-        for (var e = 0; e < end.length; e++) end[e].make()
-        for (var k = want.length - 1; k >= 0; k--) want[k].make()
+        for (var t = 0; t < tailSlots.length; t++) if (tailSlots[t] && tailSlots[t].parent) tailSlots[t].inTail = false
+        for (var e = 0; e < end.length; e++) { end[e].inTail = true; if (!end[e].asked) end[e].make() }
+        tailSlots = end
+        // Rows far from the view go, six at a time, unless focus is on or next to them, or was on
+        // them last (a menu or editor opened from a row has focus while the row waits), or every
+        // row was asked for (makeAll), or a sheet is open: the page can't move under it, and an
+        // editor sheet is its row's and would go with it. Their height stays, so nothing on screen
+        // moves.
+        // Made rows far from the view are not drawn (opacity 0 on their Loader: the scene graph skips
+        // them, while a screen reader still reaches every control, as Qt reads only an item's own
+        // opacity). The last screenful, made at the start, then costs nothing to draw.
+        var nearFrom = flick.contentY - viewHeight, nearTo = flick.contentY + 2 * viewHeight
+        for (var d = 0; d < made.length; d++) {
+            var ds = made[d]
+            if (!ds || !ds.parent || !ds.asked) continue
+            var dTop = ds.mapToItem(c, 0, 0).y
+            ds.near = dTop + ds.height >= nearFrom && dTop <= nearTo
+        }
+        if (holdAll || Store.sheets > 0) return
+        var keepFrom = flick.contentY - 1.5 * viewHeight, keepTo = flick.contentY + 2.5 * viewHeight
+        var left = [], gone = 0
+        for (var m = 0; m < made.length; m++) {
+            var ms = made[m]
+            if (!ms || !ms.parent || !ms.asked) continue        // left the list, or let go already
+            var top = ms.mapToItem(c, 0, 0).y
+            if (gone < 6 && !ms.held && (top + ms.height < keepFrom || top > keepTo)) { ms.unmake(); gone++ }
+            else left.push(ms)
+        }
+        made = left
+        if (gone === 6) requestScan()                            // more may be waiting
+    }
+    property var made: []                   // the slots whose row is made (or being made)
+    property var tailSlots: []              // the slots of the last screenful, kept made
+    property bool holdAll: false            // makeAll() asked for every row: none goes until the rows change
+    Connections {                           // the last sheet closed: rows the view has left can go now
+        target: Store
+        function onSheetsChanged() { if (Store.sheets === 0) list.requestScan() }
     }
 
     // ---- the row with focus (its place, from 1), and the one before it ----
@@ -95,6 +139,12 @@ Column {
             for (var it = w ? w.activeFocusItem : null; it; it = it.parent)
                 if (it.rowSlotOf === list) { p = it.pos; break }
             if (p === list.focusPos) return
+            // Focus came into the list far from the view (from past its end, say): the view is about
+            // to jump there, and the reader to read the row; rows made and let go around it wait.
+            if (p > 0 && list.focusPos === 0 && list.flick) {
+                var top = it.mapToItem(list.flick.contentItem, 0, 0).y
+                if (top < list.flick.contentY - list.viewHeight || top > list.flick.contentY + 2 * list.viewHeight) list.quiet()
+            }
             list.prevPos = list.focusPos
             list.focusPos = p
         }
@@ -115,6 +165,20 @@ Column {
             }
         }
         return null
+    }
+    // Makes every row at once and keeps them all until the rows change, for a caller that needs
+    // them all (a test that opens every editor). A person never needs it: rows come as the view
+    // comes near them, and go once it has left them far behind.
+    function makeAll() {
+        holdAll = true
+        for (var g = 0; g < groupRep.count; g++) {
+            var grp = groupRep.itemAt(g)
+            if (!grp) continue
+            for (var i = 0; i < grp.slots.count; i++) {
+                var sl = grp.slots.itemAt(i)
+                if (sl) sl.makeNow()
+            }
+        }
     }
     // Focus came to the row at `pos` from below it: from the row after, or from past the list's end.
     function cameBack(pos) { return prevPos > pos || (prevPos === 0 && pos > 1 && pos === total) }
@@ -147,6 +211,7 @@ Column {
 
     property var groupRows: ({})            // group id -> the rows its card shows (each card reads its own)
     function show(next) {
+        holdAll = false
         var hadFocus = focusPos
         var total = 0, uids = {}, gids = {}, pos = 0
         for (var g = 0; g < next.length; g++) {
@@ -163,6 +228,7 @@ Column {
             total += rows.length
         }
         _total = total
+        made = made.filter(function(m) { return m && m.parent && uids[m.uid] })   // rows leaving go with their slots
         // Cards made now (or later, when the page is made in the background) fill themselves.
         _sync(groups, next.map(function(g) {
             return { gid: g.id, title: g.title, mid: g.mid || "", count: g.rows.length }
@@ -305,14 +371,29 @@ Column {
                             readonly property Item row: maker.item
                             readonly property var spec: list.specs[uid]
                             width: col.width
-                            height: row ? row.height : est
+                            // Made once: its own height, kept when it is let go again.
+                            property real keptHeight: 0
+                            height: row ? row.height : (keptHeight > 0 ? keptHeight : est)
                             readonly property real topInList: grp.y + card.y + y
                             readonly property bool pinned: list.focusPos > 0 && Math.abs(pos - list.focusPos) <= 1
-                            // Made when the view comes near (scan) or focus does, and kept made. Next
-                            // to the row with focus, or with focus itself, it is made at once.
+                            property bool inTail: false     // in the last screenful (scan): made and kept
+                            property bool near: true        // near the view (scan): drawn
+                            readonly property bool held: pinned || inTail || (list.focusPos === 0 && pos === list.prevPos)
+                            // Made when the view comes near (scan) or focus does; let go when the view
+                            // has left it far behind (scan). Next to the row with focus, or with focus
+                            // itself, it is made at once and kept.
                             readonly property bool asked: maker.active
-                            function make() { maker.active = true }
-                            function makeNow() { maker.asynchronous = false; maker.active = true }
+                            function make() { if (!maker.active) list.made.push(slot); maker.active = true }
+                            function makeNow() {
+                                if (!maker.active) list.made.push(slot)
+                                maker.asynchronous = false
+                                maker.active = true
+                            }
+                            function unmake() {
+                                maker.active = false
+                                maker.asynchronous = Qt.binding(function() { return !(slot.pinned || slot.activeFocus) })
+                                activeFocusOnTab = true             // a Tab stop again until it is made
+                            }
                             onPinnedChanged: if (pinned) make()
                             Component.onCompleted: if (pinned) make()
                             // Not made yet: a Tab stop of its own, so Tab never skips it (no screen
@@ -328,9 +409,10 @@ Column {
                                 width: parent.width
                                 active: false
                                 asynchronous: !(slot.pinned || slot.activeFocus)
+                                opacity: slot.near || slot.pinned || slot.activeFocus ? 1 : 0
                                 sourceComponent: rowC
                             }
-                            onActiveFocusChanged: if (activeFocus) { make(); Qt.callLater(enter) } else dropStop()
+                            onActiveFocusChanged: if (activeFocus) { if (!maker.active) list.quiet(); make(); Qt.callLater(enter) } else dropStop()
                             // Focus came to the row before it was made: it is made now (the
                             // Loader above finishes at once), and focus goes on to its first
                             // control, or its last when it came back from the row after.
@@ -354,7 +436,10 @@ Column {
                             onHeightChanged: {
                                 list.keepPlace(topInList, height - lastHeight)
                                 lastHeight = height
-                                if (row) list.heights[list.heightKey(uid, context)] = height
+                                if (row) {
+                                    list.heights[list.heightKey(uid, context)] = height
+                                    keptHeight = height
+                                }
                             }
                         }
                     }

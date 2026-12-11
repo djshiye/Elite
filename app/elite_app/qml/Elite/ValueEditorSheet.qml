@@ -551,6 +551,7 @@ Sheet {
                             Component.onCompleted: text = shown
                             bad: !Css.valid(text)
                             accessibleName: qsTr("%1 as CSS").arg(ed.title)
+                            description: bad ? cssErr.text : ""
                             onBadChanged: ed.setBad("css", bad)
                             onTextEdited: {
                                 typing = true

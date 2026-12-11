@@ -278,11 +278,27 @@ def start(argv, opts, gapp=None) -> Running | None:
                    icons=icon_theme, shell=shell_, show_page=show_page, raise_window=raise_window, quiet=quiet)
 
 
+def finish_incubation(engine, budget_ms: int = 2000) -> int:
+    """Finishes the objects QML is still making in the background (a page made ahead, a row of a long
+    list) once the event loop has ended, so the engine never goes with work half done: Close pressed
+    while a page was being made printed "There are still 1 items in the process of being created at
+    engine destruction". Returns how many were left unfinished (0 unless the budget ran out)."""
+    ctrl = engine.incubationController()
+    if ctrl is None:
+        return 0
+    spent = 0
+    while ctrl.incubatingObjectCount() > 0 and spent < budget_ms:
+        ctrl.incubateFor(20)
+        spent += 20
+    return ctrl.incubatingObjectCount()
+
+
 def _run(gapp, argv, opts) -> int:
     running = start(argv, opts, gapp)
     if running is None:
         return 2
     rc = running.app.exec()
+    finish_incubation(running.engine)
     running.quiet.close()
     running.look.close()
     return rc

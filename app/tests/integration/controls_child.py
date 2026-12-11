@@ -552,9 +552,34 @@ def main() -> int:
         click(win, centre(well))
         later(opened)
 
+    def css_field(then):
+        """Spawn's own colour, (enabled, CSS), edited as CSS: a code that isn't CSS says what to type, to a
+        screen reader too (the field's description), and says nothing once it is CSS again."""
+        mid, k = "spawn", "menu-button-fg-color"
+        row = made_row(mid, k)
+        seen = out["cssField"] = {}
+        click(win, centre(named_in(row, "edit-" + k)[0]))
+
+        def opened():
+            fields = [f for f in inheriting(win.contentItem(), "QQuickTextField")
+                      if str(f.property("accessibleName")).endswith(" as CSS")]
+            seen["fields"] = len(fields)
+            field = fields[0]
+            seen["goodDescription"] = field.property("placeholderText")
+            field.setProperty("text", "not a colour")
+            seen["bad"] = field.property("bad")
+            seen["badDescription"] = field.property("placeholderText")
+            shown = [t for t in inheriting(win.contentItem(), "QQuickText") if t.property("text") == seen["badDescription"]]
+            seen["errorShown"] = bool(shown)
+            field.setProperty("text", "rgb(1,2,3)")
+            seen["fixedDescription"] = field.property("placeholderText")
+            key(win, Qt.Key.Key_Escape)
+            later(lambda: (row.setParentItem(None), then()))
+        later(opened)
+
     steps += {"switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
               "numbers": [stepper, int_slider, double_slider], "stepsize": [big_step], "text": [text_setting],
-              "list": [list_setting], "failed": [failed_switch, failed_text], "colour": [css_colour, hex_colour]}[scenario]
+              "list": [list_setting], "failed": [failed_switch, failed_text], "colour": [css_colour, hex_colour, css_field]}[scenario]
     QTimer.singleShot(1500, run)          # the pages made ahead of time are on their way by then
     app.exec()
     running.look.close()

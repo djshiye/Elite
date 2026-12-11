@@ -203,8 +203,10 @@ def main() -> int:
         return [it for it in _items(card) if it.objectName().startswith("edit-") and it.isEnabled()]
 
     def every_row(then):
-        """All settings makes a row only as it comes near the view, and keeps it: scrolled to its end, the
-        page has made every row (a person scrolling gets the same)."""
+        """All settings makes a row only as it comes near the view, and lets it go once the view has left it
+        far behind. makeAll() makes every row and keeps them until the rows change, so every editor can open."""
+        for rows in [it for it in _items(card.property("currentPage")) if it.objectName() == "rows"]:
+            QMetaObject.invokeMethod(rows, "makeAll")
         flick = next((it for it in _items(card.property("currentPage"))
                       if it.inherits("QQuickFlickable") and it.property("contentHeight") > it.height()), None)
         if flick is None:

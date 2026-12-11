@@ -130,3 +130,14 @@ def test_a_plain_colour_has_no_opacity_and_takes_any_code_as_hex(schemas, tmp_pa
     assert s["opacityShown"] is False
     assert s["seeThroughRefused"] is True and s["afterRefused"] == "#5294e2"
     assert s["cssAccepted"] is True and s["afterCode"] == "#0a141e"
+
+
+def test_a_css_code_that_is_not_css_says_what_to_type(schemas, tmp_path):  # noqa: F811
+    # Spawn's own colour is edited as CSS. A code that isn't CSS shows the error beside the field and
+    # gives it to a screen reader as the field's description; once it is CSS again, the description goes.
+    s = _run(schemas, tmp_path, "colour")["cssField"]
+    assert s["fields"] == 1
+    assert s["goodDescription"] == ""
+    assert s["bad"] is True and s["errorShown"] is True
+    assert s["badDescription"] == "Use rgb(), rgba(), #RRGGBB or transparent."
+    assert s["fixedDescription"] == ""
