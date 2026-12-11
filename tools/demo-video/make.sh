@@ -54,8 +54,9 @@ for ((i = 1; i < n; i++)); do
     f+="[$prev][s$i]xfade=transition=fade:duration=0.4:offset=$off[x$i];"; prev=x$i
     off=$(python3 -c "print($off + ${segs[2*i+1]} - ${segs[2*i]} - 0.4)")
 done
-ffmpeg -loglevel error -y -i "$M" -filter_complex "${f%;}" -map "[$prev]" -c:v libwebp_anim -lossless 0 -quality 78 \
-    -compression_level 6 -loop 0 -map_metadata -1 -an "$OUT/elite-demo.webp"
+mkdir -p "$WORK/loop" && rm -f "$WORK"/loop/*.png
+ffmpeg -loglevel error -y -i "$M" -filter_complex "${f%;}" -map "[$prev]" -pix_fmt rgb24 "$WORK/loop/f%04d.png"
+python3 -I "$HERE/encode_webp.py" "$WORK/loop" "$OUT/elite-demo.webp"   # not ffmpeg's libwebp_anim: see there
 # The poster: the opening shot with its title
 ffmpeg -loglevel error -y -ss 3.0 -i "$M" -frames:v 1 -map_metadata -1 -fflags +bitexact -flags:v +bitexact \
     "$OUT/elite-demo-poster.png"
