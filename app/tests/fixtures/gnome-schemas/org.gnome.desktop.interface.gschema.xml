@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <enum id="org.gnome.desktop.interface.ColorScheme">
+    <value nick="default" value="0"/>
+    <value nick="prefer-dark" value="1"/>
+    <value nick="prefer-light" value="2"/>
+  </enum>
+  <enum id="org.gnome.desktop.interface.AccentColor">
+    <value nick="blue" value="0"/>
+    <value nick="teal" value="1"/>
+    <value nick="green" value="2"/>
+    <value nick="yellow" value="3"/>
+    <value nick="orange" value="4"/>
+    <value nick="red" value="5"/>
+    <value nick="pink" value="6"/>
+    <value nick="purple" value="7"/>
+    <value nick="slate" value="8"/>
+  </enum>
+  <schema id="org.gnome.desktop.interface" path="/org/gnome/desktop/interface/">
+    <key name="color-scheme" enum="org.gnome.desktop.interface.ColorScheme">
+      <default>'default'</default>
+      <summary>Color scheme</summary>
+    </key>
+    <key name="accent-color" enum="org.gnome.desktop.interface.AccentColor">
+      <default>'blue'</default>
+      <summary>Accent color</summary>
+    </key>
+    <key name="text-scaling-factor" type="d">
+      <default>1.0</default>
+      <summary>Text scaling factor</summary>
+    </key>
+    <key name="enable-animations" type="b">
+      <default>true</default>
+      <summary>Enable animations</summary>
+    </key>
+  </schema>
+</schemalist>

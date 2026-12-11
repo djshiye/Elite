@@ -28,6 +28,7 @@ jobs:
     outputs:
       install_test: ${{ steps.changed.outputs.install_test }}
       core_e2e: ${{ steps.changed.outputs.core_e2e }}
+      app: ${{ steps.changed.outputs.app }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -62,7 +63,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ -z "$BASE" ] || ! git cat-file -e "$BASE" 2>/dev/null; then
-            echo "install_test=true" >> "$GITHUB_OUTPUT"; echo "core_e2e=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "install_test=true" >> "$GITHUB_OUTPUT"; echo "core_e2e=true" >> "$GITHUB_OUTPUT"
+            echo "app=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           changed="$(git diff --name-only "$BASE" HEAD)"
           if echo "$changed" | grep -qE '^(packaging/|install\.sh|VERSION|modules/[^/]+/(defaults|module\.json)|\.github/workflows/)'; then
@@ -74,6 +76,11 @@ jobs:
             echo "core_e2e=true" >> "$GITHUB_OUTPUT"
           else
             echo "core_e2e=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$changed" | grep -qE '^(app/|core/|modules/|vendor/|\.github/workflows/ci\.yml)'; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
           fi
 
   # The core against a real headless GNOME Shell, on GNOME 50 and 51. Only when the core, tools,
@@ -105,6 +112,44 @@ jobs:
         env:
           ELITE_EXPECT_GNOME: ${{ matrix.gnome }}  # stops at once if the image has another GNOME
         run: bash tests/smoke/core-e2e/run.sh
+
+  # The control app (app/): its tests and lint, then the app itself started on each Qt it supports
+  # (6.10, the floor, and the two newer releases): every page opened with no Qt or QML warning,
+  # one window per desktop, and the window run against a headless Wayland compositor. Only when
+  # the app, the core, the modules or their sources changed. Qt comes from PyPI, checked against
+  # the hashes pinned in app/tests/requirements/.
+  app:
+    needs: checks
+    if: needs.checks.outputs.app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        qt: ["6.10", "6.11", "6.12"]
+    name: app (Qt ${{ matrix.qt }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-gi python3-pytest python3-venv \
+            dbus libglib2.0-bin weston libegl1 libgl1 libxkbcommon0 libfontconfig1
+          # The glass test draws with OpenGL in an X window: Xvfb, Mesa's software GL, Qt's xcb plugin.
+          sudo apt-get install -y -qq --no-install-recommends xvfb xauth libglx-mesa0 libgl1-mesa-dri \
+            libx11-xcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0
+      - name: Qt for Python (hash-checked)
+        run: |
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/qt"
+          "$RUNNER_TEMP/qt/bin/pip" install --require-hashes --no-deps --only-binary=:all: \
+            -r "app/tests/requirements/qt-${{ matrix.qt }}.txt"
+      - name: Lint (ruff)
+        if: matrix.qt == '6.10'
+        run: pipx run ruff==0.17.6 check --config app/ruff.toml app
+      - name: Tests, the app started and every page opened
+        working-directory: app
+        run: '"$RUNNER_TEMP/qt/bin/python" -m pytest -q -p no:cacheprovider tests'
 
   # Skipped for draft pull requests: the package builds are the slow part, and a draft is
   # still changing. Marking it ready for review runs them.

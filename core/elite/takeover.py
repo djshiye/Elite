@@ -207,21 +207,29 @@ def restorable(*, state_path: Path | None = None) -> list[dict]:
     return sorted(out, key=lambda e: e.get("at") or "")
 
 
+# The app page each note opens when clicked (the app's "show-page" action): the takeover sheet, or
+# the overview, where the login-glass reminder waits with its Turn On button.
+NOTE_PAGES = {"takeover": "takeover", "login-glass": "overview"}
+
+
 def _send_notification(summary: str, body: str, note_id: str = "takeover") -> bool:
     """A desktop notification from the Elite app. False when nothing could show it. note_id keeps
     different notes apart (a newer one with the same id replaces the older one).
 
     Sent as the app (org.gtk.Notifications, what GApplication uses), so it stays in the notification
-    list after this short-lived command ends, shows Elite's name and icon, and opens the app when
-    clicked. GNOME Shell drops a freedesktop notification tied to an app as soon as its sender
-    exits, so that one is only the fallback, without the app link."""
+    list after this short-lived command ends, shows Elite's name and icon, and, when clicked, starts
+    the app if needed (it is D-Bus activatable) and opens the note's page (NOTE_PAGES). GNOME Shell
+    drops a freedesktop notification tied to an app as soon as its sender exits, so that one is only
+    the fallback, without the app link."""
     from gi.repository import Gio, GLib
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     except GLib.Error:
         return False
     note = {"title": GLib.Variant("s", summary), "body": GLib.Variant("s", body),
-            "priority": GLib.Variant("s", "normal")}
+            "priority": GLib.Variant("s", "normal"),
+            "default-action": GLib.Variant("s", "app.show-page"),
+            "default-action-target": GLib.Variant("v", GLib.Variant("s", NOTE_PAGES.get(note_id, "overview")))}
     try:
         bus.call_sync("org.gtk.Notifications", "/org/gtk/Notifications", "org.gtk.Notifications",
                       "AddNotification", GLib.Variant("(ssa{sv})", (APP_ID, note_id, note)),

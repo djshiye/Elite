@@ -1,0 +1,354 @@
+"""Child for test_window.py: the window, the main menu, the sidebar's marks and the Overview, in the real app in
+demo mode. `window_child.py quit-q|quit-q-menu|quit-w|menu|compact|marks|changes|update-card|takeover-dismiss|takeover-review`
+prints one RESULT line (the quit scenarios print it before the key, since the app ends on it). Not a test itself."""
+import json
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from PySide6.QtCore import QEvent, QPointF, Qt, QtMsgType, QTimer, qInstallMessageHandler  # noqa: E402
+from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
+
+messages: list[str] = []
+
+
+def _handler(kind, _context, text):
+    if kind not in (QtMsgType.QtDebugMsg, QtMsgType.QtInfoMsg):
+        messages.append(f"{kind.name}: {text}")
+
+
+qInstallMessageHandler(_handler)
+
+from elite_app.application import start  # noqa: E402
+from elite_app.demo import prepare  # noqa: E402
+from elite_app.security import harden_environment  # noqa: E402
+
+SETTLE = 300
+
+
+def walk(root, shown_only=True):
+    out, stack = [], [root]
+    while stack:
+        it = stack.pop()
+        if it is None or (shown_only and not it.isVisible()):
+            continue
+        out.append(it)
+        stack.extend(it.childItems())
+    return out
+
+
+def of_type(root, name, shown_only=True):
+    return [it for it in walk(root, shown_only) if it.metaObject().className().startswith(name + "_QML")]
+
+
+def named(root, name, shown_only=True):
+    return [it for it in walk(root, shown_only) if it.objectName() == name]
+
+
+def with_text(root, text):
+    return [it for it in walk(root) if it.property("text") == text]
+
+
+def key(win, k, mods=Qt.KeyboardModifier.NoModifier, text=""):
+    for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+        QGuiApplication.sendEvent(win, QKeyEvent(kind, k, mods, text))
+
+
+def click(win, item):
+    """A real press and release at the middle of the item."""
+    pos = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
+    assert 0 <= pos.x() < win.width() and 0 <= pos.y() < win.height(), f"{item.objectName()} is outside the window"
+    for kind, down in ((QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+                       (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
+        QGuiApplication.sendEvent(win, QMouseEvent(kind, pos, win.mapToGlobal(pos), Qt.MouseButton.LeftButton, down,
+                                                   Qt.KeyboardModifier.NoModifier))
+
+
+def accessible_name(item):
+    iface = QAccessible.queryAccessibleInterface(item)
+    return iface.text(QAccessible.Text.Name) if iface else None
+
+
+def main() -> int:
+    scenario = sys.argv[1]
+    harden_environment()
+    prepare()
+    QAccessible.setActive(True)
+    app = QGuiApplication(["elite-app"])
+    running = start(["elite-app"], {})
+    if running is None:
+        print("RESULT " + json.dumps({"started": False, "messages": messages}))
+        return 2
+    card, win, bridge = running.card, running.win, running.bridge
+    win.resize(1400, 900)
+    out = {"started": True}
+    steps = []
+
+    def run(i=0):
+        if i == len(steps):
+            finish()
+            return
+        try:
+            steps[i](lambda: QTimer.singleShot(SETTLE, lambda: run(i + 1)))
+        except Exception as err:  # noqa: BLE001 - said, and the child ends
+            out["error"] = f"step {i}: {type(err).__name__}: {err}"
+            finish()
+
+    def finish():
+        out["messages"] = messages
+        app.quit()
+
+    def page(name, then):
+        card.setProperty("page", name)
+        QTimer.singleShot(SETTLE * 2, then)
+
+    def menu_item(name):
+        found = named(win.contentItem(), name)
+        return found[0] if found else None
+
+    def open_menu(then):
+        button = named(win.contentItem(), "mainMenuButton")[0]
+        click(win, button)
+        QTimer.singleShot(SETTLE, then)
+
+    # ---- quit ---------------------------------------------------------------------------------------
+    def quit_by(k):
+        def step(then):
+            out["sentAt"] = time.time()
+            print("RESULT " + json.dumps(dict(out, messages=messages)), flush=True)
+            sys.stdout.flush()
+            key(win, k, Qt.KeyboardModifier.ControlModifier)
+            # The app must end by itself; if it doesn't, the test's wait fails it.
+        return step
+
+    # ---- the main menu ------------------------------------------------------------------------------
+    def entries(then):
+        def look():
+            out["entries"] = sorted(it.objectName() for it in walk(win.contentItem())
+                                    if it.objectName().startswith("menu-"))
+            then()
+        open_menu(look)
+
+    def close_menu(then):
+        key(win, Qt.Key.Key_Escape)
+        QTimer.singleShot(SETTLE, then)
+
+    def sheet_from_menu(entry, overlay, marker):
+        def step(then):
+            def picked():
+                out[overlay] = {"overlay": card.property("overlay"), "marker": bool(marker(win.contentItem()))}
+                key(win, Qt.Key.Key_Escape)
+                QTimer.singleShot(SETTLE * 2, then)
+
+            def look():
+                item = menu_item(entry)
+                if item is None:
+                    out[overlay] = {"error": f"no {entry} in the menu"}
+                    then()
+                    return
+                click(win, item)
+                QTimer.singleShot(SETTLE * 2, picked)
+            open_menu(look)
+        return step
+
+    def check_updates(then):
+        def look():
+            click(win, menu_item("menu-updates"))
+            QTimer.singleShot(150, after)
+
+        def after():
+            out["updatePhase"] = bridge.property("updatePhase")
+            out["pageAfterCheck"] = card.property("page")
+            then()
+        out["updatePhaseBefore"] = bridge.property("updatePhase")
+        QTimer.singleShot(1000, lambda: open_menu(look))   # the first check at start-up is over by then
+
+    # ---- compact ------------------------------------------------------------------------------------
+    def sidebar_state():
+        side = of_type(win.contentItem(), "Sidebar", shown_only=False)[0]
+        pos = side.mapToScene(QPointF(0, 0))
+        return {"shown": side.isVisible(), "left": pos.x(), "width": side.width(),
+                "compact": bool(card.property("compact"))}
+
+    def narrow(then):
+        out["start"] = sidebar_state()
+        win.resize(600, 900)
+        QTimer.singleShot(SETTLE * 3, lambda: (out.__setitem__("narrow", sidebar_state()), then()))
+
+    def bring_back(then):
+        buttons = with_text(win.contentItem(), "Show sidebar")
+        out["showButtons"] = len(buttons)
+        if not buttons:
+            then()
+            return
+        click(win, buttons[0])
+        QTimer.singleShot(SETTLE * 3, lambda: (out.__setitem__("narrowOpened", sidebar_state()), then()))
+
+    def wide(then):
+        win.resize(1400, 900)
+        QTimer.singleShot(SETTLE * 3, lambda: (out.__setitem__("wide", sidebar_state()),
+                                               out.__setitem__("showButtonsWide", len(with_text(win.contentItem(), "Show sidebar"))
+                                                               + len(with_text(win.contentItem(), "Hide sidebar"))),
+                                               then()))
+
+    # ---- marks --------------------------------------------------------------------------------------
+    def marks(then):
+        names = {m["id"]: m["name"] for m in bridge.property("modules")}
+        out["names"] = names
+        out["tiles"] = {m["id"]: [c.lower() for c in m["tile"]] for m in bridge.property("modules")}
+
+        def rows():
+            lists = named(win.contentItem(), "sidebarList")
+            found = {}
+            for it in walk(lists[0]):
+                eid = it.property("eid")
+                if eid is None:
+                    continue
+                kids = walk(it)
+                found[eid] = {
+                    "icons": sorted(k.property("name") for k in kids
+                                    if k.metaObject().className().startswith("Icon_QML") and k.property("name")
+                                    and k.property("size") == 16),
+                    "words": sorted(k.property("text") for k in kids if k.property("text") in ("Off",)),
+                    "dot": any(k.width() == 8 and k.height() == 8 for k in kids),
+                    "tile": next(([k.property("topColor").name(), k.property("bottomColor").name(), k.property("muted")]
+                                  for k in kids if k.metaObject().className().startswith("ModuleIcon_QML")), None),
+                    "accessibleName": accessible_name(it)}
+            out["rows"] = found
+            then()
+        page("overview", rows)
+
+    def overview_words(then):
+        # With the sidebar away (a narrow window) the Overview's own list is the map's legend.
+        win.resize(660, 900)
+
+        def look():
+            ov = card.property("currentPage")
+            out["legendWords"] = sorted({w.property("text") for s in of_type(ov, "StatusLine")
+                                         for w in walk(s) if isinstance(w.property("text"), str) and w.property("text")})
+            win.resize(1400, 900)
+            then()
+        page("overview", look)
+
+    def module_pages(then):
+        found = {}
+
+        def one(mids):
+            if not mids:
+                out["modulePages"] = found
+                then()
+                return
+            mid = mids[0]
+            page(mid, lambda: (found.__setitem__(mid, [c.property("title") for c in
+                                                      of_type(card.property("currentPage"), "AttentionCard")]),
+                               one(mids[1:])))
+        one(sorted(out["names"]))
+
+    # ---- the Overview's changes ---------------------------------------------------------------------
+    def titles_of(mid, keys):
+        rows = {r["key"]: r["title"] for m in bridge.property("modules") if m["id"] == mid
+                for s in m["sections"] for r in s["rows"]}
+        return [rows[k] for k in keys]
+
+    def texts_on_overview():
+        return {it.property("text") for it in walk(card.property("currentPage")) if isinstance(it.property("text"), str)}
+
+    def changes(then):
+        out["wanted"] = titles_of("wheelguard", ["lock_ms", "pre_ms"])
+        out["before"] = [t for t in out["wanted"] if t in texts_on_overview()]
+
+        def change():
+            out["setErrors"] = [bridge.setValue("wheelguard", "lock_ms", 450),
+                                bridge.setValue("wheelguard", "pre_ms", 90)]
+            QTimer.singleShot(SETTLE, listed)
+
+        def listed():
+            out["listed"] = [t for t in out["wanted"] if t in texts_on_overview()]
+            out["resetError"] = bridge.reset("wheelguard", "lock_ms")
+            QTimer.singleShot(SETTLE, after)
+
+        def after():
+            out["afterReset"] = [t for t in out["wanted"] if t in texts_on_overview()]
+            out["values"] = bridge.property("values")["wheelguard"]
+            then()
+        page("overview", change)
+
+    # ---- cards --------------------------------------------------------------------------------------
+    def cards(then):
+        def look():
+            ov = card.property("currentPage")
+            out["cards"] = [c.property("title") for c in of_type(ov, "AttentionCard")]
+            then()
+        page("overview", look)
+
+    def press_button(text, then, wait=SETTLE * 2):
+        buttons = [b for b in walk(card.property("currentPage")) if b.inherits("QQuickAbstractButton")
+                   and b.property("text") == text]
+        if not buttons:
+            out.setdefault("missing", []).append(text)
+            then()
+            return
+        click(win, buttons[0])
+        QTimer.singleShot(wait, then)
+
+    def update_button(then):
+        out["pageBefore"] = card.property("page")
+        press_button("Update now", lambda: (out.__setitem__("pageAfter", card.property("page")), then()))
+
+    def takeover_dismiss(then):
+        out["seenBefore"] = bridge.property("takeoverSeen")
+
+        def after():
+            ov = card.property("currentPage")
+            out["seenAfter"] = bridge.property("takeoverSeen")
+            out["cardsAfter"] = [c.property("title") for c in of_type(ov, "AttentionCard")]
+            out["gotItAfter"] = len([b for b in walk(ov) if b.property("text") == "Got it"])
+            out["overlay"] = card.property("overlay")
+            then()
+        press_button("Got it", after, SETTLE * 4)
+
+    def takeover_review(then):
+        def after():
+            out["overlay"] = card.property("overlay")
+            out["sheetText"] = bool(with_text(win.contentItem(), "Extensions you already had"))
+            then()
+        press_button("Review…", after)
+
+    if scenario == "quit-q":
+        steps += [quit_by(Qt.Key.Key_Q)]
+    elif scenario == "quit-q-menu":
+        steps += [open_menu, quit_by(Qt.Key.Key_Q)]
+    elif scenario == "quit-w":
+        steps += [quit_by(Qt.Key.Key_W)]
+    elif scenario == "menu":
+        steps += [check_updates]
+        steps += [lambda then: page("overview", then)]
+        steps += [entries, close_menu,
+                  sheet_from_menu("menu-shortcuts", "shortcuts",
+                                  lambda root: [it for it in walk(root) if it.objectName() == "shortcutsSheet"
+                                                or it.property("text") == "Keyboard shortcuts"]),
+                  sheet_from_menu("menu-about", "about", lambda root: named(root, "aboutDeveloper"))]
+    elif scenario == "compact":
+        steps += [narrow, bring_back, wide]
+    elif scenario == "marks":
+        steps += [marks, overview_words, module_pages]
+    elif scenario == "changes":
+        steps += [changes]
+    elif scenario == "update-card":
+        steps += [cards, update_button]
+    elif scenario == "takeover-dismiss":
+        steps += [cards, takeover_dismiss]
+    elif scenario == "takeover-review":
+        steps += [takeover_review]
+    QTimer.singleShot(1500, run)
+    app.exec()
+    running.look.close()
+    if not scenario.startswith("quit"):
+        print("RESULT " + json.dumps(out), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

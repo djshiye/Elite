@@ -1,0 +1,182 @@
+"""The window, the main menu, the sidebar's state marks and the Overview, as the GTK app had them, in the real
+app in demo mode: Ctrl+Q and Ctrl+W end the app, the main menu's entries, a narrow window's sliding sidebar,
+a mark on each module's sidebar row for the state it is in, the Overview's list of your changes, and its
+update and takeover cards. The child, window_child.py, says what it saw."""
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from ._child import run_child
+from .test_app_boot import _env, _noise, schemas  # noqa: F401 - schemas is a fixture
+
+CHILD = Path(__file__).with_name("window_child.py")
+
+
+def _command(scenario, log):
+    return ["dbus-run-session", "--", "sh", "-c", 'exec "$0" -I "$1" "$2" 2>"$3"',
+            sys.executable, str(CHILD), scenario, str(log)]
+
+
+def _run(schemas, tmp_path, scenario, **extra):  # noqa: F811 - the fixture's value
+    return run_child(CHILD, schemas, tmp_path, scenario, **extra)
+
+
+def _quit_with(schemas, tmp_path, scenario):  # noqa: F811
+    """Start the app; it says RESULT just before the key is sent. Then it has 5 s to end by itself."""
+    log = tmp_path / "app.log"
+    proc = subprocess.Popen(_command(scenario, log), env=_env(schemas, tmp_path), stdout=subprocess.PIPE,
+                            text=True)
+    try:
+        line = proc.stdout.readline()
+        while line and not line.startswith("RESULT "):
+            line = proc.stdout.readline()
+        said = time.monotonic()
+        assert line, "the child never said RESULT"
+        r = json.loads(line[7:])
+        assert r["started"] and r["messages"] == [], r
+        try:
+            rc = proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            raise AssertionError("the app was still running 5 s after the key") from None
+        return rc, time.monotonic() - said, log
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.stdout.close()
+
+
+def test_ctrl_q_quits_the_app_with_exit_code_0_within_5_seconds(schemas, tmp_path):  # noqa: F811
+    rc, took, log = _quit_with(schemas, tmp_path, "quit-q")
+    assert rc == 0 and took < 5
+    assert _noise(log.read_text()) == []
+
+
+def test_ctrl_q_quits_while_a_menu_is_open(schemas, tmp_path):  # noqa: F811
+    # Qt blocks a window's shortcuts while a popup that Escape closes is open (a menu, a palette, a sheet);
+    # Ctrl+Q quits all the same, as in every GNOME app.
+    rc, took, log = _quit_with(schemas, tmp_path, "quit-q-menu")
+    assert rc == 0 and took < 5
+    assert _noise(log.read_text()) == []
+
+
+def test_ctrl_w_closes_the_window_and_the_app_ends_with_exit_code_0(schemas, tmp_path):  # noqa: F811
+    rc, took, log = _quit_with(schemas, tmp_path, "quit-w")
+    assert rc == 0 and took < 5
+    assert _noise(log.read_text()) == []
+
+
+def test_the_main_menu_lists_its_entries_and_opens_the_sheets_and_updates(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "menu")
+    # Check for updates (clicked in the open menu) opens Updates and the check starts at once.
+    assert r["updatePhaseBefore"] != "checking"
+    assert r["updatePhase"] == "checking" and r["pageAfterCheck"] == "updates"
+    # No takeover, so no "Extensions you already had".
+    assert r["entries"] == ["menu-about", "menu-shortcuts", "menu-updates"]
+    assert r["shortcuts"] == {"overlay": "shortcuts", "marker": True}
+    assert r["about"] == {"overlay": "about", "marker": True}
+
+
+def test_the_main_menu_offers_the_extensions_elite_took_over_only_when_it_took_some(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "menu", ELITE_DEMO_TAKEOVER="1")
+    assert r["entries"] == ["menu-about", "menu-shortcuts", "menu-takeover", "menu-updates"]
+
+
+def test_a_window_narrower_than_720_slides_the_sidebar_away_and_a_button_brings_it_back(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "compact")
+    assert r["start"]["compact"] is False and r["start"]["shown"] is True
+    narrow = r["narrow"]
+    assert narrow["compact"] is True and narrow["shown"] is False         # slid out of the window
+    assert r["showButtons"] == 1
+    assert r["narrowOpened"]["shown"] is True and r["narrowOpened"]["left"] >= 0
+    wide = r["wide"]
+    assert wide["compact"] is False and wide["shown"] is True and wide["left"] == r["start"]["left"]
+    assert r["showButtonsWide"] == 0                                      # the toolbar button is gone again
+
+
+STATES = ("spawn=error;clipperino=off;wheelguard=needs-relogin;dash-to-panel=not-installed;trayicons=unknown;"
+          "deja-window=outdated")
+
+
+def test_each_module_row_in_the_sidebar_shows_its_states_mark_and_name(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "marks", ELITE_DEMO_STATES=STATES, ELITE_DEMO_UPDATES="1")
+    names, rows = r["names"], r["rows"]
+    expected = {  # id: (icons, the word "Off", the words in its accessible name)
+        "spawn": (["circle-alert"], False, "Needs attention"),
+        "clipperino": ([], True, "Off"),
+        "wheelguard": (["log-out"], False, "Log out to finish"),
+        "dash-to-panel": (["triangle-alert"], False, "Not installed"),
+        "trayicons": (["triangle-alert"], False, "Unknown"),
+        "deja-window": (["triangle-alert"], False, "Needs an update"),
+        "fedora-glass": ([], False, None),
+    }
+    for mid, (icons, off, words) in expected.items():
+        row = rows[mid]
+        assert (row["icons"], row["words"] == ["Off"]) == (icons, off), (mid, row)
+        if words:
+            assert row["accessibleName"] == f"{names[mid]}, {words}", (mid, row)
+        else:
+            assert row["accessibleName"] == names[mid], (mid, row)
+    # Each module's tile is in the module's own colours; off or not installed, it goes grey.
+    for mid, tile in r["tiles"].items():
+        top, bottom, muted = rows[mid]["tile"]
+        off = rows[mid]["words"] == ["Off"] or mid == "dash-to-panel"      # Dash to Panel: not installed
+        assert muted is off, (mid, rows[mid]["tile"])
+        assert ([top, bottom] == tile) is (not muted), (mid, rows[mid]["tile"], tile)
+    # An update is ready: Updates has its dot, and says so by name; nothing else has one.
+    assert [eid for eid, row in rows.items() if row["dot"]] == ["updates"]
+    assert rows["updates"]["accessibleName"] == "Updates, update ready"
+
+
+def test_the_updates_row_has_no_dot_when_no_update_is_known(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "marks", ELITE_DEMO_UPDATES="file")
+    assert not any(row["dot"] for row in r["rows"].values())
+    assert r["rows"]["updates"]["accessibleName"] == "Updates"
+
+
+def test_the_overview_and_each_module_page_say_the_state_in_words(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "marks", ELITE_DEMO_STATES=STATES)
+    # The legend's status lines, in the words StatusLine.qml defines for each state.
+    assert set(r["legendWords"]) == {"Needs attention", "Off", "Log out to finish", "Not installed", "Unknown",
+                                     "Needs an update"}
+    pages, names = r["modulePages"], r["names"]
+    assert pages["spawn"] == [f"{names['spawn']} stopped working"]
+    assert pages["clipperino"] == [f"{names['clipperino']} is off"]
+    assert pages["wheelguard"] == [f"Log out to finish loading {names['wheelguard']}"]
+    assert pages["dash-to-panel"] == [f"{names['dash-to-panel']} isn’t installed"]
+    assert pages["trayicons"] == [f"Elite can’t tell how {names['trayicons']} is doing"]
+    assert pages["deja-window"] == [f"{names['deja-window']} needs an update"]
+    assert pages["fedora-glass"] == []
+
+
+def test_the_overviews_changes_list_names_each_changed_setting_until_it_is_reset(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "changes")
+    lock, look_ahead = r["wanted"]
+    assert r["setErrors"] == ["", ""] and r["resetError"] == ""
+    assert r["before"] == []
+    assert sorted(r["listed"]) == sorted([lock, look_ahead])
+    assert r["afterReset"] == [look_ahead]
+    assert r["values"]["pre_ms"] == 90 and r["values"]["lock_ms"] != 450
+
+
+def test_the_overview_offers_the_ready_update_and_its_button_opens_updates(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "update-card", ELITE_DEMO_UPDATES="1")
+    assert r["cards"] == ["Elite 1.1.0 is ready to install"]
+    assert "missing" not in r
+    assert r["pageBefore"] == "overview" and r["pageAfter"] == "updates"
+
+
+def test_the_takeover_card_hides_and_is_marked_seen_when_dismissed(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "takeover-dismiss", ELITE_DEMO_TAKEOVER="1")
+    assert any(t.startswith("Elite took over") for t in r["cards"])
+    assert r["seenBefore"] is False and r["seenAfter"] is True
+    assert not any(t.startswith("Elite took over") for t in r["cardsAfter"])
+    assert r["overlay"] == ""                       # dismissed, not opened
+
+
+def test_the_takeover_cards_review_button_opens_the_takeover_sheet(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "takeover-review", ELITE_DEMO_TAKEOVER="1")
+    assert "missing" not in r
+    assert r["overlay"] == "takeover" and r["sheetText"] is True

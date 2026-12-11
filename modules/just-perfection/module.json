@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "just-perfection",
   "name": "Just Perfection",
-  "summary": "Tweaks and hides GNOME Shell UI elements and behaviour.",
+  "summary": "Tweaks and hides GNOME Shell UI elements and behavior.",
   "category": "appearance",
   "origin": "third-party",
   "license": "GPL-3.0-only",

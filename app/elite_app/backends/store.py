@@ -254,6 +254,28 @@ class GSettingsStore(Store):
     def reset(self, key):
         self.settings.reset(key)
 
+    def set_many(self, pairs) -> None:
+        """Several keys in one change set (delay, then apply): a reader sees them change together."""
+        out = []
+        for key, value in pairs:
+            k = self.schema.get_key(key)
+            v = value if isinstance(value, GLib.Variant) else GLib.Variant(k.get_value_type().dup_string(), value)
+            if not k.range_check(v):
+                raise ValueError("That value is out of range.")
+            out.append((key, v))
+        s = Gio.Settings.new_full(self.schema, None, None)
+        s.delay()
+        for key, v in out:
+            s.set_value(key, v)
+        s.apply()
+
+    def reset_many(self, keys) -> None:
+        s = Gio.Settings.new_full(self.schema, None, None)
+        s.delay()
+        for key in keys:
+            s.reset(key)
+        s.apply()
+
     def is_default(self, key):
         # Elite's defaults are schema overrides, so the schema default is the Elite default. Extensions
         # often write a key back with the value it already had (Dash to Panel on first start, its prefs
