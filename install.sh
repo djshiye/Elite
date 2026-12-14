@@ -100,7 +100,9 @@ if [ "${1:-}" = --from-source ]; then
     say "Building Elite for GNOME $shell_major…"
     case "$family" in
         fedora)
-            sudo dnf install -y rpm-build python3 glib2 glib2-devel gettext meson ninja-build sassc git gnome-shell hicolor-icon-theme polkit systemd cargo rustc gcc
+            # This machine's glib2: dnf could pick the 32-bit glib2-devel when a newer one is out for it first.
+            arch="$(rpm --eval '%{_arch}')"
+            sudo dnf install -y rpm-build python3 "glib2.$arch" "glib2-devel.$arch" gettext meson ninja-build sassc git gnome-shell hicolor-icon-theme polkit systemd cargo rustc gcc
             ver="$(sh packaging/version.sh)"
             git archive --format=tar.gz --prefix="elite-$ver/" -o "$work/elite-$ver.tar.gz" HEAD
             rpmbuild -bb --define "_topdir $work/rpm" --define "_sourcedir $work" \
