@@ -53,7 +53,34 @@ if [ "${1:-}" = --remove ]; then
     case "$family" in
         fedora) sudo dnf remove -y elite ;;
         debian) sudo apt-get remove -y elite ;;
-        arch)   sudo pacman -R elite ;;
+        arch)
+            sudo pacman -R elite
+            # On Arch this script added the [elite] repository to pacman.conf and trusted its key; no
+            # package takes them away. Left there, the repository's replaces= would offer to bring
+            # Elite back at a later pacman -Syu. Only the exact block this script wrote is removed.
+            if grep -qx '\[elite\]' /etc/pacman.conf; then
+                conf="$(mktemp)"
+                awk -v server="Server = $SITE/arch" '
+                    { line[NR] = $0 }
+                    END {
+                        for (i = 1; i <= NR; i++) {
+                            if (line[i] == "[elite]" && line[i+1] == "SigLevel = Required DatabaseRequired" \
+                                && line[i+2] == server) {
+                                if (n > 0 && out[n] == "") n--      # the blank line before it, too
+                                i += 2; continue
+                            }
+                            out[++n] = line[i]
+                        }
+                        for (i = 1; i <= n; i++) print out[i]
+                    }' /etc/pacman.conf > "$conf"
+                if ! cmp -s "$conf" /etc/pacman.conf; then
+                    sudo cp /etc/pacman.conf /etc/pacman.conf.elite-backup
+                    sudo sh -c 'cat "$1" > /etc/pacman.conf' sh "$conf"
+                    say "Took Elite's repository out of /etc/pacman.conf (a copy is in /etc/pacman.conf.elite-backup)."
+                fi
+                rm -f "$conf"
+            fi
+            sudo pacman-key --delete "$FPR" >/dev/null 2>&1 || : ;;
     esac
     say "Elite is removed. Your own settings are kept; log out and back in to finish."
     exit 0
@@ -61,6 +88,9 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+# sh runs the EXIT trap on exit, but not when a signal ends it: Ctrl-C would leave the temporary
+# repository below in /etc (and, once Elite is removed, a source whose key is gone).
+trap 'exit 130' INT TERM HUP
 
 # ---- build here -----------------------------------------------------------------------------
 if [ "${1:-}" = --from-source ]; then

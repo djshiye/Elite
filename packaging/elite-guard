@@ -16,7 +16,8 @@ if [ -z "${ELITE_HOOK_PHASE:-}" ]; then
     pid=$PPID in_pm=0 n=0
     while [ "${pid:-0}" -gt 1 ] && [ $n -lt 32 ]; do
         case "$(cat "/proc/$pid/comm" 2>/dev/null)" in
-            rpm|dnf|dnf5|dnf-3|yum|dpkg|apt|apt-get|aptitude|unattended-upgr|packagekitd|rpm-ostree) in_pm=1; break ;;
+            # comm is cut to 15 characters: dnf5daemon-server (GNOME Software on Fedora) is dnf5daemon-serv.
+            rpm|dnf|dnf5|dnf-3|dnf5daemon-serv|yum|dpkg|apt|apt-get|aptitude|unattended-upgr|packagekitd|rpm-ostree|pacman) in_pm=1; break ;;
         esac
         pid="$(sed -n 's/^PPid:[[:space:]]*//p' "/proc/$pid/status" 2>/dev/null)"
         n=$((n+1))
