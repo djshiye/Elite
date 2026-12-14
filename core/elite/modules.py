@@ -6,6 +6,7 @@ people, so the app can show it as is.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import subprocess
@@ -654,12 +655,31 @@ def _restore_file(src: Path, dest_rel: str) -> Path | None:
         raise ModuleError(f"Refusing to write {dest}: it leads outside your config folder.")
     if dest.is_symlink():
         raise ModuleError(f"Refusing to replace {dest}: it is a link.")
+    # The default goes to a temporary file first: if that fails, the person's own file is untouched.
+    tmp = dest.with_name(f".{dest.name}.elite-tmp")
+    try:
+        shutil.copyfile(src, tmp)
+        os.chmod(tmp, 0o600)
+    except OSError as e:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise ModuleError(f"Elite's default {dest.name} could not be written: {e.strerror or e}") from None
     backup = None
     if dest.exists():
+        # A hard link keeps the person's file under a name nobody else has: an older backup is never
+        # overwritten, even when two resets land in the same second.
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        backup = dest.with_name(f"{dest.name}.elite-backup-{stamp}")
-        os.replace(dest, backup)
-    tmp = dest.with_name(f".{dest.name}.elite-tmp")
-    shutil.copyfile(src, tmp)
+        n = 1
+        while True:
+            backup = dest.with_name(f"{dest.name}.elite-backup-{stamp}" + (f"-{n}" if n > 1 else ""))
+            try:
+                os.link(dest, backup)
+                break
+            except FileExistsError:
+                n += 1
+            except OSError as e:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp)
+                raise ModuleError(f"Your {dest.name} could not be kept as a backup: {e.strerror or e}") from None
     os.replace(tmp, dest)
     return backup

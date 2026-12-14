@@ -1,0 +1,3 @@
+# A new gnome-shell (Ubuntu moving to a newer GNOME): postinst points Elite's apt source at
+# the repository for that GNOME, so the next update brings the matching Elite build.
+interest-noawait /usr/bin/gnome-shell

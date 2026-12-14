@@ -71,7 +71,7 @@ jobs:
           apt-get update -o APT::Update::Error-Mode=any 2>&1 | tee update.log
           if grep -qiE '^(W|E):' update.log; then echo "apt did not accept the repository"; exit 1; fi
           apt-cache policy elite | grep -E "Candidate: ${TAG#v}-"
-          cd /tmp && apt-get download "elite=${TAG#v}-1"   # checks the hash from the signed index
+          cd /tmp && apt-get download elite   # the candidate checked above; apt checks its hash from the signed index
           ls -l /tmp/elite_*.deb
 
   pacman:

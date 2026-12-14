@@ -114,6 +114,17 @@ def test_a_failed_write_names_the_setting_and_shows_the_stored_value_again(schem
     assert tx["stored"] == "Apps" and tx["shown"] == "Apps"
 
 
+def test_a_value_the_module_would_reject_is_refused_with_a_warning(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "refused")
+    assert "error" not in r, r
+    s = r["refused"]
+    assert s["setHold"] == "" and s["hold"] == s["before"] - 1
+    assert s["toast"] == f"{s['title']}: Hold must be shorter than Direction lock, or Wheelguard can't use the settings."
+    assert s["warning"] is True                                   # a warning sign, not the check mark
+    assert s["stored"] == s["before"] and s["knob"] == s["before"]  # nothing written; the slider went back
+    assert s["text"].startswith(str(s["before"]))
+
+
 def test_a_colour_with_an_opacity_shows_it_and_keeps_it(schemas, tmp_path):  # noqa: F811
     # Dash to Panel's hover highlight is white at 10%, stored as CSS: it reads as that, not as black.
     s = _run(schemas, tmp_path, "colour")["cssColour"]

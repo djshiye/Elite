@@ -33,7 +33,8 @@ PK_FILTER_NONE = 1 << 1
 PK_TRANSACTION_FLAG_ONLY_TRUSTED = 1 << 1
 PK_EXIT_SUCCESS = 1
 PK_EXIT_CANCELLED = 3
-PK_INFO_BLOCKED = 11
+PK_INFO_BLOCKED = 9      # PK_INFO_ENUM_BLOCKED (11 is UPDATING)
+PK_INFO_MASK = 0xFFFF    # PackageKit 1.2 packs an update's severity into the high bits
 
 CHECK_TIMEOUT_S = 120
 UPDATE_TIMEOUT_S = 1800
@@ -213,7 +214,7 @@ class PackageKit:
         """Package ids of Elite packages with an update waiting (from the cached repository data)."""
         res = self._transaction("GetUpdates", GLib.Variant("(t)", (PK_FILTER_NONE,)), CHECK_TIMEOUT_S, False)
         return [pid for info, pid in res["packages"]
-                if pid.split(";")[0] in PACKAGE_NAMES and info != PK_INFO_BLOCKED]
+                if pid.split(";")[0] in PACKAGE_NAMES and (info & PK_INFO_MASK) != PK_INFO_BLOCKED]
 
     def elite_from_repository(self) -> bool | None:
         """Whether a configured repository has Elite: False when it was only ever installed from a file,

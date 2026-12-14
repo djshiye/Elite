@@ -633,7 +633,7 @@ class ModuleModel:
             if isinstance(self.store, GSettingsStore) and r["kind"] == "strv":
                 v = GLib.Variant("as", v)
             done.append((key, v))
-        if isinstance(self.store, GSettingsStore):
+        if isinstance(self.store, (GSettingsStore, JsonStore)):
             self.store.set_many(done)
         else:
             for key, v in done:
@@ -642,7 +642,7 @@ class ModuleModel:
     def reset_many(self, keys) -> None:
         keys = list(keys)
         self._together(keys)
-        if isinstance(self.store, GSettingsStore):
+        if isinstance(self.store, (GSettingsStore, JsonStore)):
             self.store.reset_many(keys)
         else:
             for key in keys:

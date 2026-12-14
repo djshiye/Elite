@@ -33,7 +33,7 @@ except ImportError:  # the bridge without Qt Quick (tests of the data alone)
     _QJSValue = None
 
 from .. import __version__ as APP_VERSION
-from ..backends.store import UnavailableStore, open_store
+from ..backends.store import JsonStore, UnavailableStore, open_store
 from ..registry import DATA_DIR, load_presentation
 from . import notices, setupfile, variants
 from .modules import ModuleModel, Screens, load_generated, screen_ids
@@ -541,8 +541,20 @@ class Bridge(QObject):
             return {"saved": {}, "error": "That module isn’t installed."}
         saved, failed = {}, []
         titles = {r["key"]: r.get("title") or r["key"] for r in model.rows}
-        for key in self._changed_keys(mid):
+        keys = self._changed_keys(mid)
+        for key in keys:
             saved[key] = self._values.get(mid, {}).get(key)
+        if isinstance(model.store, JsonStore):
+            # One write: the module's program checks some keys against each other (Wheelguard's hold
+            # must stay under its lock), and only the whole set of defaults is sure to pass.
+            try:
+                model.reset_many(keys)
+            except Exception as err:  # noqa: BLE001 - said on the page, never raised into Qt
+                failed.append(_sentence(err))
+            for key in keys:
+                self._sync_value(mid, key)
+            return {"saved": saved, "error": failed[0] if failed else ""}
+        for key in keys:
             try:
                 model.reset(key)
             except Exception as err:  # noqa: BLE001 - the others still reset; the first problem is said
@@ -559,6 +571,9 @@ class Bridge(QObject):
             return str(err)
         if not isinstance(saved, dict):
             return "Nothing to put back."
+        model = self._model(mid)
+        if model is not None and isinstance(model.store, JsonStore) and saved:
+            return self.setMany(mid, [[k, v] for k, v in saved.items()])
         errors = [e for e in (self.setValue(mid, k, v) for k, v in saved.items()) if e]
         return errors[0] if errors else ""
 

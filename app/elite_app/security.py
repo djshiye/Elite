@@ -35,6 +35,8 @@ UNSAFE_ENV = (
     "QT_QUICK_CONTROLS_STYLE_PATH",  # Qt 5's style folder switch
     "QT_PLUGIN_PATH",                # native Qt plugins from extra folders
     "QT_QPA_PLATFORM_PLUGIN_PATH",   # the platform plugin from another folder
+    "QT_NO_GLIB",                    # Qt without GLib's loop: no D-Bus signal, file monitor or worker
+                                     # result would ever arrive, and pages would wait for ever
 )
 
 ALLOWED_SCHEMES = frozenset({"file", "qrc"})
