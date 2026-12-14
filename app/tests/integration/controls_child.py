@@ -1,5 +1,5 @@
 """Child for test_controls.py: each kind of setting control, worked with real input in the real app in demo mode.
-`controls_child.py switch|choices|numbers|stepsize|text|list|failed` prints one RESULT line. Not a test itself.
+`controls_child.py switch|choices|numbers|stepsize|text|list|failed|refused` prints one RESULT line. Not a test itself.
 
 switch:   a switch toggled with Space and back; the per-row reset button hidden, shown and used.
 choices:  a segmented control picked by a click, a drop-down opened by a click and an entry clicked.
@@ -9,6 +9,8 @@ text:     a text setting typed and applied with Enter.
 list:     a list of text: items added with Enter and one removed (no module page shows one in demo mode, so the
           setting's row is made in the window the way a page makes it).
 failed:   writes of two settings fail; changing them says why and the controls show the stored value again.
+refused:  a Wheelguard value its own program would reject (Direction lock moved to Hold) is refused: the toast
+          says why with a warning sign, and the slider goes back to the stored value.
 colour:   a colour stored as CSS with an opacity (shown with it, the opacity changed, a swatch picked, a CSS code
           typed) and a plain #rrggbb colour (no opacity, a colour that lets the background through refused)."""
 import json
@@ -446,6 +448,27 @@ def main() -> int:
             then()
         page(mid, start_)
 
+    # ---- refused ------------------------------------------------------------------------------------
+    def refused_slider(then):
+        mid, k = "wheelguard", "lock_ms"
+
+        def start_():
+            err = bridge.setValue(mid, "hold_ms", stored(mid, k) - 1)       # Hold just under Direction lock
+            row = row_of(k)
+            sl = of_type(row, "Slider")[0]
+            knob = inheriting(sl, "QQuickSlider")[0]
+            focus(knob)
+            seen = out["refused"] = {"setHold": err, "title": row.property("spec")["title"], "before": stored(mid, k),
+                                     "hold": stored(mid, "hold_ms")}
+            later(lambda: (key(win, Qt.Key.Key_Left), later(lambda: look(sl, knob, seen))))
+
+        def look(sl, knob, seen):
+            toast = of_type(card, "Toast", shown_only=False)[0]
+            seen.update(stored=stored(mid, k), knob=knob.property("value"), text=sl.property("valueText"),
+                        toast=toast.property("text"), warning=toast.property("warning"))
+            then()
+        page(mid, start_)
+
     # ---- colour ------------------------------------------------------------------------------------
     def made_row(mid, k):
         """The setting's row, made in the window the way a page makes it (All settings is the only page with
@@ -579,7 +602,8 @@ def main() -> int:
 
     steps += {"switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
               "numbers": [stepper, int_slider, double_slider], "stepsize": [big_step], "text": [text_setting],
-              "list": [list_setting], "failed": [failed_switch, failed_text], "colour": [css_colour, hex_colour, css_field]}[scenario]
+              "list": [list_setting], "failed": [failed_switch, failed_text], "refused": [refused_slider],
+              "colour": [css_colour, hex_colour, css_field]}[scenario]
     QTimer.singleShot(1500, run)          # the pages made ahead of time are on their way by then
     app.exec()
     running.look.close()

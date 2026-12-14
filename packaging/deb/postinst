@@ -1,5 +1,37 @@
 #!/bin/sh
 set -e
+# Elite's GNOME 51 source (apt/gnome51/) counts as the same entry as its GNOME 50 one
+# (apt/), so moving to a newer Ubuntu and installing that Elite moves the source with it.
+entries() { sed -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' -e 's|^\(URIs: https://djshiye\.github\.io/Elite/apt/\)gnome[0-9][0-9]*/$|\1|' "$1"; }
+
+if [ "$1" = triggered ]; then
+    # A new gnome-shell came in (packaging/deb/triggers): Ubuntu moved to another GNOME. Each GNOME
+    # has its own Elite repository, so point Elite's source at the one for this GNOME; the next
+    # update then brings the matching build (it has a higher version, see build-deb.sh). A source
+    # you changed, and a GNOME with no Elite repository, are left as they are.
+    major="$(dpkg-query -W -f='${Version}' gnome-shell 2>/dev/null | sed 's/^[0-9]*://; s/[^0-9].*//')"
+    case "$major" in
+        50) want="https://djshiye.github.io/Elite/apt/" ;;
+        51) want="https://djshiye.github.io/Elite/apt/gnome51/" ;;
+        *) exit 0 ;;
+    esac
+    f=/etc/apt/sources.list.d/elite.sources
+    ours=/usr/share/elite/apt/elite.sources
+    # An "Enabled: no" line doesn't make it someone else's: Ubuntu's release upgrade turns off
+    # other sources that way, and the line is kept, so the source is still off until you turn it
+    # back on, and then it is the right one.
+    if [ -f "$f" ] && ! [ -L "$f" ] && [ -f "$ours" ] \
+       && [ "$(entries "$f" | grep -v '^Enabled:')" = "$(entries "$ours" | grep -v '^Enabled:')" ] \
+       && ! grep -qx "URIs: $want" "$f"; then
+        tmp="$f.elite-new"
+        sed "s|^URIs: https://djshiye\.github\.io/Elite/apt/.*\$|URIs: $want|" "$f" > "$tmp"
+        chmod 644 "$tmp"
+        mv -f "$tmp" "$f"
+        echo "Elite: GNOME $major is here; Elite now updates from $want"
+    fi
+    exit 0
+fi
+
 if [ "$1" = configure ]; then
     # The apt source that `apt upgrade` updates Elite from, and the pin that lets only elite
     # through. They are not conffiles, so the rules are ours:
@@ -9,13 +41,12 @@ if [ "$1" = configure ]; then
     #  - a missing file is only put back at the first install, or where an earlier
     #    `apt remove` took it away: a file you deleted stays deleted.
     removed_mark=/var/lib/elite/apt-entry-removed
-    # Elite's GNOME 51 source (apt/gnome51/) counts as the same entry as its GNOME 50 one
-    # (apt/), so moving to a newer Ubuntu and installing that Elite moves the source with it.
-    entries() { sed -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' -e 's|^\(URIs: https://djshiye\.github\.io/Elite/apt/\)gnome[0-9][0-9]*/$|\1|' "$1"; }
     for pair in sources.list.d/elite.sources preferences.d/elite.pref; do
         f="/etc/apt/$pair"
         new="/usr/share/elite/apt/${pair#*/}"
-        if [ -L "$f" ] || { [ -e "$f" ] && ! [ -f "$f" ]; }; then
+        if ! [ -f "$new" ]; then
+            :                                   # a build for a GNOME with no Elite repository
+        elif [ -L "$f" ] || { [ -e "$f" ] && ! [ -f "$f" ]; }; then
             :                                   # something unusual there: not ours to touch
         elif [ -f "$f" ]; then
             if [ "$(entries "$f")" = "$(entries "$new")" ] && ! cmp -s "$f" "$new"; then

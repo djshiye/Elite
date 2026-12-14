@@ -23,6 +23,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
+# The system's own dconf, never whichever one comes first on $PATH.
+DCONF = "/usr/bin/dconf"
+
 PREFIX = "/org/gnome/shell/extensions/"
 _SAFE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./")
 
@@ -103,12 +106,14 @@ class Dconf:
 
     @staticmethod
     def is_empty(path: str) -> bool:
-        r = subprocess.run(["dconf", "dump", path], capture_output=True, text=True, check=True)
+        r = subprocess.run([DCONF, "dump", path], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           check=True, timeout=30)
         return not r.stdout.strip()
 
     @staticmethod
     def load(path: str, body: str) -> None:
-        subprocess.run(["dconf", "load", path], input=body, text=True, check=True)
+        subprocess.run([DCONF, "load", path], input=body, capture_output=True, text=True, check=True,
+                       timeout=30)
 
 
 def apply_relocatable(module, dconf=Dconf) -> list[str]:
@@ -133,7 +138,10 @@ def apply_relocatable(module, dconf=Dconf) -> list[str]:
 
 
 def config_home() -> Path:
-    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    """$XDG_CONFIG_HOME, or ~/.config. A relative value is ignored, as the XDG spec says (and as the
+    rest of Elite does): otherwise files would land in whatever folder setup happened to run in."""
+    v = os.environ.get("XDG_CONFIG_HOME")
+    return Path(v) if v and os.path.isabs(v) else Path.home() / ".config"
 
 
 def install_files(module) -> list[str]:

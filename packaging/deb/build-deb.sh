@@ -29,15 +29,16 @@ TXT
 # takes them out again, so `apt remove` never leaves a source whose key is gone.
 # Each GNOME version has its own repository, because some modules ship one build per GNOME
 # version: GNOME 50 (Ubuntu 26.04) is the one at apt/, GNOME 51 (Ubuntu 26.10) is at apt/gnome51/.
+# Only those two are published: a build for any other GNOME (from source) ships no source,
+# so it never points apt at a repository that doesn't exist (postinst then leaves yours alone).
 install -d "$root/usr/share/elite/apt"
-if [ "$shell_major" = 50 ]; then
-    cp packaging/deb/elite.sources "$root/usr/share/elite/apt/elite.sources"
-else
-    sed "s|^URIs: https://djshiye.github.io/Elite/apt/\$|URIs: https://djshiye.github.io/Elite/apt/gnome$shell_major/|" \
-        packaging/deb/elite.sources > "$root/usr/share/elite/apt/elite.sources"
-    grep -qx "URIs: https://djshiye.github.io/Elite/apt/gnome$shell_major/" "$root/usr/share/elite/apt/elite.sources"
-fi
-chmod 644 "$root/usr/share/elite/apt/elite.sources"
+case "$shell_major" in
+    50) cp packaging/deb/elite.sources "$root/usr/share/elite/apt/elite.sources" ;;
+    51) sed "s|^URIs: https://djshiye.github.io/Elite/apt/\$|URIs: https://djshiye.github.io/Elite/apt/gnome$shell_major/|" \
+            packaging/deb/elite.sources > "$root/usr/share/elite/apt/elite.sources"
+        grep -qx "URIs: https://djshiye.github.io/Elite/apt/gnome$shell_major/" "$root/usr/share/elite/apt/elite.sources" ;;
+esac
+[ ! -f "$root/usr/share/elite/apt/elite.sources" ] || chmod 644 "$root/usr/share/elite/apt/elite.sources"
 install -Dm644 packaging/deb/elite.pref "$root/usr/share/elite/apt/elite.pref"
 install -Dm644 packaging/RPM-GPG-KEY-elite "$root/usr/share/keyrings/elite.asc"
 
@@ -46,9 +47,17 @@ size="$(du -sk --exclude=DEBIAN "$root" | cut -f1)"
 # Wheelguard's service is a Rust program (Wheelguard 1.15): the package is for this machine's
 # architecture.
 arch="$(dpkg --print-architecture)"
-sed -e "s/@VERSION@/$ver-1/" -e "s/@SIZE@/$size/" -e "s/@SHELL@/$shell_major/" -e "s/@ARCH@/$arch/" \
+# The GNOME 50 build is $ver-1; a build for a newer GNOME is $ver-1+gnomeNN, which apt ranks
+# higher. So after Ubuntu moves from GNOME 50 to 51 (and the trigger in postinst moves the
+# source to apt/gnome51/), apt replaces the GNOME 50 build of the same Elite version, instead
+# of keeping it as "already the newest version".
+debver="$ver-1"
+[ "$shell_major" = 50 ] || debver="$ver-1+gnome$shell_major"
+sed -e "s/@VERSION@/$debver/" -e "s/@SIZE@/$size/" -e "s/@SHELL@/$shell_major/" -e "s/@ARCH@/$arch/" \
     packaging/deb/control.in > "$root/DEBIAN/control"
 install -m755 packaging/deb/postinst packaging/deb/prerm "$root/DEBIAN/"
+# Run postinst's "triggered" step whenever Ubuntu installs a new gnome-shell (a release upgrade).
+install -m644 packaging/deb/triggers "$root/DEBIAN/triggers"
 # postrm knows our source and pin by their entries (comments aside), as postinst does.
 entries_sum() { sed -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' "$1" | sha256sum | cut -d' ' -f1; }
 # The GNOME 51 source differs from it only in its URIs line, which postinst and postrm read
@@ -61,7 +70,7 @@ chmod 755 "$root/DEBIAN/postrm"
 [ -s "$root/DEBIAN/conffiles" ] || rm "$root/DEBIAN/conffiles"
 (cd "$root" && find . -path ./DEBIAN -prune -o -type f -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' md5sum) > "$root/DEBIAN/md5sums"
 mkdir -p "$out"
-deb="$out/elite_${ver}-1_${arch}.deb"
+deb="$out/elite_${debver}_${arch}.deb"
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}" \
     dpkg-deb --root-owner-group -Zxz --build "$root" "$deb" >/dev/null
 echo "$deb"

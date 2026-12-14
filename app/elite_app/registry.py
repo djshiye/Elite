@@ -65,6 +65,39 @@ class JsonKey:
 
 
 @dataclass(frozen=True)
+class JsonRule:
+    """A rule the module's own program checks when it reads its settings file. Elite checks it before
+    writing, so it never saves a file the program would refuse (Wheelguard then starts on its built-in
+    defaults and later overwrites the person's file with them).
+
+    kind "below": key < other. "at_most": key <= other. "zero_or_from": key == 0 or key >= value."""
+    key: str
+    kind: str
+    message: str
+    other: str = ""
+    value: float = 0
+
+
+def _json_rule(d: dict, where: str, keys: set[str]) -> JsonRule:
+    if not isinstance(d, dict):
+        raise ManifestError(f"{where}: each rule must be an object")
+    key, message = _str(d, "key", where), _str(d, "message", where)
+    kinds = [k for k in ("below", "at_most", "zero_or_from") if k in d]
+    if len(kinds) != 1:
+        raise ManifestError(f"{where}: rule for \"{key}\" needs one of below, at_most, zero_or_from")
+    kind, arg = kinds[0], d[kinds[0]]
+    if key not in keys:
+        raise ManifestError(f"{where}: rule names unknown key \"{key}\"")
+    if kind == "zero_or_from":
+        if isinstance(arg, bool) or not isinstance(arg, (int, float)):
+            raise ManifestError(f"{where}: zero_or_from of \"{key}\" must be a number")
+        return JsonRule(key, kind, message, value=arg)
+    if not isinstance(arg, str) or arg not in keys:
+        raise ManifestError(f"{where}: rule for \"{key}\" names unknown key {arg!r}")
+    return JsonRule(key, kind, message, other=arg)
+
+
+@dataclass(frozen=True)
 class SettingsSpec:
     backend: str                          # gsettings, json or none
     schema: str = ""
@@ -74,6 +107,7 @@ class SettingsSpec:
     keys: tuple[JsonKey, ...] = ()
     hidden: frozenset[str] = frozenset()
     groups: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    rules: tuple[JsonRule, ...] = ()      # json: rules between keys the module's own program enforces
 
 
 @dataclass(frozen=True)
@@ -181,9 +215,14 @@ def _json_settings(d: dict, where: str, hidden, groups) -> SettingsSpec:
     apply = d.get("apply") or []
     if not isinstance(apply, list) or not all(isinstance(a, str) and a for a in apply):
         raise ManifestError(f"{where}: \"apply\" must be a list of words (no shell)")
+    keys = tuple(_json_key(k, where) for k in d.get("keys", []))
+    rules = d.get("rules") or []
+    if not isinstance(rules, list):
+        raise ManifestError(f"{where}: \"rules\" must be a list")
+    names = {k.key for k in keys}
     return SettingsSpec("json", path=path, lock=bool(d.get("lock", False)), apply=tuple(apply),
-                        keys=tuple(_json_key(k, where) for k in d.get("keys", [])),
-                        hidden=hidden, groups=groups)
+                        keys=keys, hidden=hidden, groups=groups,
+                        rules=tuple(_json_rule(r, where, names) for r in rules))
 
 
 # ------------------------------------------------------------ manifest v1

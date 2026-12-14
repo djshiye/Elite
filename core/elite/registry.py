@@ -640,6 +640,12 @@ def from_dict(data: dict, *, source: str = "") -> Registry:
         errs = validate_manifest(check, allow_registry_keys=True, supported_shells=())
         if isinstance(m, dict) and "module_dir" not in m:
             errs.append("module_dir is missing")
+        if isinstance(m, dict) and not errs:
+            # A built registry has every variant resolved: a version of its own, no variants left.
+            if not _is_str(m.get("version")):
+                errs.append("version is missing (variants were not resolved)")
+            if isinstance(m.get("upstream"), dict) and "variants" in m["upstream"]:
+                errs.append("upstream.variants is still there (variants were not resolved)")
         if errs:
             problems += [f"modules[{i}] ({m.get('id') if isinstance(m, dict) else '?'}): {e}" for e in errs]
             continue

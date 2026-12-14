@@ -65,8 +65,10 @@ def _under(destdir: Path, absolute: str) -> Path:
 
 
 def install(destdir: Path, prefix: str, shell: str, modules: Path, version: str) -> list[Path]:
-    if not prefix.startswith("/"):
-        raise SystemExit("--prefix must be an absolute path")
+    if prefix.rstrip("/") != "/usr":
+        # The library, GNOME Shell and the system units look for Elite under /usr only (registry.py's
+        # INSTALLED_REGISTRY, /usr/share/gnome-shell/extensions): any other prefix installs a broken Elite.
+        raise SystemExit("--prefix must be /usr: Elite looks for its files there")
     share = f"{prefix.rstrip('/')}/share/elite"
     lib = f"{share}/lib"
     written: list[Path] = []
@@ -126,7 +128,7 @@ def install(destdir: Path, prefix: str, shell: str, modules: Path, version: str)
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Install Elite's core into a staging root.")
     ap.add_argument("--destdir", type=Path, required=True, help="staging root (DESTDIR)")
-    ap.add_argument("--prefix", default="/usr", help="installation prefix (default /usr)")
+    ap.add_argument("--prefix", default="/usr", help="installation prefix (only /usr is supported)")
     ap.add_argument("--shell", required=True, help="GNOME major the package is built for, e.g. 51")
     ap.add_argument("--modules", type=Path, default=ROOT / "modules", help=argparse.SUPPRESS)
     ap.add_argument("--allow-unsupported-shell", action="store_true", help=argparse.SUPPRESS)

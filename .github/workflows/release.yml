@@ -82,7 +82,7 @@ jobs:
           # elite.deb is for GNOME 50 (Ubuntu 26.04), elite-gnome51.deb for GNOME 51 (Ubuntu 26.10).
           cp in/fedora/elite-"$VERSION"-*.x86_64.rpm out/elite.x86_64.rpm
           cp in/ubuntu/elite_"$VERSION"-1_amd64.deb out/elite.deb
-          cp in/ubuntu-gnome51/elite_"$VERSION"-1_amd64.deb out/elite-gnome51.deb
+          cp in/ubuntu-gnome51/elite_"$VERSION"-1+gnome51_amd64.deb out/elite-gnome51.deb   # see build-deb.sh
           cp in/arch/elite-"$VERSION"-1-x86_64.pkg.tar.xz out/elite.pkg.tar.xz
           (cd out && sha256sum -- elite.x86_64.rpm elite.deb elite-gnome51.deb elite.pkg.tar.xz > SHA256SUMS)
           cat out/SHA256SUMS

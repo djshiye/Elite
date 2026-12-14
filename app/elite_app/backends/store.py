@@ -346,10 +346,13 @@ def config_path(path: str) -> Path:
 class JsonStore(Store):
     MAX_BYTES = 4 * 1024 * 1024
 
-    def __init__(self, path: str, keys, lock=False, apply=(), hidden=frozenset(), defaults_file: str | None = None):
+    def __init__(self, path: str, keys, lock=False, apply=(), hidden=frozenset(), defaults_file: str | None = None,
+                 rules=()):
         super().__init__()
         self.path = config_path(path)
         self.keys = {k.key: k for k in keys if k.key not in hidden}
+        self.all_keys = {k.key: k for k in keys}     # hidden ones too: rules may name them
+        self.rules = tuple(rules)
         # Elite's defaults for an app module are the settings file it installs (Dino's own setup);
         # the defaults in presentation.json only stand in for keys that file doesn't have.
         if defaults_file:
@@ -382,6 +385,15 @@ class JsonStore(Store):
             self.available, self.problem_text = True, ""
             return data
         except FileNotFoundError:
+            damaged = self.path.with_name(self.path.name + ".damaged")
+            if damaged.exists():
+                # The module's own app found the file damaged and set it aside. Until the person repairs
+                # it there, a new file from Elite would quietly replace their look with the defaults.
+                self.available = False
+                self.problem_text = (f"{self.path.name} was found damaged and set aside. "
+                                     "Open the module's own app to repair it.")
+            else:
+                self.available, self.problem_text = True, ""
             return {}
         except (OSError, ValueError) as err:
             self.available = False
@@ -421,10 +433,11 @@ class JsonStore(Store):
         if not self.available:
             raise OSError(self.problem_text)
         with _locked(self.path, self.lock):
-            data = self._read() if self.path.exists() else {}
+            data = self._read()
             if not self.available:
                 raise OSError(self.problem_text)
             mutate(data)
+            self._check_rules(data)
             fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self.path.name}.", suffix=".tmp")
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -459,15 +472,55 @@ class JsonStore(Store):
             raise ValueError("expected text")
         return value
 
+    def _value(self, data: dict, key: str):
+        v = data.get(key)
+        k = self.keys.get(key) or self.all_keys.get(key)
+        return k.default if v is None and k is not None else v
+
+    def _check_rules(self, data: dict) -> None:
+        """Refuse a change the module's own program would reject when it reads the file."""
+        for r in self.rules:
+            a = self._value(data, r.key)
+            if not isinstance(a, (int, float)) or isinstance(a, bool):
+                continue
+            if r.kind == "zero_or_from":
+                ok = a == 0 or a >= r.value
+            else:
+                b = self._value(data, r.other)
+                if not isinstance(b, (int, float)) or isinstance(b, bool):
+                    continue
+                ok = a < b if r.kind == "below" else a <= b
+            if not ok:
+                raise ValueError(r.message)
+
     def set(self, key, value):
         value = self._check(key, value)
         self._write(lambda d: d.__setitem__(key, value))
         self.emit("changed", key)
 
     def reset(self, key):
-        default = self.keys[key].default
-        self._write(lambda d: d.__setitem__(key, default) if default is not None else d.pop(key, None))
-        self.emit("changed", key)
+        self.reset_many([key])
+
+    def set_many(self, pairs) -> None:
+        """Several keys in one write: rules between keys see the result, never a half-way state."""
+        pairs = [(key, self._check(key, value)) for key, value in pairs]
+        self._write(lambda d: d.update(pairs))
+        for key, _v in pairs:
+            self.emit("changed", key)
+
+    def reset_many(self, keys) -> None:
+        keys = list(keys)
+        defaults = {key: self.keys[key].default for key in keys}
+
+        def mutate(d):
+            for key, default in defaults.items():
+                if default is None:
+                    d.pop(key, None)
+                else:
+                    d[key] = default
+        self._write(mutate)
+        for key in keys:
+            self.emit("changed", key)
 
     def is_default(self, key):
         d = self.keys[key].default
@@ -508,5 +561,5 @@ def open_store(module, shell_path: str | None = None) -> Store:
         apply = () if os.environ.get("ELITE_DEMO") == "1" else s.apply  # demo: never touch the desktop
         rel = s.path[len("~/.config/"):] if s.path.startswith("~/.config/") else None
         shipped = next((src for src, dest in module.default_files if dest == rel), None)
-        return JsonStore(s.path, s.keys, s.lock, apply, s.hidden, shipped)
+        return JsonStore(s.path, s.keys, s.lock, apply, s.hidden, shipped, s.rules)
     return UnavailableStore("")

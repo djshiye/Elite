@@ -633,6 +633,7 @@ Item {
                 if (undo) undo()
                 else err = Store.restore(mid, saved)
                 undo = null
+                if (err) return               // Store said why in this toast, with a warning sign
                 text = ""
                 toast.Accessible.announce(qsTr("Undone"))
             }
@@ -764,11 +765,13 @@ Item {
         target: Store
         function onNote(text, undo) { app.notify(text, undo) }
         function onMessage(text) { app.notify(text, null) }     // a sentence from the bridge
+        function onProblem(text) { app.notify(text, null, true) }  // a change refused or failed
     }
     // Short results that need no toast ("Search cleared"): said to the screen reader only.
     Item { id: voice; Accessible.role: Accessible.StatusBar; Accessible.name: "" }
     function say(text) { voice.Accessible.name = text; voice.Accessible.announce(text) }
-    function notify(text, undo) {
+    function notify(text, undo, warning) {
+        toast.warning = !!warning
         toast.undo = undo || null
         toast.saved = ({})
         toast.mid = ""
@@ -783,6 +786,7 @@ Item {
         toast.mid = mid
         toast.actionText = qsTr("Undo")
         toast.undo = null
+        toast.warning = !!r.error
         // A setting that couldn't go back is said, never covered by "back to defaults".
         toast.text = r.error ? qsTr("Not all of %1 went back to Elite’s defaults. %2").arg(name).arg(r.error)
                              : qsTr("%1 is back to Elite’s defaults").arg(name)
