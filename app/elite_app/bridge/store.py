@@ -1112,20 +1112,15 @@ class Bridge(QObject):
         self._file_chooser().open("Load a setup", done)
 
     def _newest_setup(self) -> Path | None:
-        """Without a file chooser: the newest setup file in Documents, Downloads or the home folder."""
+        """Without a file chooser: the newest setup file in Documents, where Save puts one without it.
+        Only there: Downloads and the home folder get files you never chose to keep. The sheet names the
+        file in full before anything is loaded."""
         if self._demo and os.environ.get("ELITE_DEMO_SETUP"):
             return Path(os.environ["ELITE_DEMO_SETUP"])
-        folders = [self._setup_folder()]
-        if not self._demo:
-            dl = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
-            folders += [Path(dl)] if dl else []
-            folders.append(Path.home())
-        found = []
-        for folder in folders:
-            try:
-                found += [p for p in folder.glob("*" + setupfile.SUFFIX) if p.is_file() and not p.is_symlink()]
-            except OSError:
-                continue
+        try:
+            found = [p for p in self._setup_folder().glob("*" + setupfile.SUFFIX) if p.is_file() and not p.is_symlink()]
+        except OSError:
+            return None
         return max(found, key=lambda p: p.stat().st_mtime, default=None)
 
     @Slot(str, result=str)
@@ -1148,6 +1143,7 @@ class Bridge(QObject):
             self.message.emit(text)
             return text
         plan["file"] = p.name
+        plan["path"] = str(p.resolve(strict=False))
         self._setup_pending = plan
         self.setupChanged.emit()
         self._bump()
@@ -1175,8 +1171,7 @@ class Bridge(QObject):
                     raise setupfile.SetupError(
                         f"That setup can’t be loaded: {name}’s “{r.get('title') or key}” has a value Elite can’t use. {err}") from None
                 wanted[key] = value
-                if vals.get(key) != value:
-                    cmds += setupfile.commands(mid, key, value)
+                cmds += setupfile.new_commands(mid, key, value, vals.get(key))
             resets = [k for k in self._changed_keys(mid) if k not in wanted and not setupfile.is_state(mid, k)]
             writes = {k: v for k, v in wanted.items() if not self._same(vals.get(k), v)}
             on = m["on"]
@@ -1202,9 +1197,17 @@ class Bridge(QObject):
         if dt is not None:
             local = GLib.DateTime.new_from_unix_local(int(dt.timestamp()))
             when = f"{local.format('%-d %B %Y')} at {self._clock(local)}"
-        mods = [{"id": m["id"], "name": m["name"], "changes": m["changes"], "turn": m["turn"]} for m in plan["modules"]]
+        mods = []
+        for m in plan["modules"]:
+            model = self._models.get(m["id"])
+
+            def title(key, model=model):
+                r = model.row(key) if model else None
+                return str((r or {}).get("title") or key)
+            mods.append({"id": m["id"], "name": m["name"], "changes": m["changes"], "turn": m["turn"],
+                         "set": [title(k) for k in m["writes"]], "reset": [title(k) for k in m["resets"]]})
         changes = sum(m["changes"] for m in plan["modules"])
-        return {"file": plan["file"], "computer": plan["computer"], "when": when, "elite": plan["elite"],
+        return {"file": plan["file"], "path": plan.get("path", ""), "computer": plan["computer"], "when": when, "elite": plan["elite"],
                 "modules": mods, "changes": changes, "turns": sum(1 for m in mods if m["turn"]),
                 "skipped": plan["skipped"], "unknown": len(plan["unknown"]), "commands": plan["commands"]}
 

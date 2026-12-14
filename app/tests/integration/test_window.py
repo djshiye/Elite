@@ -90,11 +90,11 @@ def test_a_setup_saved_from_the_menu_loads_back_through_its_sheet_and_undo_bring
     assert r.get("error") is None, r
     assert any(t.startswith("Your setup is saved as “Elite setup") for t in r["savedToast"]), r["savedToast"]
     sheet = r["sheet"]
-    assert sheet["title"] and sheet["lines"] == ["1 setting to change", "turns off"]
+    assert sheet["title"] and sheet["lines"] == ["Sets Frost", "Turns off"]
     assert sheet["focus"] == "Cancel"                     # the safe button first
     loaded = r["loaded"]
     assert loaded["frost"] == r["frostBefore"] and loaded["extensionList"] is False and loaded["sheetGone"]
-    assert "Setup loaded" in loaded["toasts"]
+    assert "Setup loaded: 1 setting changed, Extension List turned off" in loaded["toasts"], loaded["toasts"]
     assert r["undone"] == {"frost": 0.9, "extensionList": True}
     assert r["messages"] == []
 

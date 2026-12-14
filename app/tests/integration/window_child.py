@@ -374,7 +374,7 @@ def main() -> int:
 
         def sheet():
             out["sheet"] = {"title": with_text(win.contentItem(), "Load this setup?") != [],
-                            "lines": sorted(t for t in ("1 setting to change", "turns on", "turns off")
+                            "lines": sorted(t for t in ("Sets Frost", "Turns on", "Turns off")
                                             if with_text(win.contentItem(), t)),
                             "focus": (win.activeFocusItem().property("text") if win.activeFocusItem() else None)}
             button = menu_item("load-setup-confirm")

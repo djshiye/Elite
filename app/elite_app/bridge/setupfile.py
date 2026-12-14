@@ -42,11 +42,15 @@ STATE_KEYS = {
     "just-perfection": {"support-notifier-showed-version"},
 }
 
-# Settings that hold commands Dash to Panel runs when a menu entry is picked. A loaded file that
-# changes them is said in the sheet, with the commands, before anything is written.
+# Settings whose entries can run a command line when picked: Dash to Panel's menus, and Spawn's
+# lists (an entry that isn't an app, a path, a link or one of Spawn's own runs as a command; Spawn's
+# own settings backup treats the same four keys this way). A loaded file that adds such entries
+# says so in the sheet, with the commands, before anything is written.
 COMMAND_KEYS = {
     "dash-to-panel": ("context-menu-entries", "panel-context-menu-commands", "show-apps-button-context-menu-commands"),
+    "spawn": ("pinned-apps", "directory-shortcuts", "application-shortcuts", "context-menu-items"),
 }
+DESKTOP_ID = re.compile(r"^[A-Za-z0-9_.+-]+\.desktop$")
 
 
 class SetupError(ValueError):
@@ -126,20 +130,49 @@ def saved_at(text: str) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
+def spawn_runs(entry, in_pinned: bool) -> bool:
+    """Whether Spawn runs this entry as a command line (Spawn's core/entries.js isCommandEntry)."""
+    if not isinstance(entry, dict):
+        return False
+    eid = entry.get("id")
+    if not isinstance(eid, str) or not eid.strip():
+        return False
+    if in_pinned and entry.get("isFolder") == "true":
+        return False
+    if eid.startswith(("Spawn_", "ArcMenu_")):
+        return False
+    if eid.endswith(".desktop"):
+        return in_pinned and not DESKTOP_ID.match(eid)
+    if eid.startswith("/") or "://" in eid:
+        return False
+    return not DESKTOP_ID.match(eid)
+
+
 def commands(mid: str, key: str, value) -> list[str]:
-    """The commands a command setting's value holds (Dash to Panel's menus), for the sheet to show."""
+    """The commands a command setting's value holds (Dash to Panel's menus, Spawn's lists), for the
+    sheet to show."""
     if key not in COMMAND_KEYS.get(mid, ()):
         return []
+    if mid == "spawn":
+        entries = value if isinstance(value, list) else []
+        return [e["id"].strip()[:200] for e in entries if spawn_runs(e, key == "pinned-apps")]
     if isinstance(value, list):
-        return [c.strip() for c in value if isinstance(c, str) and c.strip()]
+        return [c.strip()[:200] for c in value if isinstance(c, str) and c.strip()]
     if isinstance(value, str):
         try:
             entries = json.loads(value)
         except ValueError:
             return []
         if isinstance(entries, list):
-            return [str(e.get("cmd", "")).strip() for e in entries if isinstance(e, dict) and str(e.get("cmd", "")).strip()]
+            return [str(e.get("cmd", "")).strip()[:200] for e in entries
+                    if isinstance(e, dict) and str(e.get("cmd", "")).strip()]
     return []
+
+
+def new_commands(mid: str, key: str, value, current) -> list[str]:
+    """The commands value would add that the setting doesn't hold now."""
+    have = set(commands(mid, key, current))
+    return [c for c in commands(mid, key, value) if c not in have]
 
 
 def file_name(computer: str, day: datetime | None = None) -> str:

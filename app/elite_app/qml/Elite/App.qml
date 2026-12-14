@@ -700,6 +700,7 @@ Item {
             buttonLayout: app.buttonLayout
             onHovered: function(id) { app.hoverModule = id }
             onOpenTakeover: app.overlay = "takeover"
+            onLoadSetup: function(from, byKeys) { app.setupFrom = from; app.setupByKeys = byKeys; Store.chooseSetup() }
             onResetSetting: function(mid, key) {
                 var before = Store.value(mid, key), r = Store.row(mid, key)
                 if (Store.reset(mid, key)) return     // Store said why
@@ -744,9 +745,10 @@ Item {
     LoadSetupSheet {
         id: loadSetup
         host: app
-        onLoaded: function(error) {
+        onLoaded: function(error, summary) {
             if (error) return                       // Store said why
-            app.notify(qsTr("Setup loaded"), function() { Store.undoLoadSetup() })
+            app.notify(summary ? qsTr("Setup loaded: %1").arg(summary) : qsTr("Setup loaded"),
+                       function() { Store.undoLoadSetup() })
         }
     }
     Connections {
