@@ -450,7 +450,7 @@
         {"group": "Scroll protection", "key": "enabled", "type": "bool", "title": "Scroll protection", "subtitle": "Drop the stray ticks a worn wheel sends", "default": true},
         {"group": "Scroll protection", "key": "lock_ms", "type": "int", "title": "Direction lock", "subtitle": "Milliseconds a scroll direction stays locked", "default": 300, "min": 0, "max": 2000},
         {"group": "Scroll protection", "key": "pre_ms", "type": "int", "title": "Look-ahead", "subtitle": "Milliseconds to wait before trusting a reversal", "default": 60, "min": 0, "max": 2000},
-        {"group": "Scroll protection", "key": "hold_ms", "type": "int", "title": "Hold", "default": 25, "min": 0, "max": 2000},
+        {"group": "Scroll protection", "key": "hold_ms", "type": "int", "title": "Hold", "default": 25, "min": 1, "max": 2000},
         {"group": "Scroll protection", "key": "scroll_speed", "type": "int", "title": "Scroll speed", "subtitle": "Percent of each wheel notch (100 = unchanged)", "default": 100, "min": 50, "max": 300},
         {"group": "Clicks", "key": "debounce_ms", "type": "int", "title": "Double-click fix", "subtitle": "Ignore a second press this many milliseconds after a release (0 = off)", "default": 0, "min": 0, "max": 150},
         {"group": "Click-Lock", "key": "clicklock", "type": "bool", "title": "Click-Lock", "subtitle": "Hold a button to keep it pressed for you", "default": false},
@@ -459,6 +459,11 @@
         {"group": "Click-Lock", "key": "clicklock_max_s", "type": "int", "title": "Stop by itself after", "subtitle": "Seconds", "default": 600, "min": 10, "max": 3600, "step": 10},
         {"group": "Click-Lock", "key": "clicklock_button", "type": "choice", "title": "Button", "default": "left", "choices": [["left", "Left"], ["right", "Right"]]},
         {"group": "Click-Lock", "key": "clicklock_ignore_drag", "type": "bool", "title": "Ignore drags", "default": true}
+      ],
+      "rules": [
+        {"key": "hold_ms", "below": "lock_ms", "message": "Hold must be shorter than Direction lock, or Wheelguard can't use the settings."},
+        {"key": "pre_ms", "at_most": "lock_ms", "message": "Look-ahead can't be longer than Direction lock, or Wheelguard can't use the settings."},
+        {"key": "debounce_ms", "zero_or_from": 10, "message": "Double-click fix is either off (0) or 10 milliseconds or more."}
       ]
     }
   },

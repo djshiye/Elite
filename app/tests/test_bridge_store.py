@@ -16,7 +16,7 @@ from gi.repository import Gio, GLib, GObject
 from elite_app import demo
 from elite_app.backends.updates import Report, UpdateInfo
 from elite_app.bridge import notices
-from elite_app.backends.store import find_schema
+from elite_app.backends.store import JsonStore, find_schema
 from elite_app.bridge.store import DISPLAY_STATE, ISSUES, LOG_OUT_FAILED, RELEASES, WEBSITE, Bridge, licence_text
 from elite_app.registry import load_modules
 
@@ -113,22 +113,40 @@ def test_set_reset_and_undo(env):
     assert on_disk["lock_ms"] == 450
 
 
-def test_reset_that_partly_fails_says_which(env, monkeypatch):
+def test_reset_that_fails_says_why(env, monkeypatch):
+    # A JSON module's reset is one write (its program checks keys against each other): it fails whole.
     b = make(env)
     assert b.setValue("wheelguard", "lock_ms", 450) == ""
     model = b._models["wheelguard"]
-    real = model.reset
 
-    def reset(key):
-        if key == "lock_ms":
-            raise OSError("Permission denied")
-        real(key)
-    monkeypatch.setattr(model, "reset", reset)
+    def reset_many(keys):
+        raise OSError("Permission denied")
+    monkeypatch.setattr(model, "reset_many", reset_many)
     r = b.resetModule("wheelguard")
-    title = next(row["title"] for row in model.rows if row["key"] == "lock_ms")
-    assert r["error"] == f"{title}: Permission denied." and "lock_ms" in r["saved"]
+    assert r["error"] == "Permission denied." and "lock_ms" in r["saved"]
     assert "lock_ms" in b._changed_keys("wheelguard")         # it really is still changed
     assert b.resetModule("no-such-module") == {"saved": {}, "error": "That module isn’t installed."}
+
+
+def test_reset_that_partly_fails_says_which(env, monkeypatch):
+    # A GSettings module resets key by key: the others still go back, the first failure is named.
+    b = make(env)
+    mid = next(m for m, model in b._models.items() if not isinstance(model.store, JsonStore)
+               and any(r.get("kind") == "bool" for r in model.rows))
+    model = b._models[mid]
+    key = next(r["key"] for r in model.rows if r.get("kind") == "bool")
+    assert b.setValue(mid, key, not b.values[mid][key]) == ""
+    real = model.reset
+
+    def reset(k):
+        if k == key:
+            raise OSError("Permission denied")
+        real(k)
+    monkeypatch.setattr(model, "reset", reset)
+    r = b.resetModule(mid)
+    title = next(row["title"] for row in model.rows if row["key"] == key)
+    assert r["error"] == f"{title}: Permission denied." and key in r["saved"]
+    assert key in b._changed_keys(mid)
 
 
 def test_changes_from_elsewhere_show(env, schemas):

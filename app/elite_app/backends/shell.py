@@ -155,7 +155,8 @@ class ShellBackend(GObject.Object):
                                Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE)
         _ok, _out, err = p.communicate_utf8(None, None)
         if p.get_exit_status() != 0:
-            raise RuntimeError((err or "systemctl failed").strip().splitlines()[-1][:200])
+            lines = (err or "").strip().splitlines()
+            raise RuntimeError((lines[-1] if lines else "systemctl failed")[:200])
         self.emit("changed", unit)
 
     # -- modules
