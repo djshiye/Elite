@@ -457,13 +457,29 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "func", None):
         parser.print_help()
         return EXIT_USAGE
+    import subprocess
+
     from .registry import RegistryError
+    from .services import ServiceError
+    from .shell import ShellError
     try:
         return args.func(args)
     except RegistryError as e:
         return _fail(args, f"Elite's module list can't be read. Reinstall Elite.\n{e}")
     except KeyboardInterrupt:
         return 130
+    # Whatever a command didn't expect still ends in a sentence and a failure code, never a traceback.
+    except (ShellError, ServiceError) as e:
+        return _fail(args, str(e))
+    except subprocess.TimeoutExpired as e:
+        return _fail(args, f"{e.cmd[0] if e.cmd else 'A helper'} took too long and was stopped.")
+    except subprocess.CalledProcessError as e:
+        return _fail(args, f"{e.cmd[0] if e.cmd else 'A helper'} failed (exit code {e.returncode}).")
+    except OSError as e:
+        where = f" ({e.filename})" if e.filename else ""
+        return _fail(args, f"{e.strerror or e}{where}")
+    except ValueError as e:
+        return _fail(args, str(e))
 
 
 if __name__ == "__main__":
