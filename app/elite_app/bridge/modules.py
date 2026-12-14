@@ -579,6 +579,22 @@ class ModuleModel:
             return variants.from_text(t, value if isinstance(value, str) else "")
         raise variants.ValueMismatch("This setting can’t be changed here.")
 
+    def check(self, key: str, value) -> None:
+        """Raises ValueMismatch when set(key, value) would refuse the value; writes nothing. A setup
+        file is checked whole this way before any of it is written."""
+        r = self.row(key)
+        if r is None:
+            raise variants.ValueMismatch("That setting isn’t here.")
+        ad = self.adapters.get(key)
+        if ad is not None:
+            v = value
+            if ad.kind == "int":
+                v = _number(value, True)
+            if not ad._valid(v):
+                raise variants.ValueMismatch("That value is out of range." if ad.kind == "int" else "Not one of the choices.")
+            return
+        self._coerce(r, value)
+
     def set(self, key: str, value) -> None:
         r = self.row(key)
         if r is None:

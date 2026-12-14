@@ -203,6 +203,17 @@ Item {
         enabled: Store.sheets === 0
         onActivated: app.openSheet("shortcuts", app.Window.activeFocusItem, true)
     }
+    // Ctrl+S and Ctrl+O: save your setup, load a setup (the main menu's entries; GNOME's file keys).
+    Shortcut {
+        sequence: "Ctrl+S"
+        enabled: Store.sheets === 0
+        onActivated: Store.saveSetup()
+    }
+    Shortcut {
+        sequence: "Ctrl+O"
+        enabled: Store.sheets === 0
+        onActivated: { app.setupFrom = app.Window.activeFocusItem; app.setupByKeys = true; Store.chooseSetup() }
+    }
     Shortcut { sequence: "Ctrl+W"; onActivated: app.closeRequested() }   // close the window
     // quit: Elite has one window. Application-wide, so it also quits while a menu, a palette or a sheet
     // is open (Qt blocks window shortcuts while any popup that Escape closes is open).
@@ -729,8 +740,35 @@ Item {
         host: app
         onClosed: if (app.overlay === "about") app.overlay = ""
     }
+    // A setup file the bridge has read and checked: the sheet says what loading it changes.
+    LoadSetupSheet {
+        id: loadSetup
+        host: app
+        onLoaded: function(error) {
+            if (error) return                       // Store said why
+            app.notify(qsTr("Setup loaded"), function() { Store.undoLoadSetup() })
+        }
+    }
+    Connections {
+        target: Store
+        function onSetupPendingChanged() {
+            if (Store.setupPending && !loadSetup.visible) {
+                loadSetup.returnTo(app.setupFrom || mainMenu, app.setupByKeys)
+                loadSetup.open()
+            }
+        }
+    }
+    property Item setupFrom: null
+    property bool setupByKeys: false
     // The main menu's picks. A sheet it opens gives focus back to the menu's button.
     function menuPicked(what, byKeys) {
+        if (what === "save-setup") { Store.saveSetup(); return }        // GNOME's file chooser asks where
+        if (what === "load-setup") {
+            setupFrom = mainMenu
+            setupByKeys = byKeys
+            Store.chooseSetup()                  // the file chooser, then the sheet
+            return
+        }
         if (what === "updates") {
             go("updates")
             Store.checkUpdates()                 // the Updates page shows and says how it went

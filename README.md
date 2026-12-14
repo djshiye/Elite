@@ -95,6 +95,12 @@ The nine modules ship as one tested set and update with the rest of your system.
   <img src="docs/media/updates-light.png" width="100%" alt="The Updates page: Elite 0.1.0 is up to date, with the version of each module it includes.">
 </picture>
 
+### Take your setup to your other computers
+
+**Save your setup…** in the app's menu puts every setting you changed, and which modules are on,
+in one small file. Open it with **Load a setup…** on your other Fedora, Ubuntu or Arch desktop:
+Elite shows what will change before it changes anything, and Undo puts it all back.
+
 ## Already using some of these?
 
 Elite never leaves two copies of the same extension. When you install it, it takes over any
