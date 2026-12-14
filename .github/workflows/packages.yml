@@ -43,7 +43,9 @@ jobs:
     container: ${{ matrix.image }}
     steps:
       - name: Build tools
-        run: dnf install -y --setopt=install_weak_deps=False rpm-build git gnome-shell python3 glib2 glib2-devel gettext meson ninja-build sassc hicolor-icon-theme polkit systemd cargo rustc gcc
+        # x86_64 only: when Fedora's updates repo has a newer glib2 than the pinned image, dnf otherwise
+        # satisfies glib2-devel with the i686 build, whose files clash with the installed x86_64 glib2.
+        run: dnf install -y --setopt=install_weak_deps=False --exclude='*.i686' rpm-build git gnome-shell python3 glib2 glib2-devel gettext meson ninja-build sassc hicolor-icon-theme polkit systemd cargo rustc gcc
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Build
         run: |
