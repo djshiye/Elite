@@ -43,7 +43,11 @@ jobs:
     container: ${{ matrix.image }}
     steps:
       - name: Build tools
-        run: dnf install -y --setopt=install_weak_deps=False rpm-build git gnome-shell python3 glib2 glib2-devel gettext meson ninja-build sassc hicolor-icon-theme polkit systemd cargo rustc gcc
+        # dnf5 can end with only "Rpm transaction failed": on failure, show why (its log has the
+        # rpm and scriptlet errors) before failing.
+        run: |
+          dnf install -y --setopt=install_weak_deps=False rpm-build git gnome-shell python3 glib2 glib2-devel gettext meson ninja-build sassc hicolor-icon-theme polkit systemd cargo rustc gcc \
+            || { echo "::group::dnf5 log"; tail -n 150 /var/log/dnf5.log 2>/dev/null; echo "::endgroup::"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Build
         run: |
