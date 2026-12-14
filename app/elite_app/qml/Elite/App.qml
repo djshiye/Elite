@@ -493,6 +493,7 @@ Item {
                         if (k.indexOf("all:") !== 0 || k === keep || made[k] === current) continue
                         var p = made[k]
                         delete made[k]
+                        p.finishMaking()        // its rows still being made are finished first
                         p.destroy()
                         giveBack.restart()
                     }

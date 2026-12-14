@@ -21,6 +21,8 @@ Page {
         if (!words.length) return true
         return Store.hasWords((r.title + " " + (r.subtitle || "") + " " + (r.key || "") + " " + group).toLowerCase(), words)
     }
+    // Before the page is let go: no row is left half made (RowList.finishMaking).
+    function finishMaking() { list.finishMaking() }
     function refresh() {
         settle.stop()
         var words = Store.queryWords(filter), groups = []
