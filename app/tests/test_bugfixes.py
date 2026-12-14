@@ -101,3 +101,16 @@ def test_systemctl_failing_with_no_message_is_a_sentence():
     with mock.patch.object(shell_backend.Gio.Subprocess, "new", return_value=proc), \
             pytest.raises(RuntimeError, match="systemctl failed"):
         backend.set_unit("wheelguard.service", True)
+
+
+def test_clicklock_never_is_offered_and_1_to_9_refused(tmp_path):
+    # Wheelguard takes clicklock_max_s 0 ("never") or 10-3600.
+    f = tmp_path / "config.json"
+    f.write_text(json.dumps({"clicklock_max_s": 0}))
+    s = wheelguard_store(f)
+    assert s.get("clicklock_max_s") == 0
+    s.set("clicklock_max_s", 0)
+    s.set("clicklock_max_s", 10)
+    with pytest.raises(ValueError):
+        s.set("clicklock_max_s", 5)
+    assert json.loads(f.read_text())["clicklock_max_s"] == 10

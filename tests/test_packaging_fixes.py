@@ -68,8 +68,17 @@ class UbuntuMovesToNewerGnome(unittest.TestCase):
         self.run_postinst("triggered", "/usr/bin/gnome-shell")
         self.assertEqual(self.source.read_text(), before)
 
-    def test_a_source_you_changed_is_left_alone(self):
+    def test_a_source_turned_off_by_the_release_upgrade_still_moves_and_stays_off(self):
+        # do-release-upgrade turns third-party deb822 sources off with "Enabled: no".
         self.source.write_text((self.share / "elite.sources").read_text() + "Enabled: no\n")
+        self.gnome("51.0-0ubuntu2")
+        self.run_postinst("triggered", "/usr/bin/gnome-shell")
+        text = self.source.read_text()
+        self.assertIn(f"URIs: {SITE}/apt/gnome51/\n", text)
+        self.assertIn("Enabled: no\n", text)
+
+    def test_a_source_you_changed_is_left_alone(self):
+        self.source.write_text((self.share / "elite.sources").read_text() + "Architectures: amd64\n")
         before = self.source.read_text()
         self.gnome("51.0-0ubuntu2")
         self.run_postinst("triggered", "/usr/bin/gnome-shell")

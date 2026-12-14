@@ -64,11 +64,13 @@ QtObject {
     signal note(string text, var undo)
     // A sentence from the bridge: the result of an action, or a problem from outside. App shows it.
     signal message(string text)
+    // A change that was refused or failed: the toast shows it with a warning sign, not a check mark.
+    signal problem(string text)
     property Connections _bridge: Connections {
         target: EliteBridge
         function onMessage(text) { store.message(text) }
     }
-    function _said(err) { if (err) message(err); return err || "" }
+    function _said(err) { if (err) problem(err); return err || "" }
 
     // ---- what screens share ----------------------------------------------------------------------
     // Sheets open now: the window dims under them and GNOME's shortcuts wait.
@@ -93,7 +95,7 @@ QtObject {
     // A setting that couldn't change: the toast names it ("Frost: That value is out of range."); the
     // caller gets the bare sentence, for a message beside the control.
     function _saidFor(mid, key, err) {
-        if (err) { var r = row(mid, key); message(r && r.title ? qsTr("%1: %2").arg(r.title).arg(err) : err) }
+        if (err) { var r = row(mid, key); problem(r && r.title ? qsTr("%1: %2").arg(r.title).arg(err) : err) }
         return err || ""
     }
     // A menu's entries, [[name, command], ...]: its keys are written in one change (a pair's two lists

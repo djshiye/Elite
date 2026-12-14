@@ -17,7 +17,11 @@ if [ "$1" = triggered ]; then
     esac
     f=/etc/apt/sources.list.d/elite.sources
     ours=/usr/share/elite/apt/elite.sources
-    if [ -f "$f" ] && ! [ -L "$f" ] && [ -f "$ours" ] && [ "$(entries "$f")" = "$(entries "$ours")" ] \
+    # An "Enabled: no" line doesn't make it someone else's: Ubuntu's release upgrade turns off
+    # other sources that way, and the line is kept, so the source is still off until you turn it
+    # back on, and then it is the right one.
+    if [ -f "$f" ] && ! [ -L "$f" ] && [ -f "$ours" ] \
+       && [ "$(entries "$f" | grep -v '^Enabled:')" = "$(entries "$ours" | grep -v '^Enabled:')" ] \
        && ! grep -qx "URIs: $want" "$f"; then
         tmp="$f.elite-new"
         sed "s|^URIs: https://djshiye\.github\.io/Elite/apt/.*\$|URIs: $want|" "$f" > "$tmp"

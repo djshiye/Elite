@@ -438,10 +438,10 @@
       "lock_ms": {"unit": "ms"},
       "pre_ms": {"unit": "ms"},
       "hold_ms": {"unit": "ms"},
-      "debounce_ms": {"unit": "ms"},
+      "debounce_ms": {"unit": "ms", "special": {"0": "Off"}},
       "clicklock_ms": {"unit": "ms"},
       "scroll_speed": {"unit": "%"},
-      "clicklock_max_s": {"unit": "s"},
+      "clicklock_max_s": {"unit": "s", "special": {"0": "Never"}},
       "clicklock_rate": {"unit": "/s"}
     },
     "json_settings": {
@@ -456,14 +456,15 @@
         {"group": "Click-Lock", "key": "clicklock", "type": "bool", "title": "Click-Lock", "subtitle": "Hold a button to keep it pressed for you", "default": false},
         {"group": "Click-Lock", "key": "clicklock_ms", "type": "int", "title": "Hold to start", "subtitle": "Milliseconds", "default": 5000, "min": 500, "max": 30000, "step": 100},
         {"group": "Click-Lock", "key": "clicklock_rate", "type": "int", "title": "Clicks per second", "default": 10, "min": 1, "max": 30},
-        {"group": "Click-Lock", "key": "clicklock_max_s", "type": "int", "title": "Stop by itself after", "subtitle": "Seconds", "default": 600, "min": 10, "max": 3600, "step": 10},
+        {"group": "Click-Lock", "key": "clicklock_max_s", "type": "int", "title": "Stop by itself after", "subtitle": "Seconds (0 = never)", "default": 600, "min": 0, "max": 3600, "step": 10},
         {"group": "Click-Lock", "key": "clicklock_button", "type": "choice", "title": "Button", "default": "left", "choices": [["left", "Left"], ["right", "Right"]]},
         {"group": "Click-Lock", "key": "clicklock_ignore_drag", "type": "bool", "title": "Ignore drags", "default": true}
       ],
       "rules": [
         {"key": "hold_ms", "below": "lock_ms", "message": "Hold must be shorter than Direction lock, or Wheelguard can't use the settings."},
         {"key": "pre_ms", "at_most": "lock_ms", "message": "Look-ahead can't be longer than Direction lock, or Wheelguard can't use the settings."},
-        {"key": "debounce_ms", "zero_or_from": 10, "message": "Double-click fix is either off (0) or 10 milliseconds or more."}
+        {"key": "debounce_ms", "zero_or_from": 10, "message": "Double-click fix is either off (0) or 10 milliseconds or more."},
+        {"key": "clicklock_max_s", "zero_or_from": 10, "message": "Stop by itself after is either never (0) or 10 seconds or more."}
       ]
     }
   },

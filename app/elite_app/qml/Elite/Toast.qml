@@ -6,6 +6,7 @@ Rectangle {
     id: toast
     property string text: ""
     property string actionText: ""
+    property bool warning: false             // a refusal or failure: a warning sign, not a check mark
     property bool shown: text !== ""
     property int timeout: 6000               // like GNOME's toasts; held while pointed at or focused
     signal action()
@@ -41,7 +42,12 @@ Rectangle {
         id: row
         anchors.centerIn: parent
         spacing: Theme.s3
-        Icon { name: "circle-check"; size: 18; color: Theme.success; anchors.verticalCenter: parent.verticalCenter }
+        Icon {
+            name: toast.warning ? "triangle-alert" : "circle-check"
+            size: 18
+            color: toast.warning ? Theme.warning : Theme.success
+            anchors.verticalCenter: parent.verticalCenter
+        }
         Label { text: toast.text; wrapMode: Text.NoWrap; anchors.verticalCenter: parent.verticalCenter }
         Button {
             visible: toast.actionText !== ""
