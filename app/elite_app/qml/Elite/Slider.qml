@@ -52,6 +52,29 @@ Item {
         // Once a move ends, the knob follows the stored value again, so a write that failed or a
         // change made elsewhere shows on it.
         function rebind() { value = Qt.binding(function() { return root.value }) }
+        // Home and End go to the ends, Page Up and Page Down move a tenth of the range (at least a
+        // step), as GTK's and ARIA's sliders do; the arrows still move one step. The new value is
+        // written and said the same way an arrow's is (moved, then the accessible value changes).
+        readonly property real pageStep: {
+            var span = to - from, step = stepSize > 0 ? stepSize : span / 100
+            return span <= 0 ? 0 : Math.max(step, Math.round(span / 10 / step) * step)
+        }
+        function moveTo(v) {
+            var next = Math.min(to, Math.max(from, v))
+            if (stepSize > 0) next = Math.min(to, Math.max(from, from + Math.round((next - from) / stepSize) * stepSize))
+            if (next === value) return
+            value = next
+            moved()
+        }
+        Keys.onPressed: function(e) {
+            if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return
+            if (e.key === Qt.Key_Home) moveTo(from)
+            else if (e.key === Qt.Key_End) moveTo(to)
+            else if (e.key === Qt.Key_PageUp) moveTo(value + pageStep)
+            else if (e.key === Qt.Key_PageDown) moveTo(value - pageStep)
+            else return
+            e.accepted = true
+        }
         Accessible.role: Accessible.Slider
         Accessible.name: root.accessibleName
         // The value in words when they say more than the number ("Automatic", "40%"), and

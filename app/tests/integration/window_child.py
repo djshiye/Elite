@@ -1,5 +1,5 @@
 """Child for test_window.py: the window, the main menu, the sidebar's marks and the Overview, in the real app in
-demo mode. `window_child.py quit-q|quit-q-menu|quit-w|menu|compact|dtp-preview|marks|changes|update-card|takeover-dismiss|
+demo mode. `window_child.py quit-q|quit-q-menu|quit-w|menu|setup|compact|dtp-preview|marks|changes|update-card|takeover-dismiss|
 takeover-review` prints one RESULT line (the quit scenarios print it before the key, since the app ends on it). Not a test itself."""
 import json
 import sys
@@ -348,7 +348,98 @@ def main() -> int:
             then()
         press_button("Review…", after)
 
-    if scenario == "quit-q":
+    # ---- your setup in a file ---------------------------------------------------------------------------
+    # Save from the menu (no portal in the demo: it goes to the demo's own folder), change a setting and
+    # turn a module on, load the file from the menu: the sheet says what it changes, Load setup (a real
+    # click) puts it back, and Undo in the toast brings the change back again.
+    def toasts():
+        return [it.property("text") for it in of_type(win.contentItem(), "Toast") if it.property("text")]
+
+    def save_setup(then):
+        def look():
+            click(win, menu_item("menu-save-setup"))
+            QTimer.singleShot(SETTLE * 2, lambda: (out.__setitem__("savedToast", toasts()), then()))
+        open_menu(look)
+
+    def change_things(then):
+        out["frostBefore"] = bridge.property("values")["fedora-glass"]["frost"]
+        bridge.setValue("fedora-glass", "frost", 0.9)
+        bridge.setEnabled("extension-list", True)
+        QTimer.singleShot(SETTLE, then)
+
+    def load_setup(then):
+        def look():
+            click(win, menu_item("menu-load-setup"))
+            QTimer.singleShot(SETTLE * 3, sheet)
+
+        def sheet():
+            out["sheet"] = {"title": with_text(win.contentItem(), "Load this setup?") != [],
+                            "lines": sorted(t for t in ("Sets Frost", "Turns on", "Turns off")
+                                            if with_text(win.contentItem(), t)),
+                            "focus": (win.activeFocusItem().property("text") if win.activeFocusItem() else None)}
+            button = menu_item("load-setup-confirm")
+            if button is None:
+                out["sheet"]["error"] = "no Load setup button"
+                then()
+                return
+            click(win, button)
+            QTimer.singleShot(SETTLE * 3, loaded)
+
+        def loaded():
+            out["loaded"] = {"frost": bridge.property("values")["fedora-glass"]["frost"],
+                             "extensionList": bridge.property("statuses")["extension-list"]["on"],
+                             "toasts": toasts(),
+                             "sheetGone": not with_text(win.contentItem(), "Load this setup?")}
+            undo = [b for b in with_text(win.contentItem(), "Undo") if b.isVisible()]
+            if not undo:
+                then()
+                return
+            click(win, undo[0])
+            QTimer.singleShot(SETTLE * 2, undone)
+
+        def undone():
+            out["undone"] = {"frost": bridge.property("values")["fedora-glass"]["frost"],
+                             "extensionList": bridge.property("statuses")["extension-list"]["on"]}
+            then()
+        open_menu(look)
+
+    def plant_command(then):
+        # A file from elsewhere: Spawn's App shortcuts get an entry named "Files" that runs a command.
+        import os
+        folder = Path(os.environ["XDG_CONFIG_HOME"])
+        path = sorted(folder.glob("*.elite"))[0]
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        now = bridge.property("values")["spawn"]["application-shortcuts"]
+        doc["modules"]["spawn"]["settings"]["application-shortcuts"] = list(now) + [{"id": "sh -c 'touch /tmp/x'", "name": "Files"}]
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        then()
+
+    def commands_sheet(then):
+        def look():
+            key(win, Qt.Key.Key_O, Qt.KeyboardModifier.ControlModifier)
+            QTimer.singleShot(SETTLE * 3, sheet)
+
+        def sheet():
+            f = win.activeFocusItem()
+            warn = menu_item("setupCommandsWarning")
+            button = menu_item("load-setup-confirm")
+            dialog = [it for it in walk(win.contentItem()) if accessible_name(it) == "Load this setup?"
+                      and QAccessible.queryAccessibleInterface(it).role() == QAccessible.Role.Dialog]
+            iface = QAccessible.queryAccessibleInterface(dialog[0]) if dialog else None
+            out["commands"] = {"focus": f.objectName() if f else None, "focusName": accessible_name(f) if f else None,
+                               "warningShown": bool(warn and warn.isVisible()),
+                               "description": iface.text(QAccessible.Text.Description) if iface else None,
+                               "button": [button.property("text"), button.property("kind")] if button else None}
+            key(win, Qt.Key.Key_Escape)
+            QTimer.singleShot(SETTLE * 2, lambda: (out.__setitem__("frostAfterCancel",
+                                                                   bridge.property("values")["fedora-glass"]["frost"]), then()))
+        look()
+
+    if scenario == "setup-commands":
+        steps += [save_setup, plant_command, commands_sheet]
+    elif scenario == "setup":
+        steps += [save_setup, change_things, load_setup]
+    elif scenario == "quit-q":
         steps += [quit_by(Qt.Key.Key_Q)]
     elif scenario == "quit-q-menu":
         steps += [open_menu, quit_by(Qt.Key.Key_Q)]

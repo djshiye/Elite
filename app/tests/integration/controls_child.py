@@ -329,6 +329,29 @@ def main() -> int:
             then()
         page(mid, start_)
 
+    def slider_keys(then):
+        # Home and End to the ends, Page Up and Page Down by a tenth of the range, written at once.
+        mid, k = "wheelguard", "scroll_speed"
+
+        def start_():
+            row = row_of(k)
+            sl = of_type(row, "Slider")[0]
+            knob = inheriting(sl, "QQuickSlider")[0]
+            focus(knob)
+            spec = row.property("spec")
+            seen = out["sliderKeys"] = {"min": spec["min"], "max": spec["max"], "step": spec["step"]}
+            press(sl, seen, [("end", Qt.Key.Key_End), ("home", Qt.Key.Key_Home), ("pageUp", Qt.Key.Key_PageUp),
+                             ("pageUp2", Qt.Key.Key_PageUp), ("pageDown", Qt.Key.Key_PageDown)])
+
+        def press(sl, seen, keys):
+            if not keys:
+                then()
+                return
+            name, kk = keys[0]
+            key(win, kk)
+            later(lambda: (seen.__setitem__(name, [stored(mid, k), sl.property("valueText")]), press(sl, seen, keys[1:])))
+        page(mid, start_)
+
     def big_step(then):
         mid, k = "wheelguard", "clicklock_ms"
 
@@ -601,7 +624,8 @@ def main() -> int:
         later(opened)
 
     steps += {"switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
-              "numbers": [stepper, int_slider, double_slider], "stepsize": [big_step], "text": [text_setting],
+              "numbers": [stepper, int_slider, double_slider], "slider-keys": [slider_keys],
+              "stepsize": [big_step], "text": [text_setting],
               "list": [list_setting], "failed": [failed_switch, failed_text], "refused": [refused_slider],
               "colour": [css_colour, hex_colour, css_field]}[scenario]
     QTimer.singleShot(1500, run)          # the pages made ahead of time are on their way by then

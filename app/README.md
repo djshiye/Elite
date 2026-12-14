@@ -13,6 +13,14 @@ settings, go back to your Elite setup, and install updates.
   window, *Back to Elite defaults* (with undo), and every setting of the module as a native
   row: switches, number fields, sliders, drop-downs, colour pickers and list editors, with
   search. A small undo arrow on a row puts that one setting back.
+- **Your setup in a file**: *Save your setup…* in the main menu writes every setting you
+  changed in Elite, and which modules are on, to one small `.elite` file. *Load a setup…* on
+  another computer (Fedora, Ubuntu or Arch) shows what the file will change, module by module,
+  and makes that Elite match it; Undo puts everything back. GNOME's own file chooser picks the
+  file. The file is checked whole before anything is written (each value against its setting's
+  type, range and choices), commands it would add to Dash to Panel's menus are shown first, and
+  settings that hold history (apps seen, window titles, the monitor's serial number) never go
+  into a file. The setup as it was before a load is also kept in `~/.local/state/elite/setups/`.
 - **Updates**: asks the `elite` command what's new and installs the whole bundle through
   the system's package manager (on Arch it shows the command to run instead).
 
@@ -29,6 +37,7 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | Extension settings | the extension's GSettings schema, read live, so every key keeps its real type, range and choices. Elite's defaults are schema overrides, so "changed" means "has a user value" and Reset brings back the Elite default (`backends/store.py`) |
 | Fedora Glass and Wheelguard settings | their JSON config files, written atomically, keeping keys the app doesn't know, under Fedora Glass's own lock; Fedora Glass is re-applied after a change |
 | Look of each module (colour, icon, grouping, hidden internal keys) | `elite_app/data/presentation.json` |
+| Setup files | `bridge/setupfile.py` (the format and its checks), GNOME's file chooser through the desktop portal (`native/portal.py`); without a portal, setups are saved to and found in Documents |
 | Updates | `elite.updates.check()` / `apply()` in the background (PackageKit; on Arch, the pacman command); without the library, `elite update --check --json` (`backends/updates.py`) |
 | Screens | Qt Quick (`elite_app/qml/`), drawn by the app itself to follow GNOME's look: dark or light style, accent colour, text size, reduced motion, high contrast, button layout, and Fedora Glass's own colours and corner radius when it is on (`bridge/system.py`) |
 | Bridge from Python to the screens | `bridge/store.py` (one object, `Elite.Native/EliteBridge`), with the settings rows in `bridge/modules.py` and wording from `data/presentation.json` over `data/presentation.generated.json` (made by `tools/presentation_pass.py` from the extensions' own sources) |

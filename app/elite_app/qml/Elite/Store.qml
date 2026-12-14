@@ -54,6 +54,8 @@ QtObject {
     readonly property var knownIconsRaw: EliteBridge.knownIconsRaw
     readonly property var otherExtensions: EliteBridge.otherExtensions
     readonly property var installedApps: EliteBridge.installedApps
+    // A setup file that was picked and checked, waiting for Load (what it changes), or null.
+    readonly property var setupPending: EliteBridge.setupPending
     // The design draws made-up tiles for a few apps in its renders; the app draws the theme's own
     // icon, or a plain tile when the theme has none.
     readonly property var standIns: ({})
@@ -128,6 +130,13 @@ QtObject {
     function loginGlassTurnOn() { EliteBridge.loginGlassTurnOn(); return "" }
     function loginGlassDismiss() { return _said(EliteBridge.loginGlassDismiss()) }
     function loginGlassDone() { EliteBridge.loginGlassDone(); return "" }
+    // Your setup in a file: save it (GNOME's file chooser asks where), pick one to load (the sheet
+    // then says what it changes), load it (Undo puts everything back), or put the picked one away.
+    function saveSetup() { EliteBridge.saveSetup(); return "" }
+    function chooseSetup() { EliteBridge.chooseSetup(); return "" }
+    function cancelSetup() { EliteBridge.cancelSetup(); return "" }
+    function loadSetup() { return _said(EliteBridge.loadSetup()) }
+    function undoLoadSetup() { return _said(EliteBridge.undoLoadSetup()) }
     function logOut() { EliteBridge.logOut() }                              // GNOME's own dialog asks first
     function copyText(text) { EliteBridge.copyText(String(text)) }
     function preparePages() { return EliteBridge.preparePages() }

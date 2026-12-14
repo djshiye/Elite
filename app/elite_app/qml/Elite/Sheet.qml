@@ -9,6 +9,9 @@ T.Popup {
     id: sheet
     property string title
     property string subtitle: ""
+    // Said by a screen reader when the sheet opens, after its title (what a sighted person takes in
+    // at a glance before pressing anything).
+    property string description: ""
     // false: no title line (the About sheet starts with the app's own name); screen readers still
     // name the sheet by its title.
     property bool showTitle: true
@@ -57,6 +60,7 @@ T.Popup {
     Component.onCompleted: if (contentItem && contentItem.parent) {
         contentItem.parent.Accessible.name = Qt.binding(function() { return sheet.title })
         contentItem.parent.Accessible.role = Accessible.Dialog
+        contentItem.parent.Accessible.description = Qt.binding(function() { return sheet.description })
     }
 
     // The window dims itself (rounded to the window); the overlay only blocks input.
@@ -98,6 +102,7 @@ T.Popup {
         id: frame
         Accessible.role: Accessible.Dialog
         Accessible.name: sheet.title
+        Accessible.description: sheet.description
         readonly property real headGap: sheet.showTitle ? Theme.s5 : 0
         implicitHeight: head.height + headGap + bodyCol.implicitHeight + Theme.s5 + foot.height
         Item {

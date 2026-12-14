@@ -13,6 +13,8 @@ Sheet {
         { title: qsTr("Anywhere"), rows: [
             [qsTr("Search settings"), [[qsTr("Ctrl"), "F"]]],
             [qsTr("Open the main menu"), [["F10"]]],
+            [qsTr("Save your setup to a file"), [[qsTr("Ctrl"), "S"]]],
+            [qsTr("Load a setup from a file"), [[qsTr("Ctrl"), "O"]]],
             [qsTr("Show keyboard shortcuts"), [[qsTr("Ctrl"), "?"]]],
             [qsTr("Close the window"), [[qsTr("Ctrl"), "W"]]],
             [qsTr("Quit Elite"), [[qsTr("Ctrl"), "Q"]]]

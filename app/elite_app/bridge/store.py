@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import re
+import stat
 import threading
 from pathlib import Path
 
@@ -34,7 +35,7 @@ except ImportError:  # the bridge without Qt Quick (tests of the data alone)
 from .. import __version__ as APP_VERSION
 from ..backends.store import JsonStore, UnavailableStore, open_store
 from ..registry import DATA_DIR, load_presentation
-from . import notices, variants
+from . import notices, setupfile, variants
 from .modules import ModuleModel, Screens, load_generated, screen_ids
 
 log = logging.getLogger("elite.bridge")
@@ -141,6 +142,7 @@ class Bridge(QObject):
     iconsChanged = Signal()               # the person picked another icon theme
     message = Signal(str)                 # a sentence to show as a toast
     valueChanged = Signal(str, str)       # module id, key
+    setupChanged = Signal()               # a setup file was picked, loaded or put away
 
     def __init__(self, modules, shell, updater, problems=(), *, demo: bool = False, gnome_major: str = "",
                  state_dir: Path | None = None, icons=None, bus=None, parent=None):
@@ -184,6 +186,10 @@ class Bridge(QObject):
         self._refresh_source = 0
         self._shell_conn = None
         self._quiet = None                # native.a11y.QuietPages (set by the app), or None
+        self._chooser = None              # native.portal.FileChooser, made on first use
+        self._setup_pending: dict | None = None     # a checked setup file, waiting for Load
+        self._setup_before: dict | None = None      # the setup as it was before the last load (Undo)
+        self._setup_busy = False
 
         self._refresh_statuses_now()
         self._open_stores()
@@ -409,6 +415,8 @@ class Bridge(QObject):
     knownIconsRaw = Property("QVariantList", lambda self: self._known_icons, notify=itemsChanged)
     otherExtensions = Property("QVariantList", lambda self: self._other_extensions, notify=itemsChanged)
     installedApps = Property("QVariantList", lambda self: self._apps(), notify=itemsChanged)
+    setupPending = Property("QVariant", lambda self: self._setup_summary(), notify=setupChanged)
+    setupBusy = Property(bool, lambda self: self._setup_busy, notify=setupChanged)
     iconRevision = Property(int, lambda self: self._icons.revision if self._icons is not None else 0,
                             notify=iconsChanged)
 
@@ -1019,6 +1027,280 @@ class Bridge(QObject):
         self._other_extensions = out[:500]
         self.itemsChanged.emit()
         self._bump()
+
+    # ------------------------------------------------------------------ your setup in a file
+    # Save your setup on one computer, load it on another: every setting you changed in Elite and
+    # which modules are on (bridge/setupfile.py). GNOME's own file chooser picks the file (through
+    # the desktop portal); a file is checked whole before any of it is written, the sheet says what
+    # it will change, and the setup as it was is kept for Undo (and on disk, in case).
+    def _setup_now(self) -> dict:
+        mods = {}
+        for m in self._mods:
+            if m.id not in self._models:
+                continue
+            vals = self._values.get(m.id, {})
+            settings = {k: vals.get(k) for k in self._changed_keys(m.id) if not setupfile.is_state(m.id, k)}
+            mods[m.id] = {"on": bool(self._statuses.get(m.id, {}).get("on")), "settings": settings}
+        return setupfile.build(mods, computer=GLib.get_host_name() or "", elite=self._installed_version())
+
+    def _setup_folder(self) -> Path:
+        """Where a setup is saved when there's no file chooser: Documents (the demo's own folder)."""
+        if self._demo:
+            return Path(os.environ.get("XDG_CONFIG_HOME") or "/tmp")
+        docs = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOCUMENTS)
+        return Path(docs) if docs and os.path.isdir(docs) else Path.home()
+
+    def _file_chooser(self):
+        if self._chooser is None:
+            from ..native.portal import FileChooser
+            self._chooser = FileChooser(self._bus)
+        return self._chooser
+
+    @staticmethod
+    def _write_setup(path: Path, doc: dict) -> None:
+        """Written whole or not at all; never through a link the file name points at."""
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(setupfile.dumps(doc))
+                f.flush()
+                os.fsync(f.fileno())
+            if path.is_symlink():
+                raise OSError("That name is a link to another file. Pick another name.")
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+
+    @Slot()
+    def saveSetup(self):  # noqa: N802
+        """Ask where to save (GNOME's file chooser), then save the setup there."""
+        doc = self._setup_now()
+        name = setupfile.file_name(doc["computer"])
+
+        def done(path, error):
+            if error and error != "no-portal":
+                self.message.emit(error)
+                return
+            if path is None and not error:
+                return                                      # the person cancelled
+            target = Path(path) if path else self._unique(self._setup_folder() / name)
+            if target.suffix != setupfile.SUFFIX and not target.exists():
+                target = target.with_name(target.name + setupfile.SUFFIX)
+            try:
+                self._write_setup(target, doc)
+            except OSError as err:
+                self.message.emit(f"Couldn’t save your setup: {_sentence(err)}")
+                return
+            where = "" if path else f" in {target.parent.name or target.parent}"
+            self.message.emit(f"Your setup is saved as “{target.name}”{where}")
+        self._file_chooser().save("Save your setup", name, done, str(self._setup_folder()))
+
+    @staticmethod
+    def _unique(path: Path) -> Path:
+        n, out = 2, path
+        while out.exists() or out.is_symlink():
+            out = path.with_name(f"{path.stem} ({n}){path.suffix}")
+            n += 1
+        return out
+
+    @Slot()
+    def chooseSetup(self):  # noqa: N802
+        """Ask which setup file to load (GNOME's file chooser); the sheet then says what it changes."""
+        def done(path, error):
+            if error and error != "no-portal":
+                self.message.emit(error)
+                return
+            if path is None and not error:
+                return
+            if path is None:
+                path = self._newest_setup()
+                if path is None:
+                    self.message.emit("Elite couldn’t open the file chooser. Put the setup file in your "
+                                      "Documents folder, then try again.")
+                    return
+            self.readSetup(str(path))
+        self._file_chooser().open("Load a setup", done)
+
+    def _newest_setup(self) -> Path | None:
+        """Without a file chooser: the newest setup file in Documents, where Save puts one without it.
+        Only there: Downloads and the home folder get files you never chose to keep. The sheet names the
+        file in full before anything is loaded."""
+        if self._demo and os.environ.get("ELITE_DEMO_SETUP"):
+            return Path(os.environ["ELITE_DEMO_SETUP"])
+        try:
+            found = [p for p in self._setup_folder().glob("*" + setupfile.SUFFIX) if p.is_file() and not p.is_symlink()]
+        except OSError:
+            return None
+        return max(found, key=lambda p: p.stat().st_mtime, default=None)
+
+    @Slot(str, result=str)
+    def readSetup(self, path):  # noqa: N802
+        """Read and check a setup file; on success the sheet shows what it will change."""
+        try:
+            p = Path(path)
+            fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | getattr(os, "O_NONBLOCK", 0))
+            with os.fdopen(fd, "rb") as f:
+                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                    raise setupfile.SetupError("That isn’t a file Elite can read.")
+                data = f.read(setupfile.MAX_BYTES + 1)
+            doc = setupfile.parse(data)
+            plan = self._plan_setup(doc)
+        except setupfile.SetupError as err:
+            self.message.emit(str(err))
+            return str(err)
+        except OSError as err:
+            text = f"Couldn’t read that file: {_sentence(err)}"
+            self.message.emit(text)
+            return text
+        plan["file"] = p.name
+        plan["path"] = str(p.resolve(strict=False))
+        self._setup_pending = plan
+        self.setupChanged.emit()
+        self._bump()
+        return ""
+
+    def _plan_setup(self, doc: dict) -> dict:
+        """What loading doc would do, module by module, after checking every value. Raises SetupError."""
+        plan_mods, skipped, unknown, cmds = [], 0, [], []
+        for mid, m in doc["modules"].items():
+            model = self._models.get(mid)
+            if model is None:
+                unknown.append(mid)
+                continue
+            name = self._module_name(mid)
+            vals = self._values.get(mid, {})
+            wanted = {}
+            for key, value in m["settings"].items():
+                r = model.row(key)
+                if r is None:
+                    skipped += 1
+                    continue
+                try:
+                    model.check(key, value)
+                except variants.ValueMismatch as err:
+                    raise setupfile.SetupError(
+                        f"That setup can’t be loaded: {name}’s “{r.get('title') or key}” has a value Elite can’t use. {err}") from None
+                wanted[key] = value
+                cmds += setupfile.new_commands(mid, key, value, vals.get(key))
+            resets = [k for k in self._changed_keys(mid) if k not in wanted and not setupfile.is_state(mid, k)]
+            writes = {k: v for k, v in wanted.items() if not self._same(vals.get(k), v)}
+            on = m["on"]
+            now_on = bool(self._statuses.get(mid, {}).get("on"))
+            turn = "" if on is None or on == now_on else ("on" if on else "off")
+            plan_mods.append({"id": mid, "name": name, "writes": writes, "resets": resets, "turn": turn,
+                              "changes": len(writes) + len(resets), "settings": len(wanted)})
+        return {"computer": doc["computer"], "saved": doc["saved"], "elite": doc["elite"], "modules": plan_mods,
+                "skipped": skipped, "unknown": unknown, "commands": list(dict.fromkeys(cmds))[:12]}
+
+    @staticmethod
+    def _same(a, b) -> bool:
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool):
+            return abs(a - b) < 1e-9
+        return a == b
+
+    def _setup_summary(self):
+        plan = self._setup_pending
+        if plan is None:
+            return _null()
+        when = ""
+        dt = setupfile.saved_at(plan["saved"])
+        if dt is not None:
+            local = GLib.DateTime.new_from_unix_local(int(dt.timestamp()))
+            when = f"{local.format('%-d %B %Y')} at {self._clock(local)}"
+        mods = []
+        for m in plan["modules"]:
+            model = self._models.get(m["id"])
+
+            def title(key, model=model):
+                r = model.row(key) if model else None
+                return str((r or {}).get("title") or key)
+            mods.append({"id": m["id"], "name": m["name"], "changes": m["changes"], "turn": m["turn"],
+                         "set": [title(k) for k in m["writes"]], "reset": [title(k) for k in m["resets"]]})
+        changes = sum(m["changes"] for m in plan["modules"])
+        return {"file": plan["file"], "path": plan.get("path", ""), "computer": plan["computer"], "when": when, "elite": plan["elite"],
+                "modules": mods, "changes": changes, "turns": sum(1 for m in mods if m["turn"]),
+                "skipped": plan["skipped"], "unknown": len(plan["unknown"]), "commands": plan["commands"]}
+
+    @Slot()
+    def cancelSetup(self):  # noqa: N802
+        if self._setup_pending is not None:
+            self._setup_pending = None
+            self.setupChanged.emit()
+            self._bump()
+
+    @Slot(result=str)
+    def loadSetup(self):  # noqa: N802
+        """Load the checked setup: the setup as it is now is kept first, for Undo. Returns "" or why not."""
+        plan = self._setup_pending
+        if plan is None:
+            return "Pick a setup file first."
+        before = self._setup_now()
+        self._keep_before(before)
+        errors = self._apply_plan(plan)
+        self._setup_before = setupfile.parse(setupfile.dumps(before).encode())
+        self._setup_pending = None
+        self.setupChanged.emit()
+        self._bump()
+        return errors[0] if errors else ""
+
+    @Slot(result=str)
+    def undoLoadSetup(self):  # noqa: N802
+        """Undo for loadSetup: everything back as it was before."""
+        doc = self._setup_before
+        if doc is None:
+            return "There’s nothing to undo."
+        try:
+            plan = self._plan_setup(doc)
+        except setupfile.SetupError as err:
+            return str(err)
+        self._setup_before = None
+        errors = self._apply_plan(plan)
+        self._bump()
+        return errors[0] if errors else ""
+
+    def _apply_plan(self, plan: dict) -> list[str]:
+        errors = []
+        for m in plan["modules"]:
+            mid, model = m["id"], self._models.get(m["id"])
+            if model is None:
+                continue
+            for key in m["resets"]:
+                try:
+                    model.reset(key)
+                except Exception as err:  # noqa: BLE001 - the rest still loads; the first problem is said
+                    errors.append(f"{m['name']}: {_sentence(err)}")
+                self._sync_value(mid, key)
+            for key, value in m["writes"].items():
+                try:
+                    model.set(key, value)
+                except Exception as err:  # noqa: BLE001
+                    errors.append(f"{m['name']}: {_sentence(err)}")
+                self._sync_value(mid, key)
+            if m["turn"]:
+                err = self.setEnabled(mid, m["turn"] == "on")
+                if err:
+                    errors.append(err)
+        return errors
+
+    def _keep_before(self, doc: dict) -> None:
+        """A copy of the setup as it was, in Elite's state folder (the newest five are kept)."""
+        if self._demo:
+            return
+        try:
+            folder = self._state_dir / "setups"
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            stamp = GLib.DateTime.new_now_utc().format("%Y%m%dT%H%M%SZ")
+            self._write_setup(self._unique(folder / f"before-load-{stamp}{setupfile.SUFFIX}"), doc)
+            old = sorted(p for p in folder.glob("before-load-*" + setupfile.SUFFIX) if not p.is_symlink())
+            for p in old[:-5]:
+                p.unlink(missing_ok=True)
+        except OSError as err:
+            log.warning("couldn't keep the setup before loading: %s", err)
 
     # ------------------------------------------------------------------ links, log out, clipboard
     def _allowed_links(self) -> set[str]:

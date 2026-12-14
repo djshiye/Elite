@@ -26,6 +26,7 @@ Page {
     signal hovered(string id)
     signal openTakeover()
     signal resetSetting(string mid, string key)
+    signal loadSetup(Item from, bool byKeys)      // App opens the file chooser, then the sheet
     readonly property int rev: Store.revision
     readonly property bool showMap: columnWidth >= 600     // the brief: at 640 px the map gives way to the list
     // Two columns need room for both at the text size in use: at 1.6x text and up, one column.
@@ -358,8 +359,8 @@ Page {
         readonly property real listW: Math.min(Math.round((width - Theme.s6) * 0.4),
                                                Math.max(Math.round(300 * Math.max(1, Theme.textScale)), Math.round((width - Theme.s6) / 3)))
         readonly property real leftW: beside ? width - Theme.s6 - listW : width
-        readonly property real rightH: ov.welcomeBeside ? welcomeSide.y + welcomeSide.height : changes.height
-        height: beside ? Math.max(deskCol.height, rightH) : deskCol.height + Theme.s6 + changes.height
+        readonly property real rightH: carry.y + carry.height
+        height: beside ? Math.max(deskCol.height, rightH) : carry.y + carry.height
     // ---- the desktop ----------------------------------------------------------------------------
     Column {
         id: deskCol
@@ -688,6 +689,62 @@ Page {
         }
     }
 
+    // ---- your setup, to take along ----------------------------------------------------------------
+    // Under the changes (beside the map on a wide window, where the column has room): save them to a
+    // file, or load the file you saved on another computer. The main menu has the same two (Ctrl+S, Ctrl+O).
+    Card {
+        id: carry
+        objectName: "setupCard"
+        readonly property Item above: ov.welcomeBeside ? welcomeSide : changes
+        x: duo.beside ? duo.leftW + Theme.s6 : 0
+        y: above.y + above.height + Theme.s6
+        width: duo.beside ? duo.width - duo.leftW - Theme.s6 : duo.width
+        height: carryCol.implicitHeight + 2 * Theme.s5
+        Accessible.role: Accessible.Grouping
+        Accessible.name: carryTitle.text
+        Column {
+            id: carryCol
+            x: Theme.s5
+            y: Theme.s5
+            width: parent.width - 2 * Theme.s5
+            spacing: Theme.s1
+            Row {
+                spacing: Theme.s2
+                width: parent.width
+                Icon { id: carryIcon; name: "copy"; size: 18; color: Theme.fgDim; anchors.verticalCenter: parent.verticalCenter }
+                Label {
+                    id: carryTitle
+                    text: qsTr("Your setup on other computers")
+                    strong: true
+                    width: parent.width - carryIcon.width - Theme.s2
+                    Accessible.role: Accessible.Heading
+                }
+            }
+            Label {
+                width: parent.width
+                dim: true
+                role: "caption"
+                text: Theme.tidy(qsTr("Save your settings to a file, then load it in Elite on your other desktops."))
+            }
+            Item { width: 1; height: Theme.s2 }
+            Flow {
+                width: parent.width
+                spacing: Theme.s2
+                Button {
+                    objectName: "overviewSaveSetup"
+                    text: qsTr("Save…")
+                    Accessible.name: qsTr("Save your setup to a file")
+                    onClicked: Store.saveSetup()
+                }
+                Button {
+                    objectName: "overviewLoadSetup"
+                    text: qsTr("Load…")
+                    Accessible.name: qsTr("Load a setup from a file")
+                    onClicked: ov.loadSetup(this, visualFocus)
+                }
+            }
+        }
+    }
     }
 
     // No version line here: Elite's version is on Updates and in About (with GNOME's).

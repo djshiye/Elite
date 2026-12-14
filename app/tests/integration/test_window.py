@@ -74,14 +74,29 @@ def test_the_main_menu_lists_its_entries_and_opens_the_sheets_and_updates(schema
     assert r["updatePhaseBefore"] != "checking"
     assert r["updatePhase"] == "checking" and r["pageAfterCheck"] == "updates"
     # No takeover, so no "Extensions you already had".
-    assert r["entries"] == ["menu-about", "menu-shortcuts", "menu-updates"]
+    assert r["entries"] == ["menu-about", "menu-load-setup", "menu-save-setup", "menu-shortcuts", "menu-updates"]
     assert r["shortcuts"] == {"overlay": "shortcuts", "marker": True}
     assert r["about"] == {"overlay": "about", "marker": True}
 
 
 def test_the_main_menu_offers_the_extensions_elite_took_over_only_when_it_took_some(schemas, tmp_path):  # noqa: F811
     r = _run(schemas, tmp_path, "menu", ELITE_DEMO_TAKEOVER="1")
-    assert r["entries"] == ["menu-about", "menu-shortcuts", "menu-takeover", "menu-updates"]
+    assert r["entries"] == ["menu-about", "menu-load-setup", "menu-save-setup", "menu-shortcuts", "menu-takeover",
+                            "menu-updates"]
+
+
+def test_a_setup_saved_from_the_menu_loads_back_through_its_sheet_and_undo_brings_the_change_back(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "setup")
+    assert r.get("error") is None, r
+    assert any(t.startswith("Your setup is saved as “Elite setup") for t in r["savedToast"]), r["savedToast"]
+    sheet = r["sheet"]
+    assert sheet["title"] and sheet["lines"] == ["Sets Frost", "Turns off"]
+    assert sheet["focus"] == "Cancel"                     # the safe button first
+    loaded = r["loaded"]
+    assert loaded["frost"] == r["frostBefore"] and loaded["extensionList"] is False and loaded["sheetGone"]
+    assert "Setup loaded: 1 setting changed, Extension List turned off" in loaded["toasts"], loaded["toasts"]
+    assert r["undone"] == {"frost": 0.9, "extensionList": True}
+    assert r["messages"] == []
 
 
 def test_a_window_narrower_than_720_slides_the_sidebar_away_and_a_button_brings_it_back(schemas, tmp_path):  # noqa: F811
@@ -203,3 +218,13 @@ def test_the_takeover_cards_review_button_opens_the_takeover_sheet(schemas, tmp_
     r = _run(schemas, tmp_path, "takeover-review", ELITE_DEMO_TAKEOVER="1")
     assert "missing" not in r
     assert r["overlay"] == "takeover" and r["sheetText"] is True
+
+
+def test_a_setup_that_adds_commands_says_so_first_to_eyes_and_screen_readers(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "setup-commands")
+    c = r["commands"]
+    line = "“Files” runs sh -c 'touch /tmp/x'"
+    assert c["warningShown"] and c["focus"] == "setupCommandsWarning" and line in c["focusName"]
+    assert line in c["description"] and "The file is " in c["description"]
+    assert c["button"] == ["Load, with commands", "secondary"]
+    assert r["messages"] == []
