@@ -28,6 +28,23 @@ Sheet {
         plan.computer && plan.when ? qsTr("Saved on %1 on %2.").arg(plan.computer).arg(plan.when)
         : plan.when ? qsTr("Saved on %1.").arg(plan.when) : "")
     maxWidth: 560
+    description: {
+        if (!plan) return ""
+        var out = [subtitle, qsTr("The file is %1.").arg(plan.path || plan.file)]
+        if (hasCommands) out.push(warning)
+        for (var i = 0; i < changed.length; i++) out.push(changed[i].name + ": " + rowLines(changed[i]).join(", ") + ".")
+        return out.join(" ")
+    }
+    // A module's changes in words: what it sets, what goes back to Elite's defaults, on or off.
+    function rowLines(m) {
+        var out = []
+        if (m.set.length) out.push(qsTr("Sets %1").arg(Store.joinNames(m.set, 3)))
+        if (m.reset.length) out.push(Store.plural(qsTr("Puts %1 back to Elite’s default(s)", "", m.reset.length), m.reset.length)
+                                     .replace("%1", Store.joinNames(m.reset, 3)))
+        if (m.turn === "on") out.push(qsTr("Turns on"))
+        else if (m.turn === "off") out.push(qsTr("Turns off"))
+        return out
+    }
 
     TextEdit {   // the file, in full, so you can tell it is the one you meant
         objectName: "setupFilePath"
@@ -51,23 +68,55 @@ Sheet {
         width: parent.width
         text: Theme.tidy(qsTr("Every setting in it is already the same here, and the same modules are on. Loading it would change nothing."))
     }
-    // Menu entries that would run commands (Dash to Panel's menus, Spawn's lists): said first and
-    // plainly, before anything is written.
-    Item {
-        visible: !!sheet.plan && sheet.plan.commands.length > 0
+    // Menu entries that would run commands (Dash to Panel's menus, Spawn's lists), each with the name
+    // it shows under: said first and plainly, before anything is written. It takes focus first when
+    // the sheet opens, so a screen reader reads it before any button.
+    readonly property bool hasCommands: !!plan && plan.commands.length > 0
+    readonly property string warning: !hasCommands ? "" : qsTr("It adds menu entries that run commands when you pick them: %1. Load a setup only if you know where it came from.")
+                                                         .arg(plan.commands.join("; "))
+    FocusScope {
+        id: warnBox
+        objectName: "setupCommandsWarning"
+        visible: sheet.hasCommands
         width: parent.width
-        height: visible ? warnText.implicitHeight : 0
+        height: visible ? warnCol.implicitHeight : 0
+        activeFocusOnTab: visible
         Accessible.role: Accessible.StaticText
-        Accessible.name: warnText.text
+        Accessible.name: sheet.warning
+        Accessible.focusable: true
         Icon { id: warnIcon; name: "triangle-alert"; size: 18; color: Theme.warning; y: 1 }
-        Label {
-            id: warnText
+        Column {
+            id: warnCol
             anchors.left: warnIcon.right
             anchors.leftMargin: Theme.s2
             anchors.right: parent.right
-            text: !sheet.plan ? "" : Theme.tidy(qsTr("It adds menu entries that run commands when you pick them: %1. Load a setup only if you know where it came from.")
-                                                .arg(sheet.plan.commands.join(", ")))
+            spacing: Theme.s1
+            Label {
+                width: parent.width
+                text: qsTr("It adds menu entries that run commands when you pick them:")
+                Accessible.ignored: true
+            }
+            Repeater {
+                model: sheet.hasCommands ? sheet.plan.commands : []
+                Text {
+                    required property string modelData
+                    width: warnCol.width
+                    text: modelData
+                    wrapMode: Text.WrapAnywhere
+                    font.family: Theme.monoFamily
+                    font.pixelSize: Theme.captionSize
+                    color: Theme.fg
+                    Accessible.ignored: true
+                }
+            }
+            Label {
+                width: parent.width
+                dim: true
+                text: qsTr("Load a setup only if you know where it came from.")
+                Accessible.ignored: true
+            }
         }
+        FocusRing { target: warnBox; shown: warnBox.activeFocus; controlRadius: Theme.radiusControl }
     }
     Card {
         visible: sheet.changed.length > 0
@@ -105,15 +154,7 @@ Sheet {
                         // back to Elite's defaults (the file doesn't list them), and on or off.
                         Repeater {
                             id: what
-                            readonly property var lines: {
-                                var m = r.modelData, out = []
-                                if (m.set.length) out.push(qsTr("Sets %1").arg(Store.joinNames(m.set, 3)))
-                                if (m.reset.length) out.push(Store.plural(qsTr("Puts %1 back to Elite’s default(s)", "", m.reset.length), m.reset.length)
-                                                             .replace("%1", Store.joinNames(m.reset, 3)))
-                                if (m.turn === "on") out.push(qsTr("Turns on"))
-                                else if (m.turn === "off") out.push(qsTr("Turns off"))
-                                return out
-                            }
+                            readonly property var lines: sheet.rowLines(r.modelData)
                             model: lines
                             Label {
                                 required property string modelData
@@ -161,8 +202,9 @@ Sheet {
         Button {
             objectName: "load-setup-confirm"
             visible: !sheet.nothing
-            kind: "primary"
-            text: qsTr("Load setup")
+            // With commands in it, loading is a careful choice, not the obvious next step.
+            kind: sheet.hasCommands ? "secondary" : "primary"
+            text: sheet.hasCommands ? qsTr("Load, with commands") : qsTr("Load setup")
             busy: sheet.loading
             onClicked: {
                 if (sheet.loading) return

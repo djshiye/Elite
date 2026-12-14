@@ -80,6 +80,14 @@ def test_a_decimal_slider_moves_by_its_step_and_shows_the_value_beside_it(schema
     assert s["text"] == "41%" and s["labels"] == ["41%"]
 
 
+def test_home_end_and_page_keys_move_a_slider_to_its_ends_and_by_a_tenth(schemas, tmp_path):  # noqa: F811
+    s = _run(schemas, tmp_path, "slider-keys")["sliderKeys"]
+    lo, hi, page = s["min"], s["max"], max(s["step"], round((s["max"] - s["min"]) / 10 / s["step"]) * s["step"])
+    assert s["end"] == [hi, f"{hi}%"] and s["home"] == [lo, f"{lo}%"]
+    assert s["pageUp"][0] == lo + page and s["pageUp2"][0] == min(hi, lo + 2 * page)
+    assert s["pageDown"][0] == min(hi, lo + 2 * page) - page
+
+
 def test_typed_text_is_stored_when_enter_is_pressed(schemas, tmp_path):  # noqa: F811
     s = _run(schemas, tmp_path, "text")["text"]
     assert s["before"] == "Apps" and s["whileTyping"] == "Apps"      # nothing is written while typing

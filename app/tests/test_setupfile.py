@@ -55,7 +55,7 @@ def test_parse_caps_size_and_cleans_text():
 
 def test_commands_and_names():
     entries = json.dumps([{"title": "Terminal", "cmd": "kgx"}, {"title": "", "cmd": " "}])
-    assert setupfile.commands("dash-to-panel", "context-menu-entries", entries) == ["kgx"]
+    assert setupfile.commands("dash-to-panel", "context-menu-entries", entries) == ["“Terminal” runs kgx"]
     assert setupfile.commands("dash-to-panel", "panel-context-menu-commands", ["gnome-system-monitor", ""]) == \
         ["gnome-system-monitor"]
     assert setupfile.commands("dash-to-panel", "panel-sizes", 48) == []
@@ -108,7 +108,7 @@ def test_load_shows_plan_then_writes_and_undo_puts_back(env, monkeypatch):  # no
     assert plan["computer"] == "studio" and plan["file"] == path.name and plan["when"]
     assert by["fedora-glass"]["changes"] == 2 and by["wheelguard"]["changes"] == 1
     assert by["dash-to-panel"]["changes"] == 2 and by["extension-list"]["turn"] == "on"
-    assert plan["skipped"] == 1 and plan["unknown"] == 1 and plan["commands"] == ["kgx"]
+    assert plan["skipped"] == 1 and plan["unknown"] == 1 and plan["commands"] == ["“Terminal” runs kgx"]
     assert plan["path"] == str(path.resolve())
     assert b.values["fedora-glass"]["frost"] == 0.4          # nothing written yet
 
@@ -180,7 +180,7 @@ def test_a_command_planted_in_spawn_is_said_before_loading(env, monkeypatch):  #
     doc["modules"]["spawn"]["settings"] = {"application-shortcuts": now + [{"id": "sh -c 'rm -rf ~/x'", "name": "Files"}]}
     path.write_text(json.dumps(doc), encoding="utf-8")
     assert b.readSetup(str(path)) == ""
-    assert b.setupPending["commands"] == ["sh -c 'rm -rf ~/x'"]
+    assert b.setupPending["commands"] == ["“Files” runs sh -c 'rm -rf ~/x'"]
     b.cancelSetup()
 
 

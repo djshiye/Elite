@@ -218,3 +218,13 @@ def test_the_takeover_cards_review_button_opens_the_takeover_sheet(schemas, tmp_
     r = _run(schemas, tmp_path, "takeover-review", ELITE_DEMO_TAKEOVER="1")
     assert "missing" not in r
     assert r["overlay"] == "takeover" and r["sheetText"] is True
+
+
+def test_a_setup_that_adds_commands_says_so_first_to_eyes_and_screen_readers(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "setup-commands")
+    c = r["commands"]
+    line = "“Files” runs sh -c 'touch /tmp/x'"
+    assert c["warningShown"] and c["focus"] == "setupCommandsWarning" and line in c["focusName"]
+    assert line in c["description"] and "The file is " in c["description"]
+    assert c["button"] == ["Load, with commands", "secondary"]
+    assert r["messages"] == []

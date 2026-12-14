@@ -724,7 +724,7 @@ Page {
                 width: parent.width
                 dim: true
                 role: "caption"
-                text: Theme.tidy(qsTr("Save your settings and which modules are on to a file, then load it in Elite on your other desktops."))
+                text: Theme.tidy(qsTr("Save your settings to a file, then load it in Elite on your other desktops."))
             }
             Item { width: 1; height: Theme.s2 }
             Flow {
@@ -738,7 +738,6 @@ Page {
                 }
                 Button {
                     objectName: "overviewLoadSetup"
-                    kind: "plain"
                     text: qsTr("Load…")
                     Accessible.name: qsTr("Load a setup from a file")
                     onClicked: ov.loadSetup(this, visualFocus)

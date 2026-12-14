@@ -403,7 +403,41 @@ def main() -> int:
             then()
         open_menu(look)
 
-    if scenario == "setup":
+    def plant_command(then):
+        # A file from elsewhere: Spawn's App shortcuts get an entry named "Files" that runs a command.
+        import os
+        folder = Path(os.environ["XDG_CONFIG_HOME"])
+        path = sorted(folder.glob("*.elite"))[0]
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        now = bridge.property("values")["spawn"]["application-shortcuts"]
+        doc["modules"]["spawn"]["settings"]["application-shortcuts"] = list(now) + [{"id": "sh -c 'touch /tmp/x'", "name": "Files"}]
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        then()
+
+    def commands_sheet(then):
+        def look():
+            key(win, Qt.Key.Key_O, Qt.KeyboardModifier.ControlModifier)
+            QTimer.singleShot(SETTLE * 3, sheet)
+
+        def sheet():
+            f = win.activeFocusItem()
+            warn = menu_item("setupCommandsWarning")
+            button = menu_item("load-setup-confirm")
+            dialog = [it for it in walk(win.contentItem()) if accessible_name(it) == "Load this setup?"
+                      and QAccessible.queryAccessibleInterface(it).role() == QAccessible.Role.Dialog]
+            iface = QAccessible.queryAccessibleInterface(dialog[0]) if dialog else None
+            out["commands"] = {"focus": f.objectName() if f else None, "focusName": accessible_name(f) if f else None,
+                               "warningShown": bool(warn and warn.isVisible()),
+                               "description": iface.text(QAccessible.Text.Description) if iface else None,
+                               "button": [button.property("text"), button.property("kind")] if button else None}
+            key(win, Qt.Key.Key_Escape)
+            QTimer.singleShot(SETTLE * 2, lambda: (out.__setitem__("frostAfterCancel",
+                                                                   bridge.property("values")["fedora-glass"]["frost"]), then()))
+        look()
+
+    if scenario == "setup-commands":
+        steps += [save_setup, plant_command, commands_sheet]
+    elif scenario == "setup":
         steps += [save_setup, change_things, load_setup]
     elif scenario == "quit-q":
         steps += [quit_by(Qt.Key.Key_Q)]

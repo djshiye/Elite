@@ -148,23 +148,31 @@ def spawn_runs(entry, in_pinned: bool) -> bool:
     return not DESKTOP_ID.match(eid)
 
 
+def _line(name, cmd: str) -> str:
+    """A command as the sheet shows it, with the name its entry shows under: the name is what you'd
+    click, so a harmless name over a harmful command is plain to see."""
+    cmd = cmd.strip()[:160]
+    name = "".join(ch for ch in name if ch.isprintable()).strip()[:60] if isinstance(name, str) else ""
+    return f"“{name}” runs {cmd}" if name and name != cmd else cmd
+
+
 def commands(mid: str, key: str, value) -> list[str]:
-    """The commands a command setting's value holds (Dash to Panel's menus, Spawn's lists), for the
-    sheet to show."""
+    """The commands a command setting's value holds (Dash to Panel's menus, Spawn's lists), each with
+    the name it shows under, for the sheet to show."""
     if key not in COMMAND_KEYS.get(mid, ()):
         return []
     if mid == "spawn":
         entries = value if isinstance(value, list) else []
-        return [e["id"].strip()[:200] for e in entries if spawn_runs(e, key == "pinned-apps")]
+        return [_line(e.get("name"), e["id"]) for e in entries if spawn_runs(e, key == "pinned-apps")]
     if isinstance(value, list):
-        return [c.strip()[:200] for c in value if isinstance(c, str) and c.strip()]
+        return [_line("", c) for c in value if isinstance(c, str) and c.strip()]
     if isinstance(value, str):
         try:
             entries = json.loads(value)
         except ValueError:
             return []
         if isinstance(entries, list):
-            return [str(e.get("cmd", "")).strip()[:200] for e in entries
+            return [_line(e.get("title"), str(e.get("cmd", ""))) for e in entries
                     if isinstance(e, dict) and str(e.get("cmd", "")).strip()]
     return []
 
