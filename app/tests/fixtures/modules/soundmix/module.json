@@ -1,0 +1,31 @@
+{
+  "manifest_version": 1,
+  "id": "soundmix",
+  "name": "SoundMix",
+  "summary": "Per-app volume in the top bar: a slider, a mute button and a live level meter for every app that plays sound, plus a full mixer window.",
+  "category": "tools",
+  "origin": "own",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/djshiye/SoundMix",
+  "icon": "io.github.djshiye.SoundMix",
+  "version": "0.1.0",
+  "upstream": {
+    "repo": "https://github.com/djshiye/SoundMix",
+    "branch": "main"
+  },
+  "shell_versions": [
+    "51"
+  ],
+  "extension": {
+    "uuid": "soundmix@djshiye.github.io",
+    "schemas": [
+      "org.gnome.shell.extensions.soundmix"
+    ],
+    "prefs": true
+  },
+  "app": {
+    "desktop_id": "io.github.djshiye.SoundMix.desktop"
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}

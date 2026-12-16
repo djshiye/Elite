@@ -688,7 +688,10 @@ def part_setup():
     mods = json.loads(out or "{}").get("modules") or []
     note("modules after setup", {m["id"]: m.get("state") for m in mods})
     off = [m["id"] for m in mods if not m.get("enabled") or m.get("error") or m.get("state") in ("error", "unknown")]
-    check(len(mods) == 9 and not off, "all nine modules are on and running, none in error", off or len(mods))
+    # Every module of this GNOME's package (ten on GNOME 51, nine on 50: SoundMix needs 51).
+    want = len(json.load(open("/usr/share/elite/registry.json", encoding="utf-8"))["modules"])
+    check(len(mods) == want >= 9 and not off, f"all {want} modules are on and running, none in error",
+          off or len(mods))
     note("work area with the modules on", work_area())
 
 

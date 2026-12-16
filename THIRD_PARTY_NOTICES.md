@@ -52,6 +52,13 @@ built copy and offered upstream. Current patches:
   Project Developers, MIT OR Apache-2.0
   (`vendor/wheelguard/rust/vendor/libc/LICENSE-MIT`, `LICENSE-APACHE`),
   vendored by Wheelguard and built offline from that copy.
+- SoundMix's engine (`/usr/bin/soundmixd`) and mixer window (`/usr/bin/soundmix-mixer`),
+  in the GNOME 51 packages only, are built from the Rust crates named in SoundMix's
+  `Cargo.lock`, vendored in `vendor/soundmix/cargo-vendor/` (one folder per crate,
+  each with its own license files) and built offline from that copy. All are under
+  permissive licenses: MIT, Apache-2.0 (some with the LLVM exception), Unlicense,
+  Zlib and Unicode-3.0, most as "MIT OR Apache-2.0". The mixer window links the
+  system's Qt 6 (LGPL-3.0-only) dynamically, through cxx-qt.
 
 ## Written offer / where to get the source
 

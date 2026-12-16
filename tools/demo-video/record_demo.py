@@ -66,10 +66,11 @@ clock = ctypes.c_longlong.in_dll(ctypes.CDLL(None), "fake_ns")
 NONE = Qt.KeyboardModifier.NoModifier
 
 
-# ---- the demo's update report: the released 0.1.0, up to date (the stock demo shows made-up versions) -------
+# ---- the demo's update report: this build's version, up to date (the stock demo shows made-up versions) -----
 def _done(self):
+    from elite_app import __version__
     from gi.repository import GLib
-    self.report = Report(bundle=UpdateInfo("elite", "0.1.0", "0.1.0"))
+    self.report = Report(bundle=UpdateInfo("elite", __version__, __version__))
     self.checked_at = GLib.DateTime.new_now_local()
     self.busy = False
     self.emit("finished", "check", "")

@@ -1,0 +1,117 @@
+/* SoundMix popup. Colours come from the shell theme, so light, dark and
+ * high-contrast all follow the system; only spacing and the meter are ours.
+ * St has no CSS `opacity`: dimmed text is done on the actors in JS. */
+
+.soundmix-menu {
+    width: 26em;
+}
+
+.soundmix-row {
+    spacing: 12px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+
+.soundmix-row-body {
+    spacing: 2px;
+}
+
+.soundmix-row-header {
+    spacing: 8px;
+}
+
+.soundmix-row-controls {
+    spacing: 6px;
+}
+
+.soundmix-name {
+    font-weight: bold;
+}
+
+.soundmix-subtitle {
+    font-size: 0.9em;
+}
+
+.soundmix-percent {
+    font-size: 0.9em;
+    font-feature-settings: "tnum";
+    min-width: 3em;
+    text-align: right;
+}
+
+.soundmix-app-icon {
+    border-radius: 8px;
+}
+
+/* Symbolic icons (the output device) sit in a soft round chip so they line up
+ * with the 32 px app icons below them. */
+.soundmix-symbolic-chip {
+    padding: 8px;
+    border-radius: 99px;
+    background-color: rgba(128, 128, 128, 0.22);
+}
+
+.soundmix-mute {
+    padding: 6px;
+    border-radius: 99px;
+}
+
+.soundmix-meter {
+    height: 3px;
+    /* Lines the meter up with the slider's track. */
+    margin: 0 1px;
+    border-radius: 2px;
+    background-color: rgba(128, 128, 128, 0.2);
+}
+
+.soundmix-meter-fill {
+    border-radius: 2px;
+    background-color: #33d17a;
+}
+
+.soundmix-scroll {
+    max-height: 26em;
+}
+
+.soundmix-empty {
+    padding-top: 20px;
+    padding-bottom: 20px;
+}
+
+.soundmix-empty-icon {
+    margin-bottom: 10px;
+}
+
+.soundmix-empty-title {
+    font-weight: bold;
+    font-size: 1.1em;
+}
+
+.soundmix-empty-text {
+    margin-top: 2px;
+}
+
+.soundmix-status {
+    spacing: 10px;
+    font-size: 0.9em;
+}
+
+.soundmix-hint {
+    font-size: 0.85em;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+
+.soundmix-footer {
+    spacing: 8px;
+}
+
+.soundmix-footer-button {
+    padding: 6px 14px;
+    font-size: 0.95em;
+}
+
+.soundmix-prefs {
+    padding: 8px;
+    border-radius: 99px;
+}

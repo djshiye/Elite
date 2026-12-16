@@ -22,7 +22,8 @@ def _read_version() -> str:
 
 __version__ = _read_version()
 
-# GNOME Shell majors this Elite release supports. Every module's "shell_versions" must include all of them.
+# GNOME Shell majors this Elite release supports. Every module's "shell_versions" includes at least one of them;
+# a build for a major a module leaves out does not carry that module.
 SUPPORTED_SHELLS = ("50", "51")
 
 # Package names that make up Elite in the distribution repositories (for update checks).

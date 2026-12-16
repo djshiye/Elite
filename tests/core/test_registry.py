@@ -87,7 +87,25 @@ class InvalidManifests(unittest.TestCase):
         self.check(lambda m: m.pop("enabled_by_default"), "missing required field 'enabled_by_default'")
 
     def test_supported_gnome_required(self):
-        self.check(lambda m: m.update(shell_versions=["49", "51"]), "shell_versions must include 50")
+        self.check(lambda m: m.update(shell_versions=["49"]), "shell_versions must include a GNOME Elite supports")
+
+    def test_module_for_one_gnome_only(self):
+        """A module for GNOME 51 only (SoundMix) is valid, and only the GNOME 51 build carries it."""
+        m = manifest()
+        m["shell_versions"] = ["51"]
+        self.assertEqual(validate_manifest(m, dir_name="panel"), [])
+        t = manifest("tray")
+        t["shell_versions"] = ["51"]
+        del t["upstream"]["variants"]["50"]
+        self.assertEqual(validate_manifest(t, dir_name="tray"), [])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "windows").mkdir()
+            w = manifest("windows")
+            w["shell_versions"] = ["51"]
+            (root / "windows" / "module.json").write_text(json.dumps(w))
+            self.assertEqual([x["id"] for x in build_registry(root, "51")["modules"]], ["windows"])
+            self.assertEqual(build_registry(root, "50")["modules"], [])
 
     def test_setup_command_must_be_absolute_usr(self):
         self.check(lambda m: m.update(setup_command=["fedora-glass", "apply"]), "absolute path under /usr")

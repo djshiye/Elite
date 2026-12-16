@@ -394,8 +394,9 @@ QtObject {
 
     // ---- words -------------------------------------------------------------------------------------
     readonly property var numberWords: [qsTr("no"), qsTr("one"), qsTr("two"), qsTr("three"), qsTr("four"),
-                                        qsTr("five"), qsTr("six"), qsTr("seven"), qsTr("eight"), qsTr("nine")]
+                                        qsTr("five"), qsTr("six"), qsTr("seven"), qsTr("eight"), qsTr("nine"), qsTr("ten")]
     function count(n) { return n < numberWords.length ? numberWords[n] : String(n) }
+    function capitalized(s) { return s.length ? s.charAt(0).toUpperCase() + s.slice(1) : s }
     // qsTr("%n thing(s)", "", n) needs a .qm for its plural forms; v1 ships none (English only), so
     // English plurals are made here. Translations pass through.
     function plural(s, n) { return s.indexOf("(s)") < 0 ? s : s.replace(/\(s\)/g, n === 1 ? "" : "s") }

@@ -3,7 +3,7 @@ import QtQuick.Shapes
 import "glyphs.js" as Glyphs
 
 // A module's icon: its glyph on a tile in its colour, continuous (squircle) corners.
-// The nine glyphs are one family; each echoes the project's own icon.
+// The module glyphs are one family; each echoes the project's own icon.
 Item {
     id: tile
     property var module                       // {id, tile: [top, bottom]}

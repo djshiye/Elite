@@ -1,0 +1,9 @@
+{
+  "uuid": "soundmix@djshiye.github.io",
+  "name": "SoundMix",
+  "description": "Per-app volume right in the top bar. See every app that is making sound, and adjust or mute each one without opening Settings.",
+  "shell-version": ["51"],
+  "settings-schema": "org.gnome.shell.extensions.soundmix",
+  "gettext-domain": "soundmix",
+  "url": "https://github.com/djshiye/SoundMix"
+}

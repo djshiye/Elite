@@ -53,8 +53,27 @@ arch="$(dpkg --print-architecture)"
 # of keeping it as "already the newest version".
 debver="$ver-1"
 [ "$shell_major" = 50 ] || debver="$ver-1+gnome$shell_major"
+# The libraries the package's programs link (Wheelguard's service, SoundMix's engine and mixer),
+# as dpkg-shlibdeps finds them, so each Ubuntu release gets its own library package names.
+extra=""
+elves="$(find "$root/usr/bin" "$root/usr/libexec" -type f 2>/dev/null | while read -r f; do
+    if [ "$(head -c4 "$f" | od -An -c | tr -d ' ')" = '177ELF' ]; then printf '%s\n' "$f"; fi; done)"
+if [ -n "$elves" ]; then
+    shl="$(mktemp -d)"
+    mkdir "$shl/debian"
+    printf 'Source: elite\n\nPackage: elite\nArchitecture: any\n' > "$shl/debian/control"
+    (cd "$shl" && printf '%s\n' "$elves" | xargs -d '\n' dpkg-shlibdeps -O > substvars)
+    libs="$(sed -n 's/^shlibs:Depends=//p' "$shl/substvars")"
+    rm -rf "$shl"
+    [ -z "$libs" ] || extra=", $libs"
+fi
+# SoundMix (GNOME 51 builds only): the QML modules its mixer window loads, Qt's Wayland
+# plugin, an audio server that speaks the PulseAudio protocol and the user bus its engine runs on.
+if [ -x "$root/usr/bin/soundmixd" ]; then
+    extra="$extra, qml6-module-qtquick-layouts, qml6-module-qtcore, qml6-module-qtqml-workerscript, qt6-wayland, pipewire-pulse | pulseaudio, dbus-user-session"
+fi
 sed -e "s/@VERSION@/$debver/" -e "s/@SIZE@/$size/" -e "s/@SHELL@/$shell_major/" -e "s/@ARCH@/$arch/" \
-    packaging/deb/control.in > "$root/DEBIAN/control"
+    -e "s/@EXTRA_DEPENDS@/$extra/" packaging/deb/control.in > "$root/DEBIAN/control"
 install -m755 packaging/deb/postinst packaging/deb/prerm "$root/DEBIAN/"
 # Run postinst's "triggered" step whenever Ubuntu installs a new gnome-shell (a release upgrade).
 install -m644 packaging/deb/triggers "$root/DEBIAN/triggers"

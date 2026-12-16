@@ -117,6 +117,7 @@ FocusScope {
     readonly property var roles: ({
         "dash-to-panel": qsTr("Taskbar"), "spawn": qsTr("App menu"), "trayicons": qsTr("Tray"),
         "wheelguard": qsTr("Scroll guard"), "clipperino": qsTr("Clipboard"), "extension-list": qsTr("Extensions"),
+        "soundmix": qsTr("Volume"),
         "fedora-glass": qsTr("Glass"), "just-perfection": qsTr("Shell tweaks"), "deja-window": qsTr("Window memory")
     })
     readonly property var labels: ({
@@ -126,6 +127,7 @@ FocusScope {
         "trayicons": qsTr("Icons of apps running in the background."),
         "wheelguard": qsTr("Stops stray scroll-wheel jumps. Icon in the panel."),
         "clipperino": qsTr("Clipboard history. Icon in the panel."),
+        "soundmix": qsTr("A volume slider for every app. Icon in the panel."),
         "extension-list": qsTr("Turns extensions on and off. Icon in the panel."),
         "just-perfection": qsTr("Fine-tunes the clock, menus and the rest of GNOME."),
         "deja-window": qsTr("Opens windows where you left them.")
@@ -216,7 +218,7 @@ FocusScope {
         }
 
         // The end of the panel, laid out backwards: show desktop, system menu, clock, then the
-        // icons of Extension List, Clipperino and Wheelguard, then Tray Icons' app icons.
+        // icons of SoundMix, Extension List, Clipperino and Wheelguard, then Tray Icons' app icons.
         var e = L
         if (dtp) e -= num(val("dash-to-panel", "showdesktop-button-width"), 8)
         var sysLen = 3 * 22 + 16
@@ -227,7 +229,7 @@ FocusScope {
         items.push({ kind: "clock", r: clock })
         if (dtp) e -= clockLen
         if (inst("just-perfection")) { spots["just-perfection"] = [clock]; anchors["just-perfection"] = inner(clock) }
-        var ind = ["extension-list", "clipperino", "wheelguard"]
+        var ind = ["soundmix", "extension-list", "clipperino", "wheelguard"]
         for (var j = 0; j < ind.length; j++) {
             if (!inst(ind[j])) continue
             var ir = slot(e - 30, 30)
@@ -293,10 +295,10 @@ FocusScope {
                  win: win, ghost: ghost, mid: mid, menu: menu, clip: clip }
     }
 
-    readonly property var trayGroup: ["trayicons", "wheelguard", "clipperino", "extension-list", "just-perfection"]
+    readonly property var trayGroup: ["trayicons", "wheelguard", "clipperino", "extension-list", "soundmix", "just-perfection"]
     // The parts, in the order the arrow keys visit them.
     readonly property var order: ["spawn", "dash-to-panel", "fedora-glass", "trayicons", "wheelguard", "clipperino",
-                                  "extension-list", "just-perfection", "deja-window"]
+                                  "extension-list", "soundmix", "just-perfection", "deja-window"]
     readonly property var regions: {
         var out = []
         for (var i = 0; i < order.length; i++) {
@@ -316,7 +318,7 @@ FocusScope {
             if ((chipsRest || on) && px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h) return q.id
         }
         var x = px / k, y = py / k
-        var tests = ["wheelguard", "clipperino", "extension-list", "spawn", "just-perfection", "trayicons"]
+        var tests = ["wheelguard", "clipperino", "extension-list", "soundmix", "spawn", "just-perfection", "trayicons"]
         for (var i = 0; i < tests.length; i++) {
             var s = geo.spots[tests[i]]
             if (s && inRect(x, y, s[0])) return tests[i]
@@ -349,7 +351,7 @@ FocusScope {
             items.push({ id: id, ax: a.x !== undefined ? Math.round(a.x * k) + 0.5 : 0, ay: Math.round(a.y * k), lane: a.lane,
                          dir: a.dir || -1, x0: a.x0, x1: a.x1, prefer: a.prefer, w: w, h: chipH, icon: withIcons, text: text, st: st })
         }
-        // The five tray modules share one label, so the panel's right end isn't a ladder of lines:
+        // The tray modules share one label, so the panel's right end isn't a ladder of lines:
         // their icons, "In the tray", and a bracket over the part of the panel they live in. Pointed
         // at or focused, one of them, the label says which.
         var members = items.filter(function(c) { return c.lane === "panel" && trayGroup.indexOf(c.id) >= 0 })
@@ -971,7 +973,7 @@ FocusScope {
                         }
                     }
 
-                    Shape {   // Wheelguard, Clipperino, Extension List: their icons
+                    Shape {   // Wheelguard, Clipperino, Extension List, SoundMix: their icons
                         id: indGlyph
                         visible: part.kind === "indicator"
                         readonly property var g: part.kind === "indicator" ? Glyphs.modules[part.modelData.id] : null
@@ -987,6 +989,11 @@ FocusScope {
                             fillColor: map.panelInk; strokeColor: "transparent"; fillRule: ShapePath.OddEvenFill
                             scale: Qt.size(16 / 24, 16 / 24)
                             PathSvg { path: indGlyph.g ? indGlyph.g.white_evenodd : "" }
+                        }
+                        ShapePath {   // SoundMix's slider tracks
+                            fillColor: Theme.alpha(map.panelInk, 0.45); strokeColor: "transparent"
+                            scale: Qt.size(16 / 24, 16 / 24)
+                            PathSvg { path: indGlyph.g ? indGlyph.g.dim : "" }
                         }
                     }
 

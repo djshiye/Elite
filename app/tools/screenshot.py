@@ -52,6 +52,7 @@ SHOTS = [
     ("extension-list", {"page": "extension-list"}),
     ("deja-window", {"page": "deja-window"}),
     ("trayicons", {"page": "trayicons"}),
+    ("soundmix", {"page": "soundmix"}),
     ("search", {"page": "overview", "searchText": "panel"}),
 ]
 SETTLE = 900

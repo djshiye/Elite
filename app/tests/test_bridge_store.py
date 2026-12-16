@@ -23,7 +23,7 @@ from elite_app.registry import load_modules
 from ._bridge_fixtures import compile_schemas, reset_schemas, spin
 
 ORDER = ["fedora-glass", "just-perfection", "dash-to-panel", "spawn", "trayicons", "clipperino", "deja-window",
-         "wheelguard", "extension-list"]
+         "wheelguard", "extension-list", "soundmix"]
 DEMO_ENV = ("ELITE_DEMO_TAKEOVER", "ELITE_DEMO_LOGIN_GLASS", "ELITE_DEMO_UPDATES", "ELITE_DEMO_OWN_COPY",
             "ELITE_DEMO_FIRST_RUN")
 
@@ -581,7 +581,7 @@ def test_called_from_qml(env, tmp_path):
     page.write_text(PAGE)
     engine.load(QUrl.fromLocalFile(str(page)))
     r = engine.rootObjects()[0].property("out").toVariant()
-    assert r["count"] == 9 and r["firstRow"] == "panel-positions"
+    assert r["count"] == 10 and r["firstRow"] == "panel-positions"
     assert r["size"] == "" and r["sizeNow"] == 36
     assert r["radius"] == "" and r["radiusNow"] == [False, 12]
     assert r["zoom"] == "" and r["power"] == "" and r["grid"] == ""

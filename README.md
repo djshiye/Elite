@@ -2,11 +2,11 @@
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/hero-phone-dark.webp">
   <source media="(max-width: 600px)" srcset="docs/media/hero-phone-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
-  <img src="docs/media/hero-light.webp" width="100%" alt="Elite: nine GNOME extensions, one beautiful app. The Elite app's overview page beside the nine module icons.">
+  <img src="docs/media/hero-light.webp" width="100%" alt="Elite: ten GNOME extensions, one beautiful app. The Elite app's overview page beside the ten module icons.">
 </picture>
 
 <p align="center">
-  <b>Nine GNOME extensions, set up and working together, with one app to run them all.</b><br>
+  <b>Ten GNOME extensions, set up and working together, with one app to run them all.</b><br>
   For Fedora 45, Ubuntu and Arch with GNOME 50 or newer.
 </p>
 
@@ -49,6 +49,7 @@ Prefer to type each step, or on Fedora 44? See [all the ways to install](docs/IN
 - <img src="docs/media/icons/deja-window.png" width="20" height="20" alt="">&nbsp; [**Deja Window**](https://github.com/ihpled/deja-window): Remembers each window's size, place and workspace, and puts it back.
 - <img src="docs/media/icons/wheelguard.png" width="20" height="20" alt="">&nbsp; [**Wheelguard**](https://github.com/djshiye/wheelguard): Stops stray scroll-wheel ticks and tunes gaming mice (DPI, polling rate, battery).
 - <img src="docs/media/icons/extension-list.png" width="20" height="20" alt="">&nbsp; [**Extension List**](https://github.com/tuberry/extension-list): Turn GNOME extensions on and off from the top bar.
+- <img src="docs/media/icons/soundmix.png" width="20" height="20" alt="">&nbsp; [**SoundMix**](https://github.com/djshiye/SoundMix): A volume slider, mute button and live level meter for every app that plays sound, right in the top bar. <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> opens it. Needs GNOME 51 (Fedora 45, Ubuntu 26.10, Arch).
 
 ## One app for all of it
 
@@ -73,7 +74,7 @@ Previews redraw as you change things, at real size, like this Dash to Panel task
   <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar, then Position, Size and Panel on every screen.">
 </picture>
 
-### Search all nine at once
+### Search them all at once
 
 Type a word and find the setting, whichever extension it lives in.
 
@@ -86,7 +87,7 @@ Type a word and find the setting, whichever extension it lives in.
 
 ### Updated together, tested together
 
-The nine modules ship as one tested set and update with the rest of your system.
+Every module ships in one tested set and updates with the rest of your system.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/updates-phone-dark.png">
@@ -104,7 +105,7 @@ Elite shows what will change before it changes anything, and Undo puts it all ba
 ## Already using some of these?
 
 Elite never leaves two copies of the same extension. When you install it, it takes over any
-of the nine you already have: it keeps your settings and whether each one was on, and tells you
+of these you already have: it keeps your settings and whether each one was on, and tells you
 once what it did. You can put your own copy back from the app at any time.
 
 It also turns off the extensions these ones replace: ArcMenu (for Spawn), AppIndicator (for
@@ -146,7 +147,7 @@ it is upstream. Thank you to their authors.
 - [Just Perfection](https://gitlab.gnome.org/jrahmatzadeh/just-perfection) by Javad Rahmatzadeh and contributors (GPL-3.0-only)
 - [Extension List](https://github.com/tuberry/extension-list) by tuberry (GPL-3.0-or-later)
 - [Deja Window](https://github.com/ihpled/deja-window) by ihpled and contributors (GPL-3.0)
-- [Fedora Glass](https://github.com/djshiye/fedora-glass) (MIT, with some parts under other licenses), [Spawn](https://github.com/djshiye/spawn) (GPL-2.0-or-later), [Tray Icons](https://github.com/djshiye/trayicons) (GPL-2.0-or-later), [Clipperino](https://github.com/djshiye/clipperino) (MIT) and [Wheelguard](https://github.com/djshiye/wheelguard) (MIT) by Dino
+- [Fedora Glass](https://github.com/djshiye/fedora-glass) (MIT, with some parts under other licenses), [Spawn](https://github.com/djshiye/spawn) (GPL-2.0-or-later), [Tray Icons](https://github.com/djshiye/trayicons) (GPL-2.0-or-later), [Clipperino](https://github.com/djshiye/clipperino) (MIT), [Wheelguard](https://github.com/djshiye/wheelguard) (MIT) and [SoundMix](https://github.com/djshiye/SoundMix) (Apache-2.0) by Dino
 
 Full details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Elite's own code is
 under the [Apache License 2.0](LICENSE).

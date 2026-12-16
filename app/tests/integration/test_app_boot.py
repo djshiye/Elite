@@ -25,6 +25,7 @@ EXTENSION_SCHEMAS = (
     "spawn/schemas/org.gnome.shell.extensions.spawn.gschema.xml",
     "dash-to-panel/schemas/org.gnome.shell.extensions.dash-to-panel.gschema.xml",
     "clipperino/extension/schemas/org.gnome.shell.extensions.clipperino.gschema.xml",
+    "soundmix/extension/soundmix@djshiye.github.io/schemas/org.gnome.shell.extensions.soundmix.gschema.xml",
     "just-perfection/src/schemas/org.gnome.shell.extensions.just-perfection.gschema.xml",
     "deja-window/src/schemas/org.gnome.shell.extensions.deja-window.gschema.xml",
     "trayicons/trayicons@djshiye.github.io/schemas/org.gnome.shell.extensions.trayicons.gschema.xml",
@@ -77,7 +78,7 @@ def test_every_page_and_editor_shows_without_a_warning_or_a_dead_button(schemas,
     assert res["started"], res["messages"]
     assert res["messages"] == [], "\n".join(res["messages"])
     assert _noise(log.read_text()) == []
-    assert len(res["modules"]) == 9
+    assert len(res["modules"]) == 10
     shown = {tuple(s["step"]): s["shown"] for s in res["seen"]}
     for mid in res["modules"]:
         assert shown[("page", mid)] == mid

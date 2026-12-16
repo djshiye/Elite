@@ -1,0 +1,148 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- Generated from crates/soundmixd/src/dbus.rs. Do not edit by hand. -->
+<node>
+  <interface name="io.github.djshiye.SoundMix.Mixer1">
+    <!--
+     Every application stream that currently exists. Each record has the
+     keys `id` (u), `app_key` (s), `app_name` (s), `app_id` (s),
+     `icon_name` (s), `title` (s), `volume` (d), `muted` (b), `active` (b)
+     and `pid` (u). Clients must ignore keys they do not know.
+     -->
+    <method name="GetStreams">
+      <arg name="streams" type="aa{sv}" direction="out"/>
+    </method>
+    <!--
+     Sets one stream's volume, `0.0` to `1.5`. Out-of-range values are
+     clamped; NaN and infinities are refused. The change comes back to
+     every client, the caller included, as `StreamChanged`: a UI should
+     ignore that echo while the user is still dragging its slider.
+     -->
+    <method name="SetVolume">
+      <arg name="id" type="u" direction="in"/>
+      <arg name="volume" type="d" direction="in"/>
+    </method>
+    <!--
+     Mutes or unmutes one stream.
+     -->
+    <method name="SetMute">
+      <arg name="id" type="u" direction="in"/>
+      <arg name="muted" type="b" direction="in"/>
+    </method>
+    <!--
+     Sets the volume of every stream of one application. Streams with a
+     fixed volume are skipped; the call fails with `NotSupported` only if
+     none of them could be changed.
+     -->
+    <method name="SetAppVolume">
+      <arg name="app_key" type="s" direction="in"/>
+      <arg name="volume" type="d" direction="in"/>
+    </method>
+    <!--
+     Mutes or unmutes every stream of one application.
+     -->
+    <method name="SetAppMute">
+      <arg name="app_key" type="s" direction="in"/>
+      <arg name="muted" type="b" direction="in"/>
+    </method>
+    <!--
+     The default output device, with the keys `name` (s), `description`
+     (s), `icon_name` (s), `volume` (d), `muted` (b) and `default` (b).
+     -->
+    <method name="GetOutput">
+      <arg name="output" type="a{sv}" direction="out"/>
+    </method>
+    <!--
+     Every output device, in the same format as `GetOutput`.
+     -->
+    <method name="ListOutputs">
+      <arg name="outputs" type="aa{sv}" direction="out"/>
+    </method>
+    <!--
+     Sets the default output's volume, `0.0` to `1.5`.
+     -->
+    <method name="SetOutputVolume">
+      <arg name="volume" type="d" direction="in"/>
+    </method>
+    <!--
+     Mutes or unmutes the default output.
+     -->
+    <method name="SetOutputMute">
+      <arg name="muted" type="b" direction="in"/>
+    </method>
+    <!--
+     Makes the output called `name` (as returned by `ListOutputs`) the default.
+     -->
+    <method name="SetDefaultOutput">
+      <arg name="name" type="s" direction="in"/>
+    </method>
+    <!--
+     Starts or stops `Levels` signals for the calling client. Meters run
+     only while at least one client is watching, and a client that leaves
+     the bus stops watching automatically.
+     -->
+    <method name="WatchLevels">
+      <arg name="enable" type="b" direction="in"/>
+    </method>
+    <!--
+     A stream appeared. Carries the full stream record.
+     -->
+    <signal name="StreamAdded">
+      <arg name="stream" type="a{sv}"/>
+    </signal>
+    <!--
+     Carries the full, updated stream record.
+     -->
+    <signal name="StreamChanged">
+      <arg name="stream" type="a{sv}"/>
+    </signal>
+    <!--
+     A stream went away.
+     -->
+    <signal name="StreamRemoved">
+      <arg name="id" type="u"/>
+    </signal>
+    <!--
+     The default output changed, or its volume or mute state did.
+     -->
+    <signal name="OutputChanged">
+      <arg name="output" type="a{sv}"/>
+    </signal>
+    <!--
+     The list of outputs changed, or a property of one of them did. Call
+     `ListOutputs` for the new state.
+     -->
+    <signal name="OutputsChanged">
+    </signal>
+    <!--
+     `(id, peak 0.0..=1.0)` pairs, at most 30 times a second and only
+     while a client is watching. Id 0 is the default output.
+     -->
+    <signal name="Levels">
+      <arg name="peaks" type="a(ud)"/>
+    </signal>
+    <!--
+     Version of this interface. Additions keep the number; anything
+     incompatible gets a new interface name.
+     -->
+    <property name="ApiVersion" type="u" access="read">
+      <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="const"/>
+    </property>
+    <!--
+     The audio server that answers: `pipewire` or `pulseaudio`. Empty
+     while no audio server is reachable.
+     -->
+    <property name="Backend" type="s" access="read">
+      <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="false"/>
+    </property>
+    <!--
+     The audio server's own indexes of the meter streams the engine has
+     open right now (the index `pactl list source-outputs` shows), sorted.
+     Empty while nobody watches the levels. Meters listen to what apps
+     play, never to a microphone; a desktop can use this list to tell them
+     from real recordings exactly. Changes are announced with the standard
+     `PropertiesChanged` signal, which carries the new list.
+     -->
+    <property name="MeterStreams" type="au" access="read"/>
+  </interface>
+</node>

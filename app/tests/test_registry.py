@@ -14,7 +14,7 @@ def test_fixture_modules_load_in_order():
     mods, problems = load_modules([HERE / "fixtures/modules"])
     assert problems == []
     assert [m.id for m in mods] == ["fedora-glass", "dash-to-panel", "just-perfection", "spawn", "clipperino",
-                                    "wheelguard", "extension-list", "deja-window", "trayicons"]
+                                    "wheelguard", "extension-list", "deja-window", "trayicons", "soundmix"]
     wg = next(m for m in mods if m.id == "wheelguard")
     assert [t.type for t in wg.toggles] == ["extension", "systemd-user"]
     assert wg.settings.backend == "json" and wg.desktop_id == "io.github.djshiye.Wheelguard.desktop"

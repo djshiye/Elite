@@ -219,8 +219,10 @@ def validate_manifest(data, *, dir_name: str | None = None, supported_shells=SUP
                         _check_vendor_fields(var, where, p)
                         if "paths" in var and not _str_list(var["paths"], _is_rel_path):
                             p.append(f"{where}.paths must be a list of distinct relative paths")
+                    sv_ = data.get("shell_versions")
+                    wanted = sv_ if isinstance(sv_, list) else supported_shells
                     for major in supported_shells:
-                        if major not in variants:
+                        if major in wanted and major not in variants:
                             p.append(f"upstream.variants has no entry for GNOME {major}, which Elite supports")
                     for key in ("ref", "tree_sha256"):
                         if key in up:
@@ -239,9 +241,10 @@ def validate_manifest(data, *, dir_name: str | None = None, supported_shells=SUP
         if not (_str_list(sv, lambda x: isinstance(x, str) and bool(_MAJOR_RE.match(x))) and sv):
             p.append("shell_versions must be a non-empty list of distinct GNOME majors such as \"51\"")
         else:
-            for major in supported_shells:
-                if major not in sv:
-                    p.append(f"shell_versions must include {major}: Elite supports GNOME {', '.join(supported_shells)}")
+            # A module may support only some of Elite's GNOME majors (SoundMix needs GNOME 51): builds for
+            # the others leave it out. It must still run on at least one of them.
+            if supported_shells and not any(major in sv for major in supported_shells):
+                p.append(f"shell_versions must include a GNOME Elite supports ({', '.join(supported_shells)})")
 
     # --- parts --------------------------------------------------------------------------------------------
     ext = data.get("extension")
@@ -598,6 +601,8 @@ def build_registry(modules_root: Path, shell_major: str, *, module_dir_prefix: P
         if errs:
             problems += [f"{where}: {e}" for e in errs]
             continue
+        if shell_major not in data["shell_versions"]:
+            continue                       # not for this GNOME: the build leaves it out
         try:
             m = resolve_variant(data, shell_major)
         except RegistryError as e:

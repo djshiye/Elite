@@ -18,7 +18,7 @@ print(v)}}
 Name:           elite
 Version:        %{elite_version}
 Release:        1%{?dist}
-Summary:        Dino's GNOME desktop in one package: nine extensions and the app to run them
+Summary:        Dino's GNOME desktop in one package: ten extensions and the app to run them
 
 License:        Apache-2.0 AND GPL-2.0-or-later AND GPL-3.0-or-later
 URL:            https://github.com/djshiye/Elite
@@ -45,8 +45,17 @@ BuildRequires:  systemd
 BuildRequires:  cargo
 BuildRequires:  rustc >= 1.93
 BuildRequires:  gcc
+%if %{shell_major} >= 51
+# SoundMix (GNOME 51 only): its engine and mixer window are Rust, built offline from the crates
+# vendored with it; the mixer is Qt 6 through cxx-qt, which needs a C++ compiler, qmake6 and
+# Qt's development files. objdump checks the mixer uses Qt's public interface only.
+BuildRequires:  gcc-c++
+BuildRequires:  binutils
+BuildRequires:  qt6-qtbase-devel
+BuildRequires:  qt6-qtdeclarative-devel
+%endif
 
-# Elite replaces Dino's standalone packages of its nine parts, and the distro's own packages of
+# Elite replaces Dino's standalone packages of its parts, and the distro's own packages of
 # the third-party ones, in the same transaction: never two copies of one extension. The
 # Obsoletes are unversioned so a newer standalone build cannot come back while Elite is in.
 Obsoletes:      fedora-glass
@@ -57,6 +66,7 @@ Obsoletes:      clipped
 Obsoletes:      spawn
 Obsoletes:      gnome-shell-extension-spawn
 Obsoletes:      wheelguard
+Obsoletes:      soundmix
 Obsoletes:      gnome-shell-extension-dash-to-panel
 Obsoletes:      gnome-shell-extension-just-perfection
 Obsoletes:      gnome-shell-extension-extension-list
@@ -69,6 +79,7 @@ Provides:       clipped
 Provides:       spawn
 Provides:       gnome-shell-extension-spawn
 Provides:       wheelguard
+Provides:       soundmix
 Provides:       gnome-shell-extension-dash-to-panel
 Provides:       gnome-shell-extension-just-perfection
 Provides:       gnome-shell-extension-extension-list
@@ -112,11 +123,18 @@ Recommends:     kvantum
 # Wheelguard
 Requires:       python3-evdev
 Requires:       hicolor-icon-theme
+%if %{shell_major} >= 51
+# SoundMix (GNOME 51 only): an audio server that speaks the PulseAudio protocol (PipeWire's or
+# PulseAudio itself), the session bus its engine is started from, and the QML modules its mixer
+# window loads (qt6-qtdeclarative, above). rpm finds the Qt libraries it links by itself.
+Requires:       (pipewire-pulseaudio or pulseaudio)
+Requires:       dbus
+%endif
 
 %description
 Elite installs Dino's GNOME setup in one go: Fedora Glass, Dash to Panel, Just Perfection,
-Spawn, Clipperino, Wheelguard, Extension List, Deja Window and Tray Icons, plus the Elite app
-to turn each one on or off, change its settings and keep it up to date.
+Spawn, Clipperino, Wheelguard, Extension List, Deja Window, Tray Icons and SoundMix (GNOME 51),
+plus the Elite app to turn each one on or off, change its settings and keep it up to date.
 
 Out of the box every extension starts with Dino's own settings. They are installed as
 defaults, so your own changes stay yours and "Reset" goes back to them. At your first login
@@ -207,6 +225,10 @@ rm -f "$s"; rmdir %{_sharedstatedir}/elite 2>/dev/null || :
 %doc %{_docdir}/%{name}
 
 %changelog
+* Wed Dec 16 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.2-1
+- SoundMix, per-app volume in the top bar, as the tenth module (GNOME 51)
+- Save your setup and Load a setup, to take your settings to your other computers
+- Fixes from the December bug hunt, and a clean close of the app on busy machines
 * Fri Dec 11 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.1-1
 - Wheelguard 1.15.0: its service is now a Rust program, so the package is built per architecture
 - Ubuntu 26.10 gets its own signed package and repository
