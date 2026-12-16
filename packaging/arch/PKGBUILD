@@ -31,7 +31,8 @@ conflicts=("${_parts[@]}")
 replaces=("${_parts[@]}")
 provides=("${_parts[@]}")
 backup=('etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop')
-options=('!debug' '!strip')
+# !lto: makepkg's LTO flags would build SoundMix's C++ (cxx-qt) as LTO objects that Rust's linker can't read.
+options=('!debug' '!strip' '!lto')
 install=elite.install
 source=("$pkgname-$pkgver.tar.gz")
 sha256sums=('@SHA256@')
