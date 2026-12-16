@@ -8,7 +8,7 @@
   "license": "Apache-2.0",
   "homepage": "https://github.com/djshiye/SoundMix",
   "icon": "io.github.djshiye.SoundMix",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "upstream": {
     "repo": "https://github.com/djshiye/SoundMix",
     "branch": "main",
@@ -30,8 +30,8 @@
       "package-lock.json",
       "rust-toolchain.toml"
     ],
-    "ref": "9a5cbaa36b734f7d395dba21756774d1ac22fee33e36f9f335733ee4a93d3f64",
-    "tree_sha256": "3f26d330e2906edbb356d96946842ca7553cabcda676b8f03add4b793a21150b",
+    "ref": "70c7ed035067c522b4061634d19d8348e491c94208af48a9dd80c2e802b7cd17",
+    "tree_sha256": "c7b654436add8a6f756b2c08167ffbc20c82ac6e1ef9f5e046802840c0a4fa0b",
     "license_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
   },
   "shell_versions": [

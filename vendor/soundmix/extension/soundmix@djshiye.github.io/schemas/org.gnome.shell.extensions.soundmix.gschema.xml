@@ -18,7 +18,7 @@
       <summary>Allow volumes up to 150%</summary>
     </key>
     <key name="toggle-popup" type="as">
-      <default><![CDATA[['<Super><Shift>v']]]></default>
+      <default><![CDATA[['<Super><Shift>a']]]></default>
       <summary>Keyboard shortcut that opens the mixer popup</summary>
     </key>
   </schema>

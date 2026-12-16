@@ -103,7 +103,11 @@ export class VolumeRow extends PopupMenu.PopupBaseMenuItem {
         this._slider.x_expand = true;
         this._slider.connect('notify::value', () => this._onSliderChanged());
         this._slider.connect('drag-begin', () => (this._dragging = true));
-        this._slider.connect('drag-end', () => (this._dragging = false));
+        this._slider.connect('drag-end', () => {
+            this._dragging = false;
+            // Updates that came in during the drag left the knob alone.
+            this._showVolume();
+        });
         track.add_child(this._slider);
 
         const rtl = this.get_text_direction() === Clutter.TextDirection.RTL;
@@ -179,25 +183,40 @@ export class VolumeRow extends PopupMenu.PopupBaseMenuItem {
     }
 
     setMaximum(maximum) {
+        if (this._slider.maximum_value === maximum)
+            return;
         this._updating = true;
         this._slider.maximum_value = maximum;
         this._slider.overdrive_start = 1;
-        this._slider.value = Math.min(this._volume, maximum);
         this._updating = false;
+        this._showVolume();
     }
 
     setVolume(volume) {
+        if (volume === this._volume)
+            return;
         this._volume = volume;
-        // Never fight the user's hand: the engine echo arrives a little late.
-        if (!this._dragging) {
-            this._updating = true;
-            this._slider.value = Math.min(volume, this._slider.maximum_value);
-            this._updating = false;
-        }
+        this._showVolume();
         this._sync();
     }
 
+    // Moves the knob to the current volume, except under the user's hand:
+    // the engine's echo of a drag arrives a little late and must not pull
+    // the knob back.
+    _showVolume() {
+        if (this._dragging)
+            return;
+        const value = Math.min(this._volume, this._slider.maximum_value);
+        if (this._slider.value === value)
+            return;
+        this._updating = true;
+        this._slider.value = value;
+        this._updating = false;
+    }
+
     setMuted(muted) {
+        if (muted === this._muted)
+            return;
         this._muted = muted;
         this._sync();
     }

@@ -12,12 +12,13 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
-use futures_lite::StreamExt;
+use futures_lite::{StreamExt, future};
 use serde_json::{Value, json};
+use zbus::proxy::MethodFlags;
 use zbus::{Connection, OwnedVariant, Proxy, Variant, fdo};
 
 use crate::icons::{self, IconFinder};
-use crate::model::{Levels, MAX_STREAMS, MAX_VOLUME, Stream, Streams};
+use crate::model::{App, Levels, MAX_STREAMS, MAX_VOLUME, Stream, Streams};
 
 const BUS_NAME: &str = "io.github.djshiye.SoundMix";
 const OBJECT_PATH: &str = "/io/github/djshiye/SoundMix";
@@ -25,6 +26,8 @@ const INTERFACE: &str = "io.github.djshiye.SoundMix.Mixer1";
 const API_VERSION: u32 = 1;
 
 const MAX_TEXT: usize = 512;
+/// Signals handled in one go before the app list is sent to the window.
+const MAX_BATCH: usize = 256;
 /// Icons are drawn at 48 points; this covers a 2x display.
 const ICON_PIXELS: u32 = 96;
 
@@ -113,18 +116,88 @@ pub fn output_to_json(record: &Record) -> String {
     .to_string()
 }
 
+/// A change the engine announced while a snapshot was being read.
+#[derive(Debug, Clone)]
+enum Change {
+    Upsert(Stream),
+    Remove(u32),
+}
+
 #[derive(Debug)]
 struct Shared {
     streams: Streams,
+    /// `streams.apps()`, kept until the streams change: level reports come
+    /// thirty times a second and only need the grouping.
+    apps: Option<Vec<App>>,
     levels: Levels,
     icons: IconFinder,
     want_levels: bool,
+    /// Changes heard while `GetStreams` was on its way, if it is.
+    journal: Option<Vec<Change>>,
+    /// The app list the window has, so an unchanged one is not sent again.
+    published: Option<String>,
+}
+
+impl Shared {
+    fn new(icons: IconFinder) -> Self {
+        Self {
+            streams: Streams::default(),
+            apps: None,
+            levels: Levels::default(),
+            icons,
+            want_levels: false,
+            journal: None,
+            published: None,
+        }
+    }
+
+    fn apps(&mut self) -> &[App] {
+        let streams = &self.streams;
+        self.apps.get_or_insert_with(|| streams.apps())
+    }
+
+    fn apply(&mut self, change: Change) {
+        if let Some(journal) = &mut self.journal {
+            journal.push(change.clone());
+        }
+        match change {
+            Change::Upsert(stream) => self.streams.upsert(stream),
+            Change::Remove(id) => self.streams.remove(id),
+        }
+        self.apps = None;
+    }
+
+    /// Takes a snapshot, then re-applies everything heard while it was
+    /// being read. D-Bus delivers a reply and the signals around it from
+    /// different queues, so their order is not known: a removal is final
+    /// either way, and an update older than the snapshot is corrected by the
+    /// engine's next one.
+    fn replace(&mut self, snapshot: impl IntoIterator<Item = Stream>) {
+        self.streams.replace(snapshot);
+        for change in self.journal.take().unwrap_or_default() {
+            match change {
+                Change::Upsert(stream) => self.streams.upsert(stream),
+                Change::Remove(id) => self.streams.remove(id),
+            }
+        }
+        self.apps = None;
+    }
+
+    fn clear(&mut self) {
+        self.streams.clear();
+        self.apps = None;
+        self.levels.clear();
+        self.journal = None;
+    }
 }
 
 #[derive(Clone)]
 struct Client<F> {
     proxy: Proxy<'static>,
     shared: Arc<Mutex<Shared>>,
+    /// One sync at a time: the window starting and the engine appearing can
+    /// both ask for one.
+    syncing: Arc<Mutex<()>>,
     notify: F,
 }
 
@@ -136,35 +209,48 @@ impl<F: Fn(Update) + Send + Clone + 'static> Client<F> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// Sends the app list to the window if it changed. The list is sent
+    /// while the lock is held: three threads publish, and the window must
+    /// get their lists in the order they were made.
     fn publish_apps(&self) {
-        let json = {
-            let mut shared = self.shared();
-            let apps = shared.streams.apps();
-            let records: Vec<Value> = apps
-                .iter()
-                .map(|app| {
-                    let icon = shared
-                        .icons
-                        .find(&app.icon_name)
-                        .map(|path| icons::file_url(&path))
-                        .unwrap_or_default();
-                    app.to_json(&icon)
-                })
-                .collect();
-            Value::Array(records).to_string()
-        };
-        (self.notify)(Update::Apps(json));
+        let mut shared = self.shared();
+        let apps = shared.apps().to_vec();
+        let records: Vec<Value> = apps
+            .iter()
+            .map(|app| {
+                let icon = shared
+                    .icons
+                    .find(&app.icon_name)
+                    .map(|path| icons::file_url(&path))
+                    .unwrap_or_default();
+                app.to_json(&icon)
+            })
+            .collect();
+        let json = Value::Array(records).to_string();
+        if shared.published.as_ref() != Some(&json) {
+            shared.published = Some(json.clone());
+            (self.notify)(Update::Apps(json));
+        }
     }
 
     fn disconnected(&self, state: &'static str) {
-        {
-            let mut shared = self.shared();
-            shared.streams.clear();
-            shared.levels.clear();
-        }
+        self.shared().clear();
         (self.notify)(Update::State(state));
         self.publish_apps();
         (self.notify)(Update::Output(String::new()));
+    }
+
+    /// Calls the engine without starting it: a window that is only being
+    /// tidy (it stops watching levels when the engine leaves) must not bring
+    /// back an engine the user stopped. Starting it is `connect`'s job.
+    async fn call<B>(&self, method: &'static str, body: &B) -> zbus::Result<()>
+    where
+        B: zbus::export::serde::ser::Serialize + zbus::DynamicType,
+    {
+        self.proxy
+            .call_with_flags::<_, _, ()>(method, MethodFlags::NO_AUTO_START, body)
+            .await
+            .map(drop)
     }
 
     /// Asks the desktop which icon theme the user has chosen. Desktops
@@ -190,18 +276,27 @@ impl<F: Fn(Update) + Send + Clone + 'static> Client<F> {
     }
 
     /// Loads everything from an engine that is on the bus.
+    // The lock is held across the calls on purpose. Each caller runs its
+    // own executor on its own thread (`zbus::block_on`), so a second sync
+    // simply waits for the first; nothing else on that thread is blocked.
+    #[allow(clippy::await_holding_lock)]
     async fn sync(&self) {
+        let syncing = Arc::clone(&self.syncing);
+        let _one_at_a_time = syncing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         match self.proxy.get_property::<u32>("ApiVersion").await {
             Ok(API_VERSION) => {}
             Ok(_) => return self.disconnected("outdated"),
             Err(_) => return self.disconnected("missing"),
         }
 
+        self.shared().journal = Some(Vec::new());
         let records: Vec<Record> = match self.proxy.call("GetStreams", &()).await {
             Ok(records) => records,
             Err(_) => return self.disconnected("missing"),
         };
-        self.shared().streams.replace(
+        self.shared().replace(
             records
                 .iter()
                 .take(MAX_STREAMS)
@@ -216,7 +311,7 @@ impl<F: Fn(Update) + Send + Clone + 'static> Client<F> {
         (self.notify)(Update::Output(output));
 
         if self.shared().want_levels {
-            let _ = self.proxy.call::<_, _, ()>("WatchLevels", &(true,)).await;
+            let _ = self.call("WatchLevels", &(true,)).await;
         }
         (self.notify)(Update::State("connected"));
     }
@@ -235,21 +330,24 @@ impl<F: Fn(Update) + Send + Clone + 'static> Client<F> {
 
     async fn run(&self, command: Command) {
         let result: zbus::Result<()> = match &command {
-            Command::SetAppVolume(key, volume) => {
-                self.proxy.call("SetAppVolume", &(key, volume)).await
-            }
-            Command::SetAppMute(key, muted) => self.proxy.call("SetAppMute", &(key, muted)).await,
-            Command::SetOutputVolume(volume) => {
-                self.proxy.call("SetOutputVolume", &(volume,)).await
-            }
-            Command::SetOutputMute(muted) => self.proxy.call("SetOutputMute", &(muted,)).await,
+            Command::SetAppVolume(key, volume) => self.call("SetAppVolume", &(key, volume)).await,
+            Command::SetAppMute(key, muted) => self.call("SetAppMute", &(key, muted)).await,
+            Command::SetOutputVolume(volume) => self.call("SetOutputVolume", &(volume,)).await,
+            Command::SetOutputMute(muted) => self.call("SetOutputMute", &(muted,)).await,
             Command::WatchLevels(enable) => {
-                let changed = std::mem::replace(&mut self.shared().want_levels, *enable) != *enable;
+                let changed = {
+                    let mut shared = self.shared();
+                    let changed = std::mem::replace(&mut shared.want_levels, *enable) != *enable;
+                    // The engine does not repeat a level that has not changed,
+                    // so levels from before a pause would stay up for ever.
+                    shared.levels.clear();
+                    changed
+                };
                 if !changed {
                     return;
                 }
                 // Meters are optional: an engine without them answers with an error.
-                let _ = self.proxy.call::<_, _, ()>("WatchLevels", &(enable,)).await;
+                let _ = self.call("WatchLevels", &(enable,)).await;
                 return;
             }
             Command::Retry => return self.connect().await,
@@ -259,49 +357,71 @@ impl<F: Fn(Update) + Send + Clone + 'static> Client<F> {
         }
     }
 
-    /// Applies the engine's signals until the bus connection ends.
+    /// Applies the engine's signals until the bus connection ends. A volume
+    /// step changes every stream of an app, one signal each: all signals
+    /// that are already waiting are applied before the window hears of it.
     async fn follow_signals(&self) -> zbus::Result<()> {
         let mut signals = self.proxy.receive_all_signals().await?;
         while let Some(message) = signals.next().await {
-            let header = message.header();
-            let Some(member) = header.member() else {
-                continue;
-            };
-            let body = message.body();
-            match member.as_str() {
-                "StreamAdded" | "StreamChanged" => {
-                    if let Ok((record,)) = body.deserialize::<(Record,)>()
-                        && let Some(stream) = stream_from_record(&record)
-                    {
-                        self.shared().streams.upsert(stream);
-                        self.publish_apps();
-                    }
+            let mut apps_changed = self.apply_signal(&message);
+            for _ in 1..MAX_BATCH {
+                match future::poll_once(signals.next()).await {
+                    Some(Some(message)) => apps_changed |= self.apply_signal(&message),
+                    Some(None) | None => break,
                 }
-                "StreamRemoved" => {
-                    if let Ok((id,)) = body.deserialize::<(u32,)>() {
-                        self.shared().streams.remove(id);
-                        self.publish_apps();
-                    }
-                }
-                "OutputChanged" => {
-                    if let Ok((record,)) = body.deserialize::<(Record,)>() {
-                        (self.notify)(Update::Output(output_to_json(&record)));
-                    }
-                }
-                "Levels" => {
-                    if let Ok((peaks,)) = body.deserialize::<(Vec<(u32, f64)>,)>() {
-                        let report = {
-                            let mut shared = self.shared();
-                            let apps = shared.streams.apps();
-                            shared.levels.update(&peaks, &apps)
-                        };
-                        (self.notify)(Update::Levels(report.to_string()));
-                    }
-                }
-                _ => {}
+            }
+            if apps_changed {
+                self.publish_apps();
             }
         }
         Ok(())
+    }
+
+    /// Applies one signal. Returns whether the app list changed.
+    fn apply_signal(&self, message: &zbus::Message) -> bool {
+        let header = message.header();
+        let Some(member) = header.member() else {
+            return false;
+        };
+        let body = message.body();
+        match member.as_str() {
+            "StreamAdded" | "StreamChanged" => {
+                if let Ok((record,)) = body.deserialize::<(Record,)>()
+                    && let Some(stream) = stream_from_record(&record)
+                {
+                    self.shared().apply(Change::Upsert(stream));
+                    return true;
+                }
+            }
+            "StreamRemoved" => {
+                if let Ok((id,)) = body.deserialize::<(u32,)>() {
+                    self.shared().apply(Change::Remove(id));
+                    return true;
+                }
+            }
+            "OutputChanged" => {
+                if let Ok((record,)) = body.deserialize::<(Record,)>() {
+                    (self.notify)(Update::Output(output_to_json(&record)));
+                }
+            }
+            "Levels" => {
+                if let Ok((peaks,)) = body.deserialize::<(Vec<(u32, f64)>,)>() {
+                    let mut shared = self.shared();
+                    // Levels that come after the window stopped asking are
+                    // old news, and would linger once it asks again.
+                    if !shared.want_levels {
+                        return false;
+                    }
+                    let shared = &mut *shared;
+                    let streams = &shared.streams;
+                    let apps = shared.apps.get_or_insert_with(|| streams.apps());
+                    let report = shared.levels.update(&peaks, apps);
+                    (self.notify)(Update::Levels(report.to_string()));
+                }
+            }
+            _ => {}
+        }
+        false
     }
 
     /// Re-syncs whenever the engine appears and clears when it leaves.
@@ -315,6 +435,28 @@ impl<F: Fn(Update) + Send + Clone + 'static> Client<F> {
         }
         Ok(())
     }
+}
+
+/// Drops every volume command that a later one for the same fader replaces.
+/// Everything else keeps its order.
+fn coalesce(commands: &[Command]) -> Vec<Command> {
+    let superseded = |index: usize, command: &Command| {
+        commands[index + 1..]
+            .iter()
+            .any(|later| match (command, later) {
+                (Command::SetAppVolume(key, _), Command::SetAppVolume(later_key, _)) => {
+                    key == later_key
+                }
+                (Command::SetOutputVolume(_), Command::SetOutputVolume(_)) => true,
+                _ => false,
+            })
+    };
+    commands
+        .iter()
+        .enumerate()
+        .filter(|(index, command)| !superseded(*index, command))
+        .map(|(_, command)| command.clone())
+        .collect()
 }
 
 async fn open_proxy() -> zbus::Result<Proxy<'static>> {
@@ -345,12 +487,10 @@ where
         };
         let client = Client {
             proxy,
-            shared: Arc::new(Mutex::new(Shared {
-                streams: Streams::default(),
-                levels: Levels::default(),
-                icons: IconFinder::for_session(ICON_PIXELS),
-                want_levels: false,
-            })),
+            shared: Arc::new(Mutex::new(Shared::new(IconFinder::for_session(
+                ICON_PIXELS,
+            )))),
+            syncing: Arc::new(Mutex::new(())),
             notify,
         };
 
@@ -369,9 +509,14 @@ where
         });
 
         zbus::block_on(client.connect());
-        // Ends when the window, and with it the sender, is gone.
-        for command in commands {
-            zbus::block_on(client.run(command));
+        // Ends when the window, and with it the sender, is gone. Commands
+        // that queued up while the engine was answering an earlier one are
+        // thinned out first: only the last position of a fader matters.
+        while let Ok(first) = commands.recv() {
+            let waiting: Vec<Command> = std::iter::once(first).chain(commands.try_iter()).collect();
+            for command in coalesce(&waiting) {
+                zbus::block_on(client.run(command));
+            }
         }
     });
 }
@@ -523,6 +668,76 @@ mod tests {
         assert_eq!(
             output_to_json(&record(vec![("volume", Variant::from("x"))])),
             ""
+        );
+    }
+
+    fn stream(id: u32, key: &str, volume: f64) -> Stream {
+        Stream {
+            id,
+            app_key: key.into(),
+            app_name: key.into(),
+            icon_name: String::new(),
+            title: String::new(),
+            volume,
+            muted: false,
+            active: true,
+        }
+    }
+
+    fn shared() -> Shared {
+        Shared::new(IconFinder::for_session(ICON_PIXELS))
+    }
+
+    #[test]
+    fn changes_heard_while_reading_a_snapshot_are_kept() {
+        let mut shared = shared();
+        shared.journal = Some(Vec::new());
+        // Signals handled before the GetStreams answer was applied.
+        shared.apply(Change::Upsert(stream(3, "new", 0.5)));
+        shared.apply(Change::Remove(2));
+        // The snapshot was made before either change.
+        shared.replace([stream(1, "a", 1.0), stream(2, "gone", 1.0)]);
+        let keys: Vec<String> = shared.apps().iter().map(|app| app.key.clone()).collect();
+        assert_eq!(keys, ["a", "new"]);
+        assert!(shared.journal.is_none());
+        // After the snapshot, changes are not journaled any more.
+        shared.apply(Change::Remove(3));
+        assert!(shared.journal.is_none());
+        assert_eq!(shared.apps().len(), 1);
+    }
+
+    #[test]
+    fn the_app_list_follows_every_change() {
+        let mut shared = shared();
+        shared.replace([stream(1, "a", 0.2)]);
+        assert!((shared.apps()[0].volume - 0.2).abs() < 1e-9);
+        shared.apply(Change::Upsert(stream(1, "a", 0.7)));
+        assert!((shared.apps()[0].volume - 0.7).abs() < 1e-9);
+        shared.clear();
+        assert_eq!(shared.apps(), []);
+    }
+
+    #[test]
+    fn only_the_last_position_of_each_fader_is_sent() {
+        let commands = vec![
+            Command::SetAppVolume("a".into(), 0.1),
+            Command::SetAppVolume("b".into(), 0.2),
+            Command::SetAppMute("a".into(), true),
+            Command::SetAppVolume("a".into(), 0.3),
+            Command::SetOutputVolume(0.4),
+            Command::WatchLevels(true),
+            Command::SetOutputVolume(0.5),
+            Command::SetAppVolume("a".into(), 0.6),
+        ];
+        assert_eq!(
+            coalesce(&commands),
+            vec![
+                Command::SetAppVolume("b".into(), 0.2),
+                Command::SetAppMute("a".into(), true),
+                Command::WatchLevels(true),
+                Command::SetOutputVolume(0.5),
+                Command::SetAppVolume("a".into(), 0.6),
+            ]
         );
     }
 }

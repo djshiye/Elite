@@ -55,7 +55,12 @@ export class SoundMixIndicator extends PanelMenu.Button {
         this._buildMenu();
 
         this._mixerIds = [
-            mixer.connect('apps-changed', () => this._syncApps()),
+            // While the popup is closed nobody sees the rows: opening it
+            // rebuilds them (_onOpenChanged), so changes can wait till then.
+            mixer.connect('apps-changed', () => {
+                if (this.menu.isOpen)
+                    this._syncApps();
+            }),
             mixer.connect('levels',
                 (_m, peaks, outputPeak) => this._onLevels(peaks, outputPeak)),
             mixer.connect('output-changed', () => this._syncOutput()),
