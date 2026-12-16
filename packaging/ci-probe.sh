@@ -70,8 +70,11 @@ if [ -d /usr/share/gnome-shell/extensions/soundmix@djshiye.github.io ]; then
         if ldd "$b" | grep -q 'not found'; then ldd "$b" >&2; echo "$b: missing libraries" >&2; exit 1; fi
     done
     for m in QtCore QtQuick QtQuick/Layouts QtQuick/Window QtQml/WorkerScript; do
-        ls /usr/lib*/qt6/qml/"$m"/qmldir /usr/lib/*/qt6/qml/"$m"/qmldir 2>/dev/null | grep -q . \
-            || { echo "SoundMix's mixer needs the QML module $m" >&2; exit 1; }
+        found=no
+        for q in /usr/lib*/qt6/qml/"$m"/qmldir /usr/lib/*/qt6/qml/"$m"/qmldir; do
+            [ -f "$q" ] && found=yes
+        done
+        [ "$found" = yes ] || { echo "SoundMix's mixer needs the QML module $m" >&2; exit 1; }
     done
     test -f /usr/share/dbus-1/services/io.github.djshiye.SoundMix.service
     test -f /usr/lib/systemd/user/soundmixd.service
