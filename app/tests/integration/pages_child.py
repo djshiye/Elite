@@ -10,6 +10,9 @@ own-copy:        a module on the person's own copy, and Use Elite's copy.
 unavailable:     a module whose settings can't be read.
 search:          Ctrl+F, then a settings key, a section title, a module name and nonsense.
 all-filter:      All settings' own filter on Dash to Panel's page: a key, a section title and nonsense.
+let-go:          All settings pages let go while their rows are still being made: the page finishes them
+                 first, and at the end Qt has nothing left half made ("There are still 1 items in the
+                 process of being created at engine destruction" at quit, on busy machines).
 described:       text fields' descriptions as a screen reader gets them: after accessibility turns on, after a
                  change, for fields made while it is on, and after it turns off and on again."""
 import json
@@ -18,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from PySide6.QtCore import QEvent, QPointF, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
+from PySide6.QtCore import QEvent, QMetaObject, QPointF, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
 from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
 from PySide6.QtQml import QQmlComponent  # noqa: E402
 
@@ -376,6 +379,52 @@ def main() -> int:
         QAccessible.setActive(False)
         QTimer.singleShot(SETTLE, then)
 
+    # ---- let go --------------------------------------------------------------------------------------
+    def makers(p):
+        return [it for it in walk(p, False) if it.metaObject().className() == "QQuickLoader"
+                and it.property("sourceComponent") is not None and it.parentItem() is not None
+                and it.parentItem().property("asked") is not None]
+
+    def loading(p):
+        """Rows asked for and not made yet: their Loader is still making them."""
+        return sum(1 for it in makers(p) if it.property("active") and it.property("item") is None)
+
+    def ask_all(p):
+        """Every row of the page asked for in the background, as a long scroll asks for them."""
+        for it in makers(p):
+            if not it.parentItem().property("asked"):
+                QMetaObject.invokeMethod(it.parentItem(), "make")
+
+    def finish_first(then):
+        def shown():
+            p = card.property("currentPage")
+            ask_all(p)
+            seen = out["finish"] = {"rows": len(makers(p))}
+            seen["loadingBefore"] = loading(p)
+            QMetaObject.invokeMethod(p, "finishMaking")
+            seen["loadingAfter"] = loading(p)
+            then()
+        page("all:dash-to-panel", shown)
+
+    def let_go(then):
+        mods = [m["id"] for m in bridge.property("modules")]
+        out["letGo"] = {"pages": 0}
+
+        def one(i):
+            if i == 3 * len(mods):
+                then()
+                return
+            card.setProperty("page", "all:" + mods[i % len(mods)])
+
+            def ask():
+                p = card.property("currentPage")
+                if p is not None and str(p.property("moduleId")) == mods[i % len(mods)]:
+                    ask_all(p)
+                    out["letGo"]["pages"] += 1
+                QTimer.singleShot(40, lambda: one(i + 1))     # its rows half made when the next page comes
+            QTimer.singleShot(60, ask)
+        one(0)
+
     if scenario == "updates-unknown":
         steps += [updates_file]
     elif scenario == "updates-none":
@@ -406,13 +455,28 @@ def main() -> int:
         steps += [filter_page, filter_for("key", "trans-bg-color"), filter_for("section", "grouping"),
                   filter_for("nothing", "qzxjvkw"), filter_for("american", "color"), filter_for("british", "colour"),
                   filter_for("grey", "grey"), filter_for("gray", "gray")]
+    elif scenario == "let-go":
+        steps += [finish_first, let_go]
     elif scenario == "described":
         steps += [search_for("text", "button label"), turn_on, read_fields("turned on"), change,
                   read_fields("changed"), remake, read_fields("made while on"), off_and_on,
                   read_fields("on again"), turn_off]
     QTimer.singleShot(1500, run)          # the pages made ahead of time are on their way by then
     app.exec()
-    running.look.close()
+    if scenario == "let-go":
+        # As the app quits: what is still being made is finished, then the engine goes, and Qt says if
+        # anything was left half made.
+        from elite_app.application import finish_incubation
+        finish_incubation(running.engine)
+        running.quiet.close()
+        running.look.close()
+        win.close()
+        before = len(messages)
+        running.engine.deleteLater()
+        QGuiApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        out["atEngineEnd"] = messages[before:]
+    else:
+        running.look.close()
     print("RESULT " + json.dumps(out), flush=True)
     return 0
 

@@ -151,11 +151,20 @@ def button(down):
 def click(x, y, double=False):
     move(x, y)
     time.sleep(0.05)
-    for _ in range(2 if double else 1):
-        button(True)
-        time.sleep(0.04)
-        button(False)
-        time.sleep(0.06)
+    if double:
+        # Both clicks in one call, stamped 40 ms down and 60 ms apart as a hand would: sent one by one,
+        # a busy runner could space them past the double-click time and the app would rightly see two
+        # single clicks (Qt and Mutter judge a double click by the events' own times).
+        js = INPUT + "const t = GLib.get_monotonic_time();"
+        for at, state in ((0, "PRESSED"), (40, "RELEASED"), (100, "PRESSED"), (140, "RELEASED")):
+            js += f"ptr.notify_button(t + {at * 1000}, 1, Clutter.ButtonState.{state});"
+        ev(js + "true")
+        time.sleep(0.2)
+        return
+    button(True)
+    time.sleep(0.04)
+    button(False)
+    time.sleep(0.06)
 
 
 def scroll_down(x, y, notches):
