@@ -102,6 +102,15 @@ Window {
         });
     }
 
+    // The engine does not repeat a level that stays the same, so levels from
+    // before a pause (window hidden, engine gone) must not stay on screen.
+    function resetLevels() {
+        metersSeen = false;
+        outputPeak = 0;
+        for (let i = 0; i < apps.count; i++)
+            apps.setProperty(i, "peak", 0);
+    }
+
     function applyLevels(json) {
         let report;
         try {
@@ -127,14 +136,17 @@ Window {
         function onLevels(json) { window.applyLevels(json); }
         function onStateChanged() {
             if (!window.connected)
-                window.metersSeen = false;
+                window.resetLevels();
             window.syncApps();
         }
     }
 
     // Meters only cost anything while the window is actually on screen.
     readonly property bool wantLevels: connected && visible && visibility !== Window.Minimized
-    onWantLevelsChanged: engine.watchLevels(wantLevels)
+    onWantLevelsChanged: {
+        resetLevels();
+        engine.watchLevels(wantLevels);
+    }
     Component.onCompleted: {
         // The remembered size comes from a file anyone can edit. Never open
         // smaller than the layout can take.

@@ -284,6 +284,7 @@ class EngineSource extends Signals.EventEmitter {
         this._writes = new Map(); // what → [method, GLib.Variant]
         this._writeId = 0;
         this._holds = new Map(); // app key or OUTPUT_HOLD → volume
+        this._muteHolds = new Map(); // app key or OUTPUT_HOLD → muted
         this._holdId = 0;
 
         // AUTO_START lets D-Bus activation launch the engine when it is
@@ -296,17 +297,32 @@ class EngineSource extends Signals.EventEmitter {
 
     /** @returns {StreamInfo[]} */
     get streams() {
+        if (this._holds.size === 0 && this._muteHolds.size === 0)
+            return [...this._streams.values()];
         return [...this._streams.values()].map(stream => {
-            const held = this._holds.get(stream.appKey);
-            return held === undefined ? stream : {...stream, volume: held};
+            const volume = this._holds.get(stream.appKey);
+            const muted = this._muteHolds.get(stream.appKey);
+            if (volume === undefined && muted === undefined)
+                return stream;
+            return {
+                ...stream,
+                volume: volume ?? stream.volume,
+                muted: muted ?? stream.muted,
+            };
         });
     }
 
     /** @returns {OutputInfo|null} */
     get output() {
-        const held = this._holds.get(OUTPUT_HOLD);
-        return this._output && held !== undefined
-            ? {...this._output, volume: held} : this._output;
+        const volume = this._holds.get(OUTPUT_HOLD);
+        const muted = this._muteHolds.get(OUTPUT_HOLD);
+        if (!this._output || (volume === undefined && muted === undefined))
+            return this._output;
+        return {
+            ...this._output,
+            volume: volume ?? this._output.volume,
+            muted: muted ?? this._output.muted,
+        };
     }
 
     setAppVolume(app, volume) {
@@ -317,6 +333,10 @@ class EngineSource extends Signals.EventEmitter {
     }
 
     setAppMute(app, muted) {
+        // Held like a volume, so a second press before the engine's echo
+        // toggles back instead of sending the same state again.
+        this._hold(app.key, muted, this._muteHolds);
+        this.emit('changed');
         this._call('SetAppMute', new GLib.Variant('(sb)', [app.key, muted]));
     }
 
@@ -327,6 +347,8 @@ class EngineSource extends Signals.EventEmitter {
     }
 
     setOutputMute(muted) {
+        this._hold(OUTPUT_HOLD, muted, this._muteHolds);
+        this.emit('output-changed');
         this._call('SetOutputMute', new GLib.Variant('(b)', [muted]));
     }
 
@@ -373,13 +395,14 @@ class EngineSource extends Signals.EventEmitter {
 
     // Remembers what the user just set, and lets go of it shortly after the
     // last change so the engine's view takes over again.
-    _hold(what, volume) {
-        this._holds.set(what, volume);
+    _hold(what, value, holds = this._holds) {
+        holds.set(what, value);
         if (this._holdId)
             GLib.source_remove(this._holdId);
         this._holdId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOLD_MS, () => {
             this._holdId = 0;
             this._holds.clear();
+            this._muteHolds.clear();
             this.emit('changed');
             this.emit('output-changed');
             return GLib.SOURCE_REMOVE;
@@ -426,6 +449,21 @@ class EngineSource extends Signals.EventEmitter {
             return;
         }
 
+        // Listen before asking for the snapshot, and apply what was heard on
+        // top of it. Without this, a stream that starts or ends between the
+        // engine's two answers is lost until the engine restarts. GDBus does
+        // not promise to hand over replies and signals in the order they
+        // came, so everything heard is replayed: a removal is final, and an
+        // update that turns out to be older than the snapshot is corrected
+        // by the engine's next one.
+        let pending = [];
+        this._proxy = proxy;
+        this._signalId = proxy.connect('g-signal', (_p, _sender, name, params) => {
+            if (pending)
+                pending.push([name, params]);
+            else
+                this._onSignal(name, params);
+        });
         const [streamsReply, outputReply] = await Promise.all([
             callAsync(proxy, 'GetStreams', null, cancellable),
             callAsync(proxy, 'GetOutput', null, cancellable),
@@ -439,16 +477,21 @@ class EngineSource extends Signals.EventEmitter {
                 this._streams.set(stream.id, stream);
         }
         this._output = outputFromDict(outputReply.deepUnpack()[0]);
+        const replay = pending;
+        pending = null;
+        for (const [name, params] of replay)
+            this._onSignal(name, params, false);
 
-        this._proxy = proxy;
-        this._signalId = proxy.connect('g-signal',
-            (_p, _sender, name, params) => this._onSignal(name, params));
         this._propertiesId = proxy.connect('g-properties-changed', (_p, changed) => {
             if (changed.lookup_value('MeterStreams', null))
                 this.emit('meter-streams-changed');
         });
-        if (this._wantLevels)
+        if (this._wantLevels) {
+            // The meter grace period (see micIndicator.js) starts when the
+            // engine is really asked, not when the popup first wanted it.
+            this._levelsSince = GLib.get_monotonic_time() / 1000;
             this._call('WatchLevels', new GLib.Variant('(b)', [true]), true);
+        }
         this._setState(EngineState.CONNECTED);
     }
 
@@ -464,8 +507,11 @@ class EngineSource extends Signals.EventEmitter {
         if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
             return;
         console.warn(`SoundMix: could not talk to the engine: ${error.message}`);
+        // "Stopped" (with a Restart button) only for an engine that ran.
+        const wasSeen = this.state === EngineState.CONNECTED ||
+            this.state === EngineState.CRASHED;
         this._teardown();
-        this._setState(EngineState.CRASHED);
+        this._setState(wasSeen ? EngineState.CRASHED : EngineState.MISSING);
     }
 
     _teardown() {
@@ -479,6 +525,7 @@ class EngineSource extends Signals.EventEmitter {
         this._holdId = 0;
         this._writes.clear();
         this._holds.clear();
+        this._muteHolds.clear();
         if (this._proxy && this._signalId)
             this._proxy.disconnect(this._signalId);
         if (this._proxy && this._propertiesId)
@@ -497,7 +544,7 @@ class EngineSource extends Signals.EventEmitter {
         this.emit('state-changed');
     }
 
-    _onSignal(name, params) {
+    _onSignal(name, params, live = true) {
         switch (name) {
         case 'StreamAdded':
         case 'StreamChanged': {
@@ -519,6 +566,10 @@ class EngineSource extends Signals.EventEmitter {
             this.emit('output-changed');
             break;
         case 'Levels': {
+            // The engine sends levels to everyone. Unpacking them 30 times a
+            // second while the popup is closed would be wasted work.
+            if (!live || !this._wantLevels)
+                break;
             const [pairs] = params.deepUnpack();
             this.emit('levels', pairs);
             break;
@@ -543,6 +594,7 @@ export class Mixer extends Signals.EventEmitter {
         this._active = this._gvc;
         this._apps = null; // built on demand
         this._levels = new LevelTracker();
+        this._appsChangedId = 0;
 
         for (const source of [this._gvc, this._engine]) {
             source.connect('changed', () => {
@@ -610,6 +662,9 @@ export class Mixer extends Signals.EventEmitter {
     }
 
     watchLevels(enable) {
+        // The engine does not repeat a level that stays the same, so a level
+        // kept from before the popup closed would stay up when it opens.
+        this._levels.clear();
         this._engine.watchLevels(enable);
     }
 
@@ -637,13 +692,25 @@ export class Mixer extends Signals.EventEmitter {
     }
 
     destroy() {
+        if (this._appsChangedId)
+            GLib.source_remove(this._appsChangedId);
+        this._appsChangedId = 0;
         this._gvc.destroy();
         this._engine.destroy();
     }
 
+    // One volume step on an app with several streams changes each of them,
+    // and each change used to rebuild the whole list. Changes that come in
+    // together now cause one rebuild, on the next turn of the main loop.
     _appsChanged() {
         this._apps = null;
-        this.emit('apps-changed');
+        if (this._appsChangedId)
+            return;
+        this._appsChangedId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._appsChangedId = 0;
+            this.emit('apps-changed');
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _onLevels(pairs) {

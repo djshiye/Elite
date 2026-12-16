@@ -225,6 +225,8 @@ rm -f "$s"; rmdir %{_sharedstatedir}/elite 2>/dev/null || :
 %doc %{_docdir}/%{name}
 
 %changelog
+* Wed Dec 16 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.3-1
+- SoundMix 0.1.1: Super+Shift+A is now its own default, plus popup and mixer fixes
 * Wed Dec 16 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.2-1
 - SoundMix, per-app volume in the top bar, as the tenth module (GNOME 51)
 - Save your setup and Load a setup, to take your settings to your other computers

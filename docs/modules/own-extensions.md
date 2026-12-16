@@ -13,7 +13,7 @@ To change one of these extensions, change it upstream, then sync Elite. Never ed
 | Tray Icons | [djshiye/trayicons](https://github.com/djshiye/trayicons) | 1.3 | Shell extension, GJS | GPL-2.0-or-later |
 | Clipperino | [djshiye/clipperino](https://github.com/djshiye/clipperino) | 2.0.2 | Shell extension, GJS | MIT |
 | Wheelguard | [djshiye/wheelguard](https://github.com/djshiye/wheelguard) | 1.15.0 | Python app (PySide6) + user service + udev rules + polkit helper + panel extension | MIT |
-| SoundMix | [djshiye/SoundMix](https://github.com/djshiye/SoundMix) | 0.1.0 (main, 9a5cbaa) | Shell extension, GJS + audio engine, Rust + mixer window, Rust and Qt 6/QML | Apache-2.0 (its Rust crates: their own licences) |
+| SoundMix | [djshiye/SoundMix](https://github.com/djshiye/SoundMix) | 0.1.1 (main, 70c7ed0) | Shell extension, GJS + audio engine, Rust + mixer window, Rust and Qt 6/QML | Apache-2.0 (its Rust crates: their own licences) |
 
 ## GNOME versions
 
@@ -62,8 +62,9 @@ Elite turns these off while the module is on (`replaces` in module.json):
   `startup-status`). Order does not matter: it follows them as they turn on and off.
 - Tray Icons and Spawn pass clicks between Spawn's menu and the tray.
 - Spawn's Super key handling is in memory only: it never writes mutter's `overlay-key`.
-- Clipperino's default shortcut is Super+Shift+V, which no GNOME default uses. SoundMix ships the
-  same one for its popup, so Elite's default for SoundMix is Super+Shift+A (`modules/soundmix/defaults.ini`).
+- Clipperino's default shortcut is Super+Shift+V, which no GNOME default uses. SoundMix shipped the
+  same one for its popup until 0.1.1; its default is now Super+Shift+A, which Elite also sets
+  (`modules/soundmix/defaults.ini`). A shortcut change takes effect at the next login.
 - SoundMix's engine needs an audio server that speaks the PulseAudio protocol (PipeWire's or
   PulseAudio). Packaging lists it per distro, with the QML modules its mixer window loads.
 - Wheelguard needs its udev rules active before a mouse is seen: unplug and replug the mouse,

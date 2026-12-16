@@ -118,7 +118,7 @@ export default class SoundMixPreferences extends ExtensionPreferences {
             // A plain or shifted key would take that key away from typing.
             if ((modifiers & ~Gdk.ModifierType.SHIFT_MASK) === 0 ||
                 !Gtk.accelerator_valid(keyval, modifiers)) {
-                status.description = _('Add Ctrl, Alt or Super to the key, for example Super+Shift+V.');
+                status.description = _('Add Ctrl, Alt or Super to the key, for example Super+Shift+A.');
                 return Gdk.EVENT_STOP;
             }
 

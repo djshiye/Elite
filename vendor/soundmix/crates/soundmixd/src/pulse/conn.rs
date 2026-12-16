@@ -21,7 +21,7 @@ use pulseaudio::protocol::{
     PulseError, SetClientNameReply, SubscriptionEvent, TagStructRead, TagStructReader,
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncReadExt, AsyncWriteExt, BufReader},
     net::{UnixStream, unix::OwnedReadHalf, unix::OwnedWriteHalf},
     sync::{Notify, mpsc, oneshot},
     task::JoinHandle,
@@ -241,12 +241,19 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Read buffer for the audio server's socket. Meter packets are tiny (a
+/// 20-byte header and 16 bytes of peaks) and come hundreds of times a
+/// second; reading them through a buffer takes one system call for all the
+/// packets that are waiting instead of two per packet.
+const READ_BUFFER_BYTES: usize = 16 * 1024;
+
 async fn read_loop(
-    mut socket: OwnedReadHalf,
+    socket: OwnedReadHalf,
     shared: Arc<Shared>,
     version: Arc<AtomicU16>,
     incoming: mpsc::Sender<Incoming>,
 ) {
+    let mut socket = BufReader::with_capacity(READ_BUFFER_BYTES, socket);
     let mut payload = Vec::new();
     let reason = loop {
         let mut header = [0u8; DESCRIPTOR_SIZE];
