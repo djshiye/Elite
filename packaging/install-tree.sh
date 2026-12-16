@@ -45,9 +45,20 @@ python3 -I tools/install.py --destdir "$dest" --prefix /usr --shell "$shell_majo
 # each source file's hash (mtimes don't matter), with the installed paths recorded in it.
 python3 -I -m compileall -q -j 0 --invalidation-mode checked-hash -s "$dest" -p / "$dest/usr/share/elite"
 
-# 2. Every module.
+# Whether a module runs on this GNOME (its "shell_versions"). SoundMix needs GNOME 51, so a
+# GNOME 50 package leaves it out: tools/install.py leaves it out of the registry the same way.
+for_shell() {
+    python3 -I -c 'import json,sys
+sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["shell_versions"] else 1)' "$1" "$2"
+}
+
+# 2. Every module this GNOME can run.
 for manifest in modules/*/module.json; do
     id="$(basename "$(dirname "$manifest")")"
+    if ! for_shell "$manifest" "$shell_major"; then
+        echo "$id is not for GNOME $shell_major: left out"
+        continue
+    fi
     uuid="$(field "$manifest" extension.uuid)"
     if [ -n "$uuid" ]; then
         out="$work/$id"

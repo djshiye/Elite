@@ -95,12 +95,12 @@ def phone_banner(name: str, shots: Path, icons: Path) -> Image.Image:
     img.alpha_composite(icon, (90, 90))
     d.text((268, 165), "Elite", font=font("InterDisplay-ExtraBold.otf", 136), fill=s["title"], anchor="lm")
     tag = font("InterDisplay-Bold.otf", 88)
-    d.text((92, 300), "Nine GNOME", font=tag, fill=s["title"])
+    d.text((92, 300), "Ten GNOME", font=tag, fill=s["title"])
     d.text((92, 400), "extensions.", font=tag, fill=s["title"])
     d.text((92, 500), "One beautiful app.", font=tag, fill=s["title"])
     order = ["fedora-glass", "just-perfection", "dash-to-panel", "spawn", "trayicons",
-             "clipperino", "deja-window", "wheelguard", "extension-list"]
-    size, gap = 96, 25
+             "clipperino", "deja-window", "wheelguard", "extension-list", "soundmix"]
+    size, gap = 86, 19
     for i, mid in enumerate(order):
         tile = Image.open(icons / f"{mid}.png").convert("RGBA").resize((size, size), Image.LANCZOS)
         img.alpha_composite(tile, (92 + i * (size + gap), 660))
@@ -121,15 +121,15 @@ def banner(name: str, shots: Path, icons: Path) -> Image.Image:
     img.alpha_composite(icon, (128, 212))
     d.text((330, 300), "Elite", font=font("InterDisplay-ExtraBold.otf", 150), fill=s["title"], anchor="lm")
     tag = font("InterDisplay-SemiBold.otf", 76)
-    d.text((132, 520), "Nine GNOME extensions.", font=tag, fill=s["title"])
+    d.text((132, 520), "Ten GNOME extensions.", font=tag, fill=s["title"])
     d.text((132, 612), "One beautiful app.", font=tag, fill=s["title"])
     body = font("Inter-Medium.otf", 40)
     d.text((134, 750), "A finished desktop the moment you log in.", font=body, fill=s["text"])
     d.text((134, 806), "Change anything. Keep it all up to date.", font=body, fill=s["text"])
 
-    # The nine module tiles in a row: what's inside, at a glance.
+    # The ten module tiles in a row: what's inside, at a glance.
     order = ["fedora-glass", "just-perfection", "dash-to-panel", "spawn", "trayicons",
-             "clipperino", "deja-window", "wheelguard", "extension-list"]
+             "clipperino", "deja-window", "wheelguard", "extension-list", "soundmix"]
     tx, size, gap = 134, 76, 22
     for i, mid in enumerate(order):
         tile = Image.open(icons / f"{mid}.png").convert("RGBA").resize((size, size), Image.LANCZOS)

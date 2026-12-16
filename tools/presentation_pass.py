@@ -226,7 +226,7 @@ def schema_files(root, mid, schema_id):
     """The schema files under vendor/<mid>: those naming the schema id, plus build templates
     (.gschema.xml.in) whose id is the @rdnn@ placeholder. Oldest first."""
     found = []
-    for f in sorted((root / "vendor" / mid).rglob("*.gschema.xml*"), key=_natural):
+    for f in sorted(_rglob(root / "vendor" / mid, "*.gschema.xml*"), key=_natural):
         text = f.read_text(encoding="utf-8")
         names_it = f'id="{schema_id}"' in text or f"id='{schema_id}'" in text
         if names_it or (f.name.endswith(".in") and 'id="@rdnn@"' in text):
@@ -234,11 +234,17 @@ def schema_files(root, mid, schema_id):
     return found
 
 
+def _rglob(folder, pattern):
+    """Files under a vendored tree, leaving out vendored Rust crates (SoundMix's cargo-vendor/):
+    they are build inputs, not the extension's own files."""
+    return (f for f in folder.rglob(pattern) if "cargo-vendor" not in f.relative_to(folder).parts)
+
+
 def read_ui(vendor):
     """Titles, subtitles and drop-down items from an extension's own .ui files, and the
     ranges of its spin buttons."""
     rows, adj = {}, {}
-    for f in sorted(Path(vendor).rglob("*.ui"), key=_natural):
+    for f in sorted(_rglob(Path(vendor), "*.ui"), key=_natural):
         try:
             root = ET.parse(f).getroot()
         except ET.ParseError:
@@ -271,7 +277,7 @@ def read_scale_ranges(vendor):
     ``const DEFAULT_PADDING_SIZES = [32, 24, 16, 12, 8, 4, 0, -1]`` (and an optional rangeFactor).
     Returns {key: (lowest, highest)}."""
     out = {}
-    for f in sorted(Path(vendor).rglob("prefs*.js"), key=_natural):
+    for f in sorted(_rglob(Path(vendor), "prefs*.js"), key=_natural):
         try:
             text = f.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):

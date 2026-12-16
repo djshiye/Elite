@@ -60,3 +60,20 @@ check org.gnome.shell.extensions.spawn pinned-apps-display "'List'"
 check org.gnome.shell.extensions.trayicons icon-size 18
 check org.gnome.shell.extensions.just-perfection support-notifier-type 0
 check org.gnome.shell.extensions.deja-window show-indicator false
+# SoundMix (GNOME 51 packages only): its popup shortcut moved off Clipperino's, both programs run
+# and find every library they link, and the QML modules the mixer window imports are installed.
+if [ -d /usr/share/gnome-shell/extensions/soundmix@djshiye.github.io ]; then
+    check org.gnome.shell.extensions.soundmix toggle-popup "['<Super><Shift>a']"
+    check org.gnome.shell.extensions.clipperino toggle-history "['<Super><Shift>v']"
+    /usr/bin/soundmixd --version
+    for b in /usr/bin/soundmixd /usr/bin/soundmix-mixer; do
+        if ldd "$b" | grep -q 'not found'; then ldd "$b" >&2; echo "$b: missing libraries" >&2; exit 1; fi
+    done
+    for m in QtCore QtQuick QtQuick/Layouts QtQuick/Window QtQml/WorkerScript; do
+        ls /usr/lib*/qt6/qml/"$m"/qmldir /usr/lib/*/qt6/qml/"$m"/qmldir 2>/dev/null | grep -q . \
+            || { echo "SoundMix's mixer needs the QML module $m" >&2; exit 1; }
+    done
+    test -f /usr/share/dbus-1/services/io.github.djshiye.SoundMix.service
+    test -f /usr/lib/systemd/user/soundmixd.service
+    echo "ok: SoundMix's engine, mixer and their QML modules are in place"
+fi

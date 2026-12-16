@@ -1,0 +1,57 @@
+{
+  "manifest_version": 1,
+  "id": "soundmix",
+  "name": "SoundMix",
+  "summary": "Per-app volume in the top bar: a slider, a mute button and a live level meter for every app that plays sound, plus a full mixer window.",
+  "category": "tools",
+  "origin": "own",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/djshiye/SoundMix",
+  "icon": "io.github.djshiye.SoundMix",
+  "version": "0.1.0",
+  "upstream": {
+    "repo": "https://github.com/djshiye/SoundMix",
+    "branch": "main",
+    "license_file": "LICENSE",
+    "exclude": [
+      "docs/**",
+      "tests/**",
+      "scripts/**",
+      "tools/**",
+      "packaging/**",
+      "data/first-run/**",
+      "mixer/qml/preview.qml",
+      "mixer/qml/MockEngine.qml",
+      "README.md",
+      "crates/soundmixd/README.md",
+      "deny.toml",
+      "eslint.config.js",
+      "package.json",
+      "package-lock.json",
+      "rust-toolchain.toml"
+    ],
+    "ref": "9a5cbaa36b734f7d395dba21756774d1ac22fee33e36f9f335733ee4a93d3f64",
+    "tree_sha256": "3f26d330e2906edbb356d96946842ca7553cabcda676b8f03add4b793a21150b",
+    "license_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "shell_versions": [
+    "51"
+  ],
+  "extension": {
+    "uuid": "soundmix@djshiye.github.io",
+    "schemas": [
+      "org.gnome.shell.extensions.soundmix"
+    ],
+    "prefs": true,
+    "installed_by": "package"
+  },
+  "app": {
+    "desktop_id": "io.github.djshiye.SoundMix.desktop"
+  },
+  "settings_ui": "extension-prefs",
+  "defaults": {
+    "dconf": "defaults.ini"
+  },
+  "enabled_by_default": true,
+  "replaces": []
+}

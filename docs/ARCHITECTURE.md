@@ -1,6 +1,6 @@
 # Elite architecture
 
-Elite puts nine GNOME desktop add-ons into one install, with one app to turn them on and off, open
+Elite puts ten GNOME desktop add-ons (nine on GNOME 50) into one install, with one app to turn them on and off, open
 their settings, reset them, and keep them up to date. Out of the box, each one starts with Dino's own
 configuration.
 
@@ -11,6 +11,7 @@ configuration.
 | Tray Icons | `trayicons` | Shell extension (status icons) | Dino |
 | Clipperino | `clipperino` | Shell extension (clipboard history) | Dino |
 | Wheelguard | `wheelguard` | App + user service + panel extension (mouse tools) | Dino |
+| SoundMix | `soundmix` | Shell extension + on-demand user service + mixer app (per-app volume; GNOME 51 only) | Dino |
 | Dash to Panel | `dash-to-panel` | Shell extension (taskbar) | third-party |
 | Just Perfection | `just-perfection` | Shell extension (shell tweaks) | third-party |
 | Extension List | `extension-list` | Shell extension (extensions menu) | third-party |
@@ -142,7 +143,7 @@ registry, never from the user's home.
 | `upstream.paths`, `upstream.exclude` | no | Runtime paths copied from upstream, and relative paths or globs left out (for `tools/vendor.py`). |
 | `upstream.tag_pattern` | no | Regular expression that finds new release tags; `{major}` stands for a GNOME major in variant modules. |
 | `upstream.license_file`, `upstream.license_sha256` | no | The upstream license file and its hash. `tools/vendor.py` flags an update that changes it, so a license change is never merged unnoticed. Variants may carry their own `license_sha256`. |
-| `shell_versions` | yes | GNOME Shell majors the module supports. Must include every major Elite supports (section 7). |
+| `shell_versions` | yes | GNOME Shell majors the module supports. Must include at least one major Elite supports (section 7); a package for a major the module leaves out does not carry it. |
 | `extension` | no² | `uuid`, `schemas` (GSettings schema ids, may be empty), `prefs` (whether it has a preferences window) and optional `installed_by`: `package` (default: the Elite package installs it system-wide) or `app` (the module's app installs it in the user's home folder through `setup_command`, as Fedora Glass does; Elite then treats that copy as the real one). |
 | `app` | no² | `desktop_id` of the module's app, e.g. `io.github.djshiye.LiquidGlass.desktop`. |
 | `service` | no² | `unit` and `scope`. Only `"user"` scope is allowed: Elite never starts system services. |
@@ -297,7 +298,9 @@ modules and turns back on what `replaces` turned off.
   own signed flat repository. Each `.deb` carries the source for its own repository.
 
 - Elite's supported set is `SUPPORTED_SHELLS = ("50", "51")` in `core/elite/__init__.py`. Every
-  module's `shell_versions` must include all of them; the build fails otherwise.
+  module's `shell_versions` must include at least one of them. A module that leaves a major out is
+  left out of that major's package: its registry, extension, system files and defaults (SoundMix needs
+  GNOME 51, so the GNOME 50 packages carry nine modules and the GNOME 51 ones ten).
 - Packages require `gnome-shell >= 50` and set **no upper bound**: an upper bound would block a distro
   upgrade. On a newer GNOME, GNOME Shell itself marks extensions without support as out of date, and
   `elite status` and the app say which ones and that an Elite update is coming.
@@ -307,7 +310,7 @@ modules and turns back on what `replaces` turned off.
 
 ## 8. Updates and maintenance
 
-**One tested set.** Elite ships the nine modules as one versioned set (`elite_version`, SemVer). A new
+**One tested set.** Elite ships its modules as one versioned set (`elite_version`, SemVer). A new
 version of any module means a new Elite release. Modules are never updated one by one on a user's
 machine: the set is what was tested together, and it keeps updates signed and root-owned.
 
@@ -414,7 +417,7 @@ built copy, so `vendor/<id>/` stays identical to upstream), and sent upstream.
 | Area | Owner (project thread) |
 | --- | --- |
 | This document, `schema/`, `core/elite/` (except `defaults.py`), `tools/install.py`, `tools/registry.py`, core tests | Core harness |
-| `modules/` and `vendor/` for Fedora Glass, Spawn, Tray Icons, Clipperino, Wheelguard | Dino's own extensions |
+| `modules/` and `vendor/` for Fedora Glass, Spawn, Tray Icons, Clipperino, Wheelguard, SoundMix | Dino's own extensions |
 | `modules/` and `vendor/` for the four third-party modules, `tools/vendor.py` | Third-party extensions |
 | `app/` | Control app |
 | `packaging/`, `core/elite/defaults.py`, `defaults.ini` contents, autostart entry, release CI | Packaging and defaults |

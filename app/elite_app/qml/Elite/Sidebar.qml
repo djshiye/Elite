@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// The sidebar: search, then the pages and the nine modules grouped by what they shape.
+// The sidebar: search, then the pages and the modules grouped by what they shape.
 // It is the window's functional layer: see-through glass when the desktop is blurred
 // behind the window, solid otherwise. One Tab stop for the list; Up and Down move in it.
 Item {

@@ -536,6 +536,9 @@ def cmd_build_install(args) -> int:
     if shell is None:
         fail("could not detect the GNOME Shell version; pass --shell <major>")
     ids = [i for i in module_ids() if (MODULES / i / "recipe.py").is_file()] if args.id == "all" else [args.id]
+    if args.id == "all":
+        # A module made for other GNOME majors only (SoundMix: 51) is left out, as the packages do.
+        ids = [i for i in ids if str(shell) in [str(s) for s in load_manifest(i).get("shell_versions", [str(shell)])]]
     # Preflight: name every missing build tool at once, before building anything.
     missing = {}
     for mid in ids:

@@ -26,10 +26,10 @@ def test_check_again_is_offered_when_a_check_can_run_and_starts_one(schemas, tmp
 
 
 def test_the_page_lists_every_module_with_the_version_elite_brings(schemas, tmp_path):  # noqa: F811
-    # The core reports one bundle (the modules update together), so the page lists the nine and their
+    # The core reports one bundle (the modules update together), so the page lists the ten and their
     # versions once, where the GTK app had a "What's new" and an "Installed" list per module.
     r = _run(schemas, tmp_path, "updates-unknown")
-    assert len(r["modules"]) == 9
+    assert len(r["modules"]) == 10
     for name, version in r["modules"]:
         assert name in r["settled"]["texts"] and version in r["settled"]["texts"], (name, version)
 

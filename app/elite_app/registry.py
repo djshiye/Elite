@@ -35,7 +35,7 @@ _ICON_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 DATA_DIR = Path(__file__).resolve().parent / "data"
 SORT_ORDER = (
     "fedora-glass", "dash-to-panel", "just-perfection", "spawn", "clipperino",
-    "wheelguard", "extension-list", "deja-window", "trayicons",
+    "wheelguard", "extension-list", "deja-window", "trayicons", "soundmix",
 )
 
 

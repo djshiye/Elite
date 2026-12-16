@@ -1,7 +1,7 @@
 import QtQuick
 
 // "About Elite": the app's icon, name and version, its website and where to report a problem,
-// the nine extensions it carries with who made each and its licence, and Elite's own licence,
+// the extensions it carries with who made each and its licence, and Elite's own licence,
 // whose full text opens in place (no link to follow, nothing fetched). Opened from the main menu.
 Sheet {
     id: sheet
@@ -54,7 +54,7 @@ Sheet {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             topPadding: Theme.s2
-            text: Theme.tidy(qsTr("Nine GNOME extensions, set up the way you like them and kept up to date, in one app."))
+            text: Theme.tidy(qsTr("%1 GNOME extensions, set up the way you like them and kept up to date, in one app.").arg(Store.capitalized(Store.count(Store.modules.length))))
             wrapMode: Text.Wrap
         }
     }

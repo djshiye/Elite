@@ -1486,6 +1486,32 @@
   },
   "schema": "org.gnome.shell.extensions.just-perfection"
  },
+ "soundmix": {
+  "rows": {
+   "allow-overamplify": {
+    "subtitle": "",
+    "title": "Allow volumes up to 150%"
+   },
+   "show-inactive": {
+    "subtitle": "",
+    "title": "Keep paused apps in the list"
+   },
+   "show-meters": {
+    "subtitle": "",
+    "title": "Show live level meters when the soundmix engine provides them"
+   },
+   "show-output": {
+    "subtitle": "",
+    "title": "Show the output device volume at the top of the popup"
+   },
+   "toggle-popup": {
+    "shortcut": true,
+    "subtitle": "",
+    "title": "Keyboard shortcut that opens the mixer popup"
+   }
+  },
+  "schema": "org.gnome.shell.extensions.soundmix"
+ },
  "spawn": {
   "rows": {
    "activate-on-launch": {

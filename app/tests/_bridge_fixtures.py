@@ -18,6 +18,7 @@ VENDOR_SCHEMAS = (
     "trayicons/trayicons@djshiye.github.io/schemas/org.gnome.shell.extensions.trayicons.gschema.xml",
     "spawn/schemas/org.gnome.shell.extensions.spawn.gschema.xml",
     "clipperino/extension/schemas/org.gnome.shell.extensions.clipperino.gschema.xml",
+    "soundmix/extension/soundmix@djshiye.github.io/schemas/org.gnome.shell.extensions.soundmix.gschema.xml",
     "just-perfection/src/schemas/org.gnome.shell.extensions.just-perfection.gschema.xml",
     "deja-window/src/schemas/org.gnome.shell.extensions.deja-window.gschema.xml",
 )

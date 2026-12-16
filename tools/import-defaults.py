@@ -31,6 +31,7 @@ KEEP_SECTIONS = (
     "trayicons",
     "clipperino",
     "wheelguard",
+    "soundmix",
     "liquid-glass",
 )
 
@@ -57,6 +58,7 @@ MODULE_PATHS = {
     "trayicons": "trayicons",
     "clipperino": "clipperino",
     "wheelguard": "wheelguard",
+    "soundmix": "soundmix",
     "fedora-glass": "liquid-glass",
 }
 PATH_MODULES = {v: k for k, v in MODULE_PATHS.items()}

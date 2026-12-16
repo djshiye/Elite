@@ -81,7 +81,7 @@ class DemoShell(GObject.Object):
     def __init__(self):
         super().__init__()
         self.on = {"fedora-glass", "dash-to-panel", "just-perfection", "spawn", "clipperino", "wheelguard",
-                   "deja-window", "trayicons"}
+                   "deja-window", "trayicons", "soundmix"}
         self.own = set(filter(None, os.environ.get("ELITE_DEMO_OWN_COPY", "").split(",")))
         self.states = {}
         for part in filter(None, os.environ.get("ELITE_DEMO_STATES", "").split(";")):
@@ -237,6 +237,7 @@ DEMO_KNOWN_ICONS = (
     '{"key":"ext:wheelguard@djshiye.github.io","title":"Wheelguard","iconName":"input-mouse-symbolic","active":true}',
     '{"key":"ext:clipperino@djshiye.github.io","title":"Clipperino","iconName":"edit-paste-symbolic","active":true}',
     '{"key":"ext:extension-list@tu.berry","title":"Extension List","iconName":"application-x-addon-symbolic","active":true}',
+    '{"key":"ext:soundmix@djshiye.github.io","title":"SoundMix","iconName":"audio-volume-high-symbolic","active":true}',
     '{"key":"nm-applet","title":"Network","iconName":"nm-signal-75","active":false}',
 )
 DEMO_OTHER_EXTENSIONS = (

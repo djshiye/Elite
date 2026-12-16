@@ -256,7 +256,7 @@ Page {
             title: u.method === "pacman" ? qsTr("Elite %1 is available").arg(u.available)
                                          : qsTr("Elite %1 is ready to install").arg(u.available)
             body: u.method === "pacman" ? qsTr("On Arch, Elite updates with the rest of your system. Run this in a terminal:")
-                                        : qsTr("All nine modules update together, tested as one.")
+                                        : qsTr("All %1 modules update together, tested as one.").arg(Store.count(Store.modules.length))
             CommandBox {
                 visible: updateCard.u.method === "pacman"
                 command: updateCard.u.command
@@ -432,7 +432,7 @@ Page {
                     currentIndex: -1
                     // Only the modules Elite has (Store.modules is set once, at start: the rows aren't remade).
                     model: ["dash-to-panel", "spawn", "trayicons", "wheelguard", "clipperino", "extension-list",
-                            "fedora-glass", "just-perfection", "deja-window"].filter(function(id) { return Store.module(id) !== null })
+                            "soundmix", "fedora-glass", "just-perfection", "deja-window"].filter(function(id) { return Store.module(id) !== null })
                     Accessible.role: Accessible.List
                     Accessible.name: qsTr("Modules on your desktop")
                     onActiveFocusChanged: {

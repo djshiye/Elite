@@ -427,6 +427,24 @@
       {"title": "Using it", "keys": ["toggle-history", "paste-on-select"]}
     ]
   },
+  "soundmix": {
+    "accent": "#d1423f",
+    "group": "Tools",
+    "order": 10,
+    "tile": ["#FF7A6B", "#E5484D"],
+    "rows": {
+      "show-output": {"title": "Show the output volume", "subtitle": "Your speakers or headphones, at the top of the popup"},
+      "show-inactive": {"title": "Keep paused apps in the list", "subtitle": "So you can set an app’s volume before it plays again"},
+      "show-meters": {"title": "Live level meters", "subtitle": "See which app is the loud one"},
+      "allow-overamplify": {"title": "Allow volumes up to 150%", "subtitle": "Louder than 100% can distort"},
+      "toggle-popup": {"title": "Open the popup", "subtitle": "Then ↑ ↓ pick an app, ← → change its volume, M mutes it"}
+    },
+    "groups": [
+      {"title": "Popup", "keys": ["show-output", "show-inactive", "show-meters"]},
+      {"title": "Volume", "keys": ["allow-overamplify"]},
+      {"title": "Keyboard", "keys": ["toggle-popup"]}
+    ]
+  },
   "wheelguard": {
     "accent": "#5e6b7a",
     "group": "Tools",
