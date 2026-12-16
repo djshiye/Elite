@@ -26,6 +26,11 @@ def _cargo_env(work: Path) -> dict:
     builder's own can change what is fetched or built."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CARGO_", "RUSTFLAGS", "RUSTC", "SOUNDMIX_"))}
     env.update(CARGO_HOME=str(work / "home"), CARGO_TARGET_DIR=str(work / "target"))
+    # The distros' packaging flags can ask for link-time optimisation (Fedora's rpm, Arch's makepkg).
+    # The mixer's C++ (cxx-qt) would then be LTO objects that Rust's linker can't read: drop just that.
+    for var in ("CFLAGS", "CXXFLAGS", "LDFLAGS"):
+        if var in env:
+            env[var] = " ".join(f for f in env[var].split() if not f.startswith(("-flto", "-ffat-lto")))
     (work / "home").mkdir(parents=True, exist_ok=True)
     return env
 
