@@ -1,0 +1,46 @@
+[Unit]
+Description=SoundMix audio engine (per-app volume)
+Documentation=https://github.com/djshiye/SoundMix
+After=pipewire-pulse.service pulseaudio.service
+
+[Service]
+Type=dbus
+BusName=io.github.djshiye.SoundMix
+ExecStart=/usr/bin/soundmixd
+Restart=on-failure
+RestartSec=2
+
+# Least privilege. The engine needs two local sockets (the session bus and
+# the audio server) and read access to desktop entries. Nothing else.
+# Two layers confine the filesystem:
+#  1. The daemon's own Landlock sandbox, entered at startup. It needs no
+#     privileges, so it applies on every distribution.
+#  2. The systemd options below. In a user unit they need user namespaces.
+#     Where the system does not allow those (Ubuntu's AppArmor policy can
+#     refuse them), systemd skips these options and starts the daemon anyway.
+#     CI starts the unit both ways.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+# Not used: ProtectKernelModules, ProtectKernelLogs, ProtectClock and an empty
+# CapabilityBoundingSet. They drop capabilities, which a user service may not
+# do: the unit then fails to start (seen in CI: "218/CAPABILITIES"). A user
+# service has no capabilities to begin with.
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# The three calls the daemon's own Landlock sandbox is made of.
+SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
+# A call outside the list fails with "not permitted" instead of killing the
+# daemon, so a future C library that tries a newer call first still works.
+SystemCallErrorNumber=EPERM
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+UMask=0077
+MemoryMax=64M
+TasksMax=8

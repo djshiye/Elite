@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="soundmix">
+  <schema id="org.gnome.shell.extensions.soundmix" path="/org/gnome/shell/extensions/soundmix/">
+    <key name="show-output" type="b">
+      <default>true</default>
+      <summary>Show the output device volume at the top of the popup</summary>
+    </key>
+    <key name="show-inactive" type="b">
+      <default>true</default>
+      <summary>Keep paused apps in the list</summary>
+    </key>
+    <key name="show-meters" type="b">
+      <default>true</default>
+      <summary>Show live level meters when the SoundMix engine provides them</summary>
+    </key>
+    <key name="allow-overamplify" type="b">
+      <default>false</default>
+      <summary>Allow volumes up to 150%</summary>
+    </key>
+    <key name="toggle-popup" type="as">
+      <default><![CDATA[['<Super><Shift>v']]]></default>
+      <summary>Keyboard shortcut that opens the mixer popup</summary>
+    </key>
+  </schema>
+</schemalist>

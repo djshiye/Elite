@@ -1,0 +1,25 @@
+[package]
+name = "soundmixd"
+description = "SoundMix audio engine: per-app volume, mute and live meters over D-Bus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Pure-Rust PulseAudio native protocol (served by both PipeWire and PulseAudio).
+pulseaudio = "0.3.2"
+# Pure-Rust D-Bus.
+zbus = { version = "6.6", default-features = false, features = ["tokio", "service", "proxy"] }
+tokio = { version = "1.54", features = ["rt", "macros", "net", "fs", "io-util", "sync", "signal", "time"] }
+futures-util = { version = "0.3", default-features = false }
+thiserror = "2"
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+# Pure-Rust Landlock bindings: the daemon confines its own filesystem access.
+landlock = "0.4.8"

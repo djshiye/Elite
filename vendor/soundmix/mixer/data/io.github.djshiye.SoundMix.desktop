@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SoundMix
+GenericName=Volume Mixer
+Comment=Set the volume of each app that is playing sound
+Exec=soundmix-mixer
+Icon=io.github.djshiye.SoundMix
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;Qt;
+Keywords=volume;sound;audio;mixer;mute;
+StartupWMClass=soundmix-mixer
+StartupNotify=true

@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = ["crates/soundmixd", "mixer"]
+# One workspace, so both programs share one Cargo.lock (one set of pinned and audited
+# crates) and one release profile. A plain `cargo build` or `cargo test` covers the
+# engine only, which needs nothing but Rust. The mixer window needs Qt 6 and a C++
+# compiler: add `-p soundmix-mixer`, or `--workspace` for both (packaging/build.sh).
+default-members = ["crates/soundmixd"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+repository = "https://github.com/djshiye/SoundMix"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+module_name_repetitions = "allow"
+doc_markdown = "allow"
+missing_errors_doc = "allow"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+opt-level = 3
