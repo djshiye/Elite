@@ -225,6 +225,10 @@ rm -f "$s"; rmdir %{_sharedstatedir}/elite 2>/dev/null || :
 %doc %{_docdir}/%{name}
 
 %changelog
+* Wed Dec 16 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.2-1
+- SoundMix, per-app volume in the top bar, as the tenth module (GNOME 51)
+- Save your setup and Load a setup, to take your settings to your other computers
+- Fixes from the December bug hunt, and a clean close of the app on busy machines
 * Fri Dec 11 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.1-1
 - Wheelguard 1.15.0: its service is now a Rust program, so the package is built per architecture
 - Ubuntu 26.10 gets its own signed package and repository

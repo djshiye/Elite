@@ -44,7 +44,7 @@ def run(r):
     r.cursor_alpha = 0.0
     r.fit(r.find("Your desktop"), of_class(r, "DesktopMap"), s=0.0)
     r.cam, r.cam_tween = r.cam_tween[3], None
-    r.caption("Elite", "Nine GNOME extensions. One app.", 3.3)
+    r.caption("Elite", "Ten GNOME extensions. One app.", 3.3)
     r.wait(0.5)
     r.camera(None, 1.0, s=2.2)
     r.wait(2.6)
@@ -95,7 +95,7 @@ def run(r):
     r.camera(None, 1.0, s=0.9)
 
     # ---- 6. search ------------------------------------------------------------------------------------------
-    r.caption("Search every setting of all nine", "Hundreds of settings, one search field.", 3.8)
+    r.caption("Search every setting of all ten", "Hundreds of settings, one search field.", 3.8)
     r.fit(r.named("sidebarSearch"))
     r.click(r.named("sidebarSearch"), s=0.7, after=0.2)
     r.type("panel", per=0.07)
@@ -113,7 +113,7 @@ def run(r):
 
     # ---- 8. updates -----------------------------------------------------------------------------------------
     r.click(r.find("Updates", right=SIDEBAR_RIGHT), s=0.7, after=0.4)
-    r.caption("All nine update together", "Through your package manager, tested as one.", 3.4)
+    r.caption("All ten update together", "Through your package manager, tested as one.", 3.4)
     r.fit(r.find("Elite is up to date"))
     r.move(r.pt(1500, 760), s=0.8)
     r.wait(1.6)
@@ -152,7 +152,7 @@ def end_card(r):
         p.setFont(mid)
         p.setPen(QColor(255, 255, 255, 230))
         p.drawText(QRectF(0, y + 282, W, 44), Qt.AlignmentFlag.AlignHCenter,
-                   "Nine GNOME extensions in one app")
+                   "Ten GNOME extensions in one app")
         p.setPen(QColor(255, 255, 255, 200))
         p.drawText(QRectF(0, y + 330, W, 44), Qt.AlignmentFlag.AlignHCenter,
                    "Fedora 45  \u00b7  Ubuntu  \u00b7  Arch  \u00b7  GNOME 50 or newer")
