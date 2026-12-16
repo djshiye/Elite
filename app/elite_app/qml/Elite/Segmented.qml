@@ -69,7 +69,11 @@ T.Control {
     Row {
         id: row
         spacing: 0
-        onPositioningComplete: if (thumb.target && !thumb.placed) Qt.callLater(function() { thumb.placed = thumb.target !== null })
+        // Later, once the thumb has its first place, so it doesn't slide there. By then the control
+        // may be gone (a page let go just after it was laid out), and so may `thumb`.
+        onPositioningComplete: if (thumb.target && !thumb.placed) Qt.callLater(function() {
+            if (thumb) thumb.placed = thumb.target !== null
+        })
         Repeater {
             id: segs
             property int made: 0

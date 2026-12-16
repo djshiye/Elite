@@ -147,3 +147,14 @@ def test_text_fields_tell_a_screen_reader_their_place_and_hints_on_every_qt(sche
     assert d["changed"]["number"][1] != "Elite default: 10 ms"    # a typed error replaces it, and is said
     # The bare Qt field, its description set the plain QML way: lost on Qt 6.10, kept on later Qt.
     assert d["turned on"]["bare"] in ("", "Said in QML"), d
+
+
+def test_all_settings_pages_let_go_mid_making_leave_nothing_half_made(schemas, tmp_path):  # noqa: F811
+    # A row given up half made leaves Qt's count of objects being made up for good, and Qt warns at quit
+    # (the real-GNOME test's Close, on busy machines). Rows are finished before they go.
+    r = _run(schemas, tmp_path, "let-go")
+    f = r["finish"]
+    assert f["rows"] > 100 and f["loadingBefore"] > 0, f
+    assert f["loadingAfter"] == 0, f
+    assert r["letGo"]["pages"] >= 9, r["letGo"]
+    assert r["atEngineEnd"] == [], r["atEngineEnd"]

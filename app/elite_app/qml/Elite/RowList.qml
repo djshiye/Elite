@@ -114,13 +114,22 @@ Column {
             var ms = made[m]
             if (!ms || !ms.parent || !ms.asked) continue        // left the list, or let go already
             var top = ms.mapToItem(c, 0, 0).y
-            if (gone < 6 && !ms.held && (top + ms.height < keepFrom || top > keepTo)) { ms.unmake(); gone++ }
+            if (gone < 6 && !ms.held && !ms.making && (top + ms.height < keepFrom || top > keepTo)) { ms.unmake(); gone++ }
             else left.push(ms)
         }
         made = left
         if (gone === 6) requestScan()                            // more may be waiting
     }
     property var made: []                   // the slots whose row is made (or being made)
+    // A row is never let go half made. Qt counts every object it is making, and a row's controls start
+    // their parts (background, content) as the row is made and finish them as it completes: a row whose
+    // making was dropped half way (its Loader let go, or destroyed with its card or page) leaves that
+    // count up for good, and at quit Qt warns "There are still 1 items in the process of being created
+    // at engine destruction". So rows still being made are finished first: by scan, which lets go only
+    // rows already made; by show(), for rows leaving the list; and by the page, before it is released.
+    function finishMaking() {
+        for (var i = 0; i < made.length; i++) if (made[i] && made[i].parent) made[i].finish()
+    }
     property var tailSlots: []              // the slots of the last screenful, kept made
     property bool holdAll: false            // makeAll() asked for every row: none goes until the rows change
     Connections {                           // the last sheet closed: rows the view has left can go now
@@ -228,6 +237,8 @@ Column {
             total += rows.length
         }
         _total = total
+        for (var f = 0; f < made.length; f++)                                      // see finishMaking()
+            if (made[f] && made[f].parent && !uids[made[f].uid]) made[f].finish()
         made = made.filter(function(m) { return m && m.parent && uids[m.uid] })   // rows leaving go with their slots
         // Cards made now (or later, when the page is made in the background) fill themselves.
         _sync(groups, next.map(function(g) {
@@ -383,6 +394,9 @@ Column {
                             // has left it far behind (scan). Next to the row with focus, or with focus
                             // itself, it is made at once and kept.
                             readonly property bool asked: maker.active
+                            readonly property bool making: maker.status === Loader.Loading
+                            // Made at once, if it is still being made (see finishMaking()).
+                            function finish() { if (making) maker.asynchronous = false }
                             function make() { if (!maker.active) list.made.push(slot); maker.active = true }
                             function makeNow() {
                                 if (!maker.active) list.made.push(slot)
