@@ -225,6 +225,8 @@ rm -f "$s"; rmdir %{_sharedstatedir}/elite 2>/dev/null || :
 %doc %{_docdir}/%{name}
 
 %changelog
+* Fri Dec 18 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.4-1
+- Clipperino 2.0.3: the history menu no longer lags when it opens
 * Wed Dec 16 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.3-1
 - SoundMix 0.1.1: Super+Shift+A is now its own default, plus popup and mixer fixes
 * Wed Dec 16 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.2-1
