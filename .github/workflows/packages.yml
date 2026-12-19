@@ -8,9 +8,8 @@
 # on the system's own Qt (packaging/ci-app-probe.sh). Last, the installed app runs inside a real,
 # headless GNOME Shell (tests/smoke/app-gnome): the window as GNOME sees it, tiling, the window buttons,
 # page changes and their frame times, memory, 200%, the look following GNOME live, one window per
-# desktop. Fedora's target is its newest release, 45 (GNOME 51): the signed repository's one Fedora
-# package. 44 (GNOME 50) is built and tested too, not kept. Ubuntu ships two packages: 26.04
-# (GNOME 50) and 26.10 (GNOME 51), each served from its own signed repository. Every package is
+# desktop. Elite supports GNOME 51 only (GNOME 50 ended 2026-12-19): Fedora 45, Ubuntu 26.10
+# (served from apt/gnome51/) and Arch. Every package is
 # for the runner's architecture (x86_64): Wheelguard's service is a Rust program.
 # Called by CI and by Release.
 name: Packages
@@ -36,9 +35,6 @@ jobs:
           - release: "45"   # GNOME 51: Elite's target Fedora, the newest release
             image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c  # pinned; bump on purpose
             keep: true
-          - release: "44"   # GNOME 50: built and tested only (install it with --from-source)
-            image: fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e  # pinned; bump on purpose
-            keep: false
     name: fedora ${{ matrix.release }}
     container: ${{ matrix.image }}
     steps:
@@ -62,12 +58,7 @@ jobs:
           rpmbuild -bb --define "_topdir /tmp/rpm" --define "_sourcedir /tmp/src" packaging/elite.spec
           mkdir -p out && cp /tmp/rpm/RPMS/x86_64/elite-*.rpm out/
           rpm -qlp out/*.rpm | grep -x /usr/libexec/wheelguard-daemon
-          # SoundMix needs GNOME 51: only the Fedora 45 package carries it.
-          if [ "${{ matrix.release }}" = "45" ]; then
-            rpm -qlp out/*.rpm | grep -E '^/usr/bin/soundmixd$|^/usr/bin/soundmix-mixer$|extensions/soundmix@djshiye.github.io/metadata.json$'
-          else
-            ! rpm -qlp out/*.rpm | grep -E 'soundmix'
-          fi
+          rpm -qlp out/*.rpm | grep -E '^/usr/bin/soundmixd$|^/usr/bin/soundmix-mixer$|extensions/soundmix@djshiye.github.io/metadata.json$'
           rpm -qlp out/*.rpm | grep -E 'gnome-shell/extensions/[^/]+/metadata.json$|90_elite|/usr/bin/elite$'
       - name: Install and read the defaults back
         if: inputs.install_test
@@ -117,10 +108,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - release: "26.04"   # GNOME 50: elite.deb, served from apt/
-            image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db  # pinned; bump on purpose
-            artifact: ubuntu
-            repo: https://djshiye.github.io/Elite/apt/
           - release: "26.10"   # GNOME 51: elite-gnome51.deb, served from apt/gnome51/
             image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd  # pinned; bump on purpose
             artifact: ubuntu-gnome51
@@ -143,13 +130,8 @@ jobs:
           # Wheelguard's service running under Ubuntu's AppArmor rules.
           dpkg-deb --fsys-tarfile out/*.deb | tar -xO ./usr/share/elite/apt/elite.sources | grep -x "URIs: $REPO"
           dpkg-deb -c out/*.deb | grep -E '/usr/libexec/wheelguard-daemon$|wheelguard.service.d/50-elite-ubuntu-sandbox.conf$'
-          # SoundMix needs GNOME 51: only the 26.10 package carries it.
-          if [ "${{ matrix.release }}" = "26.10" ]; then
-            dpkg-deb -c out/*.deb | grep -E '/usr/bin/soundmixd$|/usr/bin/soundmix-mixer$|extensions/soundmix@djshiye.github.io/metadata.json$'
-            dpkg-deb -f out/*.deb Depends | grep -E 'libqt6qml6'
-          else
-            ! dpkg-deb -c out/*.deb | grep -E 'soundmix'
-          fi
+          dpkg-deb -c out/*.deb | grep -E '/usr/bin/soundmixd$|/usr/bin/soundmix-mixer$|extensions/soundmix@djshiye.github.io/metadata.json$'
+          dpkg-deb -f out/*.deb Depends | grep -E 'libqt6qml6'
         env:
           REPO: ${{ matrix.repo }}
       - name: Install and read the defaults back

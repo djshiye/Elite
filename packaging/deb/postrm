@@ -1,6 +1,8 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ] || [ "$1" = purge ]; then
+    # Signed with Elite's key, which goes with the package (see below).
+    [ -L /etc/apt/sources.list.d/elite-modules.sources ] || rm -f /etc/apt/sources.list.d/elite-modules.sources
     # The key the apt source names (/usr/share/keyrings/elite.asc) is gone now, and an apt
     # source whose key is missing makes every `apt update` fail. So the source goes too, on
     # remove as well as on purge (postinst made it).

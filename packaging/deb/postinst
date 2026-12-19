@@ -42,6 +42,15 @@ if [ "$1" = triggered ]; then
 fi
 
 if [ "$1" = configure ]; then
+    # Dino's modules' own repositories, so the next Elite (0.2.0) can install each module as its
+    # own package from there. Elite's own file, always replaced; 0.2.0 takes it away again,
+    # because each module package brings its own source.
+    if [ -f /usr/share/elite/apt/elite-modules.sources ] && ! [ -L /etc/apt/sources.list.d/elite-modules.sources ]; then
+        install -m644 /usr/share/elite/apt/elite-modules.sources /etc/apt/sources.list.d/elite-modules.sources
+    fi
+fi
+
+if [ "$1" = configure ]; then
     # The apt source that `apt upgrade` updates Elite from, and the pin that lets only elite
     # through. They are not conffiles, so the rules are ours:
     #  - a file with the same entries as ours (comments aside, such as the one made by hand

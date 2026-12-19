@@ -1,9 +1,34 @@
+# Dino's modules' own repositories, so the next Elite (0.2.0) can install each module as its own
+# package from there: pacman only knows repositories listed in /etc/pacman.conf. Each block is
+# added once, after a copy of the file is kept, and only if that repository isn't there yet. They
+# are signed with Elite's key, which install.sh already trusts.
+_elite_module_repos() {
+    conf=/etc/pacman.conf
+    [ -f "$conf" ] && grep -qx '\[elite\]' "$conf" || return 0
+    add=""
+    for m in fedora-glass:fedora-glass trayicons:trayicons soundmix:SoundMix clipperino:clipperino \
+             spawn:spawn wheelguard:wheelguard; do
+        grep -qx "\[${m%%:*}\]" "$conf" && continue
+        add="$add
+[${m%%:*}]
+SigLevel = Required DatabaseRequired
+Server = https://djshiye.github.io/${m#*:}/arch
+"
+    done
+    [ -n "$add" ] || return 0
+    cp -p "$conf" "$conf.elite-backup"
+    printf '%s' "$add" >> "$conf"
+    echo "Elite: added the repositories of its modules to $conf (a copy is in $conf.elite-backup)."
+}
+
 # glib2's pacman hook compiles the schemas and the override.
 post_install() {
+    _elite_module_repos || :
     /usr/lib/elite/elite-hooks post-install || :
 }
 
 post_upgrade() {
+    _elite_module_repos || :
     /usr/lib/elite/elite-hooks post-upgrade || :
 }
 

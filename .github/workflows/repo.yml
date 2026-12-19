@@ -30,7 +30,9 @@ env:
 jobs:
   # Before anything is published, apt and pacman themselves must accept the signed Ubuntu and
   # Arch repositories, trusting only the key on main. Ubuntu has one repository per GNOME
-  # version, each checked on its own Ubuntu: apt/ (GNOME 50) and apt/gnome51/ (GNOME 51).
+  # version, each checked on its own Ubuntu: apt/ (GNOME 50) and apt/gnome51/ (GNOME 51). GNOME 50
+  # support ended 2026-12-19: apt/ keeps its last packages for PCs that have them and gets no new
+  # ones, so it is checked as it stands (frozen), with no new version expected in it.
   apt:
     if: github.repository == 'djshiye/Elite' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -42,9 +44,11 @@ jobs:
           - release: "26.04"
             image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db  # pinned; bump on purpose
             dir: apt/
+            frozen: true
           - release: "26.10"
             image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd  # pinned; bump on purpose
             dir: apt/gnome51/
+            frozen: false
     name: apt ${{ matrix.release }}
     container: ${{ matrix.image }}
     permissions:
@@ -58,6 +62,7 @@ jobs:
         env:
           TAG: ${{ github.event.inputs.tag }}
           DIR: ${{ matrix.dir }}
+          FROZEN: ${{ matrix.frozen }}
         run: |
           case "$TAG" in v[0-9]*) ;; *) echo "not a release tag: $TAG"; exit 1 ;; esac
           apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null
@@ -70,8 +75,8 @@ jobs:
           install -Dm644 packaging/deb/elite.pref /etc/apt/preferences.d/elite.pref
           apt-get update -o APT::Update::Error-Mode=any 2>&1 | tee update.log
           if grep -qiE '^(W|E):' update.log; then echo "apt did not accept the repository"; exit 1; fi
-          apt-cache policy elite | grep -E "Candidate: ${TAG#v}-"
-          cd /tmp && apt-get download elite   # the candidate checked above; apt checks its hash from the signed index
+          [ "$FROZEN" = true ] || apt-cache policy elite | grep -E "Candidate: ${TAG#v}-"
+          cd /tmp && apt-get download elite   # the candidate; apt checks its hash from the signed index
           ls -l /tmp/elite_*.deb
 
   pacman:
@@ -173,9 +178,9 @@ jobs:
           for f in site/arch/*.pkg.tar.xz site/arch/elite.db site/arch/elite.db.tar.gz; do
             gpgv --keyring ./key.gpg "$f.sig" "$f"
           done
-          ls site/apt/elite_"${TAG#v}"-*.deb site/apt/gnome51/elite_"${TAG#v}"-*.deb \
+          ls site/apt/gnome51/elite_"${TAG#v}"-*.deb \
              site/arch/elite-"${TAG#v}"-*.pkg.tar.xz >/dev/null \
-            || { echo "the bundle has no Ubuntu 26.04, Ubuntu 26.10 or Arch package for $TAG"; exit 1; }
+            || { echo "the bundle has no Ubuntu 26.10 or Arch package for $TAG"; exit 1; }
           main="$(ls site/rpms/elite-"${TAG#v}"-*.rpm 2>/dev/null | head -1)"
           [ -n "$main" ] || { echo "the bundle has no elite ${TAG#v} RPM"; exit 1; }
           echo "EVR=$(rpm -qp --nosignature --qf '%{evr}' "$main")" >> "$GITHUB_ENV"

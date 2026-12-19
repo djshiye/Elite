@@ -446,7 +446,8 @@ carry_over() {
             [ -n "$want" ] && [ "$h" = "$want" ] || { say "Not kept (not in the signed apt index): $(basename "$p")"; continue; }
             read -r pn pv pa ps < <(repo_index deb-meta "$p") || continue
             [ "$pn" = elite ] && [ "$ps" = "$major" ] || continue
-            case " $older " in *" v${pv%-*} "*) ;; *) continue ;; esac
+            # GNOME 50 is frozen: its last packages stay for the PCs that have them.
+            [ "$major" = 50 ] || case " $older " in *" v${pv%-*} "*) ;; *) continue ;; esac
             n="elite_${pv}_${pa}.deb"
             mkdir -p "$work/site/$sub"
             [ -e "$work/site/$sub/$n" ] || { cp "$p" "$work/site/$sub/$n"; kept=$((kept + 1)); }
@@ -503,8 +504,9 @@ cmd_publish() {
     mkdir -p "$work/site/rpms" "$work/site/apt/gnome51" "$work/site/arch"
     d="$work/dl/$tag"; mkdir -p "$d"
     gh release download "$tag" --repo "$REPO" -D "$d" -p SHA256SUMS 2>/dev/null || die "$tag has no SHA256SUMS."
-    # elite.deb is for GNOME 50 (Ubuntu 26.04), elite-gnome51.deb for GNOME 51 (Ubuntu 26.10).
-    for n in elite.x86_64.rpm elite.deb elite-gnome51.deb elite.pkg.tar.xz; do
+    # elite-gnome51.deb is for GNOME 51 (Ubuntu 26.10). GNOME 50 (Ubuntu 26.04, apt/) gets no
+    # new packages since 2026-12-19: apt/ keeps the ones it has (carry_over).
+    for n in elite.x86_64.rpm elite-gnome51.deb elite.pkg.tar.xz; do
         grep -q " $n\$" "$d/SHA256SUMS" || die "$tag has no $n in its SHA256SUMS."
         gh release download "$tag" --repo "$REPO" -D "$d" -p "$n" || die "could not download $n from $tag."
         (cd "$d" && grep " $n\$" SHA256SUMS | sha256sum --quiet -c -) || die "$tag $n does not match its SHA256SUMS."
@@ -517,7 +519,7 @@ cmd_publish() {
             *.deb)
                 read -r pn pv pa ps < <(repo_index deb-meta "$f") || die "$tag $n can't be read."
                 [ "$pn" = elite ] && [ "${pv%-*}" = "${tag#v}" ] || die "$tag $n is not elite $tag."
-                case "$n" in elite.deb) sub=apt want=50 ;; *) sub=apt/gnome51 want=51 ;; esac
+                sub=apt/gnome51 want=51
                 [ "$ps" = "$want" ] || die "$tag $n is built for GNOME $ps, not GNOME $want."
                 cp "$f" "$work/site/$sub/elite_${pv}_${pa}.deb" ;;
             *.pkg.tar.xz)

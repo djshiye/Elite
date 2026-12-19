@@ -979,7 +979,7 @@ class Bridge(QObject):
         """GNOME Shell's version and the extensions it lists, asked without waiting."""
         if self._demo:
             from ..demo import DEMO_OTHER_EXTENSIONS
-            self._gnome = self._gnome or "50"
+            self._gnome = self._gnome or "51"
             self._other_extensions = [dict(e) for e in DEMO_OTHER_EXTENSIONS]
             self.systemChanged.emit()
             self.itemsChanged.emit()

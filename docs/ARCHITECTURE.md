@@ -286,8 +286,7 @@ modules and turns back on what `replaces` turned off.
 | Distribution | GNOME Shell |
 | --- | --- |
 | Fedora 45 (the target Fedora) | 51 |
-| Fedora 44 | 50 (tested; install with `--from-source`) |
-| Ubuntu 26.04 LTS | 50 (signed repository `apt/`) |
+| Fedora 44, Ubuntu 26.04 LTS | 50: no longer supported (19 December 2026); `apt/` keeps Elite 0.1.5 for PCs that have it |
 | Ubuntu 26.10 | 51 (signed repository `apt/gnome51/`) |
 | Arch Linux | current stable (51) |
 
@@ -297,7 +296,7 @@ modules and turns back on what `replaces` turned off.
 - Ubuntu gets one package per GNOME major (Extension List ships one build per major), each in its
   own signed flat repository. Each `.deb` carries the source for its own repository.
 
-- Elite's supported set is `SUPPORTED_SHELLS = ("50", "51")` in `core/elite/__init__.py`. Every
+- Elite's supported set is `SUPPORTED_SHELLS = ("51",)` in `core/elite/__init__.py`. Every
   module's `shell_versions` must include at least one of them. A module that leaves a major out is
   left out of that major's package: its registry, extension, system files and defaults (SoundMix needs
   GNOME 51, so the GNOME 50 packages carry nine modules and the GNOME 51 ones ten).

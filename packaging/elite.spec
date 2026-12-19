@@ -156,6 +156,8 @@ install -pm644 LICENSE %{buildroot}%{_licensedir}/%{name}/
 # packages are signed with (docs/SIGNING.md). The key is a plain file, not configuration:
 # a new key arrives with an update.
 install -Dpm644 packaging/elite.repo %{buildroot}%{_sysconfdir}/yum.repos.d/elite.repo
+# Dino's modules' own repositories, so the next Elite can install each module from there.
+install -Dpm644 packaging/elite-modules.repo %{buildroot}%{_sysconfdir}/yum.repos.d/elite-modules.repo
 install -Dpm644 packaging/RPM-GPG-KEY-elite %{buildroot}%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-elite
 # The file list: every file the tree holds (what the app and service modules add varies with
 # them), plus the folders that are Elite's own. Docs and licence are listed by hand in %%files.
@@ -225,6 +227,9 @@ rm -f "$s"; rmdir %{_sharedstatedir}/elite 2>/dev/null || :
 %doc %{_docdir}/%{name}
 
 %changelog
+* Sat Dec 19 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.6-1
+- GNOME 50 (Fedora 44, Ubuntu 26.04) is no longer supported; Ubuntu 26.04 keeps Elite 0.1.5
+- Adds the repositories of Elite's modules, so the next Elite can install each module as its own package
 * Sat Dec 19 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.5-1
 - Check for updates looks at the repository first, so it finds an update minutes after it is published
 - Ready for one package per module that updates on its own: the dnf repository and apt pin accept them

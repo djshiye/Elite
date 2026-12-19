@@ -254,8 +254,8 @@ class Problems(Base):
     def test_gnome_version_checks(self):
         self.shell.version = "52.alpha"
         self.assertIn("unsupported-gnome", [i.code for i in self.mgr.health()])
-        self.shell.version = "50.3"
-        self.assertIn("wrong-build", [i.code for i in self.mgr.health()])
+        self.shell.version = "50.3"   # support ended 2026-12-19
+        self.assertIn("unsupported-gnome", [i.code for i in self.mgr.health()])
         self.shell.version = "51.2"
         codes = [i.code for i in self.mgr.health()]
         self.assertNotIn("wrong-build", codes)

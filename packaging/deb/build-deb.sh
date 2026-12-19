@@ -40,6 +40,8 @@ case "$shell_major" in
 esac
 [ ! -f "$root/usr/share/elite/apt/elite.sources" ] || chmod 644 "$root/usr/share/elite/apt/elite.sources"
 install -Dm644 packaging/deb/elite.pref "$root/usr/share/elite/apt/elite.pref"
+# Dino's modules' own repositories (postinst), so the next Elite can install each module from there.
+install -Dm644 packaging/deb/elite-modules.sources "$root/usr/share/elite/apt/elite-modules.sources"
 install -Dm644 packaging/RPM-GPG-KEY-elite "$root/usr/share/keyrings/elite.asc"
 
 install -d "$root/DEBIAN"
