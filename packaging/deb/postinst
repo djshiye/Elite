@@ -4,6 +4,15 @@ set -e
 # (apt/), so moving to a newer Ubuntu and installing that Elite moves the source with it.
 entries() { sed -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' -e 's|^\(URIs: https://djshiye\.github\.io/Elite/apt/\)gnome[0-9][0-9]*/$|\1|' "$1"; }
 
+# The entries (as entries() reads them) of files earlier Elite packages wrote, which are ours to
+# bring up to date: the pin of Elite 0.1.4 and older, which let only the elite package through.
+earlier_entries() {
+    case "$1" in
+        preferences.d/elite.pref) echo d2359361eb298fafe1695f7fe846466b3323f37379083df2e0a1d60c2cd56ded ;;
+        *) echo none ;;
+    esac
+}
+
 if [ "$1" = triggered ]; then
     # A new gnome-shell came in (packaging/deb/triggers): Ubuntu moved to another GNOME. Each GNOME
     # has its own Elite repository, so point Elite's source at the one for this GNOME; the next
@@ -50,6 +59,10 @@ if [ "$1" = configure ]; then
             :                                   # something unusual there: not ours to touch
         elif [ -f "$f" ]; then
             if [ "$(entries "$f")" = "$(entries "$new")" ] && ! cmp -s "$f" "$new"; then
+                install -m644 "$new" "$f"
+            elif [ "$(entries "$f" | sha256sum | cut -d' ' -f1)" = "$(earlier_entries "$pair")" ]; then
+                # Our pin as Elite 0.1.4 and older wrote it, which let only the elite package
+                # through: Elite's module packages (elite-<module>) need the new one.
                 install -m644 "$new" "$f"
             fi
         elif [ -z "${2:-}" ] || [ -e "$removed_mark" ]; then

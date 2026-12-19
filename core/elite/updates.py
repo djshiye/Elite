@@ -37,6 +37,7 @@ PK_INFO_BLOCKED = 9      # PK_INFO_ENUM_BLOCKED (11 is UPDATING)
 PK_INFO_MASK = 0xFFFF    # PackageKit 1.2 packs an update's severity into the high bits
 
 CHECK_TIMEOUT_S = 120
+REFRESH_TIMEOUT_S = 300
 UPDATE_TIMEOUT_S = 1800
 _CHECKUPDATES = "/usr/bin/checkupdates"
 _PACMAN = "/usr/bin/pacman"
@@ -100,8 +101,8 @@ def _family() -> str:
 def _manual_command(family: str) -> str | None:
     return {
         "arch": "sudo pacman -Syu",
-        "fedora": "sudo dnf upgrade --refresh elite",
-        "debian": "sudo apt update && sudo apt install --only-upgrade elite",
+        "fedora": "sudo dnf upgrade --refresh 'elite*'",
+        "debian": "sudo apt update && sudo apt upgrade",
     }.get(family)
 
 
@@ -136,6 +137,20 @@ def _arch_foreign() -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return res.returncode == 0 and bool(set(res.stdout.split()) & set(PACKAGE_NAMES))
+
+
+def is_elite_package(name: str) -> bool:
+    """elite itself, or one of its module packages (elite-<module>), which update on their own as each
+    module's upstream releases (docs/AUTO-UPDATES.md)."""
+    return any(name == n or (name.startswith(n + "-") and len(name) > len(n) + 1) for n in PACKAGE_NAMES)
+
+
+def _elite_version(package_ids: list[str]) -> str | None:
+    """The new version of the elite package itself, when it is among the updates."""
+    for pid in package_ids:
+        if pid.split(";")[0] in PACKAGE_NAMES:
+            return _version_from_id(pid).split("-")[0]
+    return None
 
 
 class PackageKit:
@@ -210,11 +225,17 @@ class PackageKit:
             raise UpdateError(result["error"] or "PackageKit could not finish")
         return result
 
+    def refresh(self) -> None:
+        """Download the repositories' indexes again where they are out of date (each repository's own
+        expiry: 10 minutes for Elite's on Fedora; apt always looks), so a check sees a release from
+        minutes ago, not only what GNOME Software last fetched. Needs no password, as in GNOME Software."""
+        self._transaction("RefreshCache", GLib.Variant("(b)", (False,)), REFRESH_TIMEOUT_S, False)
+
     def elite_updates(self) -> list[str]:
-        """Package ids of Elite packages with an update waiting (from the cached repository data)."""
+        """Package ids of Elite's packages (elite and its elite-<module> packages) with an update waiting."""
         res = self._transaction("GetUpdates", GLib.Variant("(t)", (PK_FILTER_NONE,)), CHECK_TIMEOUT_S, False)
         return [pid for info, pid in res["packages"]
-                if pid.split(";")[0] in PACKAGE_NAMES and (info & PK_INFO_MASK) != PK_INFO_BLOCKED]
+                if is_elite_package(pid.split(";")[0]) and (info & PK_INFO_MASK) != PK_INFO_BLOCKED]
 
     def elite_from_repository(self) -> bool | None:
         """Whether a configured repository has Elite: False when it was only ever installed from a file,
@@ -243,10 +264,12 @@ def check(*, packagekit: PackageKit | None = None, family: str | None = None) ->
                                      stdin=subprocess.DEVNULL, check=False)
                 # exit 0: updates listed, 2: none, anything else: couldn't check
                 if res.returncode in (0, 2):
-                    newer = [ln.split() for ln in res.stdout.splitlines() if ln.split()[:1] == ["elite"]]
+                    newer = [ln.split() for ln in res.stdout.splitlines()
+                             if ln.split() and is_elite_package(ln.split()[0])]
                     info.update_available = bool(newer)
-                    if newer and len(newer[0]) >= 4:
-                        info.available = newer[0][3].split("-")[0]
+                    own = [n for n in newer if n[0] in PACKAGE_NAMES and len(n) >= 4]
+                    if own:
+                        info.available = own[0][3].split("-")[0]
             except (OSError, subprocess.TimeoutExpired):
                 pass
         info.message = _message(info)
@@ -256,6 +279,7 @@ def check(*, packagekit: PackageKit | None = None, family: str | None = None) ->
         info = UpdateInfo("none", __version__, None, command=_manual_command(fam))
         info.message = _message(info)
         return info
+    _refresh(pk)
     try:
         ids = pk.elite_updates()
     except UpdateError as e:
@@ -263,8 +287,7 @@ def check(*, packagekit: PackageKit | None = None, family: str | None = None) ->
         return info
     if not ids and _installed_from_file(pk):
         return UpdateInfo("file", __version__, None, message=FROM_FILE)
-    info = UpdateInfo("packagekit", __version__, bool(ids),
-                      available=_version_from_id(ids[0]).split("-")[0] if ids else None)
+    info = UpdateInfo("packagekit", __version__, bool(ids), available=_elite_version(ids))
     info.message = _message(info)
     return info
 
@@ -283,15 +306,25 @@ def apply(*, packagekit: PackageKit | None = None, family: str | None = None) ->
         info.message = f"Run this in a terminal to update Elite: {info.command}" if info.command else \
             "Update Elite with your system's package manager."
         return info
+    _refresh(pk)
     ids = pk.elite_updates()
     if not ids:
         if _installed_from_file(pk):
             return UpdateInfo("file", __version__, None, message=FROM_FILE)
         return UpdateInfo("packagekit", __version__, False, message="Elite is up to date.")
     pk.update(ids)
-    new = _version_from_id(ids[0]).split("-")[0]
+    new = _elite_version(ids)
+    done = f"Elite {new} is installed." if new else "Elite's updates are installed."
     return UpdateInfo("packagekit", __version__, False, available=new,
-                      message=f"Elite {new} is installed. Log out and back in to finish.")
+                      message=f"{done} Log out and back in to finish.")
+
+
+def _refresh(pk: PackageKit) -> None:
+    """Fresh repository indexes when possible; offline, or refused, the check goes on with the ones it has."""
+    try:
+        pk.refresh()
+    except UpdateError:
+        pass
 
 
 def _installed_from_file(pk: PackageKit) -> bool:
@@ -305,7 +338,9 @@ def _installed_from_file(pk: PackageKit) -> bool:
 
 def _message(info: UpdateInfo) -> str:
     if info.update_available:
-        return f"Elite {info.available} is available." if info.available else "An Elite update is available."
+        if info.available:
+            return f"Elite {info.available} is available."
+        return "Updates for Elite's modules are available."
     if info.update_available is False:
         return "Elite is up to date."
     if info.command:

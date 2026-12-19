@@ -41,7 +41,7 @@ The same steps as the script, if you prefer to type them.
 k=$(mktemp) && curl -fsSLo "$k" https://djshiye.github.io/Elite/RPM-GPG-KEY-elite &&
 { [ "$(gpg --show-keys --with-colons "$k" | awk -F: '$1 == "pub" { getline; print $10 }')" = D49A308168257FDBF9D5AE14BD1AC1C6F56A7252 ] || { echo "Stopped: not the Elite key."; false; }; } &&
 sudo install -Dm644 "$k" /etc/pki/rpm-gpg/RPM-GPG-KEY-elite && sudo rpm --import "$k" &&
-printf '[elite-setup]\nname=Elite\nbaseurl=https://djshiye.github.io/Elite/rpms/\nincludepkgs=elite\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite\nmetadata_expire=1h\n' | sudo tee /etc/yum.repos.d/elite-setup.repo >/dev/null &&
+printf '[elite-setup]\nname=Elite\nbaseurl=https://djshiye.github.io/Elite/rpms/\nincludepkgs=elite elite-*\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite\nmetadata_expire=1h\n' | sudo tee /etc/yum.repos.d/elite-setup.repo >/dev/null &&
 sudo dnf install elite
 sudo rm -f /etc/yum.repos.d/elite-setup.repo
 ```

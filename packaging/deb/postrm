@@ -28,7 +28,9 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
     # The pin goes with the source; it stays while any source of yours remains there, so that
     # repository can still give you nothing but elite.
     if ! [ -e "$src" ] && ! [ -L "$src" ] && [ -f "$pref" ] && ! [ -L "$pref" ] \
-       && [ "$(sum "$pref")" = "$our_pref" ]; then
+       && { [ "$(sum "$pref")" = "$our_pref" ] \
+            || [ "$(sum "$pref")" = d2359361eb298fafe1695f7fe846466b3323f37379083df2e0a1d60c2cd56ded ]; }; then
+        # (the second: our pin as Elite 0.1.4 and older wrote it)
         rm -f "$pref"
     fi
 fi

@@ -499,7 +499,7 @@ class PublishingFiles(unittest.TestCase):
 
     def test_packages_carry_the_repository_and_key(self):
         repo = (PKG / "elite.repo").read_text()
-        for line in ("baseurl=https://djshiye.github.io/Elite/rpms/", "includepkgs=elite", "gpgcheck=1",
+        for line in ("baseurl=https://djshiye.github.io/Elite/rpms/", "includepkgs=elite elite-*", "gpgcheck=1",
                      "repo_gpgcheck=1", "gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite"):
             self.assertIn(line + "\n", repo)
         spec = (PKG / "elite.spec").read_text()
@@ -513,7 +513,7 @@ class PublishingFiles(unittest.TestCase):
         self.assertIn("-Zxz", deb)  # the signer reads the control file with Python alone
         pref = (PKG / "deb/elite.pref").read_text()
         self.assertIn("Package: *\nPin: release o=Elite\nPin-Priority: -1\n", pref)
-        self.assertIn("Package: elite\nPin: release o=Elite\nPin-Priority: 500\n", pref)
+        self.assertIn("Package: elite elite-*\nPin: release o=Elite\nPin-Priority: 500\n", pref)
 
     def test_arch_packages_are_xz_for_the_signer(self):
         self.assertIn("PKGEXT=.pkg.tar.xz", (PKG / "arch/build-pkg.sh").read_text())

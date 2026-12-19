@@ -102,6 +102,24 @@ class UbuntuMovesToNewerGnome(unittest.TestCase):
         self.run_postinst("configure")                         # first install: nothing to put there
         self.assertFalse(self.source.exists())
 
+    def test_the_old_pin_is_brought_up_to_date_for_the_module_packages(self):
+        # Elite 0.1.4 and older pinned only "elite"; the module packages (elite-<module>) need the new pin.
+        (self.etc / "preferences.d").mkdir()
+        shutil.copy(PKG / "deb/elite.pref", self.share / "elite.pref")
+        pref = self.etc / "preferences.d/elite.pref"
+        old = ("# Only the elite package is ever taken from the Elite repository.\n"
+               "Package: *\nPin: release o=Elite\nPin-Priority: -1\n\n"
+               "Package: elite\nPin: release o=Elite\nPin-Priority: 500\n")
+        pref.write_text(old)
+        self.run_postinst("configure", "0.1.4-1")
+        self.assertEqual(pref.read_text(), (PKG / "deb/elite.pref").read_text())
+        self.assertIn("Package: elite elite-*\n", pref.read_text())
+        # A pin you changed yourself stays as you made it.
+        mine = old.replace("Pin-Priority: 500", "Pin-Priority: 990")
+        pref.write_text(mine)
+        self.run_postinst("configure", "0.1.4-1")
+        self.assertEqual(pref.read_text(), mine)
+
     def test_the_package_asks_for_the_trigger_and_ranks_the_gnome51_build_higher(self):
         build = (PKG / "deb/build-deb.sh").read_text()
         self.assertIn('install -m644 packaging/deb/triggers "$root/DEBIAN/triggers"', build)

@@ -174,7 +174,7 @@ case "$family" in
         # A temporary repository for this install only. The package brings its own elite.repo.
         setup=/etc/yum.repos.d/elite-setup.repo
         trap 'sudo rm -f "$setup"; rm -rf "$work"' EXIT
-        printf '[elite-setup]\nname=Elite\nbaseurl=%s/rpms/\nincludepkgs=elite\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite\nmetadata_expire=1h\n' "$SITE" \
+        printf '[elite-setup]\nname=Elite\nbaseurl=%s/rpms/\nincludepkgs=elite elite-*\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite\nmetadata_expire=1h\n' "$SITE" \
             | sudo tee "$setup" >/dev/null
         say "Installing Elite…"
         sudo dnf install -y --refresh elite ;;

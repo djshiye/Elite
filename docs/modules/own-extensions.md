@@ -8,11 +8,11 @@ To change one of these extensions, change it upstream, then sync Elite. Never ed
 
 | Module | Upstream | Version pinned | What it is | License |
 |---|---|---|---|---|
-| Fedora Glass | [djshiye/fedora-glass](https://github.com/djshiye/fedora-glass) | 1.7.15 | Python app (PySide6) + Shell extension + GDM login extension + GTK/Shell theme | MIT, Apache-2.0, GPL-3.0, GPL-2.0, CC-BY-SA-4.0 |
-| Spawn | [djshiye/spawn](https://github.com/djshiye/spawn) | 1.8.0 | Shell extension, TypeScript | GPL-2.0-or-later |
-| Tray Icons | [djshiye/trayicons](https://github.com/djshiye/trayicons) | 1.3 | Shell extension, GJS | GPL-2.0-or-later |
+| Fedora Glass | [djshiye/fedora-glass](https://github.com/djshiye/fedora-glass) | 1.7.15 (main, 0c4f080) | Python app (PySide6) + Shell extension + GDM login extension + GTK/Shell theme | MIT, Apache-2.0, GPL-3.0, GPL-2.0, CC-BY-SA-4.0 |
+| Spawn | [djshiye/spawn](https://github.com/djshiye/spawn) | 1.8.0 (main, eeff2b9) | Shell extension, TypeScript | GPL-2.0-or-later |
+| Tray Icons | [djshiye/trayicons](https://github.com/djshiye/trayicons) | 1.4 (main, 42bb4c2) | Shell extension, GJS | GPL-2.0-or-later |
 | Clipperino | [djshiye/clipperino](https://github.com/djshiye/clipperino) | 2.0.3 | Shell extension, GJS | MIT |
-| Wheelguard | [djshiye/wheelguard](https://github.com/djshiye/wheelguard) | 1.15.0 | Python app (PySide6) + user service + udev rules + polkit helper + panel extension | MIT |
+| Wheelguard | [djshiye/wheelguard](https://github.com/djshiye/wheelguard) | 1.15.0 (main, 2090a5e) | Python app (PySide6) + user service + udev rules + polkit helper + panel extension | MIT |
 | SoundMix | [djshiye/SoundMix](https://github.com/djshiye/SoundMix) | 0.1.1 (main, 70c7ed0) | Shell extension, GJS + audio engine, Rust + mixer window, Rust and Qt 6/QML | Apache-2.0 (its Rust crates: their own licences) |
 
 ## GNOME versions
