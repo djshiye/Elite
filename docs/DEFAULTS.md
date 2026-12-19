@@ -25,7 +25,9 @@ a dropped key ever reaches `modules/`.
 ## How they are installed
 
 * GNOME settings become **defaults** through `/usr/share/glib-2.0/schemas/90_elite.gschema.override`,
-  made at build time by `packaging/make-override.py`. The user's own values always win, and
+  made at build time by `packaging/make-override.py`. It covers only Dino's own modules, whose packages
+  install their schemas system-wide; the four third-party extensions' schemas are per user, so `elite setup`
+  writes their defaults per user. The user's own values always win, and
   "Reset" returns to Elite's value. Keys an extension no longer has are left out with a note
   in the build log; `glib-compile-schemas --strict` checks every value's type.
 * Spawn's folders use relocatable settings that an override cannot reach, so `elite setup`

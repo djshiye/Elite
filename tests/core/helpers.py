@@ -105,6 +105,8 @@ class FakeShell:
         self.out_of_date: set[str] = set()
         self.opened: list[tuple[str, str]] = []
         self.subscribers = []
+        self.remote_installs: list[str] = []
+        self.remote_answer = "successful"       # what the person answers GNOME's install dialog
 
     def login(self):
         """Scan extension folders like the Shell does at login (user folder wins)."""
@@ -175,6 +177,15 @@ class FakeShell:
             return False
         self.keys.disable(uuid)
         return True
+
+    def install_remote(self, uuid, timeout_ms=600_000):
+        """GNOME's InstallRemoteExtension: asks the person, installs per user and turns it on."""
+        self.remote_installs.append(uuid)
+        if self.remote_answer == "successful":
+            install_extension(self.root, uuid, user=True)
+            self.login()
+            self.keys.enable(uuid)
+        return self.remote_answer
 
     def open_prefs(self, uuid, parent_window="", modal=False):
         self.opened.append((uuid, parent_window))

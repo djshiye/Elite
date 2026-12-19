@@ -216,9 +216,14 @@ class CoreUpdater(GObject.Object):
 
 def report_from_core(info) -> Report:
     r = Report(bundle=UpdateInfo("elite", info.installed or "",
-                                 (info.available or "?") if info.update_available else ""))
+                                 (info.available or "?") if info.update_available and not getattr(info, "modules", None)
+                                 else (info.available or "")))
     r.command = info.command or ""
     r.message = info.message or ""
     r.unknown = info.update_available is None
     r.method = getattr(info, "method", "") or ""
+    for m in getattr(info, "modules", None) or []:
+        if isinstance(m, dict) and isinstance(m.get("id"), str):
+            r.modules[m["id"]] = UpdateInfo(m["id"], str(m.get("installed") or ""), str(m.get("available") or ""),
+                                            name=str(m.get("name") or ""))
     return r

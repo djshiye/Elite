@@ -1,8 +1,9 @@
 import QtQuick
 
-// Updates: Elite updates as one tested bundle through the system's package manager, so this
-// page has one subject: Elite's version. It says where things stand, offers the one next step,
-// and lists what the installed version carries.
+// Updates: Elite and each of its modules are packages of the system's package manager; a module
+// updates by itself when it has a new release. This page says where things stand, offers the one
+// next step, and lists the modules you have. u.what names the one thing that is new ("Clipperino
+// 2.0.4"); with more, u.many is true and u.message lists them.
 Page {
     id: up
     // An action that couldn't start says why, in words (the bridge returns "" or a sentence).
@@ -82,15 +83,15 @@ Page {
                     Accessible.role: Accessible.Heading
                     text: ({
                         "checking": qsTr("Checking for updates…"),
-                        "installing": qsTr("Installing Elite %1…").arg(up.u.available),
-                        "installed": qsTr("Elite %1 is installed").arg(up.u.available),
+                        "installing": up.u.many ? qsTr("Installing updates…") : qsTr("Installing %1…").arg(up.u.what),
+                        "installed": up.u.many ? qsTr("Updates are installed") : qsTr("%1 is installed").arg(up.u.what),
                         "failed": qsTr("Elite couldn’t update"),
                         "system": qsTr("Elite updates with your system"),
                         "file": qsTr("Elite can’t check for updates"),
                         "arch": qsTr("Elite updates with your system"),
-                        "arch-ready": qsTr("Elite %1 is available").arg(up.u.available),
+                        "arch-ready": up.u.many ? qsTr("Updates are available") : qsTr("%1 is available").arg(up.u.what),
                         "manual": qsTr("Update Elite with your package manager"),
-                        "ready": qsTr("Elite %1 is ready").arg(up.u.available),
+                        "ready": up.u.many ? qsTr("Updates are ready") : qsTr("%1 is ready").arg(up.u.what),
                         "current": qsTr("Elite is up to date"),
                         "unknown": qsTr("Elite couldn’t check for updates")
                     })[up.kind]
@@ -111,7 +112,8 @@ Page {
                         "arch-ready": qsTr("On Arch, Elite updates with the rest of your system. Run this in a terminal:"),
                         "manual": up.u.command !== "" ? qsTr("Elite updates come with your system’s software updates. To update now, run this in a terminal:")
                                                       : qsTr("Elite updates come with your system’s software updates."),
-                        "ready": qsTr("You have %1. All %2 modules update together, tested as one.").arg(up.u.installed).arg(Store.count(Store.modules.length)),
+                        "ready": up.u.many ? up.u.message : up.u.have !== "" ? qsTr("You have %1. Your settings stay as they are.").arg(up.u.have)
+                                                                    : qsTr("Your settings stay as they are."),
                         "current": qsTr("Version %1 · Checked %2").arg(up.u.installed).arg(Store.checkedAt),
                         "unknown": qsTr("Elite %1 is installed and working. Your package manager said:").arg(up.u.installed)
                     })[up.kind])
@@ -221,7 +223,7 @@ Page {
     Section {
         width: parent.width
         title: qsTr("In Elite %1").arg(up.u.installed)
-        description: qsTr("The %1 modules in the version you have. They’re tested together and update together.").arg(Store.count(Store.modules.length))
+        description: qsTr("The %1 modules you have. Each one updates by itself when it has a new release.").arg(Store.count(Store.modules.length))
         Repeater {
             model: Store.modules
             Item {

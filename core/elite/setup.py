@@ -16,6 +16,7 @@ Elite took over that wasn't on) means only step 1 runs, and the module stays off
 
 from __future__ import annotations
 
+import itertools
 import os
 import stat
 import subprocess
@@ -24,7 +25,7 @@ from pathlib import Path
 
 from . import __version__
 from .modules import Manager, ModuleError, _optional_defaults
-from .shell import ShellError
+from .shell import ShellError, system_extension_dir, user_extension_dir
 from .state import State, now_iso
 
 MAX_ATTEMPTS = 3
@@ -98,6 +99,28 @@ def _had_before(mgr: Manager) -> tuple[set[str], set[str]]:
     return enabled - disabled, disabled
 
 
+def _from_ego(m) -> bool:
+    """A third-party module that isn't installed: since Elite 0.2.0 these come from
+    extensions.gnome.org through GNOME Shell's own installer, into the person's home folder."""
+    uuid = m.extension.uuid if m.extension else None
+    if m.origin != "third-party" or not uuid:
+        return False
+    return not (user_extension_dir(uuid) / "metadata.json").is_file() and system_extension_dir(uuid) is None
+
+
+EGO_SINCE = (0, 2, 0)
+
+
+def _before_ego(record) -> bool:
+    """True when this set-up record is from an Elite that still shipped third-party modules itself."""
+    version = record.get("elite_version", "") if isinstance(record, dict) else ""
+    parts = []
+    for piece in str(version).split(".")[:3]:
+        digits = "".join(itertools.takewhile(str.isdigit, piece))
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts) < EGO_SINCE
+
+
 def run_setup(manager: Manager | None = None, *, force: bool = False, only: list[str] | None = None,
               run_command=_run_command, state_path: Path | None = None) -> SetupReport:
     """Set up every module this user hasn't had yet (or all of them with force=True)."""
@@ -109,7 +132,10 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
         for m in mgr.registry.modules:
             if only and m.id not in only:
                 continue
-            if not force and m.id in st.set_up:
+            # A third-party module set up by an Elite older than 0.2.0 was installed system-wide by
+            # that Elite's package, which the upgrade took away: set it up again, so it is installed.
+            # One the person removed themselves after that stays removed.
+            if not force and m.id in st.set_up and not (_from_ego(m) and _before_ego(st.set_up[m.id])):
                 continue
             if not force and int((st.failed.get(m.id) or {}).get("attempts", 0)) >= MAX_ATTEMPTS:
                 report.modules.append(ModuleSetup(m.id, skipped=True,
@@ -133,9 +159,20 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
                 if m.default_files and hasattr(defaults, "install_files"):
                     defaults.install_files(m)
             uuid = m.extension.uuid if m.extension else None
+            installed_now = False
+            if _from_ego(m):
+                # After its settings (above), so it starts with Dino's defaults.
+                result = mgr.shell.install_remote(uuid)
+                if result != "successful":
+                    raise ModuleError(f"{m.name} was not installed from extensions.gnome.org ({result}). "
+                                      "Elite asks again at your next login.")
+                r.messages.append(f"{m.name} is installed from extensions.gnome.org.")
+                installed_now = True
             kept_off = uuid is not None and not force and (
                 uuid in had_off or (m.id in taken_over and uuid not in had_on))
             if kept_off:
+                if installed_now:
+                    mgr.disable(m.id)        # GNOME turns a newly installed extension on
                 r.messages.append(f"{m.name} stays off, as you had it.")
             else:
                 if m.setup_command:
@@ -144,8 +181,10 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
                     res = mgr.enable(m.id)
                     r.needs_relogin = res.needs_relogin
                     r.messages += res.messages
+                elif installed_now:
+                    mgr.disable(m.id)        # off by Elite's default
             r.done = True
-        except (ModuleError, OSError, ValueError) as e:
+        except (ModuleError, ShellError, OSError, ValueError) as e:
             r.errors.append(str(e))
     with State.locked(path) as st:
         for mid, r in results.items():

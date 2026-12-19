@@ -1,21 +1,25 @@
 #!/bin/sh
-# Lays out everything Elite installs under DEST_DIR, for the Fedora RPM, the Ubuntu .deb and
-# the Arch package alike (one script, so the three can never drift apart).
+# Lays out everything the Elite package installs under DEST_DIR, for the Fedora RPM, the Ubuntu
+# .deb and the Arch package alike (one script, so the three can never drift apart).
 #
 #   packaging/install-tree.sh DEST_DIR [SHELL_MAJOR]
 #
-# Run from the top of the source tree. Needs no network: every module's source is committed
-# under vendor/. SHELL_MAJOR is the GNOME Shell the package is for (default: what
-# packaging/shell-major.sh finds on this build system).
+# Run from the top of the source tree. Needs no network. SHELL_MAJOR is the GNOME Shell the
+# package is for (default: what packaging/shell-major.sh finds on this build system).
 #
-#   /usr/bin/elite, /usr/share/elite/...        the harness and control app (tools/install.py)
-#   /usr/share/gnome-shell/extensions/<uuid>/   each module's extension, under its real UUID
-#   /usr/share/glib-2.0/schemas/                their settings schemas (compiled by the distro's
-#                                               glib trigger: rpm file trigger, dpkg trigger,
-#                                               pacman hook) and 90_elite.gschema.override,
-#                                               which makes Dino's settings the defaults
+# Elite is a harness: it ships no module. Dino's six modules (origin "own" in module.json) are
+# packages of their own, from their own repositories, which the Elite package depends on and
+# which bring their extension, schemas, programs and system files. The four third-party ones
+# are installed for each user from extensions.gnome.org by `elite setup`.
+#
+#   /usr/bin/elite, /usr/share/elite/...        the CLI, library, registry of all ten modules
+#                                               (tools/install.py) and the Qt control app
+#   /usr/share/glib-2.0/schemas/                90_elite.gschema.override: Dino's settings as the
+#                                               defaults of the six own modules' schemas (their
+#                                               packages install those; the distro's glib trigger
+#                                               recompiles when either side changes)
 #   /etc/xdg/autostart/                         runs `elite setup` once per user at login
-#   system files of app/service modules         (tools/vendor.py install: udev, polkit, units)
+#   /usr/lib/systemd/user/                      the takeover unit, on for every session
 set -eu
 dest="$(realpath -m "$1")"
 shell_major="${2:-$(sh packaging/shell-major.sh)}"
@@ -24,9 +28,8 @@ case "$shell_major" in ''|*[!0-9]*) echo "bad GNOME Shell major: $shell_major" >
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-ext_root="$dest/usr/share/gnome-shell/extensions"
 schema_dir="$dest/usr/share/glib-2.0/schemas"
-install -d "$ext_root" "$schema_dir"
+install -d "$schema_dir"
 
 # Field of a module.json, empty when it has none. Python's json, not grep, so odd spacing or
 # key order can never make this read the wrong value.
@@ -45,60 +48,7 @@ python3 -I tools/install.py --destdir "$dest" --prefix /usr --shell "$shell_majo
 # each source file's hash (mtimes don't matter), with the installed paths recorded in it.
 python3 -I -m compileall -q -j 0 --invalidation-mode checked-hash -s "$dest" -p / "$dest/usr/share/elite"
 
-# Whether a module runs on this GNOME (its "shell_versions"). SoundMix needs GNOME 51, so a
-# GNOME 50 package leaves it out: tools/install.py leaves it out of the registry the same way.
-for_shell() {
-    python3 -I -c 'import json,sys
-sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["shell_versions"] else 1)' "$1" "$2"
-}
-
-# 2. Every module this GNOME can run.
-for manifest in modules/*/module.json; do
-    id="$(basename "$(dirname "$manifest")")"
-    if ! for_shell "$manifest" "$shell_major"; then
-        echo "$id is not for GNOME $shell_major: left out"
-        continue
-    fi
-    uuid="$(field "$manifest" extension.uuid)"
-    if [ -n "$uuid" ]; then
-        out="$work/$id"
-        python3 -I tools/vendor.py build "$id" --shell "$shell_major" --out "$out"
-    fi
-    # Fedora Glass builds no tree here: its app installs its extension for each user.
-    if [ -n "$uuid" ] && [ -d "$work/$id/$uuid" ]; then
-        out="$work/$id"
-        [ ! -e "$ext_root/$uuid" ] || { echo "$uuid is installed twice" >&2; exit 1; }
-        cp -r "$out/$uuid" "$ext_root/$uuid"
-        # Schemas live in the system folder, compiled there by glib; the extension finds them
-        # through the default schema source when it has no schemas/ of its own. A stale
-        # gschemas.compiled left inside would be a second copy to go out of date.
-        if [ -d "$ext_root/$uuid/schemas" ]; then
-            for x in "$ext_root/$uuid/schemas"/*.gschema.xml; do
-                [ -e "$x" ] || continue
-                [ ! -e "$schema_dir/$(basename "$x")" ] || { echo "$(basename "$x") comes from two modules" >&2; exit 1; }
-                install -m644 "$x" "$schema_dir/"
-            done
-            rm -r "$ext_root/$uuid/schemas"
-        fi
-    fi
-    # System files (programs, desktop files, icons, polkit, udev, units); a no-op for modules
-    # that have none.
-    python3 -I tools/vendor.py install "$id" --destdir "$dest" --prefix /usr --shell "$shell_major"
-done
-find "$ext_root" -type d -exec chmod 755 {} +
-find "$ext_root" -type f -exec chmod 644 {} +
-
-# Fedora Glass's undo helpers get a guard in front: replacing a standalone fedora-glass
-# package must not undo everyone's look (see packaging/elite-guard).
-for name in fedora-glass-undo-for-users fedora-glass-stop-watchers liquid-glass-login-screen fedora-glass-login; do
-    f="$dest/usr/libexec/$name"
-    [ -f "$f" ] || continue
-    install -d "$dest/usr/lib/elite/guarded"
-    mv "$f" "$dest/usr/lib/elite/guarded/$name"
-    install -m755 packaging/elite-guard "$f"
-done
-
-# Taking over copies of the nine from the home folder, before GNOME Shell loads extensions:
+# 2. Taking over copies of the modules from the home folder, before GNOME Shell loads extensions:
 # core's user unit, on for everyone (gnome-session-pre.target comes before the session).
 for unit in data/elite-takeover.service core/data/elite-takeover.service; do
     [ -f "$unit" ] || continue
@@ -108,14 +58,30 @@ for unit in data/elite-takeover.service core/data/elite-takeover.service; do
     break
 done
 
-# 3. Dino's settings as the defaults, checked against the schemas they belong to.
-python3 -I packaging/make-override.py modules "$schema_dir" "$schema_dir/90_elite.gschema.override"
-glib-compile-schemas --strict --dry-run "$schema_dir"
+# 3. Dino's settings as the defaults. Only the six own modules' schemas live in the system folder
+# (their packages install them there); the third-party modules' schemas stay inside each user's
+# own copy of the extension, so `elite setup` seeds those per user and the override leaves them
+# out (make-override.py reads only modules whose origin is "own").
+#
+# The override names schemas this package does not install. Its keys are checked here against
+# the schemas as the modules' sources carry them (the same files their packages install), in a
+# scratch folder that is never packaged. On a real system the distro's glib trigger recompiles
+# after every package of the transaction is in, and glib ignores a section whose schema is
+# not installed, so the order of the packages in a transaction does not matter.
+check="$work/schemas"
+install -d "$check"
+for manifest in modules/*/module.json; do
+    id="$(basename "$(dirname "$manifest")")"
+    [ "$(field "$manifest" origin)" = own ] || continue
+    [ -d "vendor/$id" ] || { echo "vendor/$id is missing" >&2; exit 1; }
+    find "vendor/$id" -name '*.gschema.xml' ! -path '*/cargo-vendor/*' ! -path '*/migration/*' \
+        -exec install -m644 -t "$check" {} +
+done
+python3 -I packaging/make-override.py modules "$check" "$schema_dir/90_elite.gschema.override"
+cp "$schema_dir/90_elite.gschema.override" "$check/"
+glib-compile-schemas --strict --dry-run "$check"
 
-# 4. The runner for the modules' package hooks (/usr/lib/elite/hooks/<phase>.d/).
-install -Dm755 packaging/elite-hooks "$dest/usr/lib/elite/elite-hooks"
-
-# 5. First-login setup for each user.
+# 4. First-login setup for each user.
 install -Dm644 packaging/io.github.djshiye.Elite.Setup.desktop \
     "$dest/etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop"
 

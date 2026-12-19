@@ -1,7 +1,8 @@
 """Checking for and installing updates, through the ``elite`` command.
 
-Elite updates as one bundle through the system package manager; the app never
-downloads or installs anything itself. It asks the ``elite`` command, in the background:
+Elite updates through the system package manager: the elite package, and one package
+per module (elite-<module>) that updates by itself when the module has a new release. The app
+never downloads or installs anything itself. It asks the ``elite`` command, in the background:
 
 - ``elite update --check --json``: what is installed and what is available, as
   ``{"bundle": {"installed": "1.0", "available": "1.1"},
@@ -30,6 +31,7 @@ class UpdateInfo:
     installed: str = ""
     available: str = ""
     notes: str = ""
+    name: str = ""
 
     @property
     def pending(self) -> bool:
@@ -56,7 +58,8 @@ class Report:
 
 def _info(it: dict, default_id: str = "") -> UpdateInfo:
     return UpdateInfo(id=str(it.get("id") or default_id), installed=str(it.get("installed") or ""),
-                      available=str(it.get("available") or ""), notes=str(it.get("notes") or "")[:500])
+                      available=str(it.get("available") or ""), notes=str(it.get("notes") or "")[:500],
+                      name=str(it.get("name") or "")[:80])
 
 
 def parse_report(text: str) -> Report:
