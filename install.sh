@@ -3,12 +3,19 @@
 #
 #   sh install.sh                 add Elite's signed repository and install Elite from it
 #   sh install.sh --from-source   build the package here from this checkout, then install it
-#   sh install.sh --remove        uninstall Elite
+#   sh install.sh --remove        uninstall Elite and the module packages it brought
+#
+# Elite is a harness: Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are
+# packages of their own, each from its own signed repository, and installing Elite installs all
+# six. (Dash to Panel, Just Perfection, Extension List and Deja Window are set up for you from
+# extensions.gnome.org at your first login.) Each module package brings its own repository, so
+# after this your normal system update brings each new version of each one.
 #
 # It asks for your password (sudo) to install. Run it as yourself, not as root: at your next
 # login Elite turns its extensions on for you.
 #
-# Every Elite package and repository index is signed with Dino's own key (docs/SIGNING.md).
+# Every Elite package and repository index is signed with Dino's own key (docs/SIGNING.md); the
+# module repositories are signed with the same key.
 # This script trusts that key only if its fingerprint is exactly the one below. After that,
 # your normal system update brings each new version.
 set -eu
@@ -16,6 +23,8 @@ set -eu
 REPO="djshiye/Elite"
 SITE="https://djshiye.github.io/Elite"
 FPR="D49A308168257FDBF9D5AE14BD1AC1C6F56A7252"
+# Dino's six modules: each is a package of this name, from its own repository on the same site.
+MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
 
 say()  { printf '\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\033[31mElite: %s\033[0m\n' "$*" >&2; exit 1; }
@@ -41,47 +50,78 @@ shell_major="$(gnome-shell --version | sed 's/[^0-9]*\([0-9]*\).*/\1/')"
 [ "${1:-}" = --remove ] || [ "${shell_major:-0}" -ge 51 ] \
     || fail "Elite needs GNOME 51 or newer (Fedora 45, Ubuntu 26.10 or Arch); this is GNOME $shell_major."
 
-install_file() {
-    case "$family" in
-        fedora) sudo dnf install -y "$1" ;;
-        debian) sudo apt-get install -y "$1" ;;
-        arch)   sudo pacman -U --needed "$1" ;;
-    esac
+# A module's repository (no trailing slash): KIND is rpm, apt or arch. Each lives on its own
+# GitHub Pages site (SoundMix's is SoundMix); Clipperino's dnf folder is rpm/, the others' rpms/.
+module_url() {
+    site="$1" kind="$2"
+    [ "$site" != soundmix ] || site=SoundMix
+    [ "$kind" != rpm ] || [ "$1" = clipperino ] || kind=rpms
+    echo "https://djshiye.github.io/$site/$kind"
+}
+
+# Which of the six module packages this PC has installed, for --remove.
+installed_modules() {
+    for m in $MODULES; do
+        case "$family" in
+            fedora) rpm -q "$m" >/dev/null 2>&1 || continue ;;
+            debian) [ "$(dpkg-query -W -f='${db:Status-Status}' "$m" 2>/dev/null)" = installed ] || continue ;;
+            arch)   pacman -Q "$m" >/dev/null 2>&1 || continue ;;
+        esac
+        printf '%s ' "$m"
+    done
+}
+
+# pacman only knows the repositories in /etc/pacman.conf, and no package can add one: so the
+# blocks for Elite and its modules are added here (and by the Elite package, for modules added
+# later). A block is only added when none of that name is there.
+add_pacman_block() {   # NAME SERVER
+    if ! grep -qx "\[$1\]" /etc/pacman.conf; then
+        printf '\n[%s]\nSigLevel = Required DatabaseRequired\nServer = %s\n' "$1" "$2" | sudo tee -a /etc/pacman.conf >/dev/null
+    fi
+}
+
+# The exact block add_pacman_block wrote goes (and the blank line before it); one you changed stays.
+drop_pacman_block() {   # NAME SERVER
+    grep -qx "\[$1\]" /etc/pacman.conf || return 0
+    conf="$(mktemp)"
+    awk -v name="[$1]" -v server="Server = $2" '
+        { line[NR] = $0 }
+        END {
+            for (i = 1; i <= NR; i++) {
+                if (line[i] == name && line[i+1] == "SigLevel = Required DatabaseRequired" \
+                    && line[i+2] == server) {
+                    if (n > 0 && out[n] == "") n--      # the blank line before it, too
+                    i += 2; continue
+                }
+                out[++n] = line[i]
+            }
+            for (i = 1; i <= n; i++) print out[i]
+        }' /etc/pacman.conf > "$conf"
+    if ! cmp -s "$conf" /etc/pacman.conf; then
+        [ -e /etc/pacman.conf.elite-backup ] || sudo cp /etc/pacman.conf /etc/pacman.conf.elite-backup
+        sudo sh -c 'cat "$1" > /etc/pacman.conf' sh "$conf"
+        say "Took the [$1] repository out of /etc/pacman.conf (a copy is in /etc/pacman.conf.elite-backup)."
+    fi
+    rm -f "$conf"
 }
 
 # ---- remove ---------------------------------------------------------------------------------
 if [ "${1:-}" = --remove ]; then
     say "Removing Elite…"
+    # Elite and the module packages it brought, in one go (Elite depends on them).
+    mods="$(installed_modules)"
+    # shellcheck disable=SC2086
     case "$family" in
-        fedora) sudo dnf remove -y elite ;;
-        debian) sudo apt-get remove -y elite ;;
+        fedora) sudo dnf remove -y elite $mods ;;
+        debian) sudo apt-get remove -y elite $mods ;;
         arch)
-            sudo pacman -R elite
-            # On Arch this script added the [elite] repository to pacman.conf and trusted its key; no
-            # package takes them away. Left there, the repository's replaces= would offer to bring
-            # Elite back at a later pacman -Syu. Only the exact block this script wrote is removed.
-            if grep -qx '\[elite\]' /etc/pacman.conf; then
-                conf="$(mktemp)"
-                awk -v server="Server = $SITE/arch" '
-                    { line[NR] = $0 }
-                    END {
-                        for (i = 1; i <= NR; i++) {
-                            if (line[i] == "[elite]" && line[i+1] == "SigLevel = Required DatabaseRequired" \
-                                && line[i+2] == server) {
-                                if (n > 0 && out[n] == "") n--      # the blank line before it, too
-                                i += 2; continue
-                            }
-                            out[++n] = line[i]
-                        }
-                        for (i = 1; i <= n; i++) print out[i]
-                    }' /etc/pacman.conf > "$conf"
-                if ! cmp -s "$conf" /etc/pacman.conf; then
-                    sudo cp /etc/pacman.conf /etc/pacman.conf.elite-backup
-                    sudo sh -c 'cat "$1" > /etc/pacman.conf' sh "$conf"
-                    say "Took Elite's repository out of /etc/pacman.conf (a copy is in /etc/pacman.conf.elite-backup)."
-                fi
-                rm -f "$conf"
-            fi
+            sudo pacman -R elite $mods
+            # On Arch this script (and the Elite package) added the repositories of Elite and its
+            # modules to pacman.conf and trusted their key; no package takes them away. Left there,
+            # the repositories' replaces= could offer to bring them back at a later pacman -Syu.
+            # Only the exact blocks written are removed.
+            drop_pacman_block elite "$SITE/arch"
+            for m in $MODULES; do drop_pacman_block "$m" "$(module_url "$m" arch)"; done
             sudo pacman-key --delete "$FPR" >/dev/null 2>&1 || : ;;
     esac
     say "Elite is removed. Your own settings are kept; log out and back in to finish."
@@ -94,38 +134,129 @@ trap 'rm -rf "$work"' EXIT
 # repository below in /etc (and, once Elite is removed, a source whose key is gone).
 trap 'exit 130' INT TERM HUP
 
+fetch() {
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --proto '=https' --tlsv1.2 "$1" -o "$2"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q --https-only -O "$2" "$1"
+    else
+        fail "curl or wget is needed to download Elite."
+    fi
+}
+
+# Elite's signing key (the modules' repositories are signed with the same one), to $key. It must be
+# exactly one key, and it must be Dino's.
+get_key() {   # FILE: where the key is now ("" downloads it)
+    command -v gpg >/dev/null 2>&1 || fail "gpg is needed to check Elite's signing key (install the gnupg package)."
+    key="$work/RPM-GPG-KEY-elite"
+    if [ -n "$1" ]; then
+        cp "$1" "$key"
+    else
+        say "Getting Elite's signing key…"
+        fetch "$SITE/RPM-GPG-KEY-elite" "$key" \
+            || fail "could not download Elite's signing key from $SITE.
+If Elite has no published release yet, build it here instead:
+  git clone https://github.com/$REPO && sh Elite/install.sh --from-source"
+    fi
+    fprs="$(GNUPGHOME="$work" gpg --batch --with-colons --import-options show-only --import "$key" 2>/dev/null \
+            | awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }')"
+    [ "$fprs" = "$FPR" ] || fail "the downloaded key is not Elite's signing key; nothing was installed."
+    say "Key checked: $FPR"
+}
+
+# Installs Elite and, with it, the six module packages it depends on. The module repositories
+# are not on this PC yet, so each system is told about them for this one install; each module
+# package then brings its own repository file, source or pacman block, and nothing is left behind.
+install_elite() {   # "repo": from Elite's repository, or the path of a package built here
+    target="$1"
+    case "$family" in
+        fedora)
+            sudo install -Dm644 "$key" /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
+            sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
+            # One temporary repository for each module, for this command only (dnf's --repofrompath),
+            # checked against the same key, and offering only the module it is for.
+            set --
+            for m in $MODULES; do
+                r="elite-setup-$m"
+                set -- "$@" "--repofrompath=$r,$(module_url "$m" rpm)/" "--setopt=$r.gpgcheck=1" "--setopt=$r.repo_gpgcheck=1" \
+                    "--setopt=$r.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite" "--setopt=$r.includepkgs=$m"
+            done
+            if [ "$target" = repo ]; then
+                # A temporary repository for Elite itself too. The package brings its own elite.repo.
+                setup=/etc/yum.repos.d/elite-setup.repo
+                trap 'sudo rm -f "$setup"; rm -rf "$work"' EXIT
+                printf '[elite-setup]\nname=Elite\nbaseurl=%s/rpms/\nincludepkgs=elite elite-*\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite\nmetadata_expire=1h\n' "$SITE" \
+                    | sudo tee "$setup" >/dev/null
+                target=elite
+            fi
+            say "Installing Elite and its modules…"
+            sudo dnf install -y --refresh "$@" "$target" ;;
+        debian)
+            sudo install -Dm644 "$key" /usr/share/keyrings/elite.asc
+            # A temporary source for this install only: Elite's and each module's repository, all
+            # signed with Elite's key. The packages bring their own sources (and Elite's pin).
+            setup=/etc/apt/sources.list.d/elite-setup.sources
+            trap 'sudo rm -f "$setup"; rm -rf "$work"' EXIT
+            {
+                if [ "$target" = repo ]; then
+                    printf 'Types: deb\nURIs: %s/%s\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n\n' "$SITE" "$apt_dir"
+                fi
+                for m in $MODULES; do
+                    printf 'Types: deb\nURIs: %s/\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n\n' "$(module_url "$m" apt)"
+                done
+            } | sudo tee "$setup" >/dev/null
+            say "Installing Elite and its modules…"
+            sudo apt-get update
+            if [ "$target" = repo ]; then sudo apt-get install -y elite; else sudo apt-get install -y "$target"; fi ;;
+        arch)
+            sudo pacman-key --add "$key"
+            sudo pacman-key --lsign-key "$FPR"
+            [ "$target" != repo ] || add_pacman_block elite "$SITE/arch"
+            for m in $MODULES; do add_pacman_block "$m" "$(module_url "$m" arch)"; done
+            say "Installing Elite and its modules (pacman upgrades the rest of your system with it, as Arch requires)…"
+            if [ "$target" = repo ]; then
+                sudo pacman -Syu --needed elite
+            else
+                # shellcheck disable=SC2086
+                sudo pacman -Syu --needed $MODULES
+                sudo pacman -U --needed "$target"
+            fi ;;
+    esac
+    say "Elite is installed. Log out and back in: your extensions and settings will be ready."
+}
+
 # ---- build here -----------------------------------------------------------------------------
 if [ "${1:-}" = --from-source ]; then
     here="$(cd "$(dirname "$0")" && pwd)"
     [ -f "$here/packaging/install-tree.sh" ] || fail "--from-source needs a checkout of the Elite repository."
     cd "$here"
     say "Building Elite for GNOME $shell_major…"
+    # The package holds no compiled code, so only a little is needed to build it.
     case "$family" in
         fedora)
-            # This machine's glib2: dnf could pick the 32-bit glib2-devel when a newer one is out for it first.
-            arch="$(rpm --eval '%{_arch}')"
-            sudo dnf install -y rpm-build python3 "glib2.$arch" "glib2-devel.$arch" gettext meson ninja-build sassc git gnome-shell hicolor-icon-theme polkit systemd cargo rustc gcc
+            sudo dnf install -y rpm-build python3 glib2 git gnome-shell hicolor-icon-theme systemd
             ver="$(sh packaging/version.sh)"
             git archive --format=tar.gz --prefix="elite-$ver/" -o "$work/elite-$ver.tar.gz" HEAD
             rpmbuild -bb --define "_topdir $work/rpm" --define "_sourcedir $work" \
                 --define "shell_major $shell_major" packaging/elite.spec >/dev/null
             pkg="$(ls "$work"/rpm/RPMS/*/elite-*.rpm)" ;;
         debian)
-            sudo apt-get install -y dpkg-dev python3 libglib2.0-bin libglib2.0-dev-bin gettext meson ninja-build sassc cargo rustc gcc libc6-dev
+            sudo apt-get install -y dpkg-dev python3 libglib2.0-bin
             pkg="$(sh packaging/deb/build-deb.sh "$work" "$shell_major")" ;;
         arch)
-            sudo pacman -S --needed base-devel python glib2 glib2-devel gettext meson ninja sassc git rust
+            sudo pacman -S --needed base-devel python glib2 git
             pkg="$(sh packaging/arch/build-pkg.sh "$work" "$shell_major")" ;;
     esac
-    say "Installing…"
-    install_file "$pkg"
-    say "Elite is installed. Log out and back in: your extensions and settings will be ready."
+    # The modules still come from their own repositories: it is Elite's signing key that makes
+    # them trusted, and that key is the one in this checkout (checked against the fingerprint).
+    get_key "$here/packaging/RPM-GPG-KEY-elite"
+    install_elite "$pkg"
     exit 0
 fi
 [ -z "${1:-}" ] || fail "unknown option $1 (use --from-source or --remove)"
 
 # ---- the signed repository ------------------------------------------------------------------
-# The ready-made packages are for 64-bit PCs (x86_64); Wheelguard's service is a compiled program.
+# The ready-made packages are for 64-bit PCs (x86_64): the modules' services are compiled programs.
 case "$(uname -m)" in
     x86_64|amd64) ;;
     *) fail "Elite's ready-made packages are for 64-bit Intel and AMD PCs (x86_64). On $(uname -m), build it here instead:
@@ -146,57 +277,6 @@ if [ "$family" = debian ]; then
   git clone https://github.com/$REPO && sh Elite/install.sh --from-source" ;;
     esac
 fi
-fetch() {
-    if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --proto '=https' --tlsv1.2 "$1" -o "$2"
-    elif command -v wget >/dev/null 2>&1; then
-        wget -q --https-only -O "$2" "$1"
-    else
-        fail "curl or wget is needed to download Elite."
-    fi
-}
-command -v gpg >/dev/null 2>&1 || fail "gpg is needed to check Elite's signing key (install the gnupg package)."
-say "Getting Elite's signing key…"
-key="$work/RPM-GPG-KEY-elite"
-fetch "$SITE/RPM-GPG-KEY-elite" "$key" \
-    || fail "could not download Elite's signing key from $SITE.
-If Elite has no published release yet, build it here instead:
-  git clone https://github.com/$REPO && sh Elite/install.sh --from-source"
-# Exactly one key in the file, and it must be Dino's.
-fprs="$(GNUPGHOME="$work" gpg --batch --with-colons --import-options show-only --import "$key" 2>/dev/null \
-        | awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }')"
-[ "$fprs" = "$FPR" ] || fail "the downloaded key is not Elite's signing key; nothing was installed."
-say "Key checked: $FPR"
-
-case "$family" in
-    fedora)
-        sudo install -Dm644 "$key" /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
-        sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
-        # A temporary repository for this install only. The package brings its own elite.repo.
-        setup=/etc/yum.repos.d/elite-setup.repo
-        trap 'sudo rm -f "$setup"; rm -rf "$work"' EXIT
-        printf '[elite-setup]\nname=Elite\nbaseurl=%s/rpms/\nincludepkgs=elite elite-*\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite\nmetadata_expire=1h\n' "$SITE" \
-            | sudo tee "$setup" >/dev/null
-        say "Installing Elite…"
-        sudo dnf install -y --refresh elite ;;
-    debian)
-        sudo install -Dm644 "$key" /usr/share/keyrings/elite.asc
-        # A temporary source for this install only. The package brings its own source and pin.
-        setup=/etc/apt/sources.list.d/elite-setup.sources
-        trap 'sudo rm -f "$setup"; rm -rf "$work"' EXIT
-        printf 'Types: deb\nURIs: %s/%s\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n' "$SITE" "$apt_dir" \
-            | sudo tee "$setup" >/dev/null
-        say "Installing Elite…"
-        sudo apt-get update
-        sudo apt-get install -y elite ;;
-    arch)
-        sudo pacman-key --add "$key"
-        sudo pacman-key --lsign-key "$FPR"
-        if ! grep -q '^\[elite\]' /etc/pacman.conf; then
-            printf '\n[elite]\nSigLevel = Required DatabaseRequired\nServer = %s/arch\n' "$SITE" | sudo tee -a /etc/pacman.conf >/dev/null
-        fi
-        say "Installing Elite (pacman upgrades the rest of your system with it, as Arch requires)…"
-        sudo pacman -Syu --needed elite ;;
-esac
-say "Elite is installed. Log out and back in: your extensions and settings will be ready."
+get_key ""
+install_elite repo
 say "Updates come with your normal system update."

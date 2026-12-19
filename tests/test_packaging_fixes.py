@@ -36,7 +36,6 @@ class UbuntuMovesToNewerGnome(unittest.TestCase):
         text = (PKG / "deb/postinst").read_text()
         text = text.replace("/etc/apt/", f"{self.etc}/").replace("/usr/share/elite/apt", str(self.share))
         text = text.replace("/var/lib/elite", str(self.tmp / "var/lib/elite"))
-        text = text.replace("/usr/lib/elite/elite-hooks", "true")
         self.postinst = self.tmp / "postinst"
         self.postinst.write_text(text)
         self.source = self.etc / "sources.list.d/elite.sources"
@@ -135,17 +134,17 @@ class UbuntuMovesToNewerGnome(unittest.TestCase):
 
 
 class ArchRemoveCleansUp(unittest.TestCase):
-    """install.sh --remove on Arch takes out the [elite] block it added, and nothing else."""
+    """install.sh --remove on Arch takes out the blocks it added ([elite] and the modules'), and nothing else."""
 
     def awk_program(self) -> str:
         text = (ROOT / "install.sh").read_text()
-        m = re.search(r"awk -v server=\"Server = \$SITE/arch\" '\n(.*?)' /etc/pacman.conf", text, re.S)
+        m = re.search(r"awk -v name=\"\[\$1\]\" -v server=\"Server = \$2\" '\n(.*?)' /etc/pacman.conf", text, re.S)
         self.assertIsNotNone(m, "the awk step is missing from install.sh")
         return m.group(1)
 
-    def clean(self, conf: str) -> str:
-        return subprocess.run(["awk", "-v", f"server=Server = {SITE}/arch", self.awk_program()], input=conf,
-                              capture_output=True, text=True, check=True).stdout
+    def clean(self, conf: str, name: str = "elite", server: str = f"{SITE}/arch") -> str:
+        return subprocess.run(["awk", "-v", f"name=[{name}]", "-v", f"server=Server = {server}", self.awk_program()],
+                              input=conf, capture_output=True, text=True, check=True).stdout
 
     def test_the_block_install_sh_wrote_goes(self):
         before = "[options]\nHoldPkg = pacman\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n"
@@ -156,8 +155,36 @@ class ArchRemoveCleansUp(unittest.TestCase):
         conf = f"[options]\n\n[elite]\nSigLevel = Optional\nServer = {SITE}/arch\n[core]\nInclude = x\n"
         self.assertEqual(self.clean(conf), conf)
 
+    def test_a_module_block_goes_by_its_own_name_and_server(self):
+        server = "https://djshiye.github.io/SoundMix/arch"
+        before = "[options]\n\n[core]\nInclude = x\n"
+        block = f"\n[soundmix]\nSigLevel = Required DatabaseRequired\nServer = {server}\n"
+        both = before + f"\n[elite]\nSigLevel = Required DatabaseRequired\nServer = {SITE}/arch\n" + block
+        self.assertEqual(self.clean(both, "soundmix", server),
+                         before + f"\n[elite]\nSigLevel = Required DatabaseRequired\nServer = {SITE}/arch\n")
+        self.assertEqual(self.clean(before + block, "elite"), before + block)   # another name stays
+
     def test_install_sh_removes_the_key_too(self):
         self.assertIn('sudo pacman-key --delete "$FPR"', (ROOT / "install.sh").read_text())
+
+    def test_the_package_adds_the_same_blocks_install_sh_removes(self):
+        # elite.install writes "Server = https://djshiye.github.io/<site>/arch" for each module, which is
+        # exactly what install.sh's module_url gives drop_pacman_block.
+        install = (PKG / "arch/elite.install").read_text()
+        script = (ROOT / "install.sh").read_text()
+        sites = dict(pair.split(":") for pair in re.search(r"for m in ([^;]*); do", install, re.S)
+                     .group(1).replace("\\\n", " ").split())
+        self.assertEqual(sorted(sites), sorted(re.search(r'^MODULES="([^"]*)"', script, re.M).group(1).split()))
+        for module, site in sites.items():
+            out = subprocess.run(["sh", "-c", script_function(script, "module_url") + f'\nmodule_url {module} arch'],
+                                 capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(out, f"https://djshiye.github.io/{site}/arch")
+
+
+def script_function(text: str, name: str) -> str:
+    m = re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", text, re.S | re.M)
+    assert m, name
+    return m.group(0)
 
 
 class CtrlCLeavesNoTemporarySource(unittest.TestCase):
@@ -179,15 +206,6 @@ class CtrlCLeavesNoTemporarySource(unittest.TestCase):
             p.wait(10)
             p.stdout.close()
             self.assertFalse(mark.exists(), "the temporary source was left behind")
-
-
-class GuardKnowsEveryPackageManager(unittest.TestCase):
-    def test_pacman_and_gnome_software_on_fedora(self):
-        guard = (PKG / "elite-guard").read_text()
-        names = re.search(r"^\s*(rpm\|[^)]*)\) in_pm=1", guard, re.M).group(1).split("|")
-        for name in ("pacman", "dnf5daemon-serv", "packagekitd", "dpkg", "dnf5"):
-            self.assertIn(name, names)
-        self.assertTrue(all(len(n) <= 15 for n in names), "comm is cut to 15 characters")
 
 
 if __name__ == "__main__":

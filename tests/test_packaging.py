@@ -1,0 +1,266 @@
+"""Elite 0.2.0 is a harness: its package ships no module and depends on Dino's six, each its own package.
+
+    python3 -I -m unittest discover -s tests -v
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PKG = ROOT / "packaging"
+
+
+def modules(origin: str) -> list[str]:
+    found = []
+    for manifest in sorted((ROOT / "modules").glob("*/module.json")):
+        if json.loads(manifest.read_text(encoding="utf-8")).get("origin") == origin:
+            found.append(manifest.parent.name)
+    return found
+
+
+OWN = modules("own")
+THIRD_PARTY = modules("third-party")
+# Names of the standalone packages the old Elite replaced; none of them may be named as a relation.
+OLD_NAMES = ["fedora-glass", "liquid-glass", "trayicons", "soundmix", "clipperino", "clipped", "spawn",
+             "wheelguard", "gnome-shell-extension"]
+
+
+class ModuleSplit(unittest.TestCase):
+    def test_the_manifests_say_six_own_and_four_third_party(self):
+        self.assertEqual(sorted(OWN), ["clipperino", "fedora-glass", "soundmix", "spawn", "trayicons", "wheelguard"])
+        self.assertEqual(sorted(THIRD_PARTY), ["dash-to-panel", "deja-window", "extension-list", "just-perfection"])
+
+
+class DependenciesNameEveryOwnModule(unittest.TestCase):
+    def test_rpm_requires(self):
+        spec = (PKG / "elite.spec").read_text()
+        requires = set(re.findall(r"^Requires:\s+(\S+)\s*$", spec, re.M))
+        for m in OWN:
+            self.assertIn(m, requires)
+        for m in THIRD_PARTY:
+            self.assertNotIn(m, requires)
+
+    def test_deb_depends(self):
+        control = (PKG / "deb/control.in").read_text()
+        depends = [d.strip() for d in re.search(r"^Depends:\s*(.*)$", control, re.M).group(1).split(",")]
+        for m in OWN:
+            self.assertIn(m, depends)
+        for m in THIRD_PARTY:
+            self.assertNotIn(m, depends)
+
+    def test_arch_depends(self):
+        pkgbuild = (PKG / "arch/PKGBUILD").read_text()
+        depends = set(re.findall(r"'([^']+)'", re.search(r"^depends=\((.*?)\)", pkgbuild, re.M | re.S).group(1)))
+        for m in OWN:
+            self.assertIn(m, depends)
+        for m in THIRD_PARTY:
+            self.assertNotIn(m, depends)
+
+    def test_install_sh_knows_the_same_six(self):
+        script = (ROOT / "install.sh").read_text()
+        self.assertEqual(sorted(re.search(r'^MODULES="([^"]*)"', script, re.M).group(1).split()), sorted(OWN))
+
+
+class NoStandalonePackageRelations(unittest.TestCase):
+    """Nothing in the Elite package replaces, provides, conflicts with or obsoletes a module package."""
+
+    def relation_lines(self, text: str, fields: str) -> list[str]:
+        return re.findall(rf"^(?:{fields}):.*$", text, re.M)
+
+    def test_none_in_the_rpm(self):
+        spec = (PKG / "elite.spec").read_text()
+        self.assertEqual(self.relation_lines(spec, "Obsoletes|Provides|Conflicts|Breaks|Supplements|Enhances"), [])
+        self.assertNotIn("%triggerun", spec)
+        self.assertNotIn("%triggerpostun", spec)
+        self.assertNotIn("elite-hooks", spec)
+
+    def test_none_in_the_deb(self):
+        control = (PKG / "deb/control.in").read_text()
+        self.assertEqual(self.relation_lines(control, "Breaks|Replaces|Provides|Conflicts"), [])
+
+    def test_none_in_the_arch_package(self):
+        pkgbuild = (PKG / "arch/PKGBUILD").read_text()
+        self.assertEqual(re.findall(r"^(?:conflicts|replaces|provides)=", pkgbuild, re.M), [])
+
+    def test_nothing_still_names_an_old_package_as_a_relation_in_the_scripts(self):
+        for f in ("deb/postinst", "deb/postrm", "arch/elite.install"):
+            text = (PKG / f).read_text()
+            self.assertNotIn("Obsoletes", text, f)
+            self.assertNotIn("elite-hooks", text, f)
+            self.assertNotIn("guarded", text, f)
+
+
+class BridgeFilesFrom016AreGone(unittest.TestCase):
+    def test_the_files_do_not_exist(self):
+        self.assertFalse((PKG / "elite-modules.repo").exists())
+        self.assertFalse((PKG / "deb/elite-modules.sources").exists())
+        for f in ("elite-hooks", "elite-guard", "deb/prerm"):
+            self.assertFalse((PKG / f).exists(), f)
+        self.assertNotIn("elite-modules", (PKG / "elite.spec").read_text())
+        self.assertNotIn("elite-modules.sources", (PKG / "deb/build-deb.sh").read_text())
+
+    def test_arch_keeps_the_pacman_blocks(self):
+        install = (PKG / "arch/elite.install").read_text()
+        for site in ("fedora-glass", "trayicons", "SoundMix", "clipperino", "spawn", "wheelguard"):
+            self.assertIn(site, install)
+        self.assertIn("SigLevel = Required DatabaseRequired", install)
+        self.assertIn("post_upgrade", install)
+
+    def test_the_deb_postinst_takes_the_bridge_source_away(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            sources = tmp / "etc/apt/sources.list.d"
+            sources.mkdir(parents=True)
+            (sources / "elite-modules.sources").write_text("Types: deb\n")
+            (sources / "other.sources").write_text("Types: deb\n")
+            text = (PKG / "deb/postinst").read_text().replace("/etc/apt/", f"{tmp}/etc/apt/")
+            text = text.replace("/var/lib/elite", f"{tmp}/var/lib/elite")
+            script = tmp / "postinst"
+            script.write_text(text)
+            subprocess.run(["sh", str(script), "configure", "0.1.6-1+gnome51"], check=True, capture_output=True)
+            self.assertFalse((sources / "elite-modules.sources").exists())
+            self.assertTrue((sources / "other.sources").exists())
+
+
+@unittest.skipUnless(shutil.which("glib-compile-schemas"), "needs glib-compile-schemas")
+class InstallTreeShipsNoModule(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="elite-tree-")
+        cls.dest = Path(cls.tmp) / "root"
+        subprocess.run(["sh", str(PKG / "install-tree.sh"), str(cls.dest), "51"], cwd=ROOT, check=True,
+                       capture_output=True, text=True)
+        cls.files = sorted(str(p.relative_to(cls.dest)) for p in cls.dest.rglob("*") if p.is_file() or p.is_symlink())
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def test_no_extension_schema_program_or_hook(self):
+        self.assertFalse((self.dest / "usr/share/gnome-shell").exists())
+        self.assertEqual([f for f in self.files if f.endswith(".gschema.xml")], [])
+        self.assertFalse((self.dest / "usr/lib/elite").exists())
+        for f in self.files:
+            self.assertFalse(f.startswith(("usr/libexec/", "etc/udev/", "usr/lib/udev/", "usr/lib/systemd/system/")), f)
+            self.assertNotIn(f.split("/")[-1], ("soundmixd", "wheelguard-daemon"), f)
+
+    def test_what_elite_itself_needs_is_there(self):
+        for f in ("usr/bin/elite", "usr/bin/elite-app", "usr/share/elite/registry.json",
+                  "usr/share/glib-2.0/schemas/90_elite.gschema.override",
+                  "etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop"):
+            self.assertIn(f, self.files)
+
+    def test_the_registry_still_lists_all_ten_modules(self):
+        reg = json.loads((self.dest / "usr/share/elite/registry.json").read_text())
+        self.assertEqual(sorted(m["id"] for m in reg["modules"]), sorted(OWN + THIRD_PARTY))
+
+    def test_the_override_covers_only_own_modules_schemas(self):
+        text = (self.dest / "usr/share/glib-2.0/schemas/90_elite.gschema.override").read_text()
+        sections = re.findall(r"^\[([^\]]+)\]$", text, re.M)
+        self.assertTrue(sections)
+        for s in sections:
+            self.assertRegex(s, r"^org\.gnome\.shell\.extensions\.(spawn|trayicons|soundmix|clipperino)$")
+
+    def test_the_override_compiles_against_the_own_modules_schemas_and_without_them(self):
+        # With the schemas of the module packages (what a finished install has) ...
+        with tempfile.TemporaryDirectory() as tmp:
+            for xml in ("trayicons", "spawn", "soundmix"):
+                for f in (ROOT / "vendor" / xml).rglob("*.gschema.xml"):
+                    if "migration" not in f.parts and "cargo-vendor" not in f.parts:
+                        shutil.copy(f, tmp)
+            shutil.copy(self.dest / "usr/share/glib-2.0/schemas/90_elite.gschema.override", tmp)
+            subprocess.run(["glib-compile-schemas", "--strict", "--dry-run", tmp], check=True)
+        # ... and with none of them (the moment between unpacking Elite and its modules): no failure either.
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copy(self.dest / "usr/share/glib-2.0/schemas/90_elite.gschema.override", tmp)
+            subprocess.run(["glib-compile-schemas", "--strict", "--dry-run", tmp], check=True)
+
+
+class OverrideReadsOnlyOwnModules(unittest.TestCase):
+    def test_a_third_party_defaults_file_is_left_out(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("make_override", PKG / "make-override.py")
+        ovr = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ovr)
+        names = [p.parent.name for p in ovr.own_defaults(ROOT / "modules")]
+        self.assertTrue(names)
+        for n in names:
+            self.assertIn(n, OWN)
+        for n in THIRD_PARTY:
+            self.assertNotIn(n, names)
+
+
+class InstallShFreshInstall(unittest.TestCase):
+    def setUp(self):
+        self.script = (ROOT / "install.sh").read_text()
+
+    def function(self, name: str) -> str:
+        return re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", self.script, re.S | re.M).group(0)
+
+    def test_module_repository_urls(self):
+        want = {
+            "fedora-glass": ("https://djshiye.github.io/fedora-glass/rpms", "https://djshiye.github.io/fedora-glass/apt",
+                             "https://djshiye.github.io/fedora-glass/arch"),
+            "trayicons": ("https://djshiye.github.io/trayicons/rpms", "https://djshiye.github.io/trayicons/apt",
+                          "https://djshiye.github.io/trayicons/arch"),
+            "soundmix": ("https://djshiye.github.io/SoundMix/rpms", "https://djshiye.github.io/SoundMix/apt",
+                         "https://djshiye.github.io/SoundMix/arch"),
+            "clipperino": ("https://djshiye.github.io/clipperino/rpm", "https://djshiye.github.io/clipperino/apt",
+                           "https://djshiye.github.io/clipperino/arch"),
+            "spawn": ("https://djshiye.github.io/spawn/rpms", "https://djshiye.github.io/spawn/apt",
+                      "https://djshiye.github.io/spawn/arch"),
+            "wheelguard": ("https://djshiye.github.io/wheelguard/rpms", "https://djshiye.github.io/wheelguard/apt",
+                           "https://djshiye.github.io/wheelguard/arch"),
+        }
+        fn = self.function("module_url")
+        for module, urls in want.items():
+            for kind, url in zip(("rpm", "apt", "arch"), urls, strict=True):
+                got = subprocess.run(["sh", "-c", f"{fn}\nmodule_url {module} {kind}"], capture_output=True,
+                                     text=True, check=True).stdout.strip()
+                self.assertEqual(got, url, f"{module} {kind}")
+
+    def test_dnf_gets_each_repository_for_this_install_only_and_checked_with_the_key(self):
+        for needle in ('"--repofrompath=$r,$(module_url "$m" rpm)/"', '"--setopt=$r.gpgcheck=1"',
+                       '"--setopt=$r.repo_gpgcheck=1"', '"--setopt=$r.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite"',
+                       '"--setopt=$r.includepkgs=$m"'):
+            self.assertIn(needle, self.script)
+
+    def test_apt_gets_a_temporary_source_signed_by_elites_keyring_and_removes_it(self):
+        self.assertIn("setup=/etc/apt/sources.list.d/elite-setup.sources", self.script)
+        self.assertIn("Signed-By: /usr/share/keyrings/elite.asc", self.script)
+        self.assertIn('trap \'sudo rm -f "$setup"; rm -rf "$work"\' EXIT', self.script)
+        self.assertIn('module_url "$m" apt', self.script)
+
+    def test_arch_gets_blocks_and_remove_takes_elite_and_the_modules(self):
+        self.assertIn('for m in $MODULES; do add_pacman_block "$m" "$(module_url "$m" arch)"; done', self.script)
+        self.assertIn('for m in $MODULES; do drop_pacman_block "$m" "$(module_url "$m" arch)"; done', self.script)
+        for cmd in ("sudo dnf remove -y elite $mods", "sudo apt-get remove -y elite $mods",
+                    "sudo pacman -R elite $mods"):
+            self.assertIn(cmd, self.script)
+
+    def test_from_source_installs_with_the_module_repositories_too(self):
+        self.assertIn('install_elite "$pkg"', self.script)
+        self.assertNotIn("cargo", self.script)   # Elite holds no compiled code any more
+
+    def test_the_script_parses(self):
+        subprocess.run(["sh", "-n", str(ROOT / "install.sh")], check=True)
+        if shutil.which("dash"):
+            subprocess.run(["dash", "-n", str(ROOT / "install.sh")], check=True)
+
+
+class Version(unittest.TestCase):
+    def test_every_place_says_the_same_version(self):
+        v = (ROOT / "VERSION").read_text().strip()
+        self.assertIn(f'__version__ = "{v}"', (ROOT / "app/elite_app/__init__.py").read_text())
+        self.assertIn(f'<release version="{v}"', (ROOT / "app/data/io.github.djshiye.Elite.metainfo.xml").read_text())
+        self.assertIn(f"- {v}-1\n", (PKG / "elite.spec").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
