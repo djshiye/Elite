@@ -1,5 +1,7 @@
-# Makes a DRAFT GitHub release with the four packages (Fedora 45, Ubuntu 26.04, Ubuntu 26.10, Arch), when a version tag (v0.1.0) is pushed
-# or when run by hand from the Actions tab on main (that run makes the tag itself).
+# Makes a DRAFT GitHub release with the four packages (Fedora 45, Ubuntu 26.04, Ubuntu 26.10, Arch), when a version tag (v0.1.0) is pushed,
+# when a merge to main changes VERSION (a new version with no tag yet), when the Module updates
+# workflow ships a module release (docs/AUTO-UPDATES.md), or when run by hand from the Actions tab
+# on main. The last three make the tag themselves.
 #
 # Nobody can install from a draft. The packages are not signed here: Dino signs them on his
 # own PC with `elite-sign` (docs/SIGNING.md), which checks this workflow's build provenance
@@ -10,7 +12,15 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    # A merged pull request that raises VERSION releases it. (Path filters don't apply to tags.)
+    branches: [main]
+    paths: ["VERSION"]
   workflow_dispatch:
+    inputs:
+      again:
+        description: "Build again a version whose tag exists already (its release failed)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,12 +35,15 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
-      - name: Only from main, and the tag matches VERSION
+      - name: Only from main, the tag matches VERSION, and only once per version
         id: v
+        env:
+          AGAIN: ${{ inputs.again || false }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "Run the release from main, not $GITHUB_REF"; exit 1
@@ -39,11 +52,18 @@ jobs:
           ver="$(sh packaging/version.sh)"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             [ "${GITHUB_REF_NAME#v}" = "$ver" ] || { echo "tag $GITHUB_REF_NAME but VERSION says $ver"; exit 1; }
+          elif git rev-parse -q --verify "refs/tags/v$ver" >/dev/null && [ "$AGAIN" != true ]; then
+            # This version is released (or being released) already: nothing to do. A merge that
+            # changes VERSION without raising it lands here too.
+            echo "::notice::v$ver exists already, so there is nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"; echo "version=$ver" >> "$GITHUB_OUTPUT"; exit 0
           fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
           echo "version=$ver" >> "$GITHUB_OUTPUT"
 
   checks:
     needs: gate
+    if: needs.gate.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -52,6 +72,7 @@ jobs:
 
   packages:
     needs: gate
+    if: needs.gate.outputs.release == 'true'
     uses: ./.github/workflows/packages.yml
     with:
       install_test: true

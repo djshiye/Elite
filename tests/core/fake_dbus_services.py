@@ -46,6 +46,7 @@ TX_XML = """
 <node>
   <interface name="org.freedesktop.PackageKit.Transaction">
     <method name="SetHints"><arg type="as" direction="in"/></method>
+    <method name="RefreshCache"><arg type="b" direction="in"/></method>
     <method name="GetUpdates"><arg type="t" direction="in"/></method>
     <method name="Resolve"><arg type="t" direction="in"/><arg type="as" direction="in"/></method>
     <method name="UpdatePackages"><arg type="t" direction="in"/><arg type="as" direction="in"/></method>
@@ -126,6 +127,9 @@ RESOLVE = {
 }
 
 
+UPDATE_IDS = ["elite;0.2.0-1.fc45;noarch;elite", "elite-clipperino;2.0.4-1.fc45;x86_64;elite"]
+
+
 def pk_method(conn, sender, path, iface, method, params, inv):
     tx_count[0] += 1
     tx = f"/org/freedesktop/PackageKit/tx{tx_count[0]}"
@@ -143,9 +147,13 @@ def tx_method(conn, sender, path, iface, method, params, inv):
 
     def emit():
         sig = lambda name, fmt, val: conn.emit_signal(None, path, iface, name, GLib.Variant(fmt, val))  # noqa: E731
-        if method == "GetUpdates":
+        if method == "RefreshCache":
+            sig("Finished", "(uu)", (1, 10))
+        elif method == "GetUpdates":
             sig("Package", "(uss)", (2, "kernel;6.20.1-200.fc45;x86_64;updates", "Kernel"))
             sig("Package", "(uss)", (2, "elite;0.2.0-1.fc45;noarch;elite", "Elite"))
+            sig("Package", "(uss)", (2, "elite-clipperino;2.0.4-1.fc45;x86_64;elite", "Clipperino for Elite"))
+            sig("Package", "(uss)", (2, "elitetool;9.0-1.fc45;x86_64;updates", "Not Elite's"))
             sig("Finished", "(uu)", (1, 10))
         elif method == "Resolve":
             for name in args[1]:
@@ -157,7 +165,7 @@ def tx_method(conn, sender, path, iface, method, params, inv):
             if not flags & TRUSTED:
                 sig("ErrorCode", "(us)", (8, "untrusted packages are not allowed"))
                 sig("Finished", "(uu)", (2, 10))
-            elif ids != ["elite;0.2.0-1.fc45;noarch;elite"]:
+            elif ids != UPDATE_IDS:
                 sig("ErrorCode", "(us)", (1, f"unexpected packages {ids}"))
                 sig("Finished", "(uu)", (2, 10))
             else:

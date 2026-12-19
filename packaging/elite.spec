@@ -225,6 +225,9 @@ rm -f "$s"; rmdir %{_sharedstatedir}/elite 2>/dev/null || :
 %doc %{_docdir}/%{name}
 
 %changelog
+* Sat Dec 19 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.5-1
+- Check for updates looks at the repository first, so it finds an update minutes after it is published
+- Ready for one package per module that updates on its own: the dnf repository and apt pin accept them
 * Fri Dec 18 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.4-1
 - Clipperino 2.0.3: the history menu no longer lags when it opens
 * Wed Dec 16 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.1.3-1

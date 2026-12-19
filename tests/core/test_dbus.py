@@ -110,7 +110,7 @@ class DBus(unittest.TestCase):
             self.assertFalse(updates.PackageKit(conn).available())
             info = updates.check(packagekit=updates.PackageKit(conn), family="fedora")
             self.assertEqual((info.method, info.update_available), ("none", None))
-            self.assertEqual(info.command, "sudo dnf upgrade --refresh elite")
+            self.assertEqual(info.command, "sudo dnf upgrade --refresh 'elite*'")
             conn.close_sync(None)
         finally:
             bus.terminate()
@@ -124,13 +124,20 @@ class DBus(unittest.TestCase):
         self.assertTrue(info.update_available)
         self.assertEqual(info.available, "0.2.0")
         self.assertEqual(info.message, "Elite 0.2.0 is available.")
+        # The check asks for fresh repository indexes first (without forcing a download of
+        # indexes that are still fresh), so it sees a release published minutes ago.
+        names = [c[0] for c in self.calls() if c[0] in ("RefreshCache", "GetUpdates")]
+        self.assertEqual(names[-2:], ["RefreshCache", "GetUpdates"])
+        self.assertIn(["RefreshCache", [False]], self.calls())
 
         result = updates.apply(packagekit=pk, family="fedora")
         self.assertEqual(result.message, "Elite 0.2.0 is installed. Log out and back in to finish.")
         mine = [c for c in self.calls() if c[0] in ("SetHints", "UpdatePackages")]
         self.assertIn(["SetHints", [["interactive=true"]]], mine)
+        # Elite and its module packages (elite-<module>) update together; other packages never.
         self.assertEqual(mine[-1], ["UpdatePackages", [updates.PK_TRANSACTION_FLAG_ONLY_TRUSTED,
-                                                       ["elite;0.2.0-1.fc45;noarch;elite"]]])
+                                                       ["elite;0.2.0-1.fc45;noarch;elite",
+                                                        "elite-clipperino;2.0.4-1.fc45;x86_64;elite"]]])
 
     def test_installed_from_a_file_is_not_called_up_to_date(self):
         # apt reports a package installed from a file as "manual:local": no repository, so no updates can come.
