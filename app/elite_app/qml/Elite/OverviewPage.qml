@@ -83,7 +83,7 @@ Page {
         if (broken.length) out.push(broken.length === 1 ? qsTr("%1 needs attention.").arg(Store.names(broken))
                                                          : qsTr("%1 need attention.").arg(Store.names(broken)))
         if (Store.update.update_available === true && Store.updatePhase !== "installed")
-            out.push(qsTr("Elite %1 is available.").arg(Store.update.available))
+            out.push(Store.update.message || qsTr("Updates are available."))
         if (relog.length) out.push(qsTr("Log out to finish loading %1.").arg(Store.names(relog)))
         if (!out.length) {
             if (!off.length) return qsTr("All %1 modules are on and working.").arg(Store.count(Store.modules.length))
@@ -253,10 +253,10 @@ Page {
             visible: ov.showUpdate
             image: ov.appIcon
             tone: "info"
-            title: u.method === "pacman" ? qsTr("Elite %1 is available").arg(u.available)
-                                         : qsTr("Elite %1 is ready to install").arg(u.available)
+            title: u.method === "pacman" ? (u.many ? qsTr("Updates are available") : qsTr("%1 is available").arg(u.what))
+                                         : (u.many ? qsTr("Updates are ready to install") : qsTr("%1 is ready to install").arg(u.what))
             body: u.method === "pacman" ? qsTr("On Arch, Elite updates with the rest of your system. Run this in a terminal:")
-                                        : qsTr("All %1 modules update together, tested as one.").arg(Store.count(Store.modules.length))
+                                        : qsTr("Your settings stay as they are.")
             CommandBox {
                 visible: updateCard.u.method === "pacman"
                 command: updateCard.u.command
@@ -266,14 +266,14 @@ Page {
                 visible: updateCard.u.method !== "pacman"
                 kind: ov.leadsWith(updateCard) ? "primary" : "secondary"
                 text: qsTr("Update now")
-                Accessible.name: qsTr("Update Elite to %1").arg(updateCard.u.available)
+                Accessible.name: updateCard.u.many ? qsTr("Install the updates") : qsTr("Install %1").arg(updateCard.u.what)
                 onClicked: ov.navigate("updates")
             }
             Button {
                 visible: updateCard.u.method !== "pacman"
                 kind: "plain"
                 text: qsTr("What’s new")
-                Accessible.name: qsTr("What’s new in Elite %1, opens in your browser").arg(updateCard.u.available)
+                Accessible.name: qsTr("What’s new, opens in your browser")
                 iconName: "external-link"
                 trailingIcon: true
                 onClicked: Store.openLink(Store.releasesUrl)

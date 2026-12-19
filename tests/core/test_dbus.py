@@ -110,7 +110,7 @@ class DBus(unittest.TestCase):
             self.assertFalse(updates.PackageKit(conn).available())
             info = updates.check(packagekit=updates.PackageKit(conn), family="fedora")
             self.assertEqual((info.method, info.update_available), ("none", None))
-            self.assertEqual(info.command, "sudo dnf upgrade --refresh 'elite*'")
+            self.assertEqual(info.command, "sudo dnf upgrade --refresh elite " + " ".join(updates.MODULE_PACKAGES))
             conn.close_sync(None)
         finally:
             bus.terminate()
@@ -123,7 +123,9 @@ class DBus(unittest.TestCase):
         self.assertEqual(info.method, "packagekit")
         self.assertTrue(info.update_available)
         self.assertEqual(info.available, "0.2.0")
-        self.assertEqual(info.message, "Elite 0.2.0 is available.")
+        # Each module is a package of its own: its update is named with its own version.
+        self.assertEqual(info.message, "Elite 0.2.0 and Clipperino 2.0.4 are available.")
+        self.assertEqual([(m["id"], m["available"]) for m in info.modules], [("clipperino", "2.0.4")])
         # The check asks for fresh repository indexes first (without forcing a download of
         # indexes that are still fresh), so it sees a release published minutes ago.
         names = [c[0] for c in self.calls() if c[0] in ("RefreshCache", "GetUpdates")]
@@ -131,18 +133,20 @@ class DBus(unittest.TestCase):
         self.assertIn(["RefreshCache", [False]], self.calls())
 
         result = updates.apply(packagekit=pk, family="fedora")
-        self.assertEqual(result.message, "Elite 0.2.0 is installed. Log out and back in to finish.")
+        self.assertEqual(result.message,
+                         "Elite 0.2.0 and Clipperino 2.0.4 are installed. Log out and back in to finish.")
         mine = [c for c in self.calls() if c[0] in ("SetHints", "UpdatePackages")]
         self.assertIn(["SetHints", [["interactive=true"]]], mine)
-        # Elite and its module packages (elite-<module>) update together; other packages never.
+        # Elite and the module packages it installs update together; other packages never.
         self.assertEqual(mine[-1], ["UpdatePackages", [updates.PK_TRANSACTION_FLAG_ONLY_TRUSTED,
                                                        ["elite;0.2.0-1.fc45;noarch;elite",
-                                                        "elite-clipperino;2.0.4-1.fc45;x86_64;elite"]]])
+                                                        "clipperino;2.0.4-1.fc45;noarch;clipperino"]]])
 
     def test_installed_from_a_file_is_not_called_up_to_date(self):
         # apt reports a package installed from a file as "manual:local": no repository, so no updates can come.
         pk = updates.PackageKit(self.conn)
-        with mock.patch.object(updates, "PACKAGE_NAMES", ("elite-from-file",)):
+        with mock.patch.object(updates, "PACKAGE_NAMES", ("elite-from-file",)), \
+                mock.patch.object(updates, "MODULE_PACKAGES", ()):
             self.assertIs(pk.elite_from_repository(), False)
             info = updates.check(packagekit=pk, family="debian")
             self.assertEqual((info.method, info.update_available, info.command), ("file", None, None))
@@ -155,13 +159,15 @@ class DBus(unittest.TestCase):
 
     def test_from_a_repository_with_nothing_new_is_up_to_date(self):
         pk = updates.PackageKit(self.conn)
-        with mock.patch.object(updates, "PACKAGE_NAMES", ("elite-in-repo",)):
+        with mock.patch.object(updates, "PACKAGE_NAMES", ("elite-in-repo",)), \
+                mock.patch.object(updates, "MODULE_PACKAGES", ()):
             self.assertIs(pk.elite_from_repository(), True)
             info = updates.check(packagekit=pk, family="debian")
             self.assertEqual((info.method, info.update_available, info.message),
                              ("packagekit", False, "Elite is up to date."))
         # A package PackageKit doesn't know at all: it can't say, so the plain answer stands.
-        with mock.patch.object(updates, "PACKAGE_NAMES", ("not-a-package",)):
+        with mock.patch.object(updates, "PACKAGE_NAMES", ("not-a-package",)), \
+                mock.patch.object(updates, "MODULE_PACKAGES", ()):
             self.assertIsNone(pk.elite_from_repository())
             self.assertIs(updates.check(packagekit=pk, family="debian").update_available, False)
 

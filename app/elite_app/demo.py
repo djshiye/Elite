@@ -212,11 +212,14 @@ class DemoUpdater(GObject.Object):
             self.checked_at, self.busy = GLib.DateTime.new_now_local(), False
             self.emit("finished", "check", "")
             return False
-        r = Report(bundle=UpdateInfo("elite", "1.0.0", "1.1.0"))
+        # Module updates: each module is a package of its own that updates by itself; Elite stays.
+        r = Report(bundle=UpdateInfo("elite", "1.0.0", ""))
         r.modules = {
             "spawn": UpdateInfo("spawn", "1.8.0", "1.9.0", "Faster search and a new compact layout"),
             "clipperino": UpdateInfo("clipperino", "2.0.2", "2.1.0", "Pin favourite clips to the top"),
         }
+        if os.environ.get("ELITE_DEMO_UPDATES") == "one":
+            del r.modules["spawn"]
         self.report = r
         self.checked_at = GLib.DateTime.new_now_local()
         self.busy = False

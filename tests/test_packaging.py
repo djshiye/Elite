@@ -66,6 +66,12 @@ class DependenciesNameEveryOwnModule(unittest.TestCase):
         script = (ROOT / "install.sh").read_text()
         self.assertEqual(sorted(re.search(r'^MODULES="([^"]*)"', script, re.M).group(1).split()), sorted(OWN))
 
+    def test_update_check_knows_the_same_six(self):
+        # The app's "Check for updates" names exactly the packages Elite depends on.
+        source = (ROOT / "core/elite/updates.py").read_text()
+        found = re.search(r"^MODULE_PACKAGES = \(([^)]*)\)", source, re.M).group(1)
+        self.assertEqual(sorted(re.findall(r'"([^"]+)"', found)), sorted(OWN))
+
 
 class NoStandalonePackageRelations(unittest.TestCase):
     """Nothing in the Elite package replaces, provides, conflicts with or obsoletes a module package."""

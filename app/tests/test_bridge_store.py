@@ -248,8 +248,13 @@ def test_demo_update_check_and_install(env):
     b.checkUpdates()
     assert b.updatePhase == "checking"
     assert spin(lambda: b.updatePhase == "idle")
-    assert b.update == {"method": "", "installed": "1.0.0", "update_available": True, "available": "1.1.0",
-                        "command": "", "message": "Elite 1.1.0 is available."}
+    # Module updates: Elite stays at its version, each module package brings its own.
+    assert b.update == {"method": "", "installed": "1.0.0", "update_available": True, "available": "",
+                        "command": "", "message": "Clipperino 2.1.0 and Spawn 1.9.0 are available.",
+                        "what": "", "have": "", "many": True,
+                        "modules": [{"id": "clipperino", "name": "Clipperino", "installed": "2.0.2",
+                                     "available": "2.1.0"},
+                                    {"id": "spawn", "name": "Spawn", "installed": "1.8.0", "available": "1.9.0"}]}
     assert b.checkedAt.startswith("today at ") and b.updatesAvailable is True
     b.installUpdate()
     assert b.updatePhase == "installing"
@@ -266,6 +271,15 @@ def test_demo_update_methods(env, monkeypatch, how, method, available, command):
     assert spin(lambda: b.updatePhase == "idle" and b.update["method"])
     u = b.update
     assert (u["method"], u["update_available"], u["command"]) == (method, available, command) and u["message"]
+
+
+def test_one_module_update_is_named(env, monkeypatch):
+    monkeypatch.setenv("ELITE_DEMO_UPDATES", "one")
+    b = make(env)
+    b.checkUpdates()
+    assert spin(lambda: b.updatePhase == "idle")
+    u = b.update
+    assert (u["what"], u["have"], u["many"]) == ("Clipperino 2.1.0", "2.0.2", False)
 
 
 def test_failed_install_says_why(env):

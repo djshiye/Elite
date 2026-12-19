@@ -7,9 +7,10 @@ children of it.
 * Keys of schemas with a fixed path become *defaults* at build time, in
   /usr/share/glib-2.0/schemas/90_elite.gschema.override (packaging/make-override.py). Nothing
   is written for the user, and "Reset" in a settings page goes back to Elite's value.
-* Sections no fixed-path schema covers (relocatable ones, such as Spawn's folders) cannot be
-  overridden, so `apply_relocatable` loads them into the user's dconf, once, only where the
-  path is still empty.
+* Sections no installed fixed-path schema covers (relocatable ones, such as Spawn's folders, and
+  since Elite 0.2.0 the third-party extensions, whose schemas live in their own folder after
+  extensions.gnome.org installs them) cannot be overridden, so `apply_relocatable` loads them
+  into the user's dconf, key by key, only where the user has no value of their own.
 * `defaults.files` are app settings files (Fedora Glass, Wheelguard). `install_files` copies
   each into $XDG_CONFIG_HOME only where the user has none.
 
@@ -111,6 +112,13 @@ class Dconf:
         return not r.stdout.strip()
 
     @staticmethod
+    def present_keys(path: str) -> set[str]:
+        """Keys set right at this path (not below it)."""
+        r = subprocess.run([DCONF, "list", path], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           check=True, timeout=30)
+        return {k for k in r.stdout.split() if k and not k.endswith("/")}
+
+    @staticmethod
     def load(path: str, body: str) -> None:
         subprocess.run([DCONF, "load", path], input=body, capture_output=True, text=True, check=True,
                        timeout=30)
@@ -131,8 +139,14 @@ def apply_relocatable(module, dconf=Dconf) -> list[str]:
     for path, keys in sections.items():
         if path in fixed or not keys:
             continue                      # the override already makes these the defaults
-        if dconf.is_empty(path):
-            dconf.load(path, dconf_text(keys))
+        # Key by key, so a setting the person changed is kept and every other one still gets
+        # Dino's value: since Elite 0.2.0 the third-party extensions' schemas live in their own
+        # folder, out of reach of the override, so an earlier Elite's defaults come back this way.
+        have = dconf.present_keys(path) if hasattr(dconf, "present_keys") else (
+            set() if dconf.is_empty(path) else set(keys))
+        missing = {k: v for k, v in keys.items() if k not in have}
+        if missing:
+            dconf.load(path, dconf_text(missing))
             loaded.append(path)
     return loaded
 

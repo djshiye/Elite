@@ -82,12 +82,12 @@ class ShellExtensions:
         return self._conn
 
     def _call(self, method: str, params: GLib.Variant | None, reply: str | None, *,
-              bus_name: str = SHELL_BUS_NAME, path: str = SHELL_PATH):
+              bus_name: str = SHELL_BUS_NAME, path: str = SHELL_PATH, timeout_ms: int | None = None):
         try:
             res = self.connection.call_sync(
                 bus_name, path, INTERFACE, method, params,
                 GLib.VariantType.new(reply) if reply else None,
-                Gio.DBusCallFlags.NONE, self._timeout, None)
+                Gio.DBusCallFlags.NONE, self._timeout if timeout_ms is None else timeout_ms, None)
         except GLib.Error as e:
             raise ShellError(f"GNOME Shell {method} failed: {e.message}") from e
         return res.unpack() if res is not None else ()
@@ -149,6 +149,15 @@ class ShellExtensions:
         """False when the Shell doesn't know the extension (not installed, or installed after login)."""
         (ok,) = self._call("EnableExtension", GLib.Variant("(s)", (uuid,)), "(b)")
         return bool(ok)
+
+    def install_remote(self, uuid: str, timeout_ms: int = 600_000) -> str:
+        """Install an extension from extensions.gnome.org exactly as its website's Install button does:
+        GNOME Shell downloads the version for this GNOME, asks the person to confirm, installs it in
+        their home folder and keeps it updated. Returns "successful" or "cancelled". Elite itself never
+        downloads extension code. The wait covers the person reading the confirmation."""
+        (result,) = self._call("InstallRemoteExtension", GLib.Variant("(s)", (uuid,)), "(s)",
+                               timeout_ms=timeout_ms)
+        return str(result)
 
     def disable(self, uuid: str) -> bool:
         (ok,) = self._call("DisableExtension", GLib.Variant("(s)", (uuid,)), "(b)")

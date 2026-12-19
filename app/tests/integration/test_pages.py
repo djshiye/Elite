@@ -26,8 +26,7 @@ def test_check_again_is_offered_when_a_check_can_run_and_starts_one(schemas, tmp
 
 
 def test_the_page_lists_every_module_with_the_version_elite_brings(schemas, tmp_path):  # noqa: F811
-    # The core reports one bundle (the modules update together), so the page lists the ten and their
-    # versions once, where the GTK app had a "What's new" and an "Installed" list per module.
+    # The page lists the ten modules and their versions once; each one updates by itself.
     r = _run(schemas, tmp_path, "updates-unknown")
     assert len(r["modules"]) == 10
     for name, version in r["modules"]:
@@ -51,10 +50,11 @@ def test_with_no_updater_the_page_says_updates_come_with_the_package_and_offers_
 
 def test_while_installing_the_page_says_so_in_words_and_offers_no_check(schemas, tmp_path):  # noqa: F811
     r = _run(schemas, tmp_path, "updates-install")
-    assert r["ready"]["checkAgain"] is False and "Elite 1.1.0 is ready" in r["ready"]["texts"]
+    assert r["ready"]["checkAgain"] is False and "Updates are ready" in r["ready"]["texts"]
+    assert "Clipperino 2.1.0 and Spawn 1.9.0 are available." in r["ready"]["texts"]
     v = r["installing"]
     assert v["phase"] == "installing" and v["checkAgain"] is False
-    assert "Installing Elite 1.1.0…" in v["texts"]
+    assert "Installing updates…" in v["texts"]
     assert "Don’t log out until this finishes. Your settings stay as they are." in v["texts"]
 
 
