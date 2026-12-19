@@ -15,7 +15,7 @@ record                   publishes the release
 
 - **Release** (`release.yml`) runs only for a commit that is on `main` (a pushed `v*` tag that
   points anywhere else is refused, and a run from the Actions tab must run on `main`). It builds
-  the Fedora RPM, the two Ubuntu `.deb`s (26.04 and 26.10) and the Arch package (each installed and checked in its own
+  the Fedora RPM, the Ubuntu 26.10 `.deb` and the Arch package (each installed and checked in its own
   clean container first), attaches them to a **draft** GitHub release with their `SHA256SUMS`,
   and records a **build provenance attestation** for each package: a statement, signed through
   GitHub's Sigstore service with a certificate that only this workflow run can get, saying

@@ -1,4 +1,4 @@
-# Makes a DRAFT GitHub release with the four packages (Fedora 45, Ubuntu 26.04, Ubuntu 26.10, Arch), when a version tag (v0.1.0) is pushed,
+# Makes a DRAFT GitHub release with the three packages (Fedora 45, Ubuntu 26.10, Arch: GNOME 51), when a version tag (v0.1.0) is pushed,
 # when a merge to main changes VERSION (a new version with no tag yet), when the Module updates
 # workflow ships a module release (docs/AUTO-UPDATES.md), or when run by hand from the Actions tab
 # on main. The last three make the tag themselves.
@@ -100,12 +100,11 @@ jobs:
           case "$VERSION" in ''|*[!0-9.]*) echo "bad version: $VERSION"; exit 1 ;; esac
           mkdir out
           # 64-bit PCs (x86_64): Wheelguard's service is a compiled (Rust) program.
-          # elite.deb is for GNOME 50 (Ubuntu 26.04), elite-gnome51.deb for GNOME 51 (Ubuntu 26.10).
+          # elite-gnome51.deb is for GNOME 51 (Ubuntu 26.10). GNOME 50 support ended 2026-12-19.
           cp in/fedora/elite-"$VERSION"-*.x86_64.rpm out/elite.x86_64.rpm
-          cp in/ubuntu/elite_"$VERSION"-1_amd64.deb out/elite.deb
           cp in/ubuntu-gnome51/elite_"$VERSION"-1+gnome51_amd64.deb out/elite-gnome51.deb   # see build-deb.sh
           cp in/arch/elite-"$VERSION"-1-x86_64.pkg.tar.xz out/elite.pkg.tar.xz
-          (cd out && sha256sum -- elite.x86_64.rpm elite.deb elite-gnome51.deb elite.pkg.tar.xz > SHA256SUMS)
+          (cd out && sha256sum -- elite.x86_64.rpm elite-gnome51.deb elite.pkg.tar.xz > SHA256SUMS)
           cat out/SHA256SUMS
       - name: Build provenance
         # Signed proof (Sigstore, stored with the repository) that this workflow built each
@@ -114,7 +113,6 @@ jobs:
         with:
           subject-path: |
             out/elite.x86_64.rpm
-            out/elite.deb
             out/elite-gnome51.deb
             out/elite.pkg.tar.xz
       - name: Draft release
@@ -134,7 +132,7 @@ jobs:
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && { echo "release $tag already exists"; exit 1; }
           # SHA256SUMS goes up last, on its own: the signer starts as soon as it sees it, and
           # must then find every package it lists.
-          gh release create "$tag" out/elite.x86_64.rpm out/elite.deb out/elite-gnome51.deb out/elite.pkg.tar.xz \
+          gh release create "$tag" out/elite.x86_64.rpm out/elite-gnome51.deb out/elite.pkg.tar.xz \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Elite $VERSION" \
-            --notes "How to install on Fedora, Ubuntu and Arch: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/INSTALL.md. After that, your normal system update (dnf upgrade, apt upgrade or pacman -Syu) brings each new version. Packages: elite.x86_64.rpm for Fedora 45, elite.deb for Ubuntu 26.04, elite-gnome51.deb for Ubuntu 26.10, elite.pkg.tar.xz for Arch (all for 64-bit PCs)."
+            --notes "How to install on Fedora, Ubuntu and Arch: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/INSTALL.md. After that, your normal system update (dnf upgrade, apt upgrade or pacman -Syu) brings each new version. Packages: elite.x86_64.rpm for Fedora 45, elite-gnome51.deb for Ubuntu 26.10, elite.pkg.tar.xz for Arch (all for 64-bit PCs)."
           gh release upload "$tag" out/SHA256SUMS --repo "$GITHUB_REPOSITORY"

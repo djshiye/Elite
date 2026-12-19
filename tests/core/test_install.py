@@ -73,7 +73,7 @@ class Install(unittest.TestCase):
         res = subprocess.run([sys.executable, "-I", str(REPO / "tools" / "registry.py"), "--check",
                               "--modules", str(MODULES)], check=False, capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("GNOME 50: 5 modules OK", res.stdout)
+        self.assertNotIn("GNOME 50", res.stdout)   # GNOME 50 support ended 2026-12-19
         self.assertIn("GNOME 51: 5 modules OK", res.stdout)
 
 

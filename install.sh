@@ -37,7 +37,9 @@ done
 [ -n "$family" ] || fail "Elite supports Fedora, Ubuntu and Arch. This is ${PRETTY_NAME:-unknown}."
 command -v gnome-shell >/dev/null 2>&1 || fail "GNOME Shell is not installed. Elite needs a GNOME desktop."
 shell_major="$(gnome-shell --version | sed 's/[^0-9]*\([0-9]*\).*/\1/')"
-[ "${shell_major:-0}" -ge 50 ] || fail "Elite needs GNOME 50 or newer; this is GNOME $shell_major."
+# GNOME 50 is no longer supported (2026-12-19). Removing Elite still works there.
+[ "${1:-}" = --remove ] || [ "${shell_major:-0}" -ge 51 ] \
+    || fail "Elite needs GNOME 51 or newer (Fedora 45, Ubuntu 26.10 or Arch); this is GNOME $shell_major."
 
 install_file() {
     case "$family" in
@@ -134,14 +136,13 @@ if [ "$family" = fedora ] && [ "${VERSION_ID:-0}" -lt 45 ] 2>/dev/null; then
     fail "Elite's ready-made package is for Fedora 45. On Fedora ${VERSION_ID}, build it here instead:
   git clone https://github.com/$REPO && sh Elite/install.sh --from-source"
 fi
-# Ubuntu has one repository per GNOME version: GNOME 50 (Ubuntu 26.04) at apt/, GNOME 51
-# (Ubuntu 26.10) at apt/gnome51/.
+# Ubuntu's packages are for GNOME 51 (Ubuntu 26.10), at apt/gnome51/. apt/ keeps the last
+# GNOME 50 (Ubuntu 26.04) packages for PCs that already have them; it gets no new ones.
 apt_dir=apt/
 if [ "$family" = debian ]; then
     case "$shell_major" in
-        50) apt_dir=apt/ ;;
         51) apt_dir=apt/gnome51/ ;;
-        *) fail "Elite's ready-made Ubuntu packages are for GNOME 50 (Ubuntu 26.04) and GNOME 51 (Ubuntu 26.10). On GNOME $shell_major, build it here instead:
+        *) fail "Elite's ready-made Ubuntu packages are for GNOME 51 (Ubuntu 26.10). On GNOME $shell_major, build it here instead:
   git clone https://github.com/$REPO && sh Elite/install.sh --from-source" ;;
     esac
 fi

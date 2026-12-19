@@ -30,9 +30,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "packaging"
 SIGN = PKG / "elite-sign"
 FPR = "D49A308168257FDBF9D5AE14BD1AC1C6F56A7252"
-# What release.yml uploads and elite-sign signs: elite.deb is for GNOME 50 (Ubuntu 26.04),
-# elite-gnome51.deb for GNOME 51 (Ubuntu 26.10).
-ASSETS = ("elite.x86_64.rpm", "elite.deb", "elite-gnome51.deb", "elite.pkg.tar.xz")
+# What release.yml uploads and elite-sign signs: elite-gnome51.deb is for GNOME 51 (Ubuntu
+# 26.10). GNOME 50 (Ubuntu 26.04, apt/) gets no new packages since 2026-12-19.
+ASSETS = ("elite.x86_64.rpm", "elite-gnome51.deb", "elite.pkg.tar.xz")
 SHA = "a" * 40
 PY = sys.executable
 
@@ -273,14 +273,13 @@ def _add_release(fake: Path, tag: str, files: dict):
 
 
 def _new_release(tmp: Path, fake: Path, ver: str):
-    """A release as release.yml makes it: the four packages under fixed names, plus SHA256SUMS."""
+    """A release as release.yml makes it: the three packages under fixed names, plus SHA256SUMS."""
     src = tmp / f"src-{ver}"
     src.mkdir()
     _rpm(src / "e.rpm", ver, arch="x86_64")
-    _fake_deb(src / "e.deb", f"{ver}-1", arch="amd64", shell=50)
     _fake_deb(src / "e51.deb", f"{ver}-1", arch="amd64", shell=51)
     _fake_pkg(src / "e.pkg.tar.xz", f"{ver}-1", arch="x86_64")
-    _add_release(fake, f"v{ver}", {"elite.x86_64.rpm": src / "e.rpm", "elite.deb": src / "e.deb",
+    _add_release(fake, f"v{ver}", {"elite.x86_64.rpm": src / "e.rpm",
                                    "elite-gnome51.deb": src / "e51.deb", "elite.pkg.tar.xz": src / "e.pkg.tar.xz"})
 
 
@@ -357,7 +356,7 @@ class Signer(unittest.TestCase):
             names = set(t.getnames())
         for n in ("rpms/elite-0.3.0-1.fc44.x86_64.rpm", "rpms/elite-0.2.0-1.fc44.noarch.rpm",
                   "rpms/elite-0.1.0-1.fc44.noarch.rpm", "rpms/repodata/repomd.xml.asc",
-                  "apt/elite_0.3.0-1_amd64.deb", "apt/elite_0.2.0-1_all.deb", "apt/InRelease",
+                  "apt/elite_0.2.0-1_all.deb", "apt/InRelease",
                   "apt/gnome51/elite_0.3.0-1_amd64.deb", "apt/gnome51/elite_0.2.0-1_amd64.deb",
                   "apt/gnome51/InRelease", "apt/gnome51/Release.gpg",
                   "arch/elite-0.3.0-1-x86_64.pkg.tar.xz", "arch/elite-0.2.0-1-any.pkg.tar.xz",
@@ -422,22 +421,22 @@ class Signer(unittest.TestCase):
 
     def test_a_package_missing_from_the_release_stops_it(self):
         sums = self.fake / "releases/v0.3.0/SHA256SUMS"
-        sums.write_text("".join(line + "\n" for line in sums.read_text().splitlines() if "elite.deb" not in line))
+        kept = [line for line in sums.read_text().splitlines() if "elite-gnome51.deb" not in line]
+        sums.write_text("".join(line + "\n" for line in kept))
         r = self.run_sign("v0.3.0")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("elite.deb", r.stderr)
+        self.assertIn("elite-gnome51.deb", r.stderr)
         self.assertFalse((self.fake / "uploaded").exists())
 
     def test_a_package_for_the_wrong_gnome_stops_it(self):
         rel = self.fake / "releases/v0.3.0"
-        a, b = (rel / "elite.deb").read_bytes(), (rel / "elite-gnome51.deb").read_bytes()
-        (rel / "elite.deb").write_bytes(b)
-        (rel / "elite-gnome51.deb").write_bytes(a)
+        # A GNOME 50 build where the GNOME 51 one should be: GNOME 50 gets nothing new.
+        _fake_deb(rel / "elite-gnome51.deb", "0.3.0-1", arch="amd64", shell=50)
         sums = "".join(f"{hashlib.sha256((rel / n).read_bytes()).hexdigest()}  {n}\n" for n in ASSETS)
         (rel / "SHA256SUMS").write_text(sums)
         r = self.run_sign("v0.3.0")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("built for GNOME 51, not GNOME 50", r.stderr)
+        self.assertIn("built for GNOME 50, not GNOME 51", r.stderr)
         self.assertFalse((self.fake / "uploaded").exists())
 
     def test_auto_signs_then_says_published_once(self):

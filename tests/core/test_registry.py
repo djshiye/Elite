@@ -145,7 +145,7 @@ class InvalidManifests(unittest.TestCase):
         self.check(lambda m: m["extension"].update(installed_by="app"), "installed_by \"app\" needs")
 
     def test_variants_must_cover_supported_majors(self):
-        self.check(lambda m: m["upstream"]["variants"].pop("50"), "no entry for GNOME 50", mid="tray")
+        self.check(lambda m: m["upstream"]["variants"].pop("51"), "no entry for GNOME 51", mid="tray")
 
     def test_variants_exclude_top_level_pin(self):
         self.check(lambda m: m["upstream"].update(ref=SHA), "must not be set together", mid="tray")

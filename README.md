@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Ten GNOME extensions, set up and working together, with one app to run them all.</b><br>
-  For Fedora 45, Ubuntu and Arch with GNOME 50 or newer.
+  For Fedora 45, Ubuntu 26.10 and Arch with GNOME 51 or newer.
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@ Then **log out and back in**. Elite turns everything on for you, already set up.
 The script adds Elite's signed repository to `dnf`, `apt` or `pacman` and installs from it, so
 your normal system update keeps Elite current. It trusts the signing key only if its
 fingerprint is exactly `D49A 3081 6825 7FDB F9D5 AE14 BD1A C1C6 F56A 7252`.
-Prefer to type each step, or on Fedora 44? See [all the ways to install](docs/INSTALL.md).
+Prefer to type each step? See [all the ways to install](docs/INSTALL.md).
 
 ## See it in action
 

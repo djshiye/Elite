@@ -2,8 +2,9 @@
 
 Elite installs Fedora Glass, Dash to Panel, Just Perfection, Spawn, Clipperino, Wheelguard,
 Extension List, Deja Window and Tray Icons in one package, with the Elite app to manage them.
-It works on **Fedora 45**, **Ubuntu 26.04 and 26.10** and **Arch** with **GNOME 50 or newer**.
-Fedora 45 is the Fedora Elite is made for; on Fedora 44, build it with `--from-source` (below).
+It works on **Fedora 45**, **Ubuntu 26.10** and **Arch** with **GNOME 51 or newer**. GNOME 50
+(Fedora 44, Ubuntu 26.04) is no longer supported since 19 December 2026: PCs that have Elite there
+keep Elite 0.1.5.
 The ready-made packages are for 64-bit Intel and AMD PCs (x86_64); on other computers, build it
 with `--from-source` too.
 
@@ -48,14 +49,13 @@ sudo rm -f /etc/yum.repos.d/elite-setup.repo
 
 **Ubuntu**
 
-Ubuntu 26.04 (GNOME 50) uses the repository at `/apt/`, as below. On Ubuntu 26.10 (GNOME 51),
-change `/apt/` to `/apt/gnome51/` in the fourth line.
+Ubuntu 26.10 (GNOME 51) uses the repository at `/apt/gnome51/`.
 
 ```sh
 k=$(mktemp) && wget -qO "$k" https://djshiye.github.io/Elite/RPM-GPG-KEY-elite &&
 { [ "$(gpg --show-keys --with-colons "$k" | awk -F: '$1 == "pub" { getline; print $10 }')" = D49A308168257FDBF9D5AE14BD1AC1C6F56A7252 ] || { echo "Stopped: not the Elite key."; false; }; } &&
 sudo install -Dm644 "$k" /usr/share/keyrings/elite.asc &&
-printf 'Types: deb\nURIs: https://djshiye.github.io/Elite/apt/\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n' | sudo tee /etc/apt/sources.list.d/elite-setup.sources >/dev/null &&
+printf 'Types: deb\nURIs: https://djshiye.github.io/Elite/apt/gnome51/\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n' | sudo tee /etc/apt/sources.list.d/elite-setup.sources >/dev/null &&
 sudo apt update && sudo apt install elite
 sudo rm -f /etc/apt/sources.list.d/elite-setup.sources
 ```
