@@ -27,8 +27,11 @@ case "$kind" in
             set -- "$@" "--repofrompath=$r,$(url "$m" rpm)/" "--setopt=$r.gpgcheck=1" "--setopt=$r.repo_gpgcheck=1" \
                 "--setopt=$r.gpgkey=file://$KEY" "--setopt=$r.includepkgs=$m"
         done
+        # Elite's own live repository (from the package under test) stays out of it: it is not what is
+        # tested here, and the Elite 0.1 it still serves until 0.2.0 is published obsoletes the modules.
         # shellcheck disable=SC2086
-        dnf upgrade -y --setopt=install_weak_deps=False "$@" $MODULES ;;
+        dnf upgrade -y --setopt=install_weak_deps=False --disablerepo='elite*' "$@" $MODULES
+        rpm -q elite | grep -q "^elite-$(sh packaging/version.sh)-" || { echo "Elite itself changed" >&2; exit 1; } ;;
     deb)
         list=/etc/apt/sources.list.d/elite-ci-modules.sources
         : > "$list"
