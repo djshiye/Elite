@@ -277,6 +277,22 @@ def test_install_runs_off_the_ui_thread_and_says_how_it_went(env, monkeypatch):
     assert b.installModule("nope") == "That can’t be installed here."
 
 
+@pytest.mark.parametrize("answer, toasts", [
+    ("cancel", []),                    # they said no: nothing more to say, Install is still there
+    ("offline", ["Deja Window wasn’t installed. Couldn’t reach extensions.gnome.org. Check your connection "
+                 "and press Install again."]),
+])
+def test_install_cancelled_or_offline_says_it_plainly(env, monkeypatch, answer, toasts):
+    monkeypatch.setenv("ELITE_DEMO_STATES", "deja-window=not-installed")
+    monkeypatch.setenv("ELITE_DEMO_INSTALL_S", "0.05")
+    monkeypatch.setenv("ELITE_DEMO_INSTALL", answer)
+    b = make(env)
+    b.installModule("deja-window")
+    assert spin(lambda: not b.statuses["deja-window"]["installing"], timeout=3)
+    assert b.toasts == toasts
+    assert b.statuses["deja-window"]["canInstall"] is True
+
+
 # ---------------------------------------------------------------- updates
 class FakeUpdater(GObject.Object):
     __gsignals__ = {"finished": (GObject.SignalFlags.RUN_FIRST, None, (str, str))}

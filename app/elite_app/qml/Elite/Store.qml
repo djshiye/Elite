@@ -411,7 +411,8 @@ QtObject {
     function installedVersion(m) {
         if (!m) return ""
         var s = statuses[m.id]
-        return (s && s.installed && s.version) ? String(s.version) : (m.version || "")
+        // Installed: its own release number, or none (an extensions.gnome.org upload counter isn't one).
+        return (s && s.installed) ? String(s.version || "") : (m.version || "")
     }
     function versionText(m) {
         var v = installedVersion(m)

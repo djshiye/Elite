@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 
 from helpers import FakeServices, FakeShell, fresh_dirs, install_extension, load_registry, reset_keys
@@ -342,3 +343,48 @@ class Watch(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InstalledRelease(unittest.TestCase):
+    """The version shown is the release installed now, never an extensions.gnome.org upload counter."""
+
+    def mod(self, origin="own", version="1.0", mid="mod"):
+        return type("M", (), {"origin": origin, "version": version, "id": mid})()
+
+    def test_rules(self):
+        from unittest import mock
+
+        from elite import modules
+        with mock.patch.object(modules, "package_version", return_value=None):
+            self.assertEqual(modules._release(self.mod(), {"version-name": "2.1.0", "version": 7}), "2.1.0")
+            self.assertEqual(modules._release(self.mod(), {"version": 7}), "7")
+            # Dash to Panel and Just Perfection number their releases as the site counts uploads.
+            self.assertEqual(modules._release(self.mod("third-party", "v74"), {"version": 68}), "68")
+            self.assertEqual(modules._release(self.mod("third-party", "38.0"), {"version": 38}), "38")
+            # Deja Window (a commit pin) and Extension List (51.1): the counter isn't a release number.
+            self.assertIsNone(modules._release(self.mod("third-party", "e21a9b7df8cc"), {"version": 1}))
+            self.assertIsNone(modules._release(self.mod("third-party", ""), {"version": 30}))
+        with mock.patch.object(modules, "package_version", return_value="0.1.2"):
+            # Dino's modules: their package says (SoundMix writes no version-name).
+            self.assertEqual(modules._release(self.mod(), {"version": 1}), "0.1.2")
+            self.assertIsNone(modules._release(self.mod("third-party", "e21a9b7df8cc"), {"version": 1}))
+
+    def test_package_version_reads_each_package_manager(self):
+        from unittest import mock
+
+        from elite import modules
+        answers = {"dpkg-query": "installed 1:0.1.2-1+gnome51", "rpm": "", "pacman": ""}
+
+        def run(argv, **_kw):
+            out = answers[os.path.basename(argv[0])]
+            return mock.Mock(returncode=0 if out else 1, stdout=out)
+        for tool, out, want in (("dpkg-query", "installed 1:0.1.2-1+gnome51", "0.1.2"),
+                                ("dpkg-query", "config-files 0.1.1-1", None),
+                                ("rpm", "1.7.20", "1.7.20"), ("pacman", "spawn 1.8.3-1", "1.8.3")):
+            answers.update({"dpkg-query": "", "rpm": "", "pacman": ""}, **{tool: out})
+            modules._pkg_cache.clear()
+            with mock.patch.object(modules.os, "access", return_value=True), \
+                    mock.patch.object(modules.subprocess, "run", side_effect=run):
+                self.assertEqual(modules.package_version("soundmix"), want, (tool, out))
+        self.assertIsNone(modules.package_version("../x"))
+

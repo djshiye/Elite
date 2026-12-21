@@ -177,6 +177,12 @@ class DemoShell(GObject.Object):
         time.sleep(float(os.environ.get("ELITE_DEMO_INSTALL_S", "1.2")))
         if self.states.get(module.id, ("",))[0] != "not-installed":
             raise RuntimeError(f"{module.name} is already installed.")
+        answer = os.environ.get("ELITE_DEMO_INSTALL", "")       # =cancel or =offline: GNOME's other answers
+        if answer == "cancel":
+            return []
+        if answer == "offline":
+            from .backends.core import InstallError
+            raise InstallError("Couldn’t reach extensions.gnome.org. Check your connection and press Install again.")
         self.states.pop(module.id, None)
         self.on.add(module.id)
         GLib.idle_add(lambda: self.emit("changed", module.id) and False)

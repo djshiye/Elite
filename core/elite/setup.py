@@ -20,6 +20,7 @@ import itertools
 import os
 import stat
 import subprocess
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -43,6 +44,8 @@ class ModuleSetup:
     errors: list[str] = field(default_factory=list)
     transient: bool = False       # failed for a reason outside the module (offline): not counted as an attempt
     declined: bool = False        # the person said no to installing it: not asked again at login
+    reason: str = ""              # why it failed, for the app's own words: "offline", "shell", "declined"
+    detail: str = ""              # the technical error behind it, for logs
 
 
 @dataclass
@@ -114,6 +117,13 @@ def _from_ego(m) -> bool:
 EGO_SINCE = (0, 2, 0)
 
 
+def _download_failed(err) -> bool:
+    """GNOME Shell's InstallRemoteExtension couldn't download (no network, DNS, the site down)."""
+    text = str(err)
+    return any(w in text for w in ("DownloadFailed", "InfoDownloadFailed", "Error resolving", "Could not connect",
+                                   "Network is unreachable", "timed out"))
+
+
 def _before_ego(record) -> bool:
     """True when this set-up record is from an Elite that still shipped third-party modules itself."""
     version = record.get("elite_version", "") if isinstance(record, dict) else ""
@@ -172,14 +182,21 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
                     result = mgr.shell.install_remote(uuid)
                 except ShellError as e:
                     # Offline, or GNOME Shell not ready yet: not the module's fault, so it doesn't count
-                    # toward MAX_ATTEMPTS, and the next login simply tries again.
+                    # toward MAX_ATTEMPTS, and the next login simply tries again. The details go to the
+                    # log; people get plain words.
                     r.transient = True
-                    raise ModuleError(f"{m.name} could not be installed from extensions.gnome.org yet ({e}). "
-                                      "Elite tries again at your next login.") from None
+                    r.reason = "offline" if _download_failed(e) else "shell"
+                    r.detail = str(e)
+                    print(f"elite setup: {m.id}: {e}", file=sys.stderr)
+                    raise ModuleError(f"Couldn’t reach extensions.gnome.org to install {m.name}. Elite tries "
+                                      "again at your next login." if r.reason == "offline" else
+                                      f"GNOME Shell couldn’t install {m.name} just now. Elite tries again at "
+                                      "your next login.") from None
                 if result == "cancelled":
                     # The person said no in GNOME's dialog: never ask again at login. The Elite app's
                     # Install button, or `elite setup --force`, installs it when they want it.
                     r.declined = True
+                    r.reason = "declined"
                     raise ModuleError(f"You chose not to install {m.name}. Install it any time from its page in "
                                       f"the Elite app, or with `elite setup --force --module {m.id}`.")
                 if result != "successful":

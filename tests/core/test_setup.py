@@ -189,7 +189,10 @@ class Setup(unittest.TestCase):
             report = self.run_setup()
             self.assertFalse(report.ok)
             windows = next(m for m in report.modules if m.module_id == "windows")
-            self.assertIn("tries again at your next login", windows.errors[0])
+            # Plain words; the D-Bus error only in the log.
+            self.assertEqual(windows.errors[0], "Couldn’t reach extensions.gnome.org to install Test Windows. "
+                                                "Elite tries again at your next login.")
+            self.assertEqual(windows.reason, "offline")
         self.assertEqual(State().load().failed["windows"]["attempts"], 0)
         self.shell.remote_error = False
         self.assertTrue(self.run_setup().ok)

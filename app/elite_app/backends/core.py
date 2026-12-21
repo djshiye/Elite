@@ -9,6 +9,7 @@ only the fallback for running the app without the library.
 
 from __future__ import annotations
 
+import logging
 import sys
 import threading
 from pathlib import Path
@@ -19,6 +20,9 @@ from .shell import Status
 from .updates import Report, UpdateInfo
 
 LIB_DIRS = (Path("/usr/share/elite/lib"), Path(__file__).resolve().parents[3] / "core")
+
+
+log = logging.getLogger(__name__)
 
 
 def import_core():
@@ -68,11 +72,18 @@ _STATES = {
 }
 
 
+def _installed_version(ms) -> str:
+    v = getattr(ms, "installed_version", None)      # a core that knows the installed release
+    if isinstance(v, str):
+        return v
+    return ms.disk_version or ms.loaded_version or ms.version or ""
+
+
 def to_status(ms) -> Status:
     state = _STATES.get(ms.state) or ("on" if ms.enabled else "off")   # starting / stopping
     st = Status(on=bool(ms.enabled), installed=bool(ms.installed), state=state,
                 # What is installed now (modules update by themselves), not what this Elite was built with.
-                version=ms.disk_version or ms.loaded_version or ms.version or "")
+                version=_installed_version(ms))
     if ms.state == "error":
         st.detail = ms.error or "It stopped with an error."
     elif ms.state == "out-of-date":
@@ -98,6 +109,10 @@ def to_status(ms) -> Status:
     if not ms.can_change:
         st.detail = st.detail or "Your system's settings lock this extension, so it can't be changed here."
     return st
+
+
+class InstallError(RuntimeError):
+    """Installing a module didn't work; str() is a sentence about it, without its name."""
 
 
 class CoreShell(GObject.Object):
@@ -142,9 +157,20 @@ class CoreShell(GObject.Object):
         if setup is None:
             raise RuntimeError(f"Run `elite setup --force --module {module.id}` to install {module.name}.")
         report = setup.run_setup(self.manager, force=True, only=[module.id])
-        errors = [e for m in report.modules for e in m.errors]
-        if errors:
-            raise RuntimeError(errors[0])
+        for m in report.modules:
+            if not m.errors:
+                continue
+            reason = getattr(m, "reason", "")
+            if getattr(m, "detail", ""):
+                log.info("installing %s: %s", module.id, m.detail)
+            if reason == "declined":
+                return []                      # they said no in GNOME's dialog: nothing more to say
+            if reason == "offline":
+                raise InstallError("Couldn’t reach extensions.gnome.org. Check your connection and press "
+                                   "Install again.")
+            if reason == "shell":
+                raise InstallError("GNOME Shell couldn’t install it just now. Press Install again in a moment.")
+            raise InstallError(m.errors[0])
         return [msg for m in report.modules for msg in m.messages]
 
     # -- separate copies Elite took over (elite.takeover) --------------------------------------------------

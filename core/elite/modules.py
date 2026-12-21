@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field
@@ -78,6 +79,7 @@ class ModuleStatus:
     loaded_version: str | None = None
     disk_version: str | None = None
     service_active: bool | None = None
+    release: str | None = None    # the release installed now, as people know it (None: it has no such number)
     clashing: list[str] = field(default_factory=list)
     can_change: bool = True
     has_settings: bool = True
@@ -85,8 +87,11 @@ class ModuleStatus:
     @property
     def installed_version(self) -> str:
         """The version installed now: since 0.2.0 each module updates through its own package (or
-        extensions.gnome.org), so it moves on from the version this Elite was built with."""
-        return self.disk_version or self.loaded_version or self.version
+        extensions.gnome.org), so it moves on from the version this Elite was built with. "" when the
+        installed copy has no release number (an extensions.gnome.org upload counter isn't one)."""
+        if self.installed:
+            return self.release or ""
+        return self.version
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -260,7 +265,9 @@ class Manager:
             sys_dir = system_extension_dir(uuid)
             user_dir = user_extension_dir(uuid)
             user_copy = (user_dir / "metadata.json").is_file()
-            st.disk_version = version_label(read_metadata(user_dir if per_user and user_copy else sys_dir))
+            meta = read_metadata(user_dir if per_user and user_copy else sys_dir)
+            st.disk_version = version_label(meta)
+            st.release = _release(m, meta)
             st.installed = sys_dir is not None or bool(info) or (per_user and user_copy)
             if user_copy and not per_user:
                 st.shadowed, st.shadow_path = True, str(user_dir)
@@ -663,6 +670,82 @@ def _reset_schema(schema_id: str) -> bool:
         subprocess.run([_DCONF, "reset", "-f", path], check=False, timeout=30,
                        stdin=subprocess.DEVNULL, capture_output=True)
     return True
+
+
+_NUMBERED = re.compile(r"v?(\d+)(\.0)?")
+
+
+def _release(m, meta: dict) -> str | None:
+    """The installed release's number: the module's own package's version (Dino's modules ship as packages,
+    and not all write a version-name), else the extension's version-name. For an extensions.gnome.org
+    extension without a version-name, its integer version is the site's upload counter: a release number
+    only for a project numbered that way itself (Dash to Panel's v74, Just Perfection's 38.0)."""
+    if m.origin == "own":
+        pkg = package_version(m.id)
+        if pkg:
+            return pkg
+    name = meta.get("version-name")
+    if name:
+        return str(name)
+    v = meta.get("version")
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    if isinstance(v, int) and not isinstance(v, bool):
+        if m.origin == "own" or _NUMBERED.fullmatch(str(m.version or "")):
+            return str(v)
+        return None
+    return None if m.origin == "third-party" else (m.version or None)
+
+
+_PKG_DBS = ("/var/lib/dpkg/status", "/var/lib/rpm/rpmdb.sqlite", "/var/lib/rpm/Packages", "/var/lib/pacman/local")
+_pkg_cache: dict[str, tuple[float, str | None]] = {}
+
+
+def _pkg_stamp() -> float:
+    stamp = 0.0
+    for p in _PKG_DBS:
+        with contextlib.suppress(OSError):
+            stamp = max(stamp, os.stat(p).st_mtime)
+    return stamp
+
+
+def package_version(name: str) -> str | None:
+    """The upstream version of an installed distro package (dpkg, rpm or pacman), or None. Cached until the
+    package database changes, since the app asks for every status refresh."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", name):
+        return None
+    stamp = _pkg_stamp()
+    hit = _pkg_cache.get(name)
+    if hit is not None and hit[0] == stamp:
+        return hit[1]
+    version = None
+    for argv in (["/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", name],
+                 ["/usr/bin/rpm", "-q", "--qf", "%{VERSION}", name],
+                 ["/usr/bin/pacman", "-Q", name]):
+        if not os.access(argv[0], os.X_OK):
+            continue
+        try:
+            r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
+                               check=False, env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"})
+        except (OSError, subprocess.SubprocessError):
+            continue
+        out = r.stdout.strip()
+        if r.returncode != 0 or not out:
+            continue
+        if argv[0].endswith("dpkg-query"):
+            status, _, v = out.partition(" ")
+            if status != "installed":
+                continue
+            v = v.split(":", 1)[-1].rsplit("-", 1)[0]          # no epoch, no Debian revision
+        elif argv[0].endswith("pacman"):
+            v = out.split()[-1].split(":", 1)[-1].rsplit("-", 1)[0]
+        else:
+            v = out
+        if v:
+            version = v
+            break
+    _pkg_cache[name] = (stamp, version)
+    return version
 
 
 def _reset_defaults_path(m, defaults) -> bool:

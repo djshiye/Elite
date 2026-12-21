@@ -703,9 +703,10 @@ class Bridge(QObject):
         def done(result):
             self._installing.discard(mid)
             if isinstance(result, BaseException):
-                self.message.emit(f"{m.name} wasn’t installed: {_sentence(result)}")
-            else:
-                self.message.emit((list(result or []) or [f"{m.name} is installed."])[-1])
+                self.message.emit(f"{m.name} wasn’t installed. {_sentence(result)}")
+            elif result:
+                self.message.emit(list(result)[-1])
+            # Nothing at all after Cancel in GNOME's dialog: the person chose that, and the page still offers Install.
             self._refresh_statuses_now()
         self._in_background(lambda: self.shell.install_module(m), done)
         return ""
