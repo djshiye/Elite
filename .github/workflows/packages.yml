@@ -1,8 +1,7 @@
 # Builds the Fedora RPM, the Ubuntu .deb and the Arch package side by side, each in a clean,
 # pinned container of that system, with no network during the build itself. Elite is a harness:
 # its package ships no module, and depends on Dino's six modules, each its own package from its
-# own repository. Those are not published in the layout this Elite needs, and CI never installs
-# from a live site, so each job checks that the package's dependency list names all six, then
+# own repository. Each job checks that the package's dependency list names all six, then
 # installs it together with stand-ins for them (packaging/ci-module-stubs.sh: a package of each
 # module's name with its settings schema, taken from vendor/), which keeps every other
 # dependency resolved by the package manager for real. It reads Dino's settings back through
@@ -10,8 +9,11 @@
 # The install leaves out recommended and weak dependencies, so a missing hard dependency
 # shows; then the Elite app must find its Qt pieces
 # and start as a native Wayland client on a headless weston, and its start-up tests must pass
-# on the system's own Qt (packaging/ci-app-probe.sh). Last, the installed app runs inside a real,
-# headless GNOME Shell (tests/smoke/app-gnome): the window as GNOME sees it, tiling, the window buttons,
+# on the system's own Qt (packaging/ci-app-probe.sh). Last, the stand-ins make way for the real
+# module packages from their own signed repositories (packaging/ci-real-modules.sh; every signature
+# is checked against Elite's key), and the installed app runs inside a real,
+# headless GNOME Shell (tests/smoke/app-gnome), where first-login setup also installs the four
+# third-party extensions from extensions.gnome.org: the window as GNOME sees it, tiling, the window buttons,
 # page changes and their frame times, memory, 200%, the look following GNOME live, one window per
 # desktop. Elite supports GNOME 51 only (GNOME 50 ended 2026-12-19): Fedora 45, Ubuntu 26.10
 # (served from apt/gnome51/) and Arch. Every package is for the runner's architecture (x86_64),
@@ -91,6 +93,7 @@ jobs:
         run: |
           dnf install -y --setopt=install_weak_deps=False gnome-shell python3-dbusmock dbus-daemon dbus-tools \
             dconf procps-ng mesa-dri-drivers mesa-libEGL util-linux shadow-utils
+          sh packaging/ci-real-modules.sh rpm
           bash tests/smoke/app-gnome/run.sh
       - name: Keep the real-GNOME test's logs when it fails
         if: failure() && inputs.install_test
@@ -167,6 +170,7 @@ jobs:
         run: |
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gnome-shell python3-dbusmock \
             dbus-user-session dconf-service libglib2.0-bin procps libgl1-mesa-dri libegl-mesa0
+          sh packaging/ci-real-modules.sh deb
           bash tests/smoke/app-gnome/run.sh
       - name: Keep the real-GNOME test's logs when it fails
         if: failure() && inputs.install_test
@@ -228,6 +232,7 @@ jobs:
         if: inputs.install_test
         run: |
           pacman -S --noconfirm --needed gnome-shell python-dbusmock dbus dconf procps-ng mesa
+          sh packaging/ci-real-modules.sh arch
           bash tests/smoke/app-gnome/run.sh
       - name: Keep the real-GNOME test's logs when it fails
         if: failure() && inputs.install_test
