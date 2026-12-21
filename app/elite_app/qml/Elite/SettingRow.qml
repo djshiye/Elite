@@ -185,6 +185,11 @@ Item {
                ? row.width - 2 * Theme.s4 : row.controlW
         height: row.controlH
         sourceComponent: {
+            switch (row.spec.control) {      // a richer control the row asks for (presentation.json)
+            case "pictures": return picturesC
+            case "spot": return spotC
+            case "presets": return presetsC
+            }
             switch (row.kind) {
             case "bool": return boolC
             case "choice": return row.spec.choices.length <= 4 && row.choiceLength() <= 30 ? segC : dropC
@@ -241,6 +246,42 @@ Item {
             accessibleName: row.spec.title
             listPlace: row.note
             onPicked: function(value) { row.write(value, dd, "current", function() { return row.v }) }
+        }
+    }
+    Component {
+        id: picturesC
+        PictureChoice {
+            id: pc
+            objectName: "pictures-" + row.spec.key
+            model: row.spec.choices
+            pictures: row.spec.pictures
+            current: row.v
+            accessibleName: row.spec.title
+            listPlace: row.note
+            onActivated: function(value) { row.write(value, pc, "current", function() { return row.v }) }
+        }
+    }
+    Component {
+        id: spotC
+        SpotPicker {
+            id: sp
+            objectName: "spot-" + row.spec.key
+            model: row.spec.choices
+            spots: row.spec.spots
+            current: row.v
+            accessibleName: row.spec.title
+            listPlace: row.note
+            onActivated: function(value) { row.write(value, sp, "current", function() { return row.v }) }
+        }
+    }
+    Component {
+        id: presetsC
+        PresetChips {
+            spec: row.spec
+            value: row.v
+            accessibleName: Store.named(row.spec.title, row.spec.unit, false)
+            listPlace: row.note
+            onPicked: function(x) { row.write(Math.round(x)) }
         }
     }
     Component {
