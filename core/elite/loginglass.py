@@ -1,4 +1,16 @@
-"""The glass login screen after the switch to Elite on Arch Linux: said once, back on in one click.
+"""The glass login screen: it works out of the box, and Elite says so when it is off.
+
+A first install of Elite turns it on as root, with nothing to click (packaging/login-glass-first-install.sh).
+After that Elite speaks up in three cases, each once, with a notification at login and a card in the app
+that turns the glass on in one click (`due`):
+
+* Fedora Glass's safety check turned it off (the login screen crashed, say). It never comes back by itself:
+  the person decides. That check can't tell a crash from a power button held down.
+* Switching to Elite on Arch turned it off (`pending`, below).
+* It is off here and Elite never asked: PCs that had Elite before it was on out of the box.
+
+The switch to Elite on Arch Linux
+---------------------------------
 
 On Arch, pacman removes the standalone fedora-glass package before Elite goes in (Elite replaces
 it), and that package's removal script turns Fedora Glass's glass login screen off: it can't know
@@ -50,7 +62,16 @@ NOTE_ID = "login-glass"
 
 TITLE = "Turn the glass login screen back on?"
 WHY = "If you had it on, switching to Elite turned it off."
-BODY = WHY                          # one line in the notification list; a click opens the app's card
+STOPPED_TITLE = "The glass login screen turned itself off"
+STOPPED_WHY = {                     # by Fedora Glass's own word for the reason
+    "crash": "The login screen stopped before it was ready, or the PC was powered off while it started.",
+    "no-login": "Nobody logged in through it after it was turned on.",
+    "silent": "The login screen didn’t show it the last few times.",
+    "error": "Something went wrong with it when the PC started.",
+}
+OWN_CHOICE = ("kernel-arg",)        # switched off by hand as the PC started
+OFFER_TITLE = "Turn on the glass login screen?"
+OFFER_WHY = "It matches your lock screen, and it stays on through updates."
 OPEN_IN_FEDORA_GLASS = "In Fedora Glass, open the Lock page and click Turn on glass login screen."
 
 
@@ -178,11 +199,15 @@ def helper_status(helper: Path | None = None) -> dict | None:
 
 @dataclass
 class Reminder:
-    switched_at: str        # when pacman swapped the fedora-glass package for Elite
+    switched_at: str        # when pacman swapped the fedora-glass package for Elite ("" in the other cases)
     notified: bool          # the login notification went out already
+    kind: str = "switched"  # switched, stopped (its safety check turned it off) or offer (never asked)
+    title: str = TITLE
+    why: str = WHY
 
     def to_dict(self) -> dict:
-        return {"switched_at": self.switched_at, "notified": self.notified, "title": TITLE, "why": WHY}
+        return {"switched_at": self.switched_at, "notified": self.notified, "kind": self.kind,
+                "title": self.title, "why": self.why}
 
 
 def pending(*, state_path: Path | None = None, log: Path | None = None, db: Path | None = None,
@@ -215,10 +240,48 @@ def pending(*, state_path: Path | None = None, log: Path | None = None, db: Path
     return reminder
 
 
-def _answer(how: str, state_path: Path | None) -> None:
+def due(*, state_path: Path | None = None, status=None, **kw) -> Reminder | None:
+    """What to say about the glass login screen now, if anything (see the top of this file)."""
+    s = (status or helper_status)()
+    if s is None:
+        return None
+    switched = pending(state_path=state_path, status=lambda: s, **kw)
+    if s["state"] == "off" and (not s["available"] or s["leaving"]):
+        return None
     with State.locked(state_path) as st:
-        st.login_glass["done"] = how
-        st.login_glass["done_at"] = now_iso()
+        rec = st.login_glass
+        if s["state"] != "off":
+            rec.pop("stopped", None)                # on (again): the next stop is a new one
+            rec["offer"] = {"done": "found-on"}
+            return None
+        if s["stopped"]:
+            said = rec.get("stopped")
+            if not isinstance(said, dict) or said.get("reason") != s["stopped"]:
+                said = rec["stopped"] = {"reason": s["stopped"]}
+            if said.get("done") or s["stopped"] in OWN_CHOICE:
+                return None
+            why = STOPPED_WHY.get(s["stopped"], STOPPED_WHY["error"])
+            return Reminder("", bool(said.get("notified")), "stopped", STOPPED_TITLE, why)
+        if switched is not None:
+            return switched
+        offer = rec.get("offer")
+        offer = offer if isinstance(offer, dict) else {}
+        if offer.get("done") or rec.get("done"):
+            return None
+        return Reminder("", bool(offer.get("notified")), "offer", OFFER_TITLE, OFFER_WHY)
+
+
+def _answer(how: str, state_path: Path | None) -> None:
+    """The person's answer, to whichever of the three it was."""
+    with State.locked(state_path) as st:
+        rec = st.login_glass
+        rec["done"] = how
+        rec["done_at"] = now_iso()
+        rec["offer"] = {"done": how}
+        if how != "dismissed":
+            rec.pop("stopped", None)
+        elif isinstance(rec.get("stopped"), dict):
+            rec["stopped"]["done"] = how
 
 
 def dismiss(*, state_path: Path | None = None) -> None:
@@ -229,7 +292,7 @@ def dismiss(*, state_path: Path | None = None) -> None:
 def notify(*, state_path: Path | None = None, send=None, **kw) -> bool:
     """At login (`elite setup`): the notification, once. Clicking it opens the Elite app, which shows
     the reminder with its Turn On button. If it can't be shown, the next login tries again."""
-    r = pending(state_path=state_path, **kw)
+    r = due(state_path=state_path, **kw)
     if r is None or r.notified:
         return False
     if send is None:
@@ -237,10 +300,11 @@ def notify(*, state_path: Path | None = None, send=None, **kw) -> bool:
 
         def send(title, body):
             return _send_notification(title, body, NOTE_ID)
-    if not send(TITLE, BODY):
+    if not send(r.title, r.why):
         return False
     with State.locked(state_path) as st:
-        st.login_glass["notified"] = now_iso()
+        rec = st.login_glass if r.kind == "switched" else st.login_glass.setdefault(r.kind, {})
+        rec["notified"] = now_iso()
     return True
 
 

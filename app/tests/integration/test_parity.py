@@ -48,7 +48,7 @@ def test_what_the_gtk_app_did_by_hand(schemas, tmp_path):  # noqa: F811
     # While Fedora Glass asks for the password, No thanks waits; then the card says it once, no toast.
     assert r["loginGlassPhaseDuring"] == "working"
     assert r["loginGlassButtonsDuring"] == {"No thanks": False, "Turn on": True}
-    assert r["loginGlassAfter"] == "on" and "Turned back on" in r["loginGlassTitles"]
+    assert r["loginGlassAfter"] == "on" and "The glass login screen is on" in r["loginGlassTitles"]
     assert r["loginGlassToasts"] == []
     # Any colour, typed as its code; a code that isn't one is flagged and not applied.
     assert r["colourBefore"] == "#8fa8c8"

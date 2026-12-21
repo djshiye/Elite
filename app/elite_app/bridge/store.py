@@ -1004,7 +1004,7 @@ class Bridge(QObject):
             self._login_glass_phase, self._login_glass_note = out["phase"], out["note"]
             self._login_glass_warn, self._login_glass_message = out["warn"], out["message"]
             self.loginGlassChanged.emit()
-            self._bump()                        # the card says how it went: "Turned back on" stays until Done
+            self._bump()                        # the card says how it went: that it is on stays until Done
         self._in_background(fn, done)
 
     @Slot(result=str)

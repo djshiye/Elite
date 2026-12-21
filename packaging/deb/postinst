@@ -78,6 +78,11 @@ if [ "$1" = configure ]; then
     rm -f "$removed_mark"
     rmdir /var/lib/elite 2>/dev/null || :
 
+    # The first install only (no version before this one): the glass login screen, out of the box.
+    if [ -z "${2:-}" ]; then
+        /usr/share/elite/login-glass-first-install.sh || :
+    fi
+
     # glib's dpkg trigger compiles the schemas and the override (and again when a module package
     # brings its schema, so the order of the packages in a transaction does not matter).
 fi

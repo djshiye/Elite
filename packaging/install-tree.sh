@@ -85,4 +85,7 @@ glib-compile-schemas --strict --dry-run "$check"
 install -Dm644 packaging/io.github.djshiye.Elite.Setup.desktop \
     "$dest/etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop"
 
+# 5. The glass login screen, turned on once at the first install (the packages' scripts run it).
+install -Dm755 packaging/login-glass-first-install.sh "$dest/usr/share/elite/login-glass-first-install.sh"
+
 echo "installed Elite for GNOME $shell_major into $dest"

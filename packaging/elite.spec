@@ -126,6 +126,17 @@ test ! -e %{buildroot}%{_datadir}/gnome-shell
 test -z "$(find %{buildroot}%{_datadir}/glib-2.0/schemas -name '*.gschema.xml')"
 test ! -e %{buildroot}%{_prefix}/lib/elite/hooks
 
+%posttrans
+# The first install only: an update never touches the login screen. (%%post, which knows which one it is,
+# runs before the other packages of the transaction are all in; this runs after them.)
+if [ -e /run/elite-first-install ]; then
+    rm -f /run/elite-first-install
+    %{_datadir}/elite/login-glass-first-install.sh || :
+fi
+
+%post
+if [ $1 -eq 1 ]; then : > /run/elite-first-install || : ; fi
+
 %files -f elite.files
 %license %{_licensedir}/%{name}
 %doc %{_docdir}/%{name}

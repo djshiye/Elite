@@ -39,7 +39,7 @@ def versions_text(entry: dict) -> str:
 # ---- the glass login screen on Arch ------------------------------------------------------------
 LOGIN_GLASS_TITLE = "Turn the glass login screen back on?"
 LOGIN_GLASS_WHY = "If you had it on, switching to Elite turned it off."
-LOGIN_GLASS_HOW = "Turn it back on with the look you last applied in Fedora Glass."
+LOGIN_GLASS_HOW = "Turn it on with the look you last applied in Fedora Glass."
 LOGIN_GLASS_TIP = ("Asks for your password, then turns on the glass login screen. You’ll see it the next time "
                    "you restart.")
 LOGIN_GLASS_WAITING = "Fedora Glass is asking for your password…"

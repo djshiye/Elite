@@ -349,8 +349,8 @@ Page {
             visible: ov.showLoginGlass
             module: Store.module("fedora-glass")
             tone: ov.loginGlassOn ? "success" : Store.loginGlassWarn ? "warning" : "info"
-            title: ov.loginGlassOn ? qsTr("Turned back on") : Store.loginGlass ? Store.loginGlass.title : ""
-            body: ov.loginGlassOn ? (Store.loginGlassMessage || qsTr("The glass login screen is on."))
+            title: ov.loginGlassOn ? qsTr("The glass login screen is on") : Store.loginGlass ? Store.loginGlass.title : ""
+            body: ov.loginGlassOn ? (Store.loginGlassMessage || qsTr("Log out and back in once and it stays on."))
                 : Store.loginGlass ? Store.loginGlass.why + " " + qsTr("Turning it on asks for your password.") : ""
             note: ov.loginGlassOn ? "" : Store.loginGlassNote
             Button {
