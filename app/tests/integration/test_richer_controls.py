@@ -61,3 +61,11 @@ def test_clicking_a_part_of_the_just_perfection_preview_hides_it_with_undo_and_a
     assert s["afterClick"] is False and s["rowSwitch"] is False
     assert s["toast"] == "Clock hidden"
     assert s["afterSecond"] is True
+
+
+def test_no_arrow_key_is_a_dead_end_on_the_spot_picker(seen):
+    s = seen["spot"]
+    assert s["osdBefore"] == 0                             # Automatic, Elite's default
+    assert s["osdAfterRight"] == 1                         # Right from the last choice wraps to the first spot
+    assert s["osdAfterLeft"] == 0
+    assert s["osdAfterDown"] == 1 and s["osdFocus"]["name"] == "Top start"

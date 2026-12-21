@@ -50,7 +50,7 @@ T.Control {
                     height: Math.max(implicitHeight, root._tallest)
                     onImplicitHeightChanged: root._measure()
                     Component.onCompleted: root._measure()
-                    focusPolicy: sel || root.currentIndex < 0 && index === 0 ? Qt.StrongFocus : Qt.NoFocus
+                    focusPolicy: sel || activeFocus || root.currentIndex < 0 && index === 0 ? Qt.StrongFocus : Qt.NoFocus
                     hoverEnabled: true
                     Accessible.role: Accessible.RadioButton
                     Accessible.name: text
@@ -132,14 +132,16 @@ T.Control {
         var i = Math.max(0, Math.min(model.length - 1, currentIndex + d))
         if (i !== currentIndex) _choose(i, true)
     }
-    // Focus moves first: Qt won't take a focused card out of the Tab order (its focus policy follows
-    // the choice), so the card that is losing the choice must not hold focus when it does.
+    // The choice is written first, then focus moves: a screen reader asks about the newly focused card
+    // at once, so the work a write sets off (previews redrawn) must be done by then, or it waits for it.
+    // A focused card stays a Tab stop until focus leaves it (Qt refuses to take it out while focused).
     function _choose(i, byKeys) {
         var had = byKeys
         for (var j = 0; j < cards.count; j++) if (cards.itemAt(j) && cards.itemAt(j).activeFocus) had = true
+        if (i !== currentIndex) {
+            current = model[i][0]
+            activated(current)
+        }
         if (had && cards.itemAt(i)) cards.itemAt(i).forceActiveFocus(byKeys ? Qt.TabFocusReason : Qt.MouseFocusReason)
-        if (i === currentIndex) return
-        current = model[i][0]
-        activated(current)
     }
 }

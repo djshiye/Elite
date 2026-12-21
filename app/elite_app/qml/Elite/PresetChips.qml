@@ -26,8 +26,7 @@ Item {
     }
     implicitWidth: flow.implicitWidth
     implicitHeight: Theme.controlHeight
-    Accessible.role: Accessible.Grouping
-    Accessible.name: accessibleName
+    // No accessible object of its own: the choices are the group a screen reader hears, with this name.
 
     Row {
         id: flow

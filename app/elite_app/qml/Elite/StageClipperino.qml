@@ -16,10 +16,19 @@ StageFrame {
     readonly property bool pastes: !!v("paste-on-select")
     readonly property int keep: Number(v("max-history"))
     readonly property int days: Number(v("expire-days"))
-    // The glass is dark or light as Fedora Glass's style says, as on the desktop (and its own preview).
-    readonly property bool darkGlass: g("scheme") === "dark" || (g("scheme") !== "light" && Theme.dark)
+    // The glass is dark or light with the app, as the wallpaper under it is: words on it then always
+    // read (dark glass on the light wallpaper left white text at 1.2:1).
+    readonly property bool darkGlass: Theme.dark
     readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
-    readonly property var keys: { var a = v("toggle-history") || []; return a.length ? Store.accelKeys(a[0]) : [] }
+    // Set only when the keys really change: a new list on every write would make its keycaps again,
+    // and every part made or let go is news to a screen reader (hundreds per key press, read late).
+    property var keys: []
+    onRevChanged: syncKeys()
+    Component.onCompleted: syncKeys()
+    function syncKeys() {
+        var a = v("toggle-history") || [], k = a.length ? Store.accelKeys(a[0]) : []
+        if (JSON.stringify(k) !== JSON.stringify(keys)) keys = k
+    }
     readonly property string kept: {
         var n = keep === 1 ? qsTr("Keeps the last entry") : qsTr("Keeps the last %1 entries").arg(keep)
         if (days <= 0) return qsTr("%1 until newer ones push them out.").arg(n)
@@ -151,9 +160,23 @@ StageFrame {
         }
     }
 
-    Column {    // the keys that open it, and what picking an entry does
+    // A card behind the words, so they read on any wallpaper in either style
+    // (the ink is the glass's: on the bare wallpaper it fell to 1.2:1 in light mode).
+    Rectangle {     // plain, not blurred: the stage keeps to its draw budget
+        id: hintCard
         x: 24
-        y: bar.height + 24
+        y: bar.height + 16
+        width: hint.width + 2 * Theme.s3
+        height: hint.height + 2 * Theme.s3
+        radius: 12
+        color: st.darkGlass ? Qt.rgba(0.12, 0.13, 0.15, 0.78) : Qt.rgba(0.96, 0.97, 0.98, 0.86)
+        border.width: Theme.hairline
+        border.color: Theme.alpha(st.ink, 0.16)
+    }
+    Column {
+        id: hint
+        x: hintCard.x + Theme.s3
+        y: hintCard.y + Theme.s3
         spacing: Theme.s2
         Row {
             visible: st.keys.length > 0
@@ -163,7 +186,7 @@ StageFrame {
         Text {
             text: st.keys.length > 0 ? qsTr("opens your history") : qsTr("No shortcut: open it from the panel")
             color: st.ink
-            opacity: 0.8
+            opacity: 1
             font.family: Theme.fontFamily
             font.pixelSize: 12
         }
@@ -174,7 +197,7 @@ StageFrame {
             text: st.pastes ? qsTr("Picking an entry pastes it into the app you were using.")
                             : qsTr("Picking an entry copies it, ready to paste.")
             color: st.ink
-            opacity: 0.8
+            opacity: 1
             font.family: Theme.fontFamily
             font.pixelSize: 12
         }

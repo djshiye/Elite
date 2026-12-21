@@ -49,15 +49,15 @@ T.Control {
         text: modelData.label
         objectName: "spot-" + String(modelData.value)
         hoverEnabled: true
-        focusPolicy: sel || picker.currentIndex < 0 && index === 0 ? Qt.StrongFocus : Qt.NoFocus
+        focusPolicy: sel || activeFocus || picker.currentIndex < 0 && index === 0 ? Qt.StrongFocus : Qt.NoFocus
         Accessible.role: Accessible.RadioButton
         Accessible.name: text
         Accessible.checked: sel
         Accessible.description: sel && !picker._stepped ? picker.listPlace : ""
         onActiveFocusChanged: if (!activeFocus) Qt.callLater(picker._left)
         onClicked: picker._pick(index, false)
-        Keys.onLeftPressed: picker._pick(Math.max(0, index - 1), true)
-        Keys.onRightPressed: picker._pick(Math.min(picker.ordered.length - 1, index + 1), true)
+        Keys.onLeftPressed: picker._pick(index - 1, true)
+        Keys.onRightPressed: picker._pick(index + 1, true)
         Keys.onUpPressed: picker._pick(picker._vertical(index, -1), true)
         Keys.onDownPressed: picker._pick(picker._vertical(index, 1), true)
     }
@@ -203,7 +203,11 @@ T.Control {
     }
     function _vertical(i, d) {
         var o = ordered[i]
-        if (o.col < 0) return Math.max(0, Math.min(ordered.length - 1, i + d))
+        if (o.col < 0) {      // a choice beside the screen: Down goes to the first spot, Up to the last
+            var spotsN = 0
+            for (var k = 0; k < ordered.length; k++) if (ordered[k].col >= 0) spotsN++
+            return spotsN === 0 ? i : (d > 0 ? 0 : spotsN - 1)
+        }
         var best = -1, bestCost = 1e9
         for (var j = 0; j < ordered.length; j++) {
             var p = ordered[j]
@@ -217,18 +221,20 @@ T.Control {
         for (var i = 0; i < ordered.length; i++) { var it = _item(i); if (it && it.activeFocus) return }
         _stepped = false
     }
-    // Focus moves first: Qt won't take a focused spot out of the Tab order (its focus policy follows
-    // the choice), so the spot that is losing the choice must not hold focus when it does.
+    // The choice is written first, then focus moves (as PictureChoice); a focused spot stays a Tab stop
+    // until focus leaves it. Right from the last choice and Left from the first wrap around, so no
+    // key is a dead end (Automatic sits after the nine spots).
     function _pick(i, byKey) {
         if (byKey) _stepped = true
-        if (i < 0 || i >= ordered.length) return
+        if (ordered.length === 0) return
+        i = (i + ordered.length) % ordered.length
         var had = byKey
         for (var j = 0; j < ordered.length; j++) { var f = _item(j); if (f && f.activeFocus) had = true }
-        var it = _item(i)
-        if (had && it) it.forceActiveFocus(byKey ? Qt.TabFocusReason : Qt.MouseFocusReason)
         if (i !== currentIndex) {
             current = ordered[i].value
             activated(current)
         }
+        var it = _item(i)
+        if (had && it) it.forceActiveFocus(byKey ? Qt.TabFocusReason : Qt.MouseFocusReason)
     }
 }

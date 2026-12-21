@@ -19,11 +19,12 @@ StageFrame {
     readonly property int clockAt: Number(v("clock-menu-position"))     // 0 center, 1 right, 2 left
     readonly property int bannerAt: Number(v("notification-banner-position"))
     readonly property real ph: 30
-    // The glass is dark or light as Fedora Glass's style says, as on the desktop (and its own preview).
-    readonly property bool darkGlass: g("scheme") === "dark" || (g("scheme") !== "light" && Theme.dark)
+    // The glass is dark or light with the app, as the wallpaper under it is: words on it then always
+    // read (dark glass on the light wallpaper left white text at 1.2:1).
+    readonly property bool darkGlass: Theme.dark
     readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
     readonly property color wash: st.darkGlass ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.55)
-    onText: qsTr("Click a part to hide it, or its outline to bring it back. Point at a position setting to see where it shows.")
+    onText: qsTr("Click a part to hide it, or its outline to bring it back. The settings below do the same, and pointing at a position shows where it goes.")
     offText: qsTr("Just Perfection is off, so GNOME shows all of these. Settings are kept.")
 
     function toggle(key, title) {

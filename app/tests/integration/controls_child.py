@@ -681,8 +681,21 @@ def main() -> int:
             row = row_of("osd-position")
             sp = named_in(row, "spot-osd-position")[0]
             out["spot"]["osdChoices"] = sorted(str(c.objectName()) for c in inheriting(sp, "QQuickAbstractButton"))
-            out["spot"]["automatic"] = a11y_of(named_in(sp, "spot-0")[0])
-            then()
+            auto = named_in(sp, "spot-0")[0]
+            out["spot"]["automatic"] = a11y_of(auto)
+            out["spot"]["osdBefore"] = stored(mid, "osd-position")
+            reveal(sp)
+            auto.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            key(win, Qt.Key.Key_Right)          # after Automatic, the last choice: wraps to the first spot
+            later(lambda: (out["spot"].update(osdAfterRight=stored(mid, "osd-position")), back_to_auto(sp)))
+
+        def back_to_auto(sp):
+            key(win, Qt.Key.Key_Left)           # and back
+            later(lambda: (out["spot"].update(osdAfterLeft=stored(mid, "osd-position")), down_from_auto(sp)))
+
+        def down_from_auto(sp):
+            key(win, Qt.Key.Key_Down)           # Down from beside the screen goes into it, at its first spot
+            later(lambda: (out["spot"].update(osdAfterDown=stored(mid, "osd-position"), osdFocus=focus_of(win)), then()))
         page(mid, start_)
 
     def presets(then):

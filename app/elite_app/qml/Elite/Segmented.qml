@@ -91,7 +91,7 @@ T.Control {
                 height: root.availableHeight
                 implicitWidth: Math.ceil(widest.advanceWidth) + 2 * Theme.s3
                 TextMetrics { id: widest; text: seg.text; font.family: Theme.fontFamily; font.pixelSize: Theme.bodySize; font.weight: Theme.semibold }
-                focusPolicy: sel || root.currentIndex < 0 && index === 0 ? Qt.StrongFocus : Qt.NoFocus
+                focusPolicy: sel || activeFocus || root.currentIndex < 0 && index === 0 ? Qt.StrongFocus : Qt.NoFocus
                 hoverEnabled: true
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: text

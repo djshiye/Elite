@@ -27,8 +27,9 @@ StageFrame {
     readonly property bool searchTop: { var s = String(v("search-entry-location"))
                                         return s === "Top" || (s === "Auto" && !panelLow) }
     readonly property real ph: 30
-    // The glass is dark or light as Fedora Glass's style says, as on the desktop (and its own preview).
-    readonly property bool darkGlass: g("scheme") === "dark" || (g("scheme") !== "light" && Theme.dark)
+    // The glass is dark or light with the app, as the wallpaper under it is: words on it then always
+    // read (dark glass on the light wallpaper left white text at 1.2:1).
+    readonly property bool darkGlass: Theme.dark
     readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
     readonly property color faint: Theme.alpha(ink, 0.14)
     readonly property color line: Theme.alpha(ink, 0.30)
