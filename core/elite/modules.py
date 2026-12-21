@@ -249,7 +249,7 @@ class Manager:
         if m.extension:
             uuid = m.extension.uuid
             info = infos.get(uuid) or {}
-            per_user = m.extension.installed_by == "app"   # the module's app installs it in the home folder
+            per_user = m.per_user   # its app, or extensions.gnome.org, installs it in the home folder
             sys_dir = system_extension_dir(uuid)
             user_dir = user_extension_dir(uuid)
             user_copy = (user_dir / "metadata.json").is_file()
@@ -320,6 +320,9 @@ class Manager:
             if m.extension.installed_by == "app":
                 raise ModuleError(f"{m.name} isn't set up yet. Open {m.name} once, or run "
                                   f"`elite setup --force --module {m.id}`.")
+            if m.from_ego:
+                raise ModuleError(f"{m.name} isn't installed yet. Elite installs it from extensions.gnome.org "
+                                  f"at your next login, or now with `elite setup --force --module {m.id}`.")
             raise ModuleError(f"{m.name} isn't installed. Reinstall Elite to get it back.")
 
         with State.locked(self.state_path) as st:
@@ -400,13 +403,15 @@ class Manager:
             was_on = self._is_on(uuid, up)
             self._turn_off(uuid, up)
             res.changed = was_on
+        service_error = None
         if m.service:
             try:
                 if self.services.is_active(m.service.unit) or self.services.enabled_state(m.service.unit) == "enabled":
                     res.changed = True
                 self.services.disable(m.service.unit)
             except ServiceError as e:
-                raise ModuleError(f"{m.name}'s background service could not be stopped: {e}") from e
+                # Said after what it replaced is back on: the extension is already off.
+                service_error = ModuleError(f"{m.name}'s background service could not be stopped: {e}")
 
         with State.locked(self.state_path) as st:
             for uuid in st.replaced.pop(m.id, []):
@@ -426,6 +431,8 @@ class Manager:
                 self._turn_on(uuid, up)
                 res.changed = True
                 res.messages.append(f"Turned {name} back on.")
+        if service_error is not None:
+            raise service_error
         res.messages.insert(0, f"{m.name} is off." if res.changed else f"{m.name} was already off.")
         return res
 
@@ -462,13 +469,22 @@ class Manager:
         a backup of the current ones next to them."""
         m = self.module(module_id)
         res = ChangeResult(m.id)
+        d = _optional_defaults()
+        missing = False
         for schema_id in m.schemas:
             if _reset_schema(schema_id):
                 res.changed = True
-        if m.schemas:
-            d = _optional_defaults()
-            if d is not None and hasattr(d, "apply_relocatable"):
-                d.apply_relocatable(m)
+            else:
+                missing = True
+        if missing and d is not None and _reset_defaults_path(m, d):
+            # The extensions.gnome.org modules keep their schema in their own folder, where the system's
+            # schema source can't see it: clear their settings in dconf, and Elite's values go back below.
+            res.changed = True
+        if m.schemas and d is not None and hasattr(d, "apply_relocatable"):
+            if d.apply_relocatable(m):
+                res.changed = True
+        if m.schemas and not res.changed:
+            raise ModuleError(f"{m.name}'s settings aren't installed, so there is nothing to reset yet.")
         if files:
             for f in m.default_files:
                 backup = _restore_file(f.src, f.dest)
@@ -544,6 +560,10 @@ class Manager:
                 if m.extension and m.extension.installed_by == "app":
                     issues.append(Issue("warning", s.id, "not-set-up",
                                         f"{s.name} isn't set up yet. Open {s.name} once to finish."))
+                elif m.from_ego:
+                    issues.append(Issue("warning", s.id, "not-set-up",
+                                        f"{s.name} isn't installed yet. Run `elite setup --force --module {s.id}` "
+                                        "to install it from extensions.gnome.org."))
                 else:
                     issues.append(Issue("error", s.id, "not-installed", f"{s.name} is missing. Reinstall Elite."))
                 continue
@@ -636,6 +656,26 @@ def _reset_schema(schema_id: str) -> bool:
         subprocess.run([_DCONF, "reset", "-f", path], check=False, timeout=30,
                        stdin=subprocess.DEVNULL, capture_output=True)
     return True
+
+
+def _reset_defaults_path(m, defaults) -> bool:
+    """`dconf reset -f` on the path of the module's defaults.ini, for a schema that isn't installed system-wide."""
+    name = (getattr(m, "defaults", None) or {}).get("dconf")
+    if not name or not os.access(_DCONF, os.X_OK) or os.environ.get("GSETTINGS_BACKEND", "dconf") != "dconf":
+        return False
+    try:
+        ini = (Path(m.dir) / name)
+        if ".." in Path(name).parts or Path(name).is_absolute() or not ini.is_file():
+            return False
+        paths = defaults.read_defaults_ini(ini.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    base = min(paths, key=len) if paths else None
+    if not base:
+        return False
+    r = subprocess.run([_DCONF, "reset", "-f", base], check=False, timeout=30, stdin=subprocess.DEVNULL,
+                       capture_output=True)
+    return r.returncode == 0
 
 
 def _reset_settings(settings) -> None:

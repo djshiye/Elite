@@ -129,10 +129,13 @@ def _change(args, action: str) -> int:
     from .modules import ModuleError
     mgr = _manager()
     results, errors = [], []
+    from .services import ServiceError
+    from .shell import ShellError
     for mid in args.modules:
         try:
             results.append(getattr(mgr, action)(mid))
-        except ModuleError as e:
+        except (ModuleError, ShellError, ServiceError) as e:
+            # Each module on its own: one that can't change never hides what the others did.
             errors.append({"module_id": mid, "message": str(e)})
     if args.json:
         _print_json({"results": [r.to_dict() for r in results], "errors": errors})
@@ -179,7 +182,14 @@ def cmd_reset(args) -> int:
         if not sys.stdin.isatty():
             return _fail(args, "Add --yes to reset without being asked.", EXIT_USAGE)
         what = f"{m.name}'s settings" + (" and settings files" if args.files else "")
-        answer = input(f"Reset {what} to Elite's defaults? [y/N] ").strip().lower()
+        # The question goes to stderr, so `--json` output on stdout stays one JSON document.
+        print(f"Reset {what} to Elite's defaults? [y/N] ", end="", file=sys.stderr, flush=True)
+        try:
+            answer = sys.stdin.readline().strip().lower()
+        except KeyboardInterrupt:
+            answer = ""
+        if not answer:
+            print(file=sys.stderr)
         if answer not in ("y", "yes"):
             print("Nothing changed.")
             return EXIT_OK
@@ -264,6 +274,12 @@ def cmd_takeover(args) -> int:
 
 def cmd_setup(args) -> int:
     from . import setup
+    if args.module:
+        mgr = _manager()
+        unknown = [mid for mid in args.module if mid not in mgr.registry.ids()]
+        if unknown:
+            return _fail(args, f"There is no module called “{unknown[0]}”. Modules: "
+                               f"{', '.join(mgr.registry.ids())}.", EXIT_USAGE)
     if args.undo:
         report = setup.undo()
     else:

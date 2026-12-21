@@ -175,8 +175,13 @@ class EnableDisable(Base):
         import shutil
         shutil.rmtree(self.root / "sysdata" / "gnome-shell" / "extensions" / "windows@test.example")
         self.shell.login()
-        with self.assertRaisesRegex(ModuleError, "Test Windows isn't installed. Reinstall Elite"):
+        with self.assertRaisesRegex(ModuleError, "Test Windows isn't installed yet. Elite installs it from "
+                                                 "extensions.gnome.org"):
             Manager(reg, shell=self.shell, keys=self.keys, services=self.services).enable("windows")
+        shutil.rmtree(self.root / "sysdata" / "gnome-shell" / "extensions" / "panel@test.example")
+        self.shell.login()
+        with self.assertRaisesRegex(ModuleError, "Test Panel isn't installed. Reinstall Elite"):
+            Manager(reg, shell=self.shell, keys=self.keys, services=self.services).enable("panel")
 
 
 class Offline(Base):

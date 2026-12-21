@@ -16,6 +16,9 @@ are the same, and `elite setup` keeps a module as the person had it (see setup.p
 Left alone:
   - a module whose own app puts its extension in the home folder (Fedora Glass): that copy is how
     it works, and `elite setup` has the app refresh it from Elite's version;
+  - the third-party modules (Dash to Panel, Just Perfection, Extension List, Deja Window): since
+    Elite 0.2.0 `elite setup` installs them in the home folder from extensions.gnome.org, so that
+    copy is Elite's;
   - a module whose own copy the person brought back (`elite takeover --restore`), until they switch
     back (`elite takeover --use-elite`);
   - a copy for which Elite has no installed copy of its own, since moving it would leave nothing.
@@ -126,7 +129,7 @@ def _backup_dest(stamp: str, uuid: str) -> Path:
 
 def _candidates(reg: _registry.Registry, only: list[str] | None = None) -> list[_registry.Module]:
     return [m for m in reg.modules
-            if m.extension and m.extension.installed_by != "app" and (not only or m.id in only)]
+            if m.extension and not m.per_user and (not only or m.id in only)]
 
 
 def separate_copies(reg: _registry.Registry | None = None, *, state_path: Path | None = None) -> list[dict]:

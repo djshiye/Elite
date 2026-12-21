@@ -25,6 +25,7 @@ from pathlib import Path
 
 from . import __version__
 from .modules import Manager, ModuleError, _optional_defaults
+from .services import ServiceError
 from .shell import ShellError, system_extension_dir, user_extension_dir
 from .state import State, now_iso
 
@@ -40,6 +41,8 @@ class ModuleSetup:
     needs_relogin: bool = False
     messages: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    transient: bool = False       # failed for a reason outside the module (offline): not counted as an attempt
+    declined: bool = False        # the person said no to installing it: not asked again at login
 
 
 @dataclass
@@ -137,10 +140,13 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
             # One the person removed themselves after that stays removed.
             if not force and m.id in st.set_up and not (_from_ego(m) and _before_ego(st.set_up[m.id])):
                 continue
-            if not force and int((st.failed.get(m.id) or {}).get("attempts", 0)) >= MAX_ATTEMPTS:
+            failed = st.failed.get(m.id) or {}
+            if not force and int(failed.get("attempts", 0)) >= MAX_ATTEMPTS:
+                why = ("Not installed, as you chose; run" if failed.get("declined")
+                       else "Skipped after failing several times; run")
                 report.modules.append(ModuleSetup(m.id, skipped=True,
-                                                  messages=["Skipped after failing several times; run "
-                                                            f"`elite setup --force --module {m.id}` to retry."]))
+                                                  messages=[f"{why} `elite setup --force --module {m.id}` to "
+                                                            + ("install it." if failed.get("declined") else "retry.")]))
                 continue
             todo.append(m)
         taken_over = set(st.taken_over)
@@ -162,7 +168,20 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
             installed_now = False
             if _from_ego(m):
                 # After its settings (above), so it starts with Dino's defaults.
-                result = mgr.shell.install_remote(uuid)
+                try:
+                    result = mgr.shell.install_remote(uuid)
+                except ShellError as e:
+                    # Offline, or GNOME Shell not ready yet: not the module's fault, so it doesn't count
+                    # toward MAX_ATTEMPTS, and the next login simply tries again.
+                    r.transient = True
+                    raise ModuleError(f"{m.name} could not be installed from extensions.gnome.org yet ({e}). "
+                                      "Elite tries again at your next login.") from None
+                if result == "cancelled":
+                    # The person said no in GNOME's dialog: never ask again at login. The Elite app's
+                    # Install button, or `elite setup --force`, installs it when they want it.
+                    r.declined = True
+                    raise ModuleError(f"You chose not to install {m.name}. Install it any time from its page in "
+                                      f"the Elite app, or with `elite setup --force --module {m.id}`.")
                 if result != "successful":
                     raise ModuleError(f"{m.name} was not installed from extensions.gnome.org ({result}). "
                                       "Elite asks again at your next login.")
@@ -184,8 +203,9 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
                 elif installed_now:
                     mgr.disable(m.id)        # off by Elite's default
             r.done = True
-        except (ModuleError, ShellError, OSError, ValueError) as e:
-            r.errors.append(str(e))
+        except (ModuleError, ShellError, ServiceError, OSError, ValueError, subprocess.SubprocessError) as e:
+            # dconf and systemctl failures included: one module's problem never loses the others' results.
+            r.errors.append(str(e) or type(e).__name__)
     with State.locked(path) as st:
         for mid, r in results.items():
             if r.done:
@@ -193,13 +213,23 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
                 st.failed.pop(mid, None)
             else:
                 prev = st.failed.get(mid) or {}
-                st.failed[mid] = {"attempts": int(prev.get("attempts", 0)) + 1, "at": now_iso(),
+                attempts = int(prev.get("attempts", 0))
+                if r.declined:
+                    attempts = max(attempts, MAX_ATTEMPTS)
+                elif not r.transient:
+                    attempts += 1
+                st.failed[mid] = {"attempts": attempts, "at": now_iso(),
                                   "error": r.errors[-1][:300] if r.errors else ""}
+                if r.declined:
+                    st.failed[mid]["declined"] = True
     return report
 
 
 def undo(manager: Manager | None = None, *, state_path: Path | None = None) -> SetupReport:
-    """Turn off every module setup turned on and bring back what they replaced. Settings are kept."""
+    """Turn off every module setup turned on and bring back what they replaced. Settings are kept.
+
+    The set-up records stay (marked undone), so the login autostart doesn't turn everything back on:
+    `elite setup --force` sets the modules up again."""
     mgr = manager or Manager(state_path=state_path)
     path = state_path or mgr.state_path
     report = SetupReport()
@@ -212,10 +242,10 @@ def undo(manager: Manager | None = None, *, state_path: Path | None = None) -> S
             res = mgr.disable(mid)
             r.messages += res.messages
             r.done = True
-        except ModuleError as e:
-            r.errors.append(str(e))
+        except (ModuleError, ShellError, ServiceError, OSError, subprocess.SubprocessError) as e:
+            r.errors.append(str(e) or type(e).__name__)
     with State.locked(path) as st:
         for r in report.modules:
-            if r.done:
-                st.set_up.pop(r.module_id, None)
+            if r.done and isinstance(st.set_up.get(r.module_id), dict):
+                st.set_up[r.module_id]["undone_at"] = now_iso()
     return report

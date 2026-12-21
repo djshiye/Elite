@@ -180,6 +180,9 @@ class FakeShell:
 
     def install_remote(self, uuid, timeout_ms=600_000):
         """GNOME's InstallRemoteExtension: asks the person, installs per user and turns it on."""
+        if getattr(self, "remote_error", False):
+            from elite.shell import ShellError
+            raise ShellError("extensions.gnome.org can't be reached")
         self.remote_installs.append(uuid)
         if self.remote_answer == "successful":
             install_extension(self.root, uuid, user=True)
