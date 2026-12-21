@@ -251,3 +251,51 @@ jobs:
           name: arch
           path: out/*.pkg.tar.xz
           if-no-files-found: error
+
+  # Upgrade from released versions, then log in through GNOME's own session manager, and see that nobody
+  # lost an extension or a setting (tests/smoke/upgrade-login). Added after 0.2.0 cost people their
+  # taskbar. The Release workflow needs this one, so a build that fails here is never released.
+  upgrade-login:
+    needs: [fedora, ubuntu, arch]
+    if: inputs.install_test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {system: fedora, artifact: fedora, kind: rpm, image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c}
+          - {system: ubuntu, artifact: ubuntu-gnome51, kind: deb, image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd}
+          - {system: arch, artifact: arch, kind: arch, image: archlinux@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d}
+    name: upgrade and login, ${{ matrix.system }}
+    container: ${{ matrix.image }}  # the same pinned images as above; bump them together
+    steps:
+      - name: GNOME and the test's tools
+        run: |
+          case "${{ matrix.kind }}" in
+            rpm) dnf install -y --setopt=install_weak_deps=False git gnome-shell gnome-session python3-dbusmock dbus-daemon \
+                   dbus-tools dconf procps-ng mesa-dri-drivers mesa-libEGL util-linux shadow-utils curl ;;
+            deb) apt-get update -qq
+                 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates curl \
+                   gnome-shell gnome-session python3-gi python3-dbusmock dbus dbus-user-session dconf-cli dconf-service \
+                   libglib2.0-bin procps libgl1-mesa-dri libegl-mesa0 ;;
+            arch) pacman -Syu --noconfirm --needed git gnome-shell gnome-session python-gobject python-dbusmock dbus dconf \
+                    procps-ng mesa curl ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: out
+      - name: Upgrade, log in, and check
+        run: bash tests/smoke/upgrade-login/run.sh ${{ matrix.kind }} out/elite*
+      - name: Keep the logs when it fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: upgrade-login-logs-${{ matrix.system }}
+          path: |
+            /tmp/elite-upgrade/*.log
+            /tmp/elite-upgrade/run-*/*.log
+          retention-days: 7
+          if-no-files-found: ignore
