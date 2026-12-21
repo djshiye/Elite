@@ -124,7 +124,7 @@ def _download_failed(err) -> bool:
                                    "Network is unreachable", "timed out"))
 
 
-def _before_ego(record) -> bool:
+def set_up_before_ego(record) -> bool:
     """True when this set-up record is from an Elite that still shipped third-party modules itself."""
     version = record.get("elite_version", "") if isinstance(record, dict) else ""
     parts = []
@@ -148,7 +148,7 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
             # A third-party module set up by an Elite older than 0.2.0 was installed system-wide by
             # that Elite's package, which the upgrade took away: set it up again, so it is installed.
             # One the person removed themselves after that stays removed.
-            if not force and m.id in st.set_up and not (_from_ego(m) and _before_ego(st.set_up[m.id])):
+            if not force and m.id in st.set_up and not (_from_ego(m) and set_up_before_ego(st.set_up[m.id])):
                 continue
             failed = st.failed.get(m.id) or {}
             if not force and int(failed.get("attempts", 0)) >= MAX_ATTEMPTS:

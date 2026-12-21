@@ -162,6 +162,14 @@ class InstallTreeShipsNoModule(unittest.TestCase):
                   "etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop"):
             self.assertIn(f, self.files)
 
+    def test_gnome_runs_the_login_setup(self):
+        # The rule in gnome-session (gsm_app_new): an autostart entry naming any phase but "Application"
+        # is refused with a log line, and never started.
+        text = (self.dest / "etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop").read_text()
+        entry = dict(ln.split("=", 1) for ln in text.splitlines() if "=" in ln)
+        self.assertEqual(entry["Exec"], "elite setup")
+        self.assertIn(entry.get("X-GNOME-Autostart-Phase", "Application"), ("Application",))
+
     def test_the_registry_still_lists_all_ten_modules(self):
         reg = json.loads((self.dest / "usr/share/elite/registry.json").read_text())
         self.assertEqual(sorted(m["id"] for m in reg["modules"]), sorted(OWN + THIRD_PARTY))
