@@ -403,4 +403,13 @@ class InstalledRelease(unittest.TestCase):
         with mock.patch.object(modules, "_PACMAN_LOCAL", local), \
                 mock.patch.object(modules.subprocess, "run", side_effect=AssertionError("no program")):
             self.assertEqual(modules.package_versions(["spawn", "soundmix"]), {"spawn": "1.8.3", "soundmix": None})
+        # An empty pacman folder on Ubuntu or Fedora (pacman is packaged there) must not hide dpkg or rpm.
+        empty = Path(tempfile.mkdtemp())
+        modules._pkg_cache.clear()
+        calls.clear()
+        with mock.patch.object(modules, "_PACMAN_LOCAL", empty), \
+                mock.patch.object(modules.os, "access", side_effect=lambda p, _m: p.endswith("dpkg-query")), \
+                mock.patch.object(modules.subprocess, "run", side_effect=run):
+            self.assertEqual(modules.package_versions(["soundmix", "spawn"]), {"soundmix": "0.1.2", "spawn": None})
+        self.assertEqual(len(calls), 1)
         modules._pkg_cache.clear()

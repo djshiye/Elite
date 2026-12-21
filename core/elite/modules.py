@@ -749,16 +749,18 @@ def package_versions(names) -> dict[str, str | None]:
     stamp = _pkg_stamp()
     todo = [n for n in names if _pkg_cache.get(n, (None,))[0] != stamp]
     if todo:
+        # A folder or program can be there without being the system's package manager (Ubuntu and
+        # Fedora both package pacman, Arch packages dpkg), so go on to the next until one knows them.
         found: dict[str, str] = {}
         if _PACMAN_LOCAL.is_dir():
             found = _pacman_versions(todo)
-        elif os.access("/usr/bin/dpkg-query", os.X_OK):
+        if not found and os.access("/usr/bin/dpkg-query", os.X_OK):
             for line in _run_lines(["/usr/bin/dpkg-query", "-W", "-f=${Package} ${db:Status-Status} ${Version}\n",
                                     *todo]):
                 parts = line.split()
                 if len(parts) == 3 and parts[1] == "installed":
                     found[parts[0]] = parts[2].split(":", 1)[-1].rsplit("-", 1)[0]   # no epoch or revision
-        elif os.access("/usr/bin/rpm", os.X_OK):
+        if not found and os.access("/usr/bin/rpm", os.X_OK):
             for line in _run_lines(["/usr/bin/rpm", "-q", "--qf", "%{NAME} %{VERSION}\n", *todo]):
                 parts = line.split()
                 if len(parts) == 2 and parts[0] in todo:
