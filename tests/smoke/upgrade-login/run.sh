@@ -73,6 +73,12 @@ for u in own lost plain; do
     for uuid in $FOUR; do
       cp -r "/usr/share/gnome-shell/extensions/$uuid" "$ext/"
       echo "$u" > "$ext/$uuid/their-own-copy"
+      # A copy from extensions.gnome.org carries its settings schema, compiled by GNOME's installer.
+      # Elite 0.1 kept the schemas in the system folder instead.
+      id="${uuid%%@*}"; id="${id%-desktop}"
+      mkdir -p "$ext/$uuid/schemas"
+      cp "/usr/share/glib-2.0/schemas/org.gnome.shell.extensions.$id.gschema.xml" "$ext/$uuid/schemas/"
+      glib-compile-schemas "$ext/$uuid/schemas"
     done
     chown -R "$u:" "/home/$u/.local"
   fi
