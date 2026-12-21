@@ -61,7 +61,8 @@ while time.time() < end and set_up != wanted:
     if STATE.is_file():
         set_up = set(json.loads(STATE.read_text())["set_up"])
     time.sleep(0.5)
-check(set_up == wanted, "GNOME ran Elite's login setup, and it set up every module", f"missing {sorted(wanted - set_up)}")
+check(set_up == wanted, "GNOME ran Elite's login setup, and it set up every module",
+      f"missing {sorted(wanted - set_up)}")
 check(asked == (0 if HAD_COPIES else 4), "GNOME asked only where there was no copy to put back", asked)
 time.sleep(3)
 
