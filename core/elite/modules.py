@@ -82,9 +82,16 @@ class ModuleStatus:
     can_change: bool = True
     has_settings: bool = True
 
+    @property
+    def installed_version(self) -> str:
+        """The version installed now: since 0.2.0 each module updates through its own package (or
+        extensions.gnome.org), so it moves on from the version this Elite was built with."""
+        return self.disk_version or self.loaded_version or self.version
+
     def to_dict(self) -> dict:
         d = asdict(self)
         d["parts"] = list(self.parts)
+        d["installed_version"] = self.installed_version
         return d
 
 

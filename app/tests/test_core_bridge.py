@@ -33,7 +33,15 @@ def test_status_mapping():
     st = to_status(_ms(needs_relogin=True))
     assert st.state == "on" and "Log out" in st.detail
     assert "Another extension" in to_status(_ms(clashing=["x@y"])).detail
-    assert to_status(_ms(installed=False, enabled=False, state="not-installed")).state == "not-installed"
+    st = to_status(_ms(installed=False, enabled=False, state="not-installed"))
+    assert st.state == "not-installed" and not st.can_install and "Reinstall Elite" in st.detail
+    # A community extension Elite installs from extensions.gnome.org: offered, not "reinstall".
+    st = to_status(_ms(origin="third-party", installed=False, enabled=False, state="not-installed"))
+    assert st.can_install and "extensions.gnome.org" in st.detail
+    # The version installed now: modules update by themselves, past the one Elite was built with.
+    assert to_status(_ms(disk_version="1.2", loaded_version="1.1")).version == "1.2"
+    assert to_status(_ms(loaded_version="1.1")).version == "1.1"
+    assert to_status(_ms()).version == "1.0"
 
 
 def test_update_mapping():

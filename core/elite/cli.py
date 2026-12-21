@@ -70,7 +70,7 @@ def _table(statuses, st: _Style) -> list[str]:
     lines = []
     for s in statuses:
         word = _state_word(s)
-        lines.append(f"  {_mark(s, st)}  {s.name.ljust(name_w)}   {word.ljust(word_w)}   {st.dim(s.version)}")
+        lines.append(f"  {_mark(s, st)}  {s.name.ljust(name_w)}   {word.ljust(word_w)}   {st.dim(s.installed_version)}")
     return lines
 
 

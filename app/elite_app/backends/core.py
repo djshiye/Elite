@@ -37,6 +37,10 @@ def import_core():
         import elite.loginglass  # noqa: F401
     except ImportError:
         pass                    # an older core: no reminder about the glass login screen
+    try:
+        import elite.setup  # noqa: F401
+    except ImportError:
+        pass                    # no Install button then
     return sys.modules["elite"]
 
 
@@ -67,7 +71,8 @@ _STATES = {
 def to_status(ms) -> Status:
     state = _STATES.get(ms.state) or ("on" if ms.enabled else "off")   # starting / stopping
     st = Status(on=bool(ms.enabled), installed=bool(ms.installed), state=state,
-                version=ms.loaded_version or ms.disk_version or ms.version or "")
+                # What is installed now (modules update by themselves), not what this Elite was built with.
+                version=ms.disk_version or ms.loaded_version or ms.version or "")
     if ms.state == "error":
         st.detail = ms.error or "It stopped with an error."
     elif ms.state == "out-of-date":
@@ -76,6 +81,10 @@ def to_status(ms) -> Status:
         st.detail = "Log out and back in to finish loading it."
         if ms.state == "active":
             st.state = "on"
+    elif ms.state == "not-installed" and getattr(ms, "origin", "") == "third-party":
+        st.can_install = True
+        st.detail = ("Not installed yet. Elite installs it from extensions.gnome.org at your next login, "
+                     "or now with Install.")
     elif ms.state == "not-installed":
         st.detail = "Not installed. Reinstall Elite to get it back."
     if ms.shadowed and getattr(ms, "own_copy", False):
@@ -125,6 +134,18 @@ class CoreShell(GObject.Object):
             self.manager.open_settings(module.id)
         except self.core.modules.ModuleError as err:
             raise RuntimeError(str(err)) from err
+
+    def install_module(self, module) -> list[str]:
+        """Install a module Elite brings from extensions.gnome.org, with Elite's settings, exactly as setup
+        at login does (GNOME asks the person to confirm). Waits for that answer: call it off the UI thread."""
+        setup = getattr(self.core, "setup", None)
+        if setup is None:
+            raise RuntimeError(f"Run `elite setup --force --module {module.id}` to install {module.name}.")
+        report = setup.run_setup(self.manager, force=True, only=[module.id])
+        errors = [e for m in report.modules for e in m.errors]
+        if errors:
+            raise RuntimeError(errors[0])
+        return [msg for m in report.modules for msg in m.messages]
 
     # -- separate copies Elite took over (elite.takeover) --------------------------------------------------
     def takeover_unseen(self) -> list[dict]:

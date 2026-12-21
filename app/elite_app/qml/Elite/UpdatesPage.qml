@@ -245,7 +245,7 @@ Page {
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.s4
                     anchors.verticalCenter: parent.verticalCenter
-                    text: mr.modelData.version
+                    text: { Store.revision; return Store.installedVersion(mr.modelData) }
                     dim: true
                     tabular: true
                     Accessible.ignored: true

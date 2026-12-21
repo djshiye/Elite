@@ -27,7 +27,7 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib
 
-from ..backends.store import PREFIX_TITLES, GSettingsStore, JsonStore, KeySpec, humanize
+from ..backends.store import COLOR_RE, PREFIX_TITLES, GSettingsStore, JsonStore, KeySpec, humanize
 from ..registry import DATA_DIR
 from . import variants
 
@@ -191,7 +191,7 @@ class PerMonitor:
     def _fallback(self, default: bool):
         s = self.store.settings
         if self.fallback:
-            v = (s.get_default_value(self.fallback) if default else s.get_value(self.fallback)).unpack()
+            v = (self.store.default_value(self.fallback) if default else s.get_value(self.fallback)).unpack()
             if self._valid(v):
                 return v
         return "BOTTOM" if self.kind == "choice" else 48     # Dash to Panel's own last resort
@@ -204,7 +204,7 @@ class PerMonitor:
         the entry for the screen's id, else for its index, else the fallback key. With no screens known
         (no GNOME session), one entry: screen 0's, else the first, else the fallback."""
         s = self.store.settings
-        obj = self._parse(s.get_default_value(self.key).unpack() if default else s.get_string(self.key))
+        obj = self._parse(self.store.default_value(self.key).unpack() if default else s.get_string(self.key))
         fallback = self._fallback(default)
         if not self.screens.connected:
             v = obj.get("0") if self._valid(obj.get("0")) else self._first(obj)
@@ -258,7 +258,7 @@ class PerMonitor:
     def reset(self) -> None:
         s = self._writer()
         for k in self.sources:
-            s.reset(k)
+            self.store.reset_on(s, k)
         s.apply()
 
 
@@ -409,8 +409,8 @@ class ModuleModel:
         if key in self.adapters:
             return self.adapters[key].default()
         if isinstance(self.store, GSettingsStore):
-            return _plain(self.store.settings.get_default_value(key).unpack()
-                          if self.specs[key].kind != "variant" else self.store.settings.get_default_value(key))
+            return _plain(self.store.default_value(key).unpack()
+                          if self.specs[key].kind != "variant" else self.store.default_value(key))
         if isinstance(self.store, JsonStore):
             return _plain(self.store.keys[key].default)
         return None
@@ -565,6 +565,8 @@ class ModuleModel:
                 raise variants.ValueMismatch("Expected text.")
             if len(value) > MAX_TEXT or "\x00" in value:
                 raise variants.ValueMismatch("That text can’t be saved here.")
+            if kind == "color" and value and not COLOR_RE.match(value.strip()):
+                raise variants.ValueMismatch("That isn’t a colour.")
             return value
         if kind == "strv":
             if not isinstance(value, (list, tuple)) or not all(isinstance(x, str) for x in value):
@@ -656,8 +658,8 @@ class ModuleModel:
             if copy:
                 s = Gio.Settings.new_full(self.store.schema, None, None)
                 s.delay()
-                s.reset(key)
-                s.reset(copy)
+                self.store.reset_on(s, key)
+                self.store.reset_on(s, copy)
                 s.apply()
                 return
             self.store.reset(key)

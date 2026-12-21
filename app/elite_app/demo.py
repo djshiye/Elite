@@ -74,7 +74,7 @@ class DemoShell(GObject.Object):
     OWN_COPY_TEXT = "You use your own copy of this extension, not Elite's, so Elite doesn't update it."
     # ELITE_DEMO_STATES="spawn=error;clipperino=not-installed;wheelguard=off:Another extension ... is on.":
     # modules in other states, each with the reason after a colon, or the usual one.
-    STATE_TEXT = {"error": "It stopped with an error.", "not-installed": "Not installed. Reinstall Elite to get it back.",
+    STATE_TEXT = {"error": "It stopped with an error.", "not-installed": "Not installed yet.",
                   "unknown": "GNOME Shell isn't running here.", "needs-relogin": "Log out and back in to finish loading it.",
                   "outdated": "This version doesn't support your GNOME version yet. Update Elite to turn it on."}
 
@@ -98,7 +98,8 @@ class DemoShell(GObject.Object):
         if module.id in self.states:
             state, detail = self.states[module.id]
             return Status(on=state in ("on", "error", "needs-relogin"), state=state, detail=detail,
-                          installed=state not in ("not-installed", "unknown"), version=module.version)
+                          installed=state not in ("not-installed", "unknown"), version=module.version,
+                          can_install=state == "not-installed" and module.origin == "third-party")
         if module.id in self.own:
             return Status(on=on, state="on" if on else "off", version=module.version, own_copy=True,
                           detail=self.OWN_COPY_TEXT)
@@ -169,6 +170,17 @@ class DemoShell(GObject.Object):
     def set_module(self, module, on):
         (self.on.add if on else self.on.discard)(module.id)
         GLib.idle_add(lambda: self.emit("changed", module.id) and False)
+
+    def install_module(self, module):
+        """As GNOME's install dialog would, after a moment: installed and on."""
+        import time
+        time.sleep(float(os.environ.get("ELITE_DEMO_INSTALL_S", "1.2")))
+        if self.states.get(module.id, ("",))[0] != "not-installed":
+            raise RuntimeError(f"{module.name} is already installed.")
+        self.states.pop(module.id, None)
+        self.on.add(module.id)
+        GLib.idle_add(lambda: self.emit("changed", module.id) and False)
+        return [f"{module.name} is installed from extensions.gnome.org."]
 
     def open_prefs(self, uuid):
         pass

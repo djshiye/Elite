@@ -246,6 +246,10 @@ class Problems(Base):
         st = self.status("windows")
         self.assertTrue(st.needs_relogin)
         self.assertEqual((st.loaded_version, st.disk_version), ("1.0", "2.0"))
+        # What is installed now, not the version this Elite was built with.
+        self.assertEqual(st.installed_version, "2.0")
+        self.assertNotEqual(st.version, "2.0")
+        self.assertEqual(st.to_dict()["installed_version"], "2.0")
         self.assertIn("Test Windows was updated. Log out and back in to finish.",
                       [i.message for i in self.mgr.health()])
 
