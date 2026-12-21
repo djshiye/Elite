@@ -283,6 +283,48 @@ def read_metadata(ext_dir: Path | None) -> dict:
         return {}
 
 
+_CODE = (".js", ".json", ".compiled")     # what an extension can't run without, and none of it is ever empty
+_MAX_FILES = 4000
+
+
+def _blank(path: Path) -> bool:
+    """Whether a file holds nothing: no bytes, or only zero bytes. A forced power-off can leave either
+    in place of files written shortly before it."""
+    with path.open("rb") as fh:
+        return not fh.read(4096).strip(b"\0")
+
+
+def damaged_file(ext_dir: Path, uuid: str) -> str | None:
+    """The first file that keeps the extension in this folder from running, as its path in there: missing,
+    empty or (metadata.json) unreadable. None when all is well, and when a file is only unreadable to us."""
+    try:
+        meta = json.loads((ext_dir / "metadata.json").read_text(encoding="utf-8"))
+        if not isinstance(meta, dict) or meta.get("uuid") != uuid:
+            return "metadata.json"
+    except PermissionError:
+        return None
+    except (OSError, ValueError):
+        return "metadata.json"
+    if not (ext_dir / "extension.js").is_file():
+        return "extension.js"
+    seen = 0
+    for base, dirs, names in os.walk(ext_dir):
+        dirs.sort()
+        for name in sorted(names):
+            seen += 1
+            if seen > _MAX_FILES:
+                return None
+            f = Path(base) / name
+            if not name.endswith(_CODE) or not f.is_file():
+                continue
+            try:
+                if _blank(f):
+                    return str(f.relative_to(ext_dir))
+            except OSError:
+                continue
+    return None
+
+
 def version_label(meta: dict) -> str | None:
     """'version-name' if the extension has one, else its integer 'version'."""
     if meta.get("version-name"):
