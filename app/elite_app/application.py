@@ -98,7 +98,9 @@ def main(argv=None) -> int:
                         format="elite: %(message)s")
     harden_environment()
     if "--restore-point" in argv[1:]:
-        # The login step (elite-takeover.service), before GNOME Shell and without a display: no Qt.
+        # The login step (elite-takeover.service), before GNOME Shell and without a display: no Qt,
+        # and no gvfs services started for it (GIO would, to read plain files).
+        os.environ["GIO_USE_VFS"] = "local"
         from .bridge.restorepoints import main as keep_restore_point
         return keep_restore_point()
     opts = _options(argv)
