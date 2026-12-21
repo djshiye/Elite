@@ -418,6 +418,11 @@ carry_over() {
     bundle_ok "$work/old/elite-repo.tar.gz" || die "the signed repository of $from has unexpected files in it."
     mkdir -p "$work/old/x"
     tar -xzf "$work/old/elite-repo.tar.gz" -C "$work/old/x" --no-same-owner --no-same-permissions
+    # What this release's Elite needs: an older Elite that obsoletes any of it (Elite 0.1 obsoleted
+    # the module packages 0.2 depends on) is not kept, or dnf would take the modules away again
+    # by "downgrading" to it.
+    local needs gone
+    needs="$(rpm -qp --nosignature --requires "$work"/site/rpms/elite-"${tag#v}"-*.rpm | awk '{ print $1 }' | sort -u)"
     for p in "$work"/old/x/rpms/*.rpm; do
         [ -f "$p" ] || continue
         rpmkeys --root "$work/root" --define '_pkgverify_level all' --checksig "$p" >/dev/null 2>&1 \
@@ -425,6 +430,8 @@ carry_over() {
         read -r pn pv < <(rpm -qp --nosignature --qf '%{name} v%{version}\n' "$p") || continue
         [ "$pn" = elite ] || continue
         case " $older " in *" $pv "*) ;; *) continue ;; esac
+        gone="$(rpm -qp --nosignature --obsoletes "$p" | awk '{ print $1 }' | sort -u | comm -12 - <(echo "$needs") | tr '\n' ' ')"
+        if [ -n "$gone" ]; then say "Not kept (it replaces what $tag needs: ${gone% }): $(basename "$p")"; continue; fi
         n="$(rpm -qp --nosignature --qf '%{name}-%{version}-%{release}.%{arch}' "$p").rpm"
         [ -e "$work/site/rpms/$n" ] || { cp "$p" "$work/site/rpms/$n"; kept=$((kept + 1)); }
     done
