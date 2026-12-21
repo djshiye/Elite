@@ -9,7 +9,18 @@ StageFrame {
     Accessible.name: qsTr("Preview of the panel at its real size")
     implicitHeight: 176
     readonly property int rev: Store.revision
-    function v(k) { rev; return Store.value("dash-to-panel", k) }
+    // Elite's own defaults, shown until Dash to Panel is installed for this person (its settings
+    // come with it from extensions.gnome.org, so they can be missing at first).
+    readonly property var fallback: ({
+        "panel-positions": "BOTTOM", "panel-sizes": 44, "appicon-padding": 6, "appicon-margin": 4,
+        "appicon-style": "NORMAL", "dot-style-unfocused": "DOTS", "trans-bg-color": "#1e2025",
+        "trans-use-custom-opacity": true, "trans-panel-opacity": 0.121, "focus-highlight": true
+    })
+    function v(k) {
+        rev
+        const x = Store.value("dash-to-panel", k)
+        return x === undefined || x === null ? fallback[k] : x
+    }
     function g(k) { rev; return Store.value("fedora-glass", k) }
     moduleId: "dash-to-panel"
     readonly property bool on: running
