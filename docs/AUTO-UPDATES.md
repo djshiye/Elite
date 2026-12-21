@@ -73,6 +73,10 @@ repositories. After the upgrade every module's files belong to its own package, 
 is left owned by `elite`, the bridge repository file is gone, each module's own repository
 is in place, every file verifies, and a later module release is offered with Elite unchanged.
 
+Arch tested the same way on 2026-12-21: Elite 0.1.5 (the signed release package), then 0.1.6
+from the live signed repository, then 0.2.0 by a plain `pacman -Syu`, with the six modules
+coming from their real signed repositories at djshiye.github.io. All 29 checks pass.
+
 Elite 0.1 shipped every module inside the `elite` package. The move takes two steps, so it
 works with a plain upgrade:
 
