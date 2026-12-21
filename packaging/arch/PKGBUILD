@@ -16,11 +16,11 @@ url="https://github.com/djshiye/Elite"
 license=('Apache-2.0')
 # Dino's six modules (the package name of each is its module id; tests/test_packaging.py checks
 # this list against modules/*/module.json). Then Elite core and app: gnome-shell, glib2 (it brings
-# the pacman hook that compiles the schemas), dconf and Python's GObject; the Qt app needs pyside6,
+# the pacman hook that compiles the schemas), unzip (GNOME Shell's installer for extensions.gnome.org), dconf and Python's GObject; the Qt app needs pyside6,
 # qt6-declarative, qt6-svg, qt6-base and qt6-wayland (the Wayland plugins) and adwaita-fonts.
 # No upper bound on GNOME: it would block a system upgrade.
 depends=('fedora-glass' 'trayicons' 'soundmix' 'clipperino' 'spawn' 'wheelguard'
-         'gnome-shell>=@SHELL@' 'glib2' 'dconf' 'python' 'python-gobject'
+         'gnome-shell>=@SHELL@' 'unzip' 'glib2' 'dconf' 'python' 'python-gobject'
          'pyside6' 'qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'adwaita-fonts' 'hicolor-icon-theme')
 # glib2 for glib-compile-schemas, which checks the defaults override while building
 makedepends=('python' 'glib2')

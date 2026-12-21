@@ -53,6 +53,9 @@ Requires:       wheelguard
 # No upper bound on GNOME: it would hold back a Fedora upgrade. A new GNOME major gets a
 # rebuild, and `elite` warns about an extension built for an older one.
 Requires:       gnome-shell >= %{shell_major}
+# GNOME Shell's own installer unpacks extensions from extensions.gnome.org with unzip (first-login
+# setup installs the four third-party modules that way); gnome-shell itself doesn't require it.
+Requires:       unzip
 Requires:       glib2
 Requires:       dconf
 Requires:       python3
