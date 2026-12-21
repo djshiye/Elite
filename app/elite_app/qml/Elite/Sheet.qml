@@ -49,10 +49,12 @@ T.Popup {
         returnFocus = null
         Qt.callLater(function() { if (r && r.visible) r.forceActiveFocus(k ? Qt.TabFocusReason : Qt.OtherFocusReason) })
     }
-    // Focus starts on the sheet's first control, and the sheet is named by its title, so a screen
+    // Focus starts on firstFocus when the sheet names one, else on its first control, and the sheet is named by its title, so a screen
     // reader says "Extensions You Already Had, dialog" and then the control.
     property bool autoFocus: true
+    property Item firstFocus: null
     onOpened: if (autoFocus) Qt.callLater(function() {
+        if (sheet.firstFocus && sheet.firstFocus.visible) { sheet.firstFocus.forceActiveFocus(Qt.TabFocusReason); return }
         var n = sheet.contentItem ? sheet.contentItem.nextItemInFocusChain(true) : null
         if (n && sheet.contentItem && isInside(n, sheet.contentItem)) n.forceActiveFocus(Qt.TabFocusReason)
     })
@@ -103,6 +105,16 @@ T.Popup {
         Accessible.role: Accessible.Dialog
         Accessible.name: sheet.title
         Accessible.description: sheet.description
+        // A body of text has nothing to Tab to: the arrow and page keys scroll it.
+        Keys.onPressed: function(event) {
+            var page = bodyFlick.height * 0.85, end = Math.max(0, bodyFlick.contentHeight - bodyFlick.height)
+            var by = event.key === Qt.Key_Down ? 48 : event.key === Qt.Key_Up ? -48
+                   : event.key === Qt.Key_PageDown ? page : event.key === Qt.Key_PageUp ? -page
+                   : event.key === Qt.Key_End ? end : event.key === Qt.Key_Home ? -end : 0
+            if (!by || !end) return
+            bodyFlick.contentY = Math.max(0, Math.min(end, bodyFlick.contentY + by))
+            event.accepted = true
+        }
         readonly property real headGap: sheet.showTitle ? Theme.s5 : 0
         implicitHeight: head.height + headGap + bodyCol.implicitHeight + Theme.s5 + foot.height
         Item {

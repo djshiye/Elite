@@ -277,6 +277,38 @@ class PerMonitor:
             self.store.reset_on(s, k)
         s.apply()
 
+    # Every screen's own value, for a restore point on this computer: value() shows the primary
+    # screen's alone, and set() gives every screen the same.
+    def raw(self) -> dict:
+        """The setting's keys as they are stored: the text with each screen's value, and the fallback."""
+        return {k: self.store.settings.get_value(k).unpack() for k in self.sources}
+
+    def check_raw(self, raw: dict) -> None:
+        """Raises ValueMismatch unless raw is what raw() could have given."""
+        if set(raw) != set(self.sources) or not isinstance(raw[self.key], str):
+            raise variants.ValueMismatch("That isn’t a value for every screen.")
+        obj = self._parse(raw[self.key])
+        if (raw[self.key].strip() not in ("", "{}") and not obj) or not all(self._valid(v) for v in obj.values()):
+            raise variants.ValueMismatch("That value is out of range.")
+        if self.fallback:
+            t = self.store.schema.get_key(self.fallback).get_value_type().dup_string()
+            if isinstance(raw[self.fallback], str) != (t == "s"):
+                raise variants.ValueMismatch("That isn’t a value for every screen.")
+            try:
+                ok = self.store.schema.get_key(self.fallback).range_check(GLib.Variant(t, raw[self.fallback]))
+            except (TypeError, OverflowError):
+                ok = False
+            if not ok:
+                raise variants.ValueMismatch("That value is out of range.")
+
+    def set_raw(self, raw: dict) -> None:
+        self.check_raw(raw)
+        s = self._writer()
+        for k in self.sources:
+            t = self.store.schema.get_key(k).get_value_type().dup_string()
+            s.set_value(k, GLib.Variant(t, raw[k]))
+        s.apply()
+
 
 # ---------------------------------------------------------------- one module
 class ModuleModel:

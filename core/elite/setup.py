@@ -16,6 +16,8 @@ Elite took over that wasn't on) means only step 1 runs, and the module stays off
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import itertools
 import os
 import stat
@@ -28,7 +30,7 @@ from . import __version__
 from .modules import Manager, ModuleError, _optional_defaults
 from .services import ServiceError
 from .shell import ShellError, system_extension_dir, user_extension_dir
-from .state import State, now_iso
+from .state import State, now_iso, state_dir
 
 MAX_ATTEMPTS = 3
 COMMAND_TIMEOUT = 120
@@ -134,24 +136,85 @@ def set_up_before_ego(record) -> bool:
     return tuple(parts) < EGO_SINCE
 
 
+def _to_do(m, st: State) -> bool:
+    """Whether this person still needs module m set up.
+
+    A third-party module set up by an Elite older than 0.2.0 was installed system-wide by that Elite's
+    package, which the upgrade took away: set it up again, so it is installed. One the person removed
+    themselves after that stays removed."""
+    return m.id not in st.set_up or (_from_ego(m) and set_up_before_ego(st.set_up[m.id]))
+
+
+def _gave_up(m, st: State) -> bool:
+    return int((st.failed.get(m.id) or {}).get("attempts", 0)) >= MAX_ATTEMPTS
+
+
+def pending(manager: Manager) -> list[str]:
+    """Modules setup should have handled at login and hasn't: the login step never ran, or it failed.
+    One the person said no to in GNOME's dialog isn't among them."""
+    st = State(manager.state_path).load()
+    return [m.id for m in manager.registry.modules
+            if _to_do(m, st) and not (st.failed.get(m.id) or {}).get("declined")]
+
+
+def _lock_file(state_path: Path | None) -> Path:
+    return (state_path.parent if state_path else state_dir()) / "setup.lock"
+
+
+@contextlib.contextmanager
+def _marked_running(state_path: Path | None):
+    """Held while setup works, so the app doesn't call what setup hasn't reached yet broken. Only a
+    marker: setup goes on when it can't be taken."""
+    fd = None
+    try:
+        path = _lock_file(state_path)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        pass
+    try:
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def running(state_path: Path | None = None) -> bool:
+    """Whether a setup run is at work now, in any process."""
+    try:
+        fd = os.open(_lock_file(state_path), os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
 def run_setup(manager: Manager | None = None, *, force: bool = False, only: list[str] | None = None,
               run_command=_run_command, state_path: Path | None = None) -> SetupReport:
     """Set up every module this user hasn't had yet (or all of them with force=True)."""
     mgr = manager or Manager(state_path=state_path)
     path = state_path or mgr.state_path
+    with _marked_running(path):
+        return _run_setup(mgr, path, force=force, only=only, run_command=run_command)
+
+
+def _run_setup(mgr: Manager, path: Path | None, *, force: bool, only: list[str] | None, run_command) -> SetupReport:
     report = SetupReport()
     with State.locked(path) as st:
         todo = []
         for m in mgr.registry.modules:
             if only and m.id not in only:
                 continue
-            # A third-party module set up by an Elite older than 0.2.0 was installed system-wide by
-            # that Elite's package, which the upgrade took away: set it up again, so it is installed.
-            # One the person removed themselves after that stays removed.
-            if not force and m.id in st.set_up and not (_from_ego(m) and set_up_before_ego(st.set_up[m.id])):
+            if not force and not _to_do(m, st):
                 continue
             failed = st.failed.get(m.id) or {}
-            if not force and int(failed.get("attempts", 0)) >= MAX_ATTEMPTS:
+            if not force and _gave_up(m, st):
                 why = ("Not installed, as you chose; run" if failed.get("declined")
                        else "Skipped after failing several times; run")
                 report.modules.append(ModuleSetup(m.id, skipped=True,

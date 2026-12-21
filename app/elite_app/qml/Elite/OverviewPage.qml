@@ -12,9 +12,11 @@ Page {
     readonly property bool anyError: { rev; return Store.needsYou().some(function(mid) { return Store.status(mid).state === "error" }) }
     subtitleIcon: { rev; return Store.modules.length === 0 ? "triangle-alert"
                          : Store.needsYou().length ? (ov.anyError ? "circle-alert" : "triangle-alert")
+                         : ov.showRepair ? "triangle-alert"
                          : (Store.update.update_available === true ? "arrow-down-to-line" : "circle-check") }
     subtitleColor: { rev; return Store.modules.length === 0 ? Theme.warning
                           : Store.needsYou().length ? (ov.anyError ? Theme.danger : Theme.warning)
+                          : ov.showRepair ? Theme.warning
                           : (Store.update.update_available === true ? Theme.accentText : Theme.success) }
     property string hoverModule: ""
     property url wallpaper: ""
@@ -29,6 +31,8 @@ Page {
     property url appIcon: "../assets/io.github.djshiye.Elite.svg"
     signal hovered(string id)
     signal openTakeover()
+    signal openRepair(Item from, bool byKeys)
+    signal openWhatsNew(Item from, bool byKeys)
     signal resetSetting(string mid, string key)
     signal loadSetup(Item from, bool byKeys)      // App opens the file chooser, then the sheet
     readonly property int rev: Store.revision
@@ -41,6 +45,13 @@ Page {
     // Turned on: the card stays, saying so, until Done.
     readonly property bool showLoginGlass: { rev; return Store.loginGlass !== null }
     readonly property bool loginGlassOn: Store.loginGlassPhase === "on"
+    readonly property bool showRepair: { rev; return Store.gatherFixes() }
+    // The modules with a card of their own: not the ones the repair card already covers.
+    function ownCards() {
+        if (!Store.gatherFixes()) return Store.needsYou()
+        var there = Store.fixes().map(function(f) { return f.module_id })
+        return Store.needsYou().filter(function(id) { return there.indexOf(id) < 0 || Store.status(id).state === "error" })
+    }
     readonly property bool noModules: Store.modules.length === 0
     readonly property bool showTakeover: { rev; return Store.takeover.length > 0 && !Store.takeoverSeen }
 
@@ -64,8 +75,8 @@ Page {
     // urgent one, unless it logs you out. Every other card's main action is a plain filled button,
     // so nothing outranks the card above it.
     function leadsWith(card) {
-        rev; problems.count; ov.noModules; ov.showUpdate; ov.showLoginGlass; ov.showTakeover
-        if (ov.noModules || problems.count > 0) return false
+        rev; problems.count; ov.noModules; ov.showUpdate; ov.showLoginGlass; ov.showTakeover; ov.showRepair
+        if (ov.noModules || ov.showRepair || problems.count > 0) return false
         if (card === updateCard) return ov.showUpdate
         if (card === glassCard) return ov.showLoginGlass && !ov.showUpdate
         return false
@@ -86,6 +97,11 @@ Page {
         var relog = bad.filter(function(id) { return Store.status(id).state === "needs-relogin" })
         if (broken.length) out.push(broken.length === 1 ? qsTr("%1 needs attention.").arg(Store.names(broken))
                                                          : qsTr("%1 need attention.").arg(Store.names(broken)))
+        // Something no module's own state says (a clash, a skipped login step).
+        if (!broken.length && ov.showRepair) {
+            var fixes = Store.fixes().length
+            out.push(fixes === 1 ? qsTr("One thing needs fixing.") : qsTr("%1 things need fixing.").arg(Store.capitalized(Store.count(fixes))))
+        }
         if (Store.update.update_available === true && Store.updatePhase !== "installed")
             out.push(Store.update.message || qsTr("Updates are available."))
         if (relog.length) out.push(qsTr("Log out to finish loading %1.").arg(Store.names(relog)))
@@ -174,7 +190,7 @@ Page {
         id: attention
         width: parent.width
         spacing: Theme.s3
-        visible: ov.noModules || problems.count > 0 || ov.showUpdate || ov.showLoginGlass || ov.showTakeover
+        visible: ov.noModules || ov.showRepair || problems.count > 0 || ov.showUpdate || ov.showLoginGlass || ov.showTakeover
         Accessible.role: Accessible.Grouping
         Accessible.name: qsTr("Needs you")
 
@@ -186,9 +202,28 @@ Page {
             body: qsTr("Try installing Elite again. That brings the modules back.")
         }
 
+        // Several things Elite can fix, or one that no module's card says: one card, one button.
+        AttentionCard {
+            id: repairCard
+            objectName: "repairCard"
+            visible: ov.showRepair
+            readonly property var fixes: { ov.rev; return Store.fixes() }
+            tone: "warning"
+            title: fixes.length === 1 ? fixes[0].title
+                 : qsTr("%1 things need fixing").arg(Store.capitalized(Store.count(fixes.length)))
+            body: fixes.length === 1 ? fixes[0].detail
+                : Theme.tidy(Store.joinNames(fixes.map(function(f) { return f.title }), 3) + ".")
+            Button {
+                objectName: "repairOpen"
+                kind: "primary"
+                text: repairCard.fixes.length === 1 ? qsTr("Fix it…") : qsTr("Fix them…")
+                onClicked: ov.openRepair(this, visualFocus)
+            }
+        }
+
         Repeater {
             id: problems
-            model: { ov.rev; return Store.needsYou() }
+            model: { ov.rev; return ov.ownCards() }
             AttentionCard {
                 id: pc
                 required property string modelData
@@ -204,7 +239,7 @@ Page {
                      : st.state === "unknown" ? qsTr("Elite can’t tell how %1 is doing").arg(m.name)
                      : qsTr("Log out to finish loading %1").arg(m.name)
                 body: st.state === "error" ? qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
-                    : st.state === "outdated" ? qsTr("This version doesn’t support GNOME %1 yet. An Elite update brings one that does.").arg(Store.gnomeVersion)
+                    : st.state === "outdated" ? qsTr("This version doesn’t support GNOME %1 yet. A %2 update brings one that does.").arg(Store.gnomeVersion).arg(m.name)
                     : st.state === "not-installed" ? ((st.canInstall || st.installing)
                                                       ? qsTr("Elite installs it from extensions.gnome.org with your Elite settings. GNOME asks you to confirm.")
                                                       : qsTr("Its files are missing. Installing Elite again brings it back."))
@@ -216,7 +251,7 @@ Page {
                 Button {
                     visible: pc.st.canInstall === true || pc.st.installing === true
                     objectName: "install-" + pc.modelData
-                    kind: "primary"
+                    kind: pc.index === 0 && !ov.showRepair ? "primary" : "secondary"
                     busy: pc.st.installing === true
                     text: pc.st.installing ? qsTr("Installing…") : qsTr("Install")
                     Accessible.name: pc.st.installing ? qsTr("Installing %1").arg(pc.m.name) : qsTr("Install %1").arg(pc.m.name)
@@ -251,7 +286,7 @@ Page {
                 }
                 Button {
                     visible: pc.st.state === "outdated"
-                    kind: pc.index === 0 ? "primary" : "secondary"
+                    kind: pc.index === 0 && !ov.showRepair ? "primary" : "secondary"
                     text: qsTr("See updates")
                     onClicked: ov.navigate("updates")
                 }
@@ -289,11 +324,10 @@ Page {
             Button {
                 visible: updateCard.u.method !== "pacman"
                 kind: "plain"
-                text: qsTr("What’s new")
-                Accessible.name: qsTr("What’s new, opens in your browser")
-                iconName: "external-link"
-                trailingIcon: true
-                onClicked: Store.openLink(Store.releasesUrl)
+                objectName: "overviewWhatsNew"
+                text: qsTr("What’s new…")
+                Accessible.name: qsTr("What’s new in the updates")
+                onClicked: ov.openWhatsNew(this, visualFocus)
             }
         }
 

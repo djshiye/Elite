@@ -10,7 +10,8 @@ Rules:
 - Calls that wait on other programs (password prompts, the package manager) run off the UI thread,
   as the core library says, and report back on the GLib main loop (Qt's own on Linux).
 - Read-only questions to GNOME Shell (its version, the extensions it lists) are asynchronous.
-- No shell and no network: links open through GIO with an allow list, and only https.
+- No shell. Links open through GIO with an allow list, and only https. The one thing read from the network
+  is release notes, when the person opens What's new (whatsnew.py).
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ except ImportError:  # the bridge without Qt Quick (tests of the data alone)
 from .. import __version__ as APP_VERSION
 from ..backends.store import JsonStore, UnavailableStore, open_store
 from ..registry import DATA_DIR, load_presentation
-from . import notices, setupfile, variants
+from . import notices, restorepoints, setupfile, variants, whatsnew
 from .modules import ModuleModel, Screens, load_generated, normalize_version, screen_ids
 
 log = logging.getLogger("elite.bridge")
@@ -57,6 +58,8 @@ MAX_LICENCE = 64 * 1024
 LOG_OUT_FAILED = "Elite couldn’t log you out. Use Log Out in the system menu."
 
 
+HEALTH_AFTER_START_MS = 1200           # once the window and its first pages are up
+HEALTH_AFTER_CHANGE_MS = 1500          # GNOME Shell sends a burst of changes: look once it is quiet
 STALE_CHECK_US = 3600 * 1_000_000     # an update check older than an hour is made again when Updates opens
 
 
@@ -124,11 +127,6 @@ def os_family(paths=("/etc/os-release", "/usr/lib/os-release")) -> str:
     return "other"
 
 
-def _state_dir() -> Path:
-    v = os.environ.get("XDG_STATE_HOME")
-    return (Path(v) if v and os.path.isabs(v) else Path.home() / ".local" / "state") / "elite"
-
-
 class Bridge(QObject):
     revisionChanged = Signal()
     modulesChanged = Signal()
@@ -144,6 +142,9 @@ class Bridge(QObject):
     message = Signal(str)                 # a sentence to show as a toast
     valueChanged = Signal(str, str)       # module id, key
     setupChanged = Signal()               # a setup file was picked, loaded or put away
+    repairChanged = Signal()              # Check and repair: what was found, or how fixing it goes
+    restoreChanged = Signal()             # the list of restore points
+    newsChanged = Signal()                # a module's release notes arrived, or didn't
 
     def __init__(self, modules, shell, updater, problems=(), *, demo: bool = False, gnome_major: str = "",
                  state_dir: Path | None = None, icons=None, bus=None, parent=None):
@@ -162,7 +163,7 @@ class Bridge(QObject):
         self._revision = 0
         self._gnome = gnome_major
         self._distro = os_family()
-        self._state_dir = state_dir or _state_dir()
+        self._state_dir = state_dir or restorepoints.default_state_dir()
         self._statuses: dict[str, dict] = {}
         self._status_objs: dict = {}
         self._stores: dict = {}
@@ -194,6 +195,14 @@ class Bridge(QObject):
         self._setup_pending: dict | None = None     # a checked setup file, waiting for Load
         self._setup_before: dict | None = None      # the setup as it was before the last load (Undo)
         self._setup_busy = False
+        self._findings: list[dict] = []             # what Check and repair found, as elite.repair says it
+        self._repair_phase, self._repair_step = "", ""        # "", checking, fixing, done
+        self._repair_results: list[dict] = []
+        self._repair_relogin, self._repair_error, self._checked_health = False, "", False
+        self._health_again = False
+        self._health_source = 0
+        self._restore_points: list[dict] = []
+        self._news: dict[str, dict] = {}            # {id: {"state", "error", "releases", "page"}}
 
         self._refresh_statuses_now()
         self._open_stores()
@@ -218,6 +227,7 @@ class Bridge(QObject):
                 self.message.emit(f"Skipped a module: {p}")
         self._fetch_shell_info()
         self._check_login_glass()
+        self._check_health_soon(HEALTH_AFTER_START_MS)
         if getattr(self.updater, "available", False):
             self.checkUpdates()
 
@@ -432,6 +442,8 @@ class Bridge(QObject):
             self.statusesChanged.emit()
             self.takeoverChanged.emit()
             self._bump()
+            if self._checked_health:
+                self._check_health_soon(HEALTH_AFTER_CHANGE_MS)
 
     # ------------------------------------------------------------------ properties
     def _get_revision(self):
@@ -480,6 +492,15 @@ class Bridge(QObject):
     installedApps = Property("QVariantList", lambda self: self._apps(), notify=itemsChanged)
     setupPending = Property("QVariant", lambda self: self._setup_summary(), notify=setupChanged)
     setupBusy = Property(bool, lambda self: self._setup_busy, notify=setupChanged)
+    findings = Property("QVariantList", lambda self: self._findings, notify=repairChanged)
+    repairAvailable = Property(bool, lambda self: hasattr(self.shell, "diagnose"), constant=True)
+    repairPhase = Property(str, lambda self: self._repair_phase, notify=repairChanged)
+    repairStep = Property(str, lambda self: self._repair_step, notify=repairChanged)
+    repairResults = Property("QVariantList", lambda self: self._repair_results, notify=repairChanged)
+    repairRelogin = Property(bool, lambda self: self._repair_relogin, notify=repairChanged)
+    repairError = Property(str, lambda self: self._repair_error, notify=repairChanged)
+    restorePoints = Property("QVariantList", lambda self: self._restore_points, notify=restoreChanged)
+    news = Property("QVariantMap", lambda self: self._news, notify=newsChanged)
     iconRevision = Property(int, lambda self: self._icons.revision if self._icons is not None else 0,
                             notify=iconsChanged)
 
@@ -585,15 +606,7 @@ class Bridge(QObject):
         model = self._models.get(mid)
         if model is None:
             return []
-        vals = self._values.get(mid, {})
-        out = []
-        for r in model.rows:
-            v, d = vals.get(r["key"]), r.get("default")
-            same = (abs(v - d) < 1e-9) if (isinstance(v, float) or isinstance(d, float)) and \
-                isinstance(v, (int, float)) and isinstance(d, (int, float)) else v == d
-            if not same:
-                out.append(r["key"])
-        return out
+        return restorepoints.changed_keys(model, self._values.get(mid, {}))
 
     @Slot(str, result="QVariantMap")
     def resetModule(self, mid):  # noqa: N802
@@ -776,7 +789,14 @@ class Bridge(QObject):
         self._update_phase, self._update_error = "installing", ""
         self.updateChanged.emit()
         self._bump()
+        self._keep_point("update", self._update_names())
         self.updater.install()
+
+    def _update_names(self) -> list[str]:
+        """What a waiting update brings: ["Elite 0.3.0", "Clipperino 2.1.0"]."""
+        u = self._update
+        own = [f"Elite {u['available']}"] if u.get("available") and u["available"] != "?" else []
+        return own + [f"{m['name']} {m['available']}" for m in u.get("modules", [])]
 
     def _module_name(self, mid: str) -> str:
         return next((d.get("name") for d in self._qml_modules if d.get("id") == mid and d.get("name")),
@@ -1149,6 +1169,232 @@ class Bridge(QObject):
         self.itemsChanged.emit()
         self._bump()
 
+    # ------------------------------------------------------------------ check and repair
+    # What is broken and what fixing it does (elite.repair). Looking and fixing both wait on GNOME and
+    # systemd, so both run off the UI thread. The app looks once after it starts and again after GNOME
+    # reports a change, so the Overview can say so; nothing is fixed until the person asks.
+    def _check_health_soon(self, ms: int) -> None:
+        if not hasattr(self.shell, "diagnose"):
+            return
+        if self._health_source:
+            GLib.source_remove(self._health_source)
+
+        def look():
+            self._health_source = 0
+            self._look(quiet=True)
+            return GLib.SOURCE_REMOVE
+        self._health_source = GLib.timeout_add(ms, look)
+
+    def _repair_note(self) -> None:
+        self.repairChanged.emit()
+        self._bump()
+
+    def _look(self, quiet: bool) -> None:
+        if self._repair_phase in ("checking", "fixing"):
+            self._health_again = True
+            return
+        if self._repair_phase == "done" and quiet:
+            return                               # the sheet is showing how it went; closing it looks again
+        if not quiet:
+            self._repair_phase, self._repair_error, self._repair_results = "checking", "", []
+            self._repair_note()
+
+        def done(result):
+            self._checked_health = True
+            if self._repair_phase == "fixing":
+                return                           # Fix was pressed meanwhile: it looks again when it ends
+            if isinstance(result, BaseException):
+                log.warning("couldn't check: %s", result)
+                if not quiet:
+                    self._repair_phase, self._repair_error = "", f"Elite couldn’t check everything. {_sentence(result)}"
+                    self._repair_note()
+                return
+            again, self._health_again = self._health_again, False
+            if self._repair_phase == "checking" or result != self._findings:
+                if self._repair_phase == "checking":
+                    self._repair_phase = ""
+                self._findings = result
+                self._repair_note()
+            if again:
+                self._check_health_soon(HEALTH_AFTER_CHANGE_MS)
+        self._in_background(lambda: list(self.shell.diagnose()), done)
+
+    @Slot()
+    def checkHealth(self):  # noqa: N802
+        """Check and repair was opened, or Check again pressed."""
+        if hasattr(self.shell, "diagnose"):
+            self._look(quiet=False)
+
+    @Slot()
+    def repairAll(self):  # noqa: N802
+        """Fix everything on the list Elite can fix. GNOME asks before it installs an extension."""
+        keys = [f["key"] for f in self._findings if f["action"] == "fix"]
+        if not keys or self._repair_phase in ("checking", "fixing") or not hasattr(self.shell, "repair"):
+            return
+        self._repair_phase, self._repair_step, self._repair_error, self._repair_results = "fixing", "", "", []
+        self._repair_note()
+
+        def step(title):
+            def show():
+                if self._repair_phase == "fixing":
+                    self._repair_step = title
+                    self._repair_note()
+                return False
+            GLib.idle_add(show)
+
+        def done(result):
+            self._repair_step, self._health_again = "", False
+            if isinstance(result, BaseException):
+                self._repair_phase, self._repair_error = "", _sentence(result)
+            else:
+                self._repair_phase, self._repair_results = "done", result["results"]
+                self._findings, self._repair_relogin = result["remaining"], bool(result["needs_relogin"])
+            self._refresh_statuses_now()
+            self._repair_note()
+        self._in_background(lambda: self.shell.repair(keys, step), done)
+
+    @Slot()
+    def closeRepair(self):  # noqa: N802
+        """The sheet closed: its result is put away. A repair that is running goes on."""
+        if self._repair_phase == "done":
+            self._repair_phase, self._repair_results = "", []
+            self._repair_note()
+            self._check_health_soon(HEALTH_AFTER_CHANGE_MS)
+
+    @Slot()
+    def copyRepairReport(self):  # noqa: N802
+        """Versions, states and errors as text on the clipboard, for a bug report."""
+        def done(result):
+            if isinstance(result, BaseException):
+                self.message.emit(f"Couldn’t make the report: {_sentence(result)}")
+                return
+            self.copyText(result)
+            self.message.emit("Copied the report. It has versions and errors, not your settings.")
+        self._in_background(lambda: self.shell.repair_report(), done)
+
+    # ------------------------------------------------------------------ restore points
+    # Your settings as they were before each update (bridge/restorepoints.py). Going back to one is
+    # loading a setup: the same sheet says what changes first, and Undo puts it back.
+    def _snapshot(self) -> dict:
+        return restorepoints.capture(self._models, self._values, {mid: s["on"] for mid, s in self._statuses.items()})
+
+    def _keep_point(self, reason: str, updates: list[str]) -> str:
+        """Returns "" or why no point was kept (an update goes on without one, and says so)."""
+        try:
+            elite = self._installed_version()
+            doc = restorepoints.build(self._snapshot(), reason=reason, updates=updates, elite=elite,
+                                      versions=restorepoints.versions_now(self._mods, self._status_objs, elite, pending=False))
+            restorepoints.save(self._state_dir, doc)
+        except (OSError, ValueError, TypeError, GLib.Error) as err:
+            log.warning("no restore point: %s", err)
+            self.message.emit(f"Elite couldn’t keep a restore point: {_sentence(err)}")
+            return _sentence(err)
+        self.refreshRestorePoints()
+        return ""
+
+    @staticmethod
+    def _when(text: str) -> str:
+        dt = setupfile.saved_at(text)
+        if dt is None:
+            return ""
+        local = GLib.DateTime.new_from_unix_local(int(dt.timestamp()))
+        return f"{local.format('%-d %B %Y')} at {Bridge._clock(local)}"
+
+    @staticmethod
+    def _point_title(doc: dict) -> str:
+        ups = doc["updates"]
+        if doc["reason"] == "update" and ups:
+            rest = len(ups) - 2
+            return "Before " + (ups[0] if len(ups) == 1 else f"{ups[0]} and {ups[1]}" if rest == 0 else
+                                f"{ups[0]}, {ups[1]} and {rest} more")
+        return {"update": "Before an update", "first": "First restore point"}.get(doc["reason"], "Saved by you")
+
+    @Slot()
+    def refreshRestorePoints(self):  # noqa: N802
+        out = []
+        for name, doc in restorepoints.points(self._state_dir):
+            n = sum(len(m["settings"]) for m in doc["modules"].values())
+            off = [self._module_name(mid) for mid, m in doc["modules"].items() if m["on"] is False]
+            out.append({"name": name, "title": self._point_title(doc), "when": self._when(doc["saved"]),
+                        "changed": n, "off": off})
+        if out != self._restore_points:
+            self._restore_points = out
+            self.restoreChanged.emit()
+            self._bump()
+
+    @Slot(result=str)
+    def saveRestorePoint(self):  # noqa: N802
+        err = self._keep_point("asked", [])
+        if not err:
+            self.message.emit("Restore point saved")
+        return ""
+
+    @Slot(str, result=str)
+    def useRestorePoint(self, name):  # noqa: N802
+        """Check a restore point and show what going back to it changes; nothing is written yet."""
+        doc = next((d for n, d in restorepoints.points(self._state_dir) if n == name), None)
+        if doc is None:
+            self.refreshRestorePoints()
+            return "That restore point isn’t there any more."
+        try:
+            plan = self._plan_setup(doc)
+        except setupfile.SetupError as err:
+            return str(err)
+        plan["file"], plan["path"], plan["restore"] = name, "", self._point_title(doc)
+        self._setup_pending = plan
+        self.setupChanged.emit()
+        self._bump()
+        return ""
+
+    # ------------------------------------------------------------------ what's new
+    # Release notes from each project's own page (bridge/whatsnew.py), only when the person opens them.
+    # Kept until the app closes; one that failed is asked for again next time.
+    def _homepage(self, mid: str) -> str:
+        if mid == "elite":
+            return WEBSITE
+        m = self._by_id.get(mid)
+        return m.homepage if m else ""
+
+    @Slot("QVariantList")
+    def fetchNews(self, ids):  # noqa: N802
+        waiting = {m["id"]: m for m in self._update.get("modules", [])}
+        waiting["elite"] = {"installed": self._update.get("installed", ""), "available": self._update.get("available", "")}
+        todo = []
+        for mid in ids if isinstance(ids, (list, tuple)) else ():
+            page = self._homepage(mid) if isinstance(mid, str) else ""
+            if not page or self._news.get(mid, {}).get("state") == "loading":
+                continue
+            w = waiting.get(mid, {})
+            available = str(w.get("available") or "")
+            available = "" if available == "?" else available
+            st = self._statuses.get(mid, {})
+            args = (page, str(st.get("version") or w.get("installed") or ""), available)
+            have = self._news.get(mid)
+            if have and have["state"] == "ready" and have["asked"] == list(args):
+                continue
+            self._news = {**self._news, mid: {"state": "loading", "error": "", "releases": [], "asked": list(args),
+                                              "page": whatsnew.releases_page(page)}}
+            todo.append((mid, args))
+        if not todo:
+            return
+        self.newsChanged.emit()
+        self._bump()
+        fetch = getattr(self.updater, "notes", None) or whatsnew.notes      # demo mode has notes of its own
+
+        def one(mid, args):
+            def done(result):
+                bad = isinstance(result, BaseException)
+                if bad and not isinstance(result, whatsnew.NotesError):
+                    log.warning("notes of %s: %s", mid, result)
+                self._news = {**self._news, mid: {**self._news[mid], "state": "error" if bad else "ready",
+                                                  "error": _sentence(result) if bad else "",
+                                                  "releases": [] if bad else result}}
+                self.newsChanged.emit()
+                self._bump()
+            self._in_background(lambda: fetch(args[0], installed=args[1], available=args[2]), done)
+        for mid, args in todo:
+            one(mid, args)
+
     # ------------------------------------------------------------------ your setup in a file
     # Save your setup on one computer, load it on another: every setting you changed in Elite and
     # which modules are on (bridge/setupfile.py). GNOME's own file chooser picks the file (through
@@ -1157,7 +1403,8 @@ class Bridge(QObject):
     def _setup_now(self) -> dict:
         mods = {}
         for m in self._mods:
-            if m.id not in self._models:
+            # One that isn't installed is left out: "no changed settings" would reset it where the file is loaded.
+            if m.id not in self._models or not getattr(self._stores.get(m.id), "available", True):
                 continue
             vals = self._values.get(m.id, {})
             settings = {k: vals.get(k) for k in self._changed_keys(m.id) if not setupfile.is_state(m.id, k)}
@@ -1179,23 +1426,7 @@ class Bridge(QObject):
 
     @staticmethod
     def _write_setup(path: Path, doc: dict) -> None:
-        """Written whole or not at all; never through a link the file name points at."""
-        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(setupfile.dumps(doc))
-                f.flush()
-                os.fsync(f.fileno())
-            if path.is_symlink():
-                raise OSError("That name is a link to another file. Pick another name.")
-            os.replace(tmp, path)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
+        restorepoints.write(path, doc)
 
     @Slot()
     def saveSetup(self):  # noqa: N802
@@ -1307,8 +1538,23 @@ class Bridge(QObject):
                         f"That setup can’t be loaded: {name}’s “{r.get('title') or key}” has a value Elite can’t use. {err}") from None
                 wanted[key] = value
                 cmds += setupfile.new_commands(mid, key, value, vals.get(key))
-            resets = [k for k in self._changed_keys(mid) if k not in wanted and not setupfile.is_state(mid, k)]
-            writes = {k: v for k, v in wanted.items() if not self._same(vals.get(k), v)}
+            screens = {}
+            for key, raw in (m.get("screens") or {}).items():       # restore points only: every screen's own value
+                ad = model.adapters.get(key)
+                if ad is None:
+                    skipped += 1
+                    continue
+                try:
+                    ad.check_raw(raw)
+                except variants.ValueMismatch as err:
+                    raise setupfile.SetupError(f"That restore point can’t be used: {name}’s “"
+                                               f"{(model.row(key) or {}).get('title') or key}” has a value Elite can’t "
+                                               f"use. {err}") from None
+                screens[key] = raw
+            resets = [k for k in self._changed_keys(mid)
+                      if k not in wanted and k not in screens and not setupfile.is_state(mid, k)]
+            screens = {k: raw for k, raw in screens.items() if raw != model.adapters[k].raw()}
+            writes = {k: v for k, v in wanted.items() if not restorepoints.same(vals.get(k), v)}
             if isinstance(model.store, JsonStore) and (writes or resets):
                 # Rules between keys (Wheelguard's hold under its lock) are checked on the whole result, so a
                 # file the program would refuse changes nothing.
@@ -1320,26 +1566,16 @@ class Bridge(QObject):
             on = m["on"]
             now_on = bool(self._statuses.get(mid, {}).get("on"))
             turn = "" if on is None or on == now_on else ("on" if on else "off")
-            plan_mods.append({"id": mid, "name": name, "writes": writes, "resets": resets, "turn": turn,
-                              "changes": len(writes) + len(resets), "settings": len(wanted)})
+            plan_mods.append({"id": mid, "name": name, "writes": writes, "resets": resets, "screens": screens,
+                              "turn": turn, "changes": len(writes) + len(resets) + len(screens), "settings": len(wanted)})
         return {"doc": doc, "computer": doc["computer"], "saved": doc["saved"], "elite": doc["elite"], "modules": plan_mods,
                 "skipped": skipped, "unknown": unknown, "commands": list(dict.fromkeys(cmds))[:12]}
-
-    @staticmethod
-    def _same(a, b) -> bool:
-        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool):
-            return abs(a - b) < 1e-9
-        return a == b
 
     def _setup_summary(self):
         plan = self._setup_pending
         if plan is None:
             return _null()
-        when = ""
-        dt = setupfile.saved_at(plan["saved"])
-        if dt is not None:
-            local = GLib.DateTime.new_from_unix_local(int(dt.timestamp()))
-            when = f"{local.format('%-d %B %Y')} at {self._clock(local)}"
+        when = self._when(plan["saved"])
         mods = []
         for m in plan["modules"]:
             model = self._models.get(m["id"])
@@ -1348,9 +1584,10 @@ class Bridge(QObject):
                 r = model.row(key) if model else None
                 return str((r or {}).get("title") or key)
             mods.append({"id": m["id"], "name": m["name"], "changes": m["changes"], "turn": m["turn"],
-                         "set": [title(k) for k in m["writes"]], "reset": [title(k) for k in m["resets"]]})
+                         "set": [title(k) for k in [*m["writes"], *m["screens"]]], "reset": [title(k) for k in m["resets"]]})
         changes = sum(m["changes"] for m in plan["modules"])
-        return {"file": plan["file"], "path": plan.get("path", ""), "computer": plan["computer"], "when": when, "elite": plan["elite"],
+        return {"file": plan["file"], "path": plan.get("path", ""), "restore": plan.get("restore", ""),
+                "computer": plan["computer"], "when": when, "elite": plan["elite"],
                 "modules": mods, "changes": changes, "turns": sum(1 for m in mods if m["turn"]),
                 "skipped": plan["skipped"], "unknown": len(plan["unknown"]), "commands": plan["commands"]}
 
@@ -1369,13 +1606,15 @@ class Bridge(QObject):
             return "Pick a setup file first."
         try:
             # Planned again: a setting may have changed since the file was read.
-            plan = dict(self._plan_setup(plan["doc"]), file=plan.get("file"), path=plan.get("path"))
+            plan = dict(self._plan_setup(plan["doc"]), file=plan.get("file"), path=plan.get("path"),
+                        restore=plan.get("restore", ""))
         except setupfile.SetupError as err:
             return str(err)
-        before = self._setup_now()
-        self._keep_before(before)
+        self._keep_before(self._setup_now())
+        # For Undo, with every screen's own value, which a plain setup file leaves out.
+        before = restorepoints.build(self._snapshot(), reason="asked", versions={}, updates=[], elite="")
         errors = self._apply_plan(plan)
-        self._setup_before = setupfile.parse(setupfile.dumps(before).encode())
+        self._setup_before = restorepoints.parse(setupfile.dumps(before).encode())
         self._setup_pending = None
         self.setupChanged.emit()
         self._bump()
@@ -1424,6 +1663,12 @@ class Bridge(QObject):
                 except Exception as err:  # noqa: BLE001
                     errors.append(f"{m['name']}: {_sentence(err)}")
                 self._sync_value(mid, key)
+            for key, raw in m["screens"].items():
+                try:
+                    model.adapters[key].set_raw(raw)
+                except Exception as err:  # noqa: BLE001
+                    errors.append(f"{m['name']}: {_sentence(err)}")
+                self._sync_value(mid, key)
             if m["turn"]:
                 err = self.setEnabled(mid, m["turn"] == "on")
                 if err:
@@ -1447,7 +1692,8 @@ class Bridge(QObject):
 
     # ------------------------------------------------------------------ links, log out, clipboard
     def _allowed_links(self) -> set[str]:
-        return {RELEASES, WEBSITE, ISSUES} | {m.homepage for m in self._mods if m.homepage}
+        pages = {m.homepage for m in self._mods if m.homepage}
+        return {RELEASES, WEBSITE, ISSUES} | pages | {whatsnew.releases_page(p) for p in pages}
 
     @Slot(str, result=str)
     def openLink(self, url):  # noqa: N802

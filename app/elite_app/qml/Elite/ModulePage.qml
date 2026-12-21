@@ -231,7 +231,7 @@ Page {
         visible: mp.st.state === "outdated"
         tone: "warning"
         title: qsTr("%1 needs an update").arg(mp.mod.name)
-        body: qsTr("This version doesn’t support GNOME %1 yet. An Elite update brings one that does.").arg(Store.gnomeVersion)
+        body: qsTr("This version doesn’t support GNOME %1 yet. A %2 update brings one that does.").arg(Store.gnomeVersion).arg(mp.mod.name)
         Button { text: qsTr("See updates"); onClicked: mp.navigate("updates") }
     }
     AttentionCard {

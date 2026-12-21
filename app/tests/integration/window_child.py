@@ -435,7 +435,92 @@ def main() -> int:
                                                                    bridge.property("values")["fedora-glass"]["frost"]), then()))
         look()
 
-    if scenario == "setup-commands":
+    # ---- repair, what's new and restore points ------------------------------------------------------------
+    def wait_for(test, then, tries=60):
+        if test() or tries == 0:
+            then()
+        else:
+            QTimer.singleShot(100, lambda: wait_for(test, then, tries - 1))
+
+    def focus():
+        f = win.activeFocusItem()
+        return (f.objectName() or f.property("text")) if f else None
+
+    def shown(text):
+        return any(it.isVisible() for it in with_text(win.contentItem(), text))
+
+    def repair(then):
+        def card_shown():
+            ov = card.property("currentPage")
+            cards_ = [c for c in of_type(ov, "AttentionCard") if c.isVisible()]
+            out["repairCard"] = [c.property("title") for c in cards_]
+            out["primaries"] = [b.property("text") for b in walk(ov) if b.inherits("QQuickAbstractButton")
+                                and b.isVisible() and b.property("kind") == "primary"]
+            press_button("Fix them…", opened, SETTLE * 3)
+
+        def opened():
+            out["repairOpen"] = {"title": shown("Check and repair"), "focus": focus()}
+            click(win, menu_item("repairFix"))
+            wait_for(lambda: bridge.property("repairPhase") == "done", lambda: QTimer.singleShot(SETTLE, fixed))
+
+        def fixed():
+            out["repaired"] = {"title": shown("Repair finished"), "focus": focus(),
+                               "left": len(bridge.property("findings"))}
+            key(win, Qt.Key.Key_Escape)
+            QTimer.singleShot(SETTLE * 2, closed)
+
+        def closed():
+            out["afterRepair"] = [c.property("title") for c in of_type(card.property("currentPage"), "AttentionCard")
+                                  if c.isVisible()]
+            then()
+        wait_for(lambda: len(bridge.property("findings")) == 2, lambda: QTimer.singleShot(SETTLE, card_shown))
+
+    def whats_new(then):
+        card.setProperty("page", "updates")
+
+        def press():
+            row = menu_item("whatsNew-fedora-glass")
+            click(win, row)
+            wait_for(lambda: bridge.property("news").get("fedora-glass", {}).get("state") == "ready",
+                     lambda: QTimer.singleShot(SETTLE * 2, opened))
+
+        def opened():
+            out["whatsNew"] = {"title": shown("What’s new in Fedora Glass"), "focus": focus(),
+                               "asked": sorted(bridge.property("news"))}
+            key(win, Qt.Key.Key_Escape)
+            QTimer.singleShot(SETTLE * 2, lambda: (out["whatsNew"].__setitem__("back", focus()), then()))
+        QTimer.singleShot(SETTLE * 2, press)
+
+    def restore(then):
+        out["frostBefore"] = bridge.property("values")["fedora-glass"]["frost"]
+
+        def pick():
+            click(win, menu_item("menu-restore"))
+            QTimer.singleShot(SETTLE * 2, save)
+
+        def save():
+            out["restore"] = {"none": bridge.property("restorePoints") == [], "focus": focus()}
+            click(win, menu_item("restoreSaveNow"))
+            QTimer.singleShot(SETTLE * 2, back)
+
+        def back():
+            bridge.setValue("fedora-glass", "frost", 0.9)
+            click(win, menu_item("goBack-0"))
+            QTimer.singleShot(SETTLE * 3, confirm)
+
+        def confirm():
+            out["restore"]["asks"] = {"frost": bridge.property("values")["fedora-glass"]["frost"], "focus": focus()}
+            click(win, menu_item("load-setup-confirm"))
+            QTimer.singleShot(SETTLE * 3, done)
+
+        def done():
+            out["restore"].update(frost=bridge.property("values")["fedora-glass"]["frost"], toasts=toasts())
+            then()
+        open_menu(pick)
+
+    if scenario == "improvements":
+        steps += [repair, whats_new, restore]
+    elif scenario == "setup-commands":
         steps += [save_setup, plant_command, commands_sheet]
     elif scenario == "setup":
         steps += [save_setup, change_things, load_setup]

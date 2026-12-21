@@ -1,0 +1,56 @@
+# An early warning for the next GNOME. Once a week, Elite's ten modules run on Fedora Rawhide, which
+# gets each new GNOME months before it is out (tests/smoke/gnome-next). While Rawhide's GNOME is one
+# Elite already supports, the run ends in about a minute and says there is nothing newer to test. From
+# the first preview on, its summary lists every module: works, broken or not tested, and whether it says
+# it supports the new GNOME yet. A module that breaks fails the run, and GitHub emails about it.
+#
+# It only reads: no secrets, nothing published, and pull requests aren't held up by it (it runs on one
+# only when this test itself changes, and then tries the modules on whatever GNOME Rawhide has).
+name: GNOME next
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"      # Mondays, 05:23 UTC
+  workflow_dispatch:
+    inputs:
+      now:
+        description: Test the modules even when Rawhide's GNOME isn't newer
+        type: boolean
+        default: false
+  pull_request:
+    paths: [".github/workflows/gnome-next.yml", "tests/smoke/gnome-next/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gnome-next-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  modules:
+    name: Modules on Fedora Rawhide
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: fedora:rawhide      # not pinned: the newest is the point
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Try the ten modules
+        env:
+          NOW: ${{ github.event_name == 'pull_request' || inputs.now }}
+        run: |
+          set --
+          [ "$NOW" != true ] || set -- --now
+          bash tests/smoke/gnome-next/run.sh "$@"
+      - name: Keep the logs when a module breaks
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: gnome-next-logs
+          path: |
+            /tmp/gnome-next/*.log
+            /tmp/gnome-next/*.json
+          retention-days: 14
+          if-no-files-found: ignore

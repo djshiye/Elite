@@ -56,6 +56,17 @@ QtObject {
     readonly property var installedApps: EliteBridge.installedApps
     // A setup file that was picked and checked, waiting for Load (what it changes), or null.
     readonly property var setupPending: EliteBridge.setupPending
+    // Check and repair: what is broken ({key, title, detail, action, module_id, command} each), and how
+    // looking or fixing goes ("checking", "fixing", "done" or "").
+    readonly property var findings: EliteBridge.findings
+    readonly property bool repairAvailable: EliteBridge.repairAvailable
+    readonly property string repairPhase: EliteBridge.repairPhase
+    readonly property string repairStep: EliteBridge.repairStep
+    readonly property var repairResults: EliteBridge.repairResults
+    readonly property bool repairRelogin: EliteBridge.repairRelogin
+    readonly property string repairError: EliteBridge.repairError
+    readonly property var restorePoints: EliteBridge.restorePoints
+    readonly property var news: EliteBridge.news          // release notes by module id, once asked for
     // The design draws made-up tiles for a few apps in its renders; the app draws the theme's own
     // icon, or a plain tile when the theme has none.
     readonly property var standIns: ({})
@@ -138,6 +149,14 @@ QtObject {
     function cancelSetup() { EliteBridge.cancelSetup(); return "" }
     function loadSetup() { return _said(EliteBridge.loadSetup()) }
     function undoLoadSetup() { return _said(EliteBridge.undoLoadSetup()) }
+    function checkHealth() { EliteBridge.checkHealth(); return "" }
+    function repairAll() { EliteBridge.repairAll(); return "" }
+    function closeRepair() { EliteBridge.closeRepair(); return "" }
+    function copyRepairReport() { EliteBridge.copyRepairReport(); return "" }
+    function refreshRestorePoints() { EliteBridge.refreshRestorePoints(); return "" }
+    function saveRestorePoint() { return _said(EliteBridge.saveRestorePoint()) }
+    function useRestorePoint(name) { return _said(EliteBridge.useRestorePoint(name)) }   // the setup sheet then says what changes
+    function fetchNews(ids) { EliteBridge.fetchNews(ids); return "" }
     function logOut() { EliteBridge.logOut() }                              // GNOME's own dialog asks first
     function copyText(text) { EliteBridge.copyText(String(text)) }
     function preparePages() { return EliteBridge.preparePages() }
@@ -309,6 +328,13 @@ QtObject {
                 n.push(modules[i].id)
         }
         return n
+    }
+    // What Elite can fix itself. The Overview gathers it into one card when there is more than one thing,
+    // or when it is something no module's own card says (a clash, a stopped service).
+    function fixes() { return findings.filter(function(f) { return f.action === "fix" }) }
+    function gatherFixes() {
+        var f = fixes(), own = needsYou()
+        return f.length > 1 || (f.length === 1 && !(f[0].code === "not-installed" && own.indexOf(f[0].module_id) >= 0))
     }
     function offModules() {
         var n = []

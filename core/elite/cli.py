@@ -219,7 +219,9 @@ def cmd_remove_user_copy(args) -> int:
 
 
 def cmd_takeover(args) -> int:
-    from . import takeover
+    from . import session, takeover
+    if args.login and session.is_login_screen():
+        return EXIT_OK
     from .registry import RegistryError
     try:
         mgr = _manager()
@@ -278,7 +280,9 @@ def cmd_takeover(args) -> int:
 
 
 def cmd_setup(args) -> int:
-    from . import setup
+    from . import session, setup
+    if session.is_login_screen():
+        return EXIT_OK              # the autostart entry starts in GDM's session too
     if args.module:
         mgr = _manager()
         unknown = [mid for mid in args.module if mid not in mgr.registry.ids()]
@@ -357,6 +361,57 @@ def cmd_login_glass(args) -> int:
     else:
         print("Nothing to do: Elite has no reminder about the glass login screen.")
     return EXIT_OK
+
+
+def cmd_repair(args) -> int:
+    from . import repair
+    mgr = _manager()
+    found = repair.diagnose(mgr)
+    if args.report:
+        print(repair.text_report(mgr, found), end="")
+        return EXIT_OK
+    fixable = [f for f in found if f.action == repair.FIX]
+    if args.check or not fixable:
+        if args.json:
+            _print_json({"findings": [f.to_dict() for f in found]})
+        elif not found:
+            print(_Style(sys.stdout).green("Nothing to fix. Everything looks good."))
+        else:
+            _print_findings(found)
+        # As `elite status`: a failure code while something needs fixing (waiting for a login is no failure).
+        return EXIT_FAIL if any(f.action != repair.LOGIN for f in found) else EXIT_OK
+    if not args.yes:
+        if not sys.stdin.isatty():
+            return _fail(args, "Add --yes to repair without being asked, or --check to only look.", EXIT_USAGE)
+        _print_findings(found, sys.stderr)
+        n = len(fixable)
+        print(f"Fix {'this' if n == 1 else f'these {n} things'} now? [y/N] ", end="", file=sys.stderr, flush=True)
+        if sys.stdin.readline().strip().lower() not in ("y", "yes"):
+            print("Nothing changed.")
+            return EXIT_OK
+    report = repair.repair(mgr, keys=[f.key for f in fixable])
+    if args.json:
+        _print_json(report.to_dict())
+        return EXIT_OK if report.ok else EXIT_FAIL
+    st = _Style(sys.stdout)
+    for r in report.results:
+        print(f"  {st.green('✓') if r.ok else st.dim('–') if r.declined else st.red('✕')}  {r.message}")
+    left = [f for f in report.remaining if f.action == repair.MANUAL]
+    if left:
+        print()
+        _print_findings(left)
+    if report.needs_relogin:
+        print(st.dim("Log out and back in to finish."))
+    return EXIT_OK if report.ok else EXIT_FAIL
+
+
+def _print_findings(found, stream=None) -> None:
+    out = stream or sys.stdout
+    st = _Style(out)
+    for f in found:
+        print(f"  {st.yellow('!')}  {st.bold(f.title)}\n     {f.detail}", file=out)
+        if f.command:
+            print(f"     {f.command}", file=out)
 
 
 def cmd_update(args) -> int:
@@ -464,6 +519,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--module", action="append", metavar="module", help="only this module (repeatable)")
     sp.add_argument("--undo", action="store_true", help="turn Elite's modules off and restore what they replaced")
     sp.set_defaults(func=cmd_setup)
+    sp = sub.add_parser("repair", parents=[common], help="find what is broken, and fix it")
+    g = sp.add_mutually_exclusive_group()
+    g.add_argument("--check", action="store_true", help="only look, change nothing")
+    g.add_argument("--report", action="store_true", help="print a report for a bug report, change nothing")
+    sp.add_argument("--yes", "-y", action="store_true", help="don't ask")
+    sp.set_defaults(func=cmd_repair)
+
     sp = sub.add_parser("update", parents=[common], help="update Elite")
     sp.add_argument("--check", action="store_true", help="only check whether an update is available")
     sp.set_defaults(func=cmd_update)

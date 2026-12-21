@@ -423,9 +423,9 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
 
 ## 11. Security
 
-- **Signed packages only.** Code reaches a machine only through the signed Elite package repository.
-  Elite never downloads extensions, never uses extensions.gnome.org's install call, and never writes code
-  into the user's home.
+- **Signed packages, or GNOME's own installer.** Elite and Dino's six modules reach a machine only as signed
+  packages. The four third-party extensions come from extensions.gnome.org through GNOME Shell's installer,
+  which asks the person each time; Elite never downloads or unpacks code itself.
 - **Pinned, reviewable sources.** Every module is pinned to a full commit SHA, vendored in the repository
   and hash-checked by CI. Updates are pull requests a person merges.
 - **Declarative manifests.** Manifests are data, validated strictly; unknown fields are rejected. The one
