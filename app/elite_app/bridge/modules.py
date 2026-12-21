@@ -39,6 +39,22 @@ MAX_STRV = 2000
 MAX_TEXT = 64 * 1024
 ITEM_SOURCES = frozenset({"trayicons-known", "extensions", "apps"})
 UNIT_RE = re.compile(r"^(?:%|/s|[A-Za-z ]{1,12})$")
+# Richer controls a hand-written row can ask for (presentation.json "control"), and what each needs:
+# "pictures": a choice drawn as small pictures, {value: sketch} from SKETCHES;
+# "spot": a choice picked by clicking a spot on a small screen, {value: [column, row]} on a 3 x 3 grid;
+# "presets": a number picked from a few common values, with "Custom" for any other.
+SKETCHES = frozenset({
+    "edge-top", "edge-bottom", "edge-left", "edge-right",
+    "area-left", "area-center", "area-right",
+    "style-system", "style-dark", "style-light",
+    "menu-classic", "menu-grid", "pins-list", "pins-grid",
+    "size-compact", "size-comfortable", "size-large",
+    "avatar-round", "avatar-square",
+    "search-top", "search-bottom", "search-auto",
+    "icons-original", "icons-symbolic", "icons-gray",
+    "tray-plain", "tray-pill",
+})
+MAX_PRESETS = 6
 
 
 def typeset(text):
@@ -385,6 +401,29 @@ class ModuleModel:
                 r["ordered"] = layer["ordered"]
             if isinstance(layer.get("addLabel"), str):
                 r["addLabel"] = layer["addLabel"]
+            self._control(r, layer)
+
+    @staticmethod
+    def _control(r: dict, layer: dict) -> None:
+        """A richer control for this row, when the row can take it; anything else keeps the usual control."""
+        ctl = layer.get("control")
+        values = {str(c[0]) for c in r.get("choices", [])}
+        if ctl == "pictures" and r["kind"] == "choice" and isinstance(layer.get("pictures"), dict):
+            pics = {str(k): v for k, v in layer["pictures"].items() if str(k) in values and v in SKETCHES}
+            if pics:
+                r["control"], r["pictures"] = "pictures", pics
+        elif ctl == "spot" and r["kind"] == "choice" and isinstance(layer.get("spots"), dict):
+            spots = {}
+            for k, v in layer["spots"].items():
+                if (str(k) in values and isinstance(v, list) and len(v) == 2
+                        and all(isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 2 for n in v)):
+                    spots[str(k)] = v
+            if len(spots) >= 2 and len({tuple(v) for v in spots.values()}) == len(spots):
+                r["control"], r["spots"] = "spot", spots
+        elif ctl == "presets" and r["kind"] == "int" and isinstance(layer.get("presets"), list):
+            # Kept to the row's final range once every layer and the real values have widened it (_build).
+            nums = sorted({n for n in layer["presets"] if isinstance(n, int) and not isinstance(n, bool)})
+            r["control"], r["presets"] = "presets", nums
 
     def _adapter_row(self, key: str, conf: dict) -> dict | None:
         if not isinstance(self.store, GSettingsStore) or not isinstance(conf, dict) or not self.store.schema.has_key(key):
@@ -403,6 +442,7 @@ class ModuleModel:
             r.update(min=ad.lo, max=ad.hi, step=1)
             if isinstance(conf.get("unit"), str) and conf["unit"]:
                 r["unit"] = conf["unit"]
+        self._control(r, conf)
         return r
 
     def _default_of(self, key: str):
@@ -448,6 +488,10 @@ class ModuleModel:
             for v in (r["default"], current):
                 self._widen(r, v)
                 self._keep_choice(r, v)
+            if r.get("control") == "presets":
+                r["presets"] = [n for n in r["presets"] if r["min"] <= n <= r["max"]]
+                if not 2 <= len(r["presets"]) <= MAX_PRESETS:
+                    del r["control"], r["presets"]
 
         # Sections: curated groups first, in their order; then the prototype's automatic groups.
         curated = [(g[0], g[1]) for g in getattr(self.module.settings, "groups", ())]

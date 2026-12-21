@@ -11,6 +11,8 @@ list:     a list of text: items added with Enter and one removed (no module page
 failed:   writes of two settings fail; changing them says why and the controls show the stored value again.
 refused:  a Wheelguard value its own program would reject (Direction lock moved to Hold) is refused: the toast
           says why with a warning sign, and the slider goes back to the stored value.
+richer:   a picture choice clicked and moved with Left, a spot on the screen picker clicked and moved with Up,
+          a quick pick and Custom with its stepper, and a part of Just Perfection's preview clicked to hide it.
 colour:   a colour stored as CSS with an opacity (shown with it, the opacity changed, a swatch picked, a CSS code
           typed) and a plain #rrggbb colour (no opacity, a colour that lets the background through refused)."""
 import json
@@ -623,7 +625,129 @@ def main() -> int:
             later(lambda: (row.setParentItem(None), then()))
         later(opened)
 
-    steps += {"switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
+    # ---- richer controls -----------------------------------------------------------------------------
+    def a11y_of(item):
+        a = QAccessible.queryAccessibleInterface(item)
+        if a is None:
+            return None
+        return {"name": a.text(QAccessible.Text.Name), "role": a.role().name,
+                "checked": bool(a.state().checked)}
+
+    def pictures(then):
+        mid, k = "spawn", "layout-style"
+
+        def start_():
+            row = row_of(k)
+            pc = named_in(row, "pictures-" + k)[0]
+            seen = out["pictures"] = {"before": stored(mid, k)}
+            target = "Grid" if seen["before"] != "Grid" else "Classic"
+            card_ = named_in(pc, "picture-" + target)[0]
+            seen["target"] = target
+            seen["cards"] = [a11y_of(c) for c in inheriting(pc, "QQuickAbstractButton")]
+            reveal(pc)
+            later(lambda: (click(win, centre(card_)), later(lambda: clicked(pc, card_))))
+
+        def clicked(pc, card_):
+            seen = out["pictures"]
+            seen["afterClick"] = stored(mid, k)
+            seen["shownAs"] = pc.property("current")
+            card_.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            key(win, Qt.Key.Key_Left)
+            later(lambda: (seen.update(afterLeft=stored(mid, k), focus=focus_of(win)), then()))
+        page(mid, start_)
+
+    def spot(then):
+        mid, k = "just-perfection", "notification-banner-position"
+
+        def start_():
+            row = row_of(k)
+            sp = named_in(row, "spot-" + k)[0]
+            seen = out["spot"] = {"before": stored(mid, k)}
+            target = 5 if seen["before"] != 5 else 3            # bottom end, else bottom start
+            s_ = named_in(sp, f"spot-{target}")[0]
+            seen["target"] = target
+            seen["spot"] = a11y_of(s_)
+            reveal(sp)
+            later(lambda: (click(win, centre(s_)), later(lambda: clicked(sp, s_))))
+
+        def clicked(sp, s_):
+            seen = out["spot"]
+            seen["afterClick"] = stored(mid, k)
+            s_.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            key(win, Qt.Key.Key_Up)
+            later(lambda: (seen.update(afterUp=stored(mid, k), focus=focus_of(win)), osd()))
+
+        def osd():
+            row = row_of("osd-position")
+            sp = named_in(row, "spot-osd-position")[0]
+            out["spot"]["osdChoices"] = sorted(str(c.objectName()) for c in inheriting(sp, "QQuickAbstractButton"))
+            auto = named_in(sp, "spot-0")[0]
+            out["spot"]["automatic"] = a11y_of(auto)
+            out["spot"]["osdBefore"] = stored(mid, "osd-position")
+            reveal(sp)
+            auto.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            key(win, Qt.Key.Key_Right)          # after Automatic, the last choice: wraps to the first spot
+            later(lambda: (out["spot"].update(osdAfterRight=stored(mid, "osd-position")), back_to_auto(sp)))
+
+        def back_to_auto(sp):
+            key(win, Qt.Key.Key_Left)           # and back
+            later(lambda: (out["spot"].update(osdAfterLeft=stored(mid, "osd-position")), down_from_auto(sp)))
+
+        def down_from_auto(sp):
+            key(win, Qt.Key.Key_Down)           # Down from beside the screen goes into it, at its first spot
+            later(lambda: (out["spot"].update(osdAfterDown=stored(mid, "osd-position"), osdFocus=focus_of(win)), then()))
+        page(mid, start_)
+
+    def presets(then):
+        mid, k = "clipperino", "expire-days"
+
+        def start_():
+            row = row_of(k)
+            seg = named_in(row, "presets-" + k)[0]
+            out["presets"] = {"before": stored(mid, k),
+                             "labels": [b.property("text") for b in inheriting(seg, "QQuickAbstractButton")]}
+            week = next(b for b in inheriting(seg, "QQuickAbstractButton") if b.property("text") == "1 week")
+            reveal(seg)
+            later(lambda: (click(win, centre(week)), later(lambda: custom(row, seg))))
+
+        def custom(row, seg):
+            seen = out["presets"]
+            seen["afterWeek"] = stored(mid, k)
+            seen["stepperShownAtPreset"] = bool(of_type(row, "Stepper"))
+            btn = next(b for b in inheriting(seg, "QQuickAbstractButton") if b.property("text") == "Custom")
+            click(win, centre(btn))
+            later(lambda: stepper_(row))
+
+        def stepper_(row):
+            seen = out["presets"]
+            st = of_type(row, "Stepper")
+            seen["stepperShown"] = bool(st)
+            seen["focus"] = focus_of(win)
+            key(win, Qt.Key.Key_Up)
+            later(lambda: (seen.update(afterUp=stored(mid, k), current=named_in(row, "presets-" + k)[0].property("current")),
+                           then()))
+        page(mid, start_)
+
+    def preview_parts(then):
+        mid, k = "just-perfection", "clock-menu"
+
+        def start_():
+            part = named_in(card.property("currentPage"), "part-" + k)[0]
+            out["preview"] = {"before": stored(mid, k)}
+            reveal(part)
+            later(lambda: (click(win, centre(part)), later(lambda: clicked(part))))
+
+        def clicked(part):
+            seen = out["preview"]
+            seen["afterClick"] = stored(mid, k)
+            seen["toast"] = toast_text()
+            seen["rowSwitch"] = of_type(row_of(k), "Switch")[0].property("checked")
+            click(win, centre(part))
+            later(lambda: (seen.update(afterSecond=stored(mid, k)), then()))
+        page(mid, start_)
+
+    steps += {"richer": [pictures, spot, presets, preview_parts],
+              "switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
               "numbers": [stepper, int_slider, double_slider], "slider-keys": [slider_keys],
               "stepsize": [big_step], "text": [text_setting],
               "list": [list_setting], "failed": [failed_switch, failed_text], "refused": [refused_slider],
