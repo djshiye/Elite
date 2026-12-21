@@ -369,22 +369,38 @@ class InstalledRelease(unittest.TestCase):
             self.assertEqual(modules._release(self.mod(), {"version": 1}), "0.1.2")
             self.assertIsNone(modules._release(self.mod("third-party", "e21a9b7df8cc"), {"version": 1}))
 
-    def test_package_version_reads_each_package_manager(self):
+    def test_package_versions_read_each_package_manager_once(self):
+        import tempfile
+        from pathlib import Path
         from unittest import mock
 
         from elite import modules
-        answers = {"dpkg-query": "installed 1:0.1.2-1+gnome51", "rpm": "", "pacman": ""}
+        calls = []
 
         def run(argv, **_kw):
-            out = answers[os.path.basename(argv[0])]
-            return mock.Mock(returncode=0 if out else 1, stdout=out)
-        for tool, out, want in (("dpkg-query", "installed 1:0.1.2-1+gnome51", "0.1.2"),
-                                ("dpkg-query", "config-files 0.1.1-1", None),
-                                ("rpm", "1.7.20", "1.7.20"), ("pacman", "spawn 1.8.3-1", "1.8.3")):
-            answers.update({"dpkg-query": "", "rpm": "", "pacman": ""}, **{tool: out})
+            calls.append(argv)
+            out = {"dpkg-query": "soundmix installed 1:0.1.2-1+gnome51\nspawn config-files 1.8.0-1\n",
+                   "rpm": "soundmix 0.1.2\npackage spawn is not installed\n"}[os.path.basename(argv[0])]
+            return mock.Mock(returncode=0, stdout=out)
+        no_pacman = Path(tempfile.mkdtemp()) / "none"
+        for tool in ("dpkg-query", "rpm"):
             modules._pkg_cache.clear()
-            with mock.patch.object(modules.os, "access", return_value=True), \
+            calls.clear()
+            with mock.patch.object(modules, "_PACMAN_LOCAL", no_pacman), \
+                    mock.patch.object(modules.os, "access", side_effect=lambda p, _m, tool=tool: p.endswith(tool)), \
                     mock.patch.object(modules.subprocess, "run", side_effect=run):
-                self.assertEqual(modules.package_version("soundmix"), want, (tool, out))
-        self.assertIsNone(modules.package_version("../x"))
-
+                got = modules.package_versions(["soundmix", "spawn", "../x"])
+                self.assertEqual(got, {"soundmix": "0.1.2", "spawn": None}, tool)
+                self.assertEqual(modules.package_version("soundmix"), "0.1.2")      # cached: no second run
+            self.assertEqual(len(calls), 1, tool)
+        # pacman: read from its local database, no program started.
+        local = Path(tempfile.mkdtemp())
+        (local / "spawn-1:1.8.3-1").mkdir()
+        (local / "spawn-1:1.8.3-1" / "desc").write_text("%NAME%\nspawn\n\n%VERSION%\n1:1.8.3-1\n")
+        (local / "spawn-extra-2.0-1").mkdir()
+        (local / "spawn-extra-2.0-1" / "desc").write_text("%NAME%\nspawn-extra\n\n%VERSION%\n2.0-1\n")
+        modules._pkg_cache.clear()
+        with mock.patch.object(modules, "_PACMAN_LOCAL", local), \
+                mock.patch.object(modules.subprocess, "run", side_effect=AssertionError("no program")):
+            self.assertEqual(modules.package_versions(["spawn", "soundmix"]), {"spawn": "1.8.3", "soundmix": None})
+        modules._pkg_cache.clear()

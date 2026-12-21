@@ -236,6 +236,7 @@ class Manager:
 
     # -- status -------------------------------------------------------------------------------------------
     def statuses(self) -> list[ModuleStatus]:
+        package_versions(m.id for m in self.registry.modules if m.origin == "own")   # one look for all
         up = self._shell_up()
         infos = self._infos(up)
         own = self._own_copies()
@@ -246,6 +247,8 @@ class Manager:
 
     def status(self, module_id: str) -> ModuleStatus:
         m = self.module(module_id)
+        # The app asks module by module: the first one looks up every own module's package at once.
+        package_versions(o.id for o in self.registry.modules if o.origin == "own")
         up = self._shell_up()
         infos = {}
         if up and m.extension:
@@ -709,43 +712,64 @@ def _pkg_stamp() -> float:
     return stamp
 
 
-def package_version(name: str) -> str | None:
-    """The upstream version of an installed distro package (dpkg, rpm or pacman), or None. Cached until the
-    package database changes, since the app asks for every status refresh."""
-    if not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", name):
-        return None
-    stamp = _pkg_stamp()
-    hit = _pkg_cache.get(name)
-    if hit is not None and hit[0] == stamp:
-        return hit[1]
-    version = None
-    for argv in (["/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", name],
-                 ["/usr/bin/rpm", "-q", "--qf", "%{VERSION}", name],
-                 ["/usr/bin/pacman", "-Q", name]):
-        if not os.access(argv[0], os.X_OK):
-            continue
-        try:
-            r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
-                               check=False, env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"})
-        except (OSError, subprocess.SubprocessError):
-            continue
-        out = r.stdout.strip()
-        if r.returncode != 0 or not out:
-            continue
-        if argv[0].endswith("dpkg-query"):
-            status, _, v = out.partition(" ")
-            if status != "installed":
+_PKG_NAME = re.compile(r"[a-z0-9][a-z0-9.+-]*")
+_PACMAN_LOCAL = Path("/var/lib/pacman/local")
+
+
+def _pacman_versions(names: list[str]) -> dict[str, str]:
+    """Read straight from pacman's local database (a folder per package): no program to start."""
+    out = {}
+    for name in names:
+        for d in _PACMAN_LOCAL.glob(f"{name}-*"):
+            try:
+                desc = (d / "desc").read_text(encoding="utf-8", errors="replace").split("\n")
+            except OSError:
                 continue
-            v = v.split(":", 1)[-1].rsplit("-", 1)[0]          # no epoch, no Debian revision
-        elif argv[0].endswith("pacman"):
-            v = out.split()[-1].split(":", 1)[-1].rsplit("-", 1)[0]
-        else:
-            v = out
-        if v:
-            version = v
-            break
-    _pkg_cache[name] = (stamp, version)
-    return version
+            fields = {desc[i]: desc[i + 1] for i in range(len(desc) - 1) if desc[i].startswith("%")}
+            if fields.get("%NAME%") == name and fields.get("%VERSION%"):
+                out[name] = fields["%VERSION%"].split(":", 1)[-1].rsplit("-", 1)[0]
+                break
+    return out
+
+
+def _run_lines(argv: list[str]) -> list[str]:
+    try:
+        r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5, check=False,
+                           env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"})
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return r.stdout.splitlines()
+
+
+def package_versions(names) -> dict[str, str | None]:
+    """The upstream version of each installed distro package (dpkg, rpm or pacman), None where not installed.
+    One look for all of them, cached until the package database changes: the app asks at every status
+    refresh, and its start-up waits for the first."""
+    names = [n for n in dict.fromkeys(names) if _PKG_NAME.fullmatch(n)]
+    stamp = _pkg_stamp()
+    todo = [n for n in names if _pkg_cache.get(n, (None,))[0] != stamp]
+    if todo:
+        found: dict[str, str] = {}
+        if _PACMAN_LOCAL.is_dir():
+            found = _pacman_versions(todo)
+        elif os.access("/usr/bin/dpkg-query", os.X_OK):
+            for line in _run_lines(["/usr/bin/dpkg-query", "-W", "-f=${Package} ${db:Status-Status} ${Version}\n",
+                                    *todo]):
+                parts = line.split()
+                if len(parts) == 3 and parts[1] == "installed":
+                    found[parts[0]] = parts[2].split(":", 1)[-1].rsplit("-", 1)[0]   # no epoch or revision
+        elif os.access("/usr/bin/rpm", os.X_OK):
+            for line in _run_lines(["/usr/bin/rpm", "-q", "--qf", "%{NAME} %{VERSION}\n", *todo]):
+                parts = line.split()
+                if len(parts) == 2 and parts[0] in todo:
+                    found[parts[0]] = parts[1]
+        for n in todo:
+            _pkg_cache[n] = (stamp, found.get(n))
+    return {n: _pkg_cache[n][1] for n in names}
+
+
+def package_version(name: str) -> str | None:
+    return package_versions([name]).get(name)
 
 
 def _reset_defaults_path(m, defaults) -> bool:
