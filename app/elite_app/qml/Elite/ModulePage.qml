@@ -260,14 +260,19 @@ Page {
     // ---- preview ------------------------------------------------------------------------------
     Loader {
         width: parent.width
-        active: ["fedora-glass", "dash-to-panel", "trayicons", "wheelguard"].indexOf(mp.moduleId) >= 0
+        readonly property var stages: ({ "fedora-glass": fg, "dash-to-panel": dtp, "trayicons": tray, "wheelguard": wg,
+                                         "just-perfection": jp, "spawn": spawnSt, "clipperino": clip, "soundmix": mix })
+        active: stages[mp.moduleId] !== undefined
         visible: active
-        sourceComponent: mp.moduleId === "fedora-glass" ? fg : mp.moduleId === "dash-to-panel" ? dtp
-                       : mp.moduleId === "trayicons" ? tray : wg
+        sourceComponent: stages[mp.moduleId] || null
         Component { id: fg; StageFedoraGlass { width: parent ? parent.width : 600; wallpaper: mp.wallpaper } }
         Component { id: dtp; StageDashToPanel { width: parent ? parent.width : 600; wallpaper: mp.wallpaper } }
         Component { id: tray; StageTrayIcons { width: parent ? parent.width : 600; wallpaper: mp.wallpaper } }
         Component { id: wg; StageWheelguard { width: parent ? parent.width : 600 } }
+        Component { id: jp; StageJustPerfection { width: parent ? parent.width : 600; wallpaper: mp.wallpaper } }
+        Component { id: spawnSt; StageSpawn { width: parent ? parent.width : 600; wallpaper: mp.wallpaper } }
+        Component { id: clip; StageClipperino { width: parent ? parent.width : 600; wallpaper: mp.wallpaper } }
+        Component { id: mix; StageSoundMix { width: parent ? parent.width : 600; wallpaper: mp.wallpaper } }
     }
 
     // ---- settings -----------------------------------------------------------------------------

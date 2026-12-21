@@ -47,6 +47,7 @@ T.Control {
         checkable: true
         checked: sel
         text: modelData.label
+        objectName: "spot-" + String(modelData.value)
         hoverEnabled: true
         focusPolicy: sel || picker.currentIndex < 0 && index === 0 ? Qt.StrongFocus : Qt.NoFocus
         Accessible.role: Accessible.RadioButton
@@ -216,13 +217,18 @@ T.Control {
         for (var i = 0; i < ordered.length; i++) { var it = _item(i); if (it && it.activeFocus) return }
         _stepped = false
     }
+    // Focus moves first: Qt won't take a focused spot out of the Tab order (its focus policy follows
+    // the choice), so the spot that is losing the choice must not hold focus when it does.
     function _pick(i, byKey) {
         if (byKey) _stepped = true
         if (i < 0 || i >= ordered.length) return
+        var had = byKey
+        for (var j = 0; j < ordered.length; j++) { var f = _item(j); if (f && f.activeFocus) had = true }
+        var it = _item(i)
+        if (had && it) it.forceActiveFocus(byKey ? Qt.TabFocusReason : Qt.MouseFocusReason)
         if (i !== currentIndex) {
             current = ordered[i].value
             activated(current)
         }
-        if (byKey) { var it = _item(i); if (it) it.forceActiveFocus(Qt.TabFocusReason) }
     }
 }

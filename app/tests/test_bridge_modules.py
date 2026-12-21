@@ -442,3 +442,50 @@ def test_shipped_rows_name_values_in_words(schemas, tmp_path, monkeypatch):
                     raw.append(f"{m.id}:{r['key']} {label}")
     assert not named_default and not raw, (named_default, raw)
     GLib.MainContext.default().iteration(False)
+
+
+def _with_rows(rows: dict) -> dict:
+    pres = json.loads(json.dumps(PRES))
+    pres["rows"].update(rows)
+    return pres
+
+
+def test_richer_controls_come_through_only_for_rows_that_can_take_them(test_module):
+    m, store, _ = test_module
+    pres = _with_rows({
+        "side": {"control": "pictures", "pictures": {"LEFT": "edge-left", "RIGHT": "edge-right", "UP": "edge-top"}},
+        "mode": {"control": "spot", "spots": {"0": [0, 0], "1": [2, 2], "2": [3, 1]}},     # 3 is off the grid
+        "count": {"control": "presets", "presets": [3, 5, 5, 8, 99, True, 6.5]},            # repeats, out of range, not whole
+        "show-name": {"control": "pictures", "pictures": {"true": "edge-top"}},            # not a choice
+        "speed": {"control": "presets", "presets": [0.1, 0.5]},                            # not a whole number
+    })
+    rows = {r["key"]: r for r in ModuleModel(m, store, pres, GENERATED, "50").rows}
+    assert rows["side"]["control"] == "pictures"
+    assert rows["side"]["pictures"] == {"LEFT": "edge-left", "RIGHT": "edge-right"}    # only values the key has
+    assert rows["mode"]["control"] == "spot" and rows["mode"]["spots"] == {"0": [0, 0], "1": [2, 2]}
+    assert rows["count"]["control"] == "presets" and rows["count"]["presets"] == [3, 5, 8]
+    assert "control" not in rows["show-name"] and "control" not in rows["speed"]
+
+
+def test_an_unknown_picture_two_spots_in_one_place_or_one_preset_leave_the_usual_control(test_module):
+    m, store, _ = test_module
+    pres = _with_rows({
+        "side": {"control": "pictures", "pictures": {"LEFT": "a-picture-elite-has-not-got"}},
+        "mode": {"control": "spot", "spots": {"0": [1, 1], "1": [1, 1], "2": [0, 0]}},
+        "count": {"control": "presets", "presets": [5]},
+        "odd": {"control": "sparkles"},
+    })
+    rows = {r["key"]: r for r in ModuleModel(m, store, pres, GENERATED, "50").rows}
+    assert not any("control" in rows[k] for k in ("side", "mode", "count", "odd"))
+
+
+def test_every_richer_control_in_elites_own_presentation_is_valid():
+    pres = load_presentation()
+    asked = [(mid, k, r) for mid, p in pres.items() if isinstance(p, dict)
+             for k, r in list(p.get("rows", {}).items()) + list(p.get("adapters", {}).items())
+             if isinstance(r, dict) and "control" in r]
+    assert len(asked) >= 15
+    for mid, k, r in asked:
+        assert r["control"] in ("pictures", "spot", "presets"), (mid, k)
+        if r["control"] == "pictures":
+            assert set(r["pictures"].values()) <= bm.SKETCHES, (mid, k)

@@ -421,13 +421,9 @@ class ModuleModel:
             if len(spots) >= 2 and len({tuple(v) for v in spots.values()}) == len(spots):
                 r["control"], r["spots"] = "spot", spots
         elif ctl == "presets" and r["kind"] == "int" and isinstance(layer.get("presets"), list):
-            nums = []
-            for n in layer["presets"]:
-                if (isinstance(n, int) and not isinstance(n, bool)
-                        and r["min"] <= n <= r["max"] and n not in nums):
-                    nums.append(int(n))
-            if 2 <= len(nums) <= MAX_PRESETS:
-                r["control"], r["presets"] = "presets", sorted(nums)
+            # Kept to the row's final range once every layer and the real values have widened it (_build).
+            nums = sorted({n for n in layer["presets"] if isinstance(n, int) and not isinstance(n, bool)})
+            r["control"], r["presets"] = "presets", nums
 
     def _adapter_row(self, key: str, conf: dict) -> dict | None:
         if not isinstance(self.store, GSettingsStore) or not isinstance(conf, dict) or not self.store.schema.has_key(key):
@@ -492,6 +488,10 @@ class ModuleModel:
             for v in (r["default"], current):
                 self._widen(r, v)
                 self._keep_choice(r, v)
+            if r.get("control") == "presets":
+                r["presets"] = [n for n in r["presets"] if r["min"] <= n <= r["max"]]
+                if not 2 <= len(r["presets"]) <= MAX_PRESETS:
+                    del r["control"], r["presets"]
 
         # Sections: curated groups first, in their order; then the prototype's automatic groups.
         curated = [(g[0], g[1]) for g in getattr(self.module.settings, "groups", ())]

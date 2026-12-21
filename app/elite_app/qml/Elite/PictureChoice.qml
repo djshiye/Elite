@@ -43,6 +43,7 @@ T.Control {
                     checkable: true
                     checked: sel
                     text: modelData[1]
+                    objectName: "picture-" + String(modelData[0])
                     width: root.cardW
                     implicitHeight: Theme.s2 + sketch.height + Theme.s1 + label.height + Theme.s2
                     // Every card as tall as the tallest, so a name on two lines doesn't make one stick out.
@@ -56,7 +57,7 @@ T.Control {
                     Accessible.checked: sel
                     Accessible.description: sel && !root._stepped ? root.listPlace : ""
                     onActiveFocusChanged: if (!activeFocus) Qt.callLater(root._left)
-                    onClicked: { root.current = modelData[0]; root.activated(modelData[0]) }
+                    onClicked: root._choose(index, false)
                     Keys.onLeftPressed: root._step(-1)
                     Keys.onRightPressed: root._step(1)
                     Keys.onUpPressed: root._step(-1)
@@ -129,9 +130,16 @@ T.Control {
     function _step(d) {
         _stepped = true
         var i = Math.max(0, Math.min(model.length - 1, currentIndex + d))
+        if (i !== currentIndex) _choose(i, true)
+    }
+    // Focus moves first: Qt won't take a focused card out of the Tab order (its focus policy follows
+    // the choice), so the card that is losing the choice must not hold focus when it does.
+    function _choose(i, byKeys) {
+        var had = byKeys
+        for (var j = 0; j < cards.count; j++) if (cards.itemAt(j) && cards.itemAt(j).activeFocus) had = true
+        if (had && cards.itemAt(i)) cards.itemAt(i).forceActiveFocus(byKeys ? Qt.TabFocusReason : Qt.MouseFocusReason)
         if (i === currentIndex) return
         current = model[i][0]
         activated(current)
-        cards.itemAt(i).forceActiveFocus(Qt.TabFocusReason)
     }
 }
