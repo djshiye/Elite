@@ -85,5 +85,13 @@ if HAD_COPIES:
     margin = dconf("/org/gnome/shell/extensions/dash-to-panel/appicon-margin")
     icons = dconf("/org/gnome/shell/extensions/just-perfection/dash-icon-size")
     check((margin, icons) == ("7", "32"), "the person's own settings are kept", (margin, icons))
+# The login step kept the person's settings as they were before GNOME loaded anything new.
+points = sorted((Path.home() / ".local/state/elite/restore-points").glob("point-*.elite"))
+check(len(points) == 1, "the login kept a restore point", [p.name for p in points])
+if points and HAD_COPIES:
+    kept = json.loads(points[0].read_text())["modules"]
+    dtp, deja = kept.get("dash-to-panel", {}), kept.get("deja-window", {})
+    got = (dtp.get("on"), dtp.get("settings", {}).get("appicon-margin"), deja.get("on"))
+    check(got == (True, 7, WHO != "own"), "it holds what was on and the person's own settings", got)
 print(f"{WHO}: " + (f"{failed} checks failed" if failed else "all checks passed"))
 sys.exit(1 if failed else 0)

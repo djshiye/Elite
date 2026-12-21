@@ -4,7 +4,8 @@
 # manager, which alone decides whether Elite's autostart entry runs. Nothing here calls `elite setup`.
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_ID=c1
 dbus-update-activation-environment XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
-sh -c "$(sed -n 's/^ExecStart=//p' /usr/lib/systemd/user/elite-takeover.service)"
+# systemd's "-" in front of a command (its failure is ignored) isn't part of the command.
+sh -c "$(sed -n 's/^ExecStart=-\{0,1\}//p' /usr/lib/systemd/user/elite-takeover.service)"
 gnome-shell --headless --wayland --no-x11 --unsafe-mode --virtual-monitor 1920x1200 \
   > "$XDG_RUNTIME_DIR/shell.log" 2>&1 &
 SHELL_PID=$!
