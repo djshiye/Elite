@@ -1,0 +1,107 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# Upgrade Elite the way people do, log in, and see that nobody lost an extension (see README.md).
+#
+# Run as root, from the repository root, inside a disposable system (container, VM or chroot):
+#   tests/smoke/upgrade-login/run.sh rpm|deb|arch <the new package>
+# It needs gnome-shell, gnome-session, python3-gi, python3-dbusmock, dbus, dconf, util-linux and curl.
+# Exit status 0 when every check passes.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+KIND="${1:?rpm, deb or arch}"
+NEW="$(realpath "${2:?the new package}")"
+WORK=/tmp/elite-upgrade
+KEY="$(realpath packaging/RPM-GPG-KEY-elite)"
+rm -rf "${WORK:?}" && mkdir -p "$WORK" && chmod 755 "$WORK"
+
+# The releases people upgrade from: 0.1.6 shipped every module itself, 0.2.1 lost the four third-party
+# ones. Their checksums are pinned here.
+case "$KIND" in
+  rpm)  NAME=elite.x86_64.rpm
+        SUM_016=8da9c79a64f3607d9963bcb4edae3d5a04d730ab5bcb95005481d326149e64d4
+        SUM_021=7e64157eae22f4e9a99962742956082e198ba6351f3dae1ca476d9de2b1bcfa3 ;;
+  deb)  NAME=elite-gnome51.deb
+        SUM_016=b1c13044cc241eee01d2364b14faacd7f89b670561793acaab3d56506fa158b1
+        SUM_021=f704caf0ac51718710989b4b24b6739e4c987ff6e07dbcaf2a019395a629ce8b ;;
+  arch) NAME=elite.pkg.tar.xz
+        SUM_016=211c4df48f3dc6c7fe05773b765912efe75d218ce6479fe674ab7f413e65fc66
+        SUM_021=57e5eff9973ab7040fd9cf3f83bad6a6a75451af5571a9713e390c132828560b ;;
+  *) echo "usage: $0 rpm|deb|arch PACKAGE" >&2; exit 2 ;;
+esac
+fetch() {   # VERSION SHA256
+  mkdir -p "$WORK/$1"
+  curl -fsSL --retry 3 -o "$WORK/$1/$NAME" "https://github.com/djshiye/Elite/releases/download/v$1/$NAME"
+  echo "$2  $WORK/$1/$NAME" | sha256sum -c --quiet
+}
+fetch 0.1.6 "$SUM_016"
+fetch 0.2.1 "$SUM_021"
+
+install_pkg() {   # the module packages Elite needs come from their own signed repositories
+  case "$KIND" in
+    rpm)  dnf install -y -q --setopt=install_weak_deps=False "$1" ;;
+    deb)  apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$1" ;;
+    arch) pacman -Sy >/dev/null && pacman -U --noconfirm "$1" ;;
+  esac > "$WORK/install.log" 2>&1 || { tail -40 "$WORK/install.log"; exit 1; }
+  echo "installed: $(elite --version)"
+}
+if [ "$KIND" = arch ]; then   # what install.sh does on Arch
+  pacman-key --init >/dev/null 2>&1 || :
+  pacman-key --add "$KEY" >/dev/null 2>&1
+  pacman-key --lsign-key D49A308168257FDBF9D5AE14BD1AC1C6F56A7252 >/dev/null 2>&1
+  grep -qx '\[elite\]' /etc/pacman.conf || \
+    printf '\n[elite]\nSigLevel = Required DatabaseRequired\nServer = https://djshiye.github.io/Elite/arch\n' >> /etc/pacman.conf
+fi
+
+FOUR="dash-to-panel@jderose9.github.com just-perfection-desktop@just-perfection extension-list@tu.berry deja-window@mcast.gnomext.com"
+as() {   # USER COMMAND...
+  local u="$1"; shift
+  su - "$u" -c "$(printf '%q ' env XDG_RUNTIME_DIR="$WORK/run-$u" "$@")"
+}
+
+echo "== Elite 0.1.6"
+install_pkg "$WORK/0.1.6/$NAME"
+# own:   had the four extensions before Elite, Deja Window turned off, settings of their own
+# lost:  the same with all four on, and logged in under 0.2.1, so the four are already gone
+# plain: never had copies of their own
+for u in own lost plain; do
+  useradd -m -s /bin/bash "$u"
+  install -d -m 700 -o "$u" "$WORK/run-$u"
+  if [ "$u" != plain ]; then
+    ext="/home/$u/.local/share/gnome-shell/extensions"
+    mkdir -p "$ext"
+    for uuid in $FOUR; do
+      cp -r "/usr/share/gnome-shell/extensions/$uuid" "$ext/"
+      echo "$u" > "$ext/$uuid/their-own-copy"
+    done
+    chown -R "$u:" "/home/$u/.local"
+  fi
+  as "$u" dbus-run-session -- "$HERE/before.sh" "$u"
+  as "$u" elite takeover --login > "$WORK/takeover-$u.log"
+done
+
+echo "== Elite 0.2.1"
+install_pkg "$WORK/0.2.1/$NAME"
+as lost elite takeover --login
+[ ! -e /home/lost/.local/share/gnome-shell/extensions/dash-to-panel@jderose9.github.com ] \
+  || { echo "the test no longer starts from a PC that lost its extensions" >&2; exit 1; }
+
+echo "== the new package"
+install_pkg "$NEW"
+
+# A system bus, and a stand-in for systemd-logind (containers have none).
+mkdir -p /run/dbus && rm -f /run/dbus/system_bus_socket /run/dbus/pid
+BUS=$(dbus-daemon --system --fork --print-pid)
+python3 -m dbusmock --system --template logind > "$WORK/logind.log" 2>&1 &
+MOCK=$!
+sleep 2
+RC=0
+for u in own lost plain; do
+  echo "== $u logs in"
+  if ! as "$u" dbus-run-session -- "$HERE/login.sh" "$u"; then
+    RC=1
+    grep -iE "elite|JS ERROR" "$WORK/run-$u/shell.log" "$WORK/run-$u/session.log" | tail -20 || true
+  fi
+done
+kill "$MOCK" "$BUS" 2>/dev/null || true
+exit $RC
