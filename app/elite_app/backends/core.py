@@ -49,6 +49,10 @@ def import_core():
         import elite.repair  # noqa: F401
     except ImportError:
         pass                    # no Check and repair then
+    try:
+        import elite.session  # noqa: F401
+    except ImportError:
+        pass
     return sys.modules["elite"]
 
 

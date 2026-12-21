@@ -257,6 +257,8 @@ def main(state_dir: Path | None = None) -> int:
         from ..registry import load_presentation
         from .modules import ModuleModel, load_generated
         shell, _updater, modules, _problems = real_backends()
+        if (session := getattr(getattr(shell, "core", None), "session", None)) and session.is_login_screen():
+            return 0                             # GDM's own session has no settings to keep
         statuses = {m.id: shell.module_status(m) for m in modules}
         elite = str(getattr(getattr(shell, "core", None), "__version__", ""))
         versions = versions_now(modules, statuses, elite)

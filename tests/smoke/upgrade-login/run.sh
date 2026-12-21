@@ -102,6 +102,18 @@ python3 -m dbusmock --system --template logind > "$WORK/logind.log" 2>&1 &
 MOCK=$!
 sleep 2
 RC=0
+# GDM's login screen is a GNOME session too, under an account of its own: Elite must leave it alone.
+echo "== the login screen"
+useradd -m -u 60578 -s /bin/bash greeter
+install -d -m 700 -o greeter "$WORK/run-greeter"
+as greeter dbus-run-session -- sh -c \
+  "$(sed -n 's/^ExecStart=-\{0,1\}//p' /usr/lib/systemd/user/elite-takeover.service); elite setup" || RC=1
+if [ -e /home/greeter/.local/state/elite ] || [ -e /home/greeter/.config/dconf ]; then
+  echo "FAIL  Elite set something up in the login screen's session"
+  RC=1
+else
+  echo "PASS  Elite leaves the login screen's session alone"
+fi
 for u in own lost plain; do
   echo "== $u logs in"
   if ! as "$u" dbus-run-session -- "$HERE/login.sh" "$u"; then

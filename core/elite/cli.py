@@ -219,7 +219,9 @@ def cmd_remove_user_copy(args) -> int:
 
 
 def cmd_takeover(args) -> int:
-    from . import takeover
+    from . import session, takeover
+    if args.login and session.is_login_screen():
+        return EXIT_OK
     from .registry import RegistryError
     try:
         mgr = _manager()
@@ -278,7 +280,9 @@ def cmd_takeover(args) -> int:
 
 
 def cmd_setup(args) -> int:
-    from . import setup
+    from . import session, setup
+    if session.is_login_screen():
+        return EXIT_OK              # the autostart entry starts in GDM's session too
     if args.module:
         mgr = _manager()
         unknown = [mid for mid in args.module if mid not in mgr.registry.ids()]

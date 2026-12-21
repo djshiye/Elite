@@ -6,6 +6,9 @@
 Description=Elite: use Elite's copy of its extensions
 Before=gnome-session-pre.target
 ConditionPathExists=/usr/share/elite/registry.json
+# Only in people's sessions, not the login screen's (GDM's newer greeter accounts aren't "system" ones: the
+# commands below check for those themselves).
+ConditionUser=!@system
 
 [Service]
 Type=oneshot
