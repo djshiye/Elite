@@ -1,0 +1,219 @@
+import json
+import os
+import unittest
+from unittest import mock
+
+from helpers import FakeServices, FakeShell, fresh_dirs, install_extension, load_registry, reset_keys
+
+from elite import repair, setup
+from elite.modules import Manager
+from elite.state import State
+
+DOCK = "ubuntu-dock@ubuntu.com"
+GOOD_ENTRY = "[Desktop Entry]\nType=Application\nName=Elite setup\nExec=elite setup\n"
+
+
+class Repair(unittest.TestCase):
+    def setUp(self):
+        self.root = fresh_dirs()
+        self.keys = reset_keys()
+        for uuid in ("panel@test.example", "tray@test.example", "mouse@test.example", DOCK):
+            install_extension(self.root, uuid)
+        for uuid in ("glass@test.example", "windows@test.example"):
+            install_extension(self.root, uuid, user=True)
+        etc = self.root / "etc-xdg"
+        (etc / "autostart").mkdir(parents=True)
+        self.entry = etc / "autostart" / repair.AUTOSTART
+        self.entry.write_text(GOOD_ENTRY)
+        patcher = mock.patch.dict(os.environ, {"XDG_CONFIG_DIRS": str(etc)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.shell = FakeShell(self.keys, self.root, session_mode=(DOCK,)).login()
+        self.services = FakeServices()
+        self.mgr = Manager(load_registry(), shell=self.shell, keys=self.keys, services=self.services)
+        setup.run_setup(self.mgr, run_command=lambda _argv: None)
+        self.commands = []
+
+    def codes(self):
+        return [f.key for f in repair.diagnose(self.mgr)]
+
+    def repair(self, **kw):
+        return repair.repair(self.mgr, run_command=self.commands.append, **kw)
+
+    def test_a_healthy_desktop_has_nothing_to_fix(self):
+        self.assertEqual(self.codes(), [])
+        report = self.repair()
+        self.assertEqual((report.results, report.remaining, report.ok, report.needs_relogin), ([], [], True, False))
+
+    def test_lost_extension_comes_back_and_on(self):
+        """The 0.2.0 upgrade: an extensions.gnome.org module Elite had set up is gone from disk."""
+        self.keys.enable("windows@test.example")
+        self.lose("windows@test.example")
+        self.assertEqual(self.codes(), ["not-installed:windows"])
+        report = self.repair()
+        self.assertTrue(report.ok, report.to_dict())
+        self.assertEqual(self.shell.remote_installs, ["windows@test.example"])
+        self.assertIn("windows@test.example", self.keys.enabled())
+        self.assertEqual(report.remaining, [])
+
+    def lose(self, uuid):
+        import shutil
+        shutil.rmtree(self.root / "data" / "gnome-shell" / "extensions" / uuid)
+        self.shell.login()
+
+    def test_lost_extension_that_was_off_stays_off(self):
+        self.keys.disable("windows@test.example")
+        self.lose("windows@test.example")
+        report = self.repair()
+        self.assertTrue(report.ok)
+        self.assertIn("windows@test.example", self.keys.disabled())
+        self.assertIn("stays off", report.results[0].message)
+
+    def test_saying_no_in_gnomes_dialog_is_no_failure_and_is_said(self):
+        self.lose("windows@test.example")
+        self.shell.remote_answer = "cancelled"
+        report = self.repair()
+        self.assertTrue(report.results[0].declined)
+        self.assertEqual([f.key for f in report.remaining], ["not-installed:windows"])
+
+    def test_offline_says_so_and_the_rest_is_still_fixed(self):
+        self.lose("windows@test.example")
+        self.shell.remote_error = True
+        self.keys.set_user_extensions_enabled(False)
+        report = self.repair()
+        by = {r.finding.key: r for r in report.results}
+        self.assertTrue(by["extensions-off:"].ok)
+        self.assertFalse(by["not-installed:windows"].ok)
+        self.assertIn("extensions.gnome.org", by["not-installed:windows"].message)
+        self.assertTrue(self.keys.user_extensions_enabled())
+
+    def test_setup_that_never_ran_runs(self):
+        """What a login step GNOME skips leaves behind: installed modules nobody set up."""
+        with State.locked(self.mgr.state_path) as st:
+            st.set_up.clear()
+        reset_keys()
+        self.assertIn("not-set-up:panel", self.codes())
+        report = self.repair()
+        self.assertTrue(report.ok, report.to_dict())
+        self.assertIn("panel@test.example", self.keys.enabled())
+        self.assertEqual(self.codes(), [])
+
+    def test_a_setup_at_work_is_not_a_problem(self):
+        with State.locked(self.mgr.state_path) as st:
+            st.set_up.clear()
+        self.lose("windows@test.example")
+        self.assertFalse(setup.running(self.mgr.state_path))
+        with setup._marked_running(self.mgr.state_path):
+            self.assertTrue(setup.running(self.mgr.state_path))
+            self.assertEqual(self.codes(), [])
+        self.assertNotEqual(self.codes(), [])
+
+    def test_login_step(self):
+        self.entry.write_text(GOOD_ENTRY + "X-GNOME-Autostart-Phase=Applications\n")      # Elite before 0.2.2
+        (f,) = repair.diagnose(self.mgr)
+        self.assertEqual((f.code, f.action), ("login-step-missing", repair.MANUAL))
+        self.entry.write_text(GOOD_ENTRY)
+        mine = self.root / "config" / "autostart" / repair.AUTOSTART
+        mine.parent.mkdir()
+        mine.write_text(GOOD_ENTRY)
+        self.assertEqual(self.codes(), [])
+        mine.write_text(GOOD_ENTRY + "Hidden=true\n")
+        self.assertEqual(self.codes(), ["login-step:"])
+        report = self.repair()
+        self.assertTrue(report.ok and not mine.exists())
+        self.assertIn("Hidden=true", mine.with_name(mine.name + ".elite-backup").read_text())
+
+    def test_missing_login_step_is_only_reported(self):
+        self.entry.unlink()
+        (f,) = repair.diagnose(self.mgr)
+        self.assertEqual((f.code, f.action), ("login-step-missing", repair.MANUAL))
+        with mock.patch.dict(os.environ, {"ELITE_DEV": "1"}):
+            self.assertEqual(self.codes(), [])
+
+    def test_clash_turns_the_other_one_off(self):
+        self.shell.enable(DOCK)
+        self.assertEqual(self.codes(), ["clash:panel"])
+        self.assertTrue(self.repair().ok)
+        self.assertIn(DOCK, self.keys.disabled())
+        self.assertEqual(self.codes(), [])
+
+    def test_stopped_service_starts(self):
+        self.services.units["test-mouse.service"]["active"] = False
+        self.assertEqual(self.codes(), ["service-stopped:mouse"])
+        self.assertTrue(self.repair().ok)
+        self.assertTrue(self.services.is_active("test-mouse.service"))
+
+    def test_a_module_turned_off_is_left_alone(self):
+        self.mgr.disable("mouse")
+        self.mgr.disable("panel")
+        self.shell.errors_by_uuid["panel@test.example"] = "boom"
+        self.assertEqual(self.codes(), [])
+
+    def test_damaged_settings_file(self):
+        f = self.root / "config" / "test-glass" / "settings.json"
+        f.parent.mkdir(exist_ok=True)
+        f.write_text("{half a file")
+        self.assertEqual(self.codes(), ["settings-damaged:glass"])
+        report = self.repair()
+        self.assertTrue(report.ok and report.needs_relogin, report.to_dict())
+        self.assertIsInstance(json.loads(f.read_text()), dict)
+        (backup,) = f.parent.glob("settings.json.elite-backup-*")
+        self.assertEqual(backup.read_text(), "{half a file")
+
+    def test_a_link_in_place_of_the_settings_file_is_left_alone(self):
+        f = self.root / "config" / "test-glass" / "settings.json"
+        f.parent.mkdir(exist_ok=True)
+        f.unlink(missing_ok=True)
+        other = self.root / "elsewhere"
+        other.write_text("not json")
+        f.symlink_to(other)
+        self.assertEqual(self.codes(), [])
+
+    def test_second_copy_moves_to_the_backup_folder(self):
+        install_extension(self.root, "panel@test.example", "9", user=True)
+        self.shell.login()
+        self.assertIn("second-copy:panel", self.codes())
+        self.assertTrue(self.repair().ok)
+        self.assertFalse((self.root / "data/gnome-shell/extensions/panel@test.example").exists())
+
+    def test_failed_and_outdated_extensions_are_not_claimed_fixed(self):
+        self.shell.errors_by_uuid["panel@test.example"] = "TypeError: boom"
+        self.shell.out_of_date.add("tray@test.example")
+        actions = {f.key: f.action for f in repair.diagnose(self.mgr)}
+        self.assertEqual(actions, {"stopped:panel": repair.LOGIN, "out-of-date:tray": repair.MANUAL})
+        report = self.repair()
+        self.assertEqual(report.results, [])
+        self.assertTrue(report.needs_relogin)
+
+    def test_only_the_asked_findings_are_fixed(self):
+        self.services.units["test-mouse.service"]["active"] = False
+        self.shell.enable(DOCK)
+        steps = []
+        report = self.repair(keys=["clash:panel"], on_step=lambda f: steps.append(f.key))
+        self.assertEqual(steps, ["clash:panel"])
+        self.assertEqual([f.key for f in report.remaining], ["service-stopped:mouse"])
+
+    def test_package_module_gone_names_the_command(self):
+        import shutil
+        shutil.rmtree(self.root / "sysdata/gnome-shell/extensions/tray@test.example")
+        self.shell.login()
+        with mock.patch.object(repair, "_family", return_value="fedora"):
+            (f,) = repair.diagnose(self.mgr)
+        self.assertEqual((f.code, f.action, f.command), ("files-missing", repair.MANUAL, "sudo dnf install elite"))
+
+    def test_without_gnome_shell_nothing_is_guessed(self):
+        self.shell.running = False
+        self.assertEqual(self.codes(), ["no-shell:"])
+        self.assertEqual(self.repair().results, [])
+
+    def test_report_has_no_home_folder(self):
+        with mock.patch.dict(os.environ, {"HOME": "/home/someone"}):
+            self.shell.errors_by_uuid["panel@test.example"] = "Error at /home/someone/.local/x.js"
+            text = repair.text_report(self.mgr)
+        self.assertNotIn("someone", text)
+        self.assertIn("~/.local/x.js", text)
+        self.assertIn("panel stopped working", text.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

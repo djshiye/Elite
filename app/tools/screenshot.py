@@ -54,6 +54,9 @@ SHOTS = [
     ("trayicons", {"page": "trayicons"}),
     ("soundmix", {"page": "soundmix"}),
     ("search", {"page": "overview", "searchText": "panel"}),
+    ("repair", {"page": "overview", "overlay": "repair"}),      # ELITE_DEMO_STATES / ELITE_DEMO_CLASH=1: what is broken
+    ("restore-points", {"page": "overview", "overlay": "restore"}),
+    ("whats-new", {"page": "updates", "overlay": "whatsnew"}),
 ]
 SETTLE = 900
 
@@ -68,7 +71,7 @@ def main() -> int:
     running = start(["elite-app"], {})
     if running is None:
         return 2
-    from PySide6.QtCore import QTimer
+    from PySide6.QtCore import QMetaObject, QObject, QTimer
 
     only = set(filter(None, OPTS.get("only", "").split(",")))
     shots = [s for s in SHOTS if not only or s[0] in only]
@@ -87,6 +90,10 @@ def main() -> int:
             return
         name, props = shots[i]
         card.setProperty("searchText", "")
+        card.setProperty("overlay", "")
+        for sheet in card.findChildren(QObject):
+            if sheet.inherits("QQuickPopup") and sheet.objectName().endswith("Sheet") and sheet.property("visible"):
+                QMetaObject.invokeMethod(sheet, "close")
         for k, v in props.items():
             card.setProperty(k, v)
 

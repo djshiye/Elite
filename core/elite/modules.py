@@ -597,7 +597,9 @@ class Manager:
                 issues.append(Issue("error", s.id, "error", f"{s.name} failed to start{why}"))
             elif s.state == OUT_OF_DATE:
                 issues.append(Issue("warning", s.id, "out-of-date",
-                                    f"{s.name} doesn't support this GNOME version yet. An Elite update will fix it."))
+                                    f"{s.name} doesn't support this GNOME version yet. "
+                                    + ("Its author has to release a version for it; GNOME then installs it."
+                                       if s.origin == "third-party" else f"A {s.name} update brings one that does.")))
             if s.state == WAITING_FOR_LOGIN:
                 issues.append(Issue("info", s.id, "relogin", f"Log out and back in to start {s.name}."))
             elif s.needs_relogin:

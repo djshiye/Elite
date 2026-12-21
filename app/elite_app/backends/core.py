@@ -45,6 +45,10 @@ def import_core():
         import elite.setup  # noqa: F401
     except ImportError:
         pass                    # no Install button then
+    try:
+        import elite.repair  # noqa: F401
+    except ImportError:
+        pass                    # no Check and repair then
     return sys.modules["elite"]
 
 
@@ -87,7 +91,7 @@ def to_status(ms) -> Status:
     if ms.state == "error":
         st.detail = ms.error or "It stopped with an error."
     elif ms.state == "out-of-date":
-        st.detail = "This version doesn't support your GNOME version yet. Update Elite to turn it on."
+        st.detail = "This version doesn't support your GNOME version yet."
     elif ms.state == "waiting-for-login" or ms.needs_relogin:
         st.detail = "Log out and back in to finish loading it."
         if ms.state == "active":
@@ -172,6 +176,18 @@ class CoreShell(GObject.Object):
                 raise InstallError("GNOME Shell couldn’t install it just now. Press Install again in a moment.")
             raise InstallError(m.errors[0])
         return [msg for m in report.modules for msg in m.messages]
+
+    # -- check and repair (elite.repair) -------------------------------------------------------------------
+    # All three wait on GNOME Shell and systemd: call them off the UI thread.
+    def diagnose(self) -> list[dict]:
+        rep = getattr(self.core, "repair", None)
+        return [f.to_dict() for f in rep.diagnose(self.manager)] if rep else []
+
+    def repair(self, keys: list[str], on_step) -> dict:
+        return self.core.repair.repair(self.manager, keys=keys, on_step=lambda f: on_step(f.title)).to_dict()
+
+    def repair_report(self) -> str:
+        return self.core.repair.text_report(self.manager)
 
     # -- separate copies Elite took over (elite.takeover) --------------------------------------------------
     def takeover_unseen(self) -> list[dict]:

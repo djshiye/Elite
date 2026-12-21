@@ -10,6 +10,9 @@ Sheet {
     readonly property var changed: plan ? plan.modules.filter(function(m) { return m.changes > 0 || m.turn !== "" }) : []
     readonly property bool nothing: plan !== null && changed.length === 0
     property bool loading: false
+    // One of Elite's own restore points on this computer, not a file: its name ("Before Spawn 1.9.0").
+    readonly property string point: plan ? plan.restore : ""
+    property bool restored: false                 // what was loaded last was a restore point (for the toast)
     signal loaded(string error, string summary)
     // What the toast says after loading: "6 settings changed, Extension List turned on".
     function summary() {
@@ -23,14 +26,16 @@ Sheet {
         if (off.length) parts.push(qsTr("%1 turned off").arg(Store.joinNames(off, 2)))
         return parts.join(", ")
     }
-    title: nothing ? qsTr("This setup matches yours") : qsTr("Load this setup?")
+    title: point !== "" ? (nothing ? qsTr("Nothing has changed since") : qsTr("Go back to these settings?"))
+         : nothing ? qsTr("This setup matches yours") : qsTr("Load this setup?")
     subtitle: !plan ? "" : Theme.tidy(
+        point !== "" ? qsTr("%1, on %2.").arg(point).arg(plan.when) :
         plan.computer && plan.when ? qsTr("Saved on %1 on %2.").arg(plan.computer).arg(plan.when)
         : plan.when ? qsTr("Saved on %1.").arg(plan.when) : "")
     maxWidth: 560
     description: {
         if (!plan) return ""
-        var out = [subtitle, qsTr("The file is %1.").arg(plan.path || plan.file)]
+        var out = point !== "" ? [subtitle] : [subtitle, qsTr("The file is %1.").arg(plan.path || plan.file)]
         if (hasCommands) out.push(warning)
         for (var i = 0; i < changed.length; i++) out.push(changed[i].name + ": " + rowLines(changed[i]).join(", ") + ".")
         return out.join(" ")
@@ -53,7 +58,7 @@ Sheet {
         readOnly: true
         selectByMouse: true
         activeFocusOnTab: false
-        text: sheet.plan ? (sheet.plan.path || sheet.plan.file) : ""
+        text: sheet.plan && sheet.point === "" ? (sheet.plan.path || sheet.plan.file) : ""
         wrapMode: TextEdit.WrapAnywhere
         font.family: Theme.monoFamily
         font.pixelSize: Theme.captionSize
@@ -66,7 +71,8 @@ Sheet {
     Label {
         visible: sheet.nothing
         width: parent.width
-        text: Theme.tidy(qsTr("Every setting in it is already the same here, and the same modules are on. Loading it would change nothing."))
+        text: Theme.tidy(sheet.point !== "" ? qsTr("Your settings are the same as they were then, and the same modules are on.")
+                                        : qsTr("Every setting in it is already the same here, and the same modules are on. Loading it would change nothing."))
     }
     // Menu entries that would run commands (Dash to Panel's menus, Spawn's lists), each with the name
     // it shows under: said first and plainly, before anything is written. It takes focus first when
@@ -185,7 +191,8 @@ Sheet {
         dim: true
         text: {
             if (!sheet.plan) return ""
-            var s = qsTr("Each module in the setup ends up exactly as it was on the computer it came from. You can undo this right after.")
+            var s = sheet.point !== "" ? qsTr("Your settings go back to how they were. Module versions stay as they are. You can undo this right after.")
+                    : qsTr("Each module in the setup ends up exactly as it was on the computer it came from. You can undo this right after.")
             var left = sheet.plan.skipped + sheet.plan.unknown
             if (left > 0)
                 s += " " + Store.plural(qsTr("%n setting(s) or module(s) this Elite doesn’t have are left out.", "", left), left)
@@ -204,12 +211,14 @@ Sheet {
             visible: !sheet.nothing
             // With commands in it, loading is a careful choice, not the obvious next step.
             kind: sheet.hasCommands ? "secondary" : "primary"
-            text: sheet.hasCommands ? qsTr("Load, with commands") : qsTr("Load setup")
+            text: sheet.hasCommands ? (sheet.point !== "" ? qsTr("Go back, with commands") : qsTr("Load, with commands"))
+                                    : sheet.point !== "" ? qsTr("Go back") : qsTr("Load setup")
             busy: sheet.loading
             onClicked: {
                 if (sheet.loading) return
                 sheet.loading = true
                 var said = sheet.summary()
+                sheet.restored = sheet.point !== ""
                 var err = Store.loadSetup()
                 sheet.loading = false
                 sheet.close()

@@ -702,6 +702,8 @@ Item {
             buttonLayout: app.buttonLayout
             onHovered: function(id) { app.hoverModule = id }
             onOpenTakeover: app.overlay = "takeover"
+            onOpenRepair: function(from, byKeys) { app.openSheet("repair", from, byKeys) }
+            onOpenWhatsNew: function(from, byKeys) { app.openWhatsNew("", from, byKeys) }
             onLoadSetup: function(from, byKeys) { app.setupFrom = from; app.setupByKeys = byKeys; Store.chooseSetup() }
             onResetSetting: function(mid, key) {
                 var before = Store.value(mid, key), r = Store.row(mid, key)
@@ -720,7 +722,7 @@ Item {
         }
     }
     Component { id: allC; AllSettingsPage {} }
-    Component { id: updatesC; UpdatesPage {} }
+    Component { id: updatesC; UpdatesPage { onOpenWhatsNew: function(id, from, byKeys) { app.openWhatsNew(id, from, byKeys) } } }
     Component { id: searchC; SearchPage { query: app.searchText } }
 
     // ---- dialogs ----------------------------------------------------------------------------------
@@ -743,13 +745,45 @@ Item {
         host: app
         onClosed: if (app.overlay === "about") app.overlay = ""
     }
+    RepairSheet {
+        id: repair
+        host: app
+        onClosed: if (app.overlay === "repair") app.overlay = ""
+    }
+    RestoreSheet {
+        id: restore
+        host: app
+        onPicked: function(name) {
+            // The sheet that says what going back changes takes this one's place.
+            var from = returnFocus, keys = returnByKeys
+            if (Store.useRestorePoint(name)) return
+            restore.close()
+            app.setupFrom = from
+            app.setupByKeys = keys
+        }
+        onClosed: if (app.overlay === "restore") app.overlay = ""
+    }
+    WhatsNewSheet {
+        id: whatsNew
+        host: app
+        onClosed: if (app.overlay === "whatsnew") app.overlay = ""
+    }
+    // id: one module's newest releases, or "" for what the waiting update brings.
+    function openWhatsNew(id, from, byKeys) { pickNews(id); openSheet("whatsnew", from, byKeys) }
+    function pickNews(id) {
+        var u = Store.update, ids = id ? [id] : (u.modules || []).map(function(m) { return m.id })
+        if (!id && u.available && u.available !== "?") ids.unshift("elite")
+        whatsNew.ids = ids.length ? ids : ["elite"]
+        whatsNew.update = !id
+    }
     // A setup file the bridge has read and checked: the sheet says what loading it changes.
     LoadSetupSheet {
         id: loadSetup
         host: app
         onLoaded: function(error, summary) {
             if (error) return                       // Store said why
-            app.notify(summary ? qsTr("Setup loaded: %1").arg(summary) : qsTr("Setup loaded"),
+            app.notify(restored ? (summary ? qsTr("Went back: %1").arg(summary) : qsTr("Went back"))
+                                : summary ? qsTr("Setup loaded: %1").arg(summary) : qsTr("Setup loaded"),
                        function() { Store.undoLoadSetup() })
         }
     }
@@ -781,7 +815,8 @@ Item {
         openSheet(what, mainMenu, byKeys)
     }
     function openSheet(name, from, byKeys) {
-        var s = name === "takeover" ? takeover : name === "shortcuts" ? shortcuts : name === "about" ? about : null
+        var s = name === "takeover" ? takeover : name === "shortcuts" ? shortcuts : name === "about" ? about
+              : name === "repair" ? repair : name === "restore" ? restore : name === "whatsnew" ? whatsNew : null
         if (!s || s.visible) return
         s.returnTo(from, byKeys)
         overlay = ""
@@ -837,6 +872,9 @@ Item {
         if (overlay === "takeover") takeover.open()
         else if (overlay === "shortcuts") shortcuts.open()
         else if (overlay === "about") about.open()
+        else if (overlay === "repair") repair.open()
+        else if (overlay === "restore") restore.open()
+        else if (overlay === "whatsnew") { if (!whatsNew.ids.length) pickNews(""); whatsNew.open() }
         else if (overlay.indexOf("reset:") === 0) { resetAlert.mid = overlay.substring(6); resetAlert.open() }
     }
 }

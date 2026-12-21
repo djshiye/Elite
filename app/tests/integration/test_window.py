@@ -74,15 +74,16 @@ def test_the_main_menu_lists_its_entries_and_opens_the_sheets_and_updates(schema
     assert r["updatePhaseBefore"] != "checking"
     assert r["updatePhase"] == "checking" and r["pageAfterCheck"] == "updates"
     # No takeover, so no "Extensions you already had".
-    assert r["entries"] == ["menu-about", "menu-load-setup", "menu-save-setup", "menu-shortcuts", "menu-updates"]
+    assert r["entries"] == ["menu-about", "menu-load-setup", "menu-repair", "menu-restore", "menu-save-setup",
+                            "menu-shortcuts", "menu-updates"]
     assert r["shortcuts"] == {"overlay": "shortcuts", "marker": True}
     assert r["about"] == {"overlay": "about", "marker": True}
 
 
 def test_the_main_menu_offers_the_extensions_elite_took_over_only_when_it_took_some(schemas, tmp_path):  # noqa: F811
     r = _run(schemas, tmp_path, "menu", ELITE_DEMO_TAKEOVER="1")
-    assert r["entries"] == ["menu-about", "menu-load-setup", "menu-save-setup", "menu-shortcuts", "menu-takeover",
-                            "menu-updates"]
+    assert r["entries"] == ["menu-about", "menu-load-setup", "menu-repair", "menu-restore", "menu-save-setup",
+                            "menu-shortcuts", "menu-takeover", "menu-updates"]
 
 
 def test_a_setup_saved_from_the_menu_loads_back_through_its_sheet_and_undo_brings_the_change_back(schemas, tmp_path):  # noqa: F811
@@ -97,6 +98,22 @@ def test_a_setup_saved_from_the_menu_loads_back_through_its_sheet_and_undo_bring
     assert "Setup loaded: 1 setting changed, Extension List turned off" in loaded["toasts"], loaded["toasts"]
     assert r["undone"] == {"frost": 0.9, "extensionList": True}
     assert r["messages"] == []
+
+
+def test_repair_whats_new_and_restore_points_work_with_real_clicks_and_keep_the_focus(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "improvements", ELITE_DEMO_STATES="just-perfection=not-installed", ELITE_DEMO_CLASH="1",
+             ELITE_DEMO_INSTALL_S="0")
+    assert r["messages"] == []
+    assert "Two things need fixing" in r["repairCard"] and r["primaries"] == ["Fix them…"]     # one card, one main button
+    assert r["repairOpen"] == {"title": True, "focus": "repairFix"}
+    assert r["repaired"] == {"title": True, "focus": "repairClose", "left": 0}
+    assert "Two things need fixing" not in r["afterRepair"]
+    assert r["whatsNew"] == {"title": True, "focus": "whatsNewDone", "asked": ["fedora-glass"], "back": "whatsNew-fedora-glass"}
+    back = r["restore"]
+    assert back["none"] and back["focus"] == "restoreDone"
+    assert back["asks"] == {"frost": 0.9, "focus": "Cancel"}                  # nothing yet, and the safe button first
+    assert back["frost"] == r["frostBefore"]
+    assert any(t.startswith("Went back: ") for t in back["toasts"]), back["toasts"]
 
 
 def test_a_window_narrower_than_720_slides_the_sidebar_away_and_a_button_brings_it_back(schemas, tmp_path):  # noqa: F811

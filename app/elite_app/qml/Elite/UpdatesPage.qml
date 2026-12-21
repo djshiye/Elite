@@ -27,6 +27,7 @@ Page {
     // States that offer a next step as buttons.
     readonly property bool hasActions: ["ready", "arch-ready", "installed", "failed", "current", "unknown"].indexOf(kind) >= 0
     title: qsTr("Updates")
+    signal openWhatsNew(string id, Item from, bool byKeys)     // "": what the waiting update brings
 
     Card {
         id: hero
@@ -183,11 +184,10 @@ Page {
                     Button {
                         visible: up.kind === "ready" || up.kind === "arch-ready"
                         kind: "plain"
-                        text: qsTr("What’s new")
-                        Accessible.name: qsTr("What’s new in this Elite update, opens in your browser")
-                        iconName: "external-link"
-                        trailingIcon: true
-                        onClicked: Store.openLink(Store.releasesUrl)
+                        objectName: "updatesWhatsNew"
+                        text: qsTr("What’s new…")
+                        Accessible.name: qsTr("What’s new in the updates")
+                        onClicked: up.openWhatsNew("", this, visualFocus)
                     }
                     Button {
                         visible: up.kind === "installed"
@@ -223,41 +223,20 @@ Page {
     Section {
         width: parent.width
         title: qsTr("In Elite %1").arg(up.u.installed)
-        description: qsTr("The %1 modules you have. Each one updates by itself when it has a new release.").arg(Store.count(Store.modules.length))
+        description: qsTr("The %1 modules you have. Each one updates by itself when it has a new release. Pick one to see what’s new in it.").arg(Store.count(Store.modules.length))
         Repeater {
             model: Store.modules
-            Item {
-                id: mr
+            ActionRow {
                 required property var modelData
                 required property int index
-                width: parent.width
-                height: Math.max(44, Math.ceil(Theme.bodySize * 1.4 + 2 * Theme.s2))   // room at large text sizes
-                Accessible.role: Accessible.StaticText
+                objectName: "whatsNew-" + modelData.id
+                module: modelData
+                title: modelData.name
+                value: { Store.revision; return Store.installedVersion(modelData) }
+                last: index === Store.modules.length - 1
                 Accessible.name: modelData.name + ", " + Store.versionText(modelData)
-                ModuleIcon { x: Theme.s4; anchors.verticalCenter: parent.verticalCenter; module: mr.modelData; size: 24 }
-                Label {
-                    x: Theme.s4 + 24 + Theme.s3
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: mr.modelData.name
-                    Accessible.ignored: true
-                }
-                Label {
-                    anchors.right: parent.right
-                    anchors.rightMargin: Theme.s4
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: { Store.revision; return Store.installedVersion(mr.modelData) }
-                    dim: true
-                    tabular: true
-                    Accessible.ignored: true
-                }
-                Rectangle {
-                    visible: mr.index < Store.modules.length - 1
-                    anchors.bottom: parent.bottom
-                    x: Theme.s4 + 24 + Theme.s3
-                    width: parent.width - x
-                    height: Theme.hairline
-                    color: Theme.divider
-                }
+                Accessible.description: qsTr("Shows what’s new in it")
+                onClicked: up.openWhatsNew(modelData.id, this, visualFocus)
             }
         }
     }

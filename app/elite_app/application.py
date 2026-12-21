@@ -97,6 +97,10 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO if os.environ.get("ELITE_DEBUG") == "1" else logging.WARNING,
                         format="elite: %(message)s")
     harden_environment()
+    if "--restore-point" in argv[1:]:
+        # The login step (elite-takeover.service), before GNOME Shell and without a display: no Qt.
+        from .bridge.restorepoints import main as keep_restore_point
+        return keep_restore_point()
     opts = _options(argv)
     demo = os.environ.get("ELITE_DEMO") == "1"
     if demo:

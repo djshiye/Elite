@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Templates as T
 
 // The main menu, at the end of the toolbar before the window buttons (GNOME's primary menu).
-// Check for updates, Save your setup, Load a setup, Extensions you already had (only when Elite took some over), Keyboard
-// shortcuts, About Elite. F10 opens it, as in every GNOME app. Arrow keys move, Return picks,
+// Check for updates, Save your setup, Load a setup, Restore points, Check and
+// repair, Extensions you already had (only when Elite took some over), Keyboard shortcuts, About Elite. F10 opens it, as in every GNOME app. Arrow keys move, Return picks,
 // Escape closes and focus goes back to the button. What was picked goes out through picked();
 // App does it, so a sheet opened from here gives focus back to this button.
 IconButton {
@@ -116,6 +116,18 @@ IconButton {
             text: qsTr("Load a setup…")
             keys: qsTr("Ctrl+O")
             onTriggered: button.pick("load-setup")
+        }
+        MenuEntry {
+            objectName: "menu-restore"
+            text: qsTr("Restore points…")
+            onTriggered: button.pick("restore")
+        }
+        MenuEntry {
+            objectName: "menu-repair"
+            text: qsTr("Check and repair…")
+            visible: Store.repairAvailable
+            enabled: Store.repairAvailable
+            onTriggered: button.pick("repair")
         }
         MenuEntry {
             objectName: "menu-takeover"

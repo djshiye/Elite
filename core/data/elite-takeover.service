@@ -11,6 +11,9 @@ ConditionPathExists=/usr/share/elite/registry.json
 Type=oneshot
 # Never fails and never holds up the login: a copy it couldn't move stays in use until next time.
 ExecStart=/usr/bin/elite takeover --login
+# After an update, keep the settings as they were before GNOME loads the new versions (a restore point).
+# At most logins nothing was updated and this only looks. "-": it can never fail the unit.
+ExecStart=-/usr/bin/elite-app --restore-point
 TimeoutStartSec=20
 NoNewPrivileges=yes
 

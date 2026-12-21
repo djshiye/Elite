@@ -76,7 +76,7 @@ class DemoShell(GObject.Object):
     # modules in other states, each with the reason after a colon, or the usual one.
     STATE_TEXT = {"error": "It stopped with an error.", "not-installed": "Not installed yet.",
                   "unknown": "GNOME Shell isn't running here.", "needs-relogin": "Log out and back in to finish loading it.",
-                  "outdated": "This version doesn't support your GNOME version yet. Update Elite to turn it on."}
+                  "outdated": "This version doesn't support your GNOME version yet."}
 
     def __init__(self):
         super().__init__()
@@ -191,6 +191,59 @@ class DemoShell(GObject.Object):
     def open_prefs(self, uuid):
         pass
 
+    # Check and repair: what ELITE_DEMO_STATES breaks, plus ELITE_DEMO_CLASH=1 (another dock is on).
+    NAMES = {"dash-to-panel": "Dash to Panel", "just-perfection": "Just Perfection", "deja-window": "Deja Window",
+             "extension-list": "Extension List"}
+
+    def _finding(self, code, mid, title, detail, action="fix", command=""):
+        return {"key": f"{code}:{mid}", "code": code, "module_id": mid, "title": title, "detail": detail,
+                "action": action, "command": command}
+
+    def diagnose(self):
+        out = []
+        if os.environ.get("ELITE_DEMO_CLASH") == "1" and "clash" not in self.__dict__.setdefault("fixed", set()):
+            out.append(self._finding("clash", "dash-to-panel", "Ubuntu Dock and Dash to Panel do the same job",
+                                     "Turns Ubuntu Dock off, so only Dash to Panel runs."))
+        for mid, (state, _detail) in self.states.items():
+            name = self.NAMES.get(mid, mid.replace("-", " ").title())
+            if state == "not-installed":
+                out.append(self._finding("not-installed", mid, f"{name} isn’t installed",
+                                         "Installs it from extensions.gnome.org with your Elite settings. GNOME asks you "
+                                         "to confirm."))
+            elif state == "error":
+                out.append(self._finding("stopped", mid, f"{name} stopped working",
+                                         "GNOME starts it again when you log in.", "login"))
+            elif state == "outdated":
+                out.append(self._finding("out-of-date", mid, f"{name} doesn’t support your GNOME version yet",
+                                         "Its author has to release a version for it. GNOME then installs it by itself.",
+                                         "manual"))
+        return out
+
+    def repair(self, keys, on_step):
+        import time
+        results = []
+        for f in self.diagnose():
+            if f["key"] not in keys:
+                continue
+            on_step(f["title"])
+            time.sleep(float(os.environ.get("ELITE_DEMO_INSTALL_S", "1.2")) / 2)
+            declined = f["code"] == "not-installed" and os.environ.get("ELITE_DEMO_INSTALL") == "cancel"
+            name = self.NAMES.get(f["module_id"], f["module_id"])
+            if f["code"] == "clash":
+                self.fixed.add("clash")
+            elif not declined:
+                self.states.pop(f["module_id"], None)
+                self.on.add(f["module_id"])
+            results.append({"key": f["key"], "title": f["title"], "module_id": f["module_id"], "ok": not declined,
+                            "declined": declined, "message": f"{name} wasn’t installed, as you chose." if declined
+                            else "Dash to Panel is running on its own again." if f["code"] == "clash" else f"{name} is back."})
+        left = self.diagnose()
+        return {"ok": all(r["ok"] for r in results), "results": results, "remaining": left,
+                "needs_relogin": any(f["action"] == "login" for f in left)}
+
+    def repair_report(self):
+        return "Elite (demo)\n"
+
 
 class DemoUpdater(GObject.Object):
     __gsignals__ = {"finished": (GObject.SignalFlags.RUN_FIRST, None, (str, str))}
@@ -208,6 +261,28 @@ class DemoUpdater(GObject.Object):
 
     def install(self):
         self.check()
+
+    def notes(self, homepage, installed="", available=""):
+        """Release notes as bridge/whatsnew.py gives them; ELITE_DEMO_NOTES=offline: no connection."""
+        if os.environ.get("ELITE_DEMO_NOTES") == "offline":
+            from .bridge.whatsnew import NotesError
+            raise NotesError("Elite couldn’t reach the project’s page. Check your connection and try again.")
+
+        def item(*texts):
+            return [{"kind": "item", "text": t} for t in texts]
+        if homepage.endswith("/spawn"):
+            return [{"version": "1.9.0", "date": "19 December 2026", "isNew": bool(available),
+                     "blocks": item("Search finds apps as you type, with no wait on slow disks.",
+                                    "A new compact layout fits twice as many apps.",
+                                    "Pinned folders keep their order after an update.")}]
+        if homepage.endswith("/clipperino"):
+            return [{"version": "2.1.0", "date": "18 December 2026", "isNew": bool(available),
+                     "blocks": item("Pin favourite clips to the top of the list.",
+                                    "The menu opens at once, however long your history is.")},
+                    {"version": "2.0.3", "date": "4 December 2026", "isNew": bool(available),
+                     "blocks": item("Large pictures get a small preview.")}]
+        return [{"version": available or "1.0.0", "date": "19 December 2026", "isNew": bool(available),
+                 "blocks": [{"kind": "text", "text": "Small changes under the hood."}]}]
 
     def _done(self):
         if os.environ.get("ELITE_DEMO_UPDATES") == "file":
