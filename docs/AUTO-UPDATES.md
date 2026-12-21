@@ -77,6 +77,11 @@ Arch tested the same way on 2026-12-21: Elite 0.1.5 (the signed release package)
 from the live signed repository, then 0.2.0 by a plain `pacman -Syu`, with the six modules
 coming from their real signed repositories at djshiye.github.io. All 29 checks pass.
 
+Elite 0.1.0 to 0.2.1 never ran `elite setup` at login: its autostart entry named a phase, and
+GNOME skips such entries. People who upgraded to 0.2.0 or 0.2.1 lost the four third-party
+extensions. Elite 0.2.2 runs it, and first puts back any copy of the four that Elite 0.1 had moved
+to its backup folder, before GNOME Shell starts, with no download and no question.
+
 Elite 0.1 shipped every module inside the `elite` package. The move takes two steps, so it
 works with a plain upgrade:
 

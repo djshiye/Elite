@@ -131,6 +131,9 @@ test ! -e %{buildroot}%{_prefix}/lib/elite/hooks
 %doc %{_docdir}/%{name}
 
 %changelog
+* Mon Dec 21 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.2.2-1
+- Login setup runs again: GNOME skipped it, so upgrading to 0.2 could leave you without Dash to Panel, Just Perfection, Extension List and Deja Window
+- Upgrading puts your own copies of those four back at login, with your settings
 * Mon Dec 21 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.2.1-1
 - App: picture choices, a screen-spot picker and quick picks for module settings, plus live previews for Just Perfection, Spawn, Clipperino and SoundMix
 - Community extensions get your settings, an Install button, and real installed versions shown

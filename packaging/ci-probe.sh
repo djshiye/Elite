@@ -9,6 +9,12 @@ set -eu
 test -x /usr/bin/elite
 test -f /usr/share/elite/registry.json
 test -f /etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop
+# GNOME skips a login entry that names any phase but "Application" (gsm_app_new in gnome-session), so
+# `elite setup` would never run: that is how Elite 0.1.0 to 0.2.1 lost people's taskbar.
+if grep '^X-GNOME-Autostart-Phase=' /etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop | grep -vx 'X-GNOME-Autostart-Phase=Application'; then
+    echo "GNOME would skip Elite's login setup" >&2; exit 1
+fi
+echo "ok: GNOME runs Elite's login setup"
 # The files Elite installed, from the package manager.
 if command -v rpm >/dev/null 2>&1 && rpm -q elite >/dev/null 2>&1; then
     files="$(rpm -ql elite)"

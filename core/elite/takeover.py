@@ -23,6 +23,11 @@ Left alone:
     back (`elite takeover --use-elite`);
   - a copy for which Elite has no installed copy of its own, since moving it would leave nothing.
 
+The other way round, `bring_back` returns a third-party copy an older Elite took over: Elite 0.1 moved
+it aside for its own copy, and the upgrade to 0.2.0 took that one away. The same login step puts the
+person's copy back before GNOME Shell starts, so an upgrade never costs anyone their taskbar, with no
+download and no question. GNOME keeps the copy up to date from then on.
+
 Backups go to ~/.local/share/elite/backup/<time>/<uuid>. Elite's state records where each came
 from and its version, so the person is told once what happened (a desktop notification from
 `elite setup` at login, then a note in the Elite app) and can put any copy back.
@@ -71,6 +76,7 @@ class TakeoverReport:
     moved: list[Moved] = field(default_factory=list)
     left: list[dict] = field(default_factory=list)      # {"module_id", "reason"}: seen, not moved
     errors: list[dict] = field(default_factory=list)    # {"module_id", "error"}
+    brought_back: list[dict] = field(default_factory=list)   # {"module_id", "name", "version"}: bring_back
 
     @property
     def ok(self) -> bool:
@@ -78,11 +84,12 @@ class TakeoverReport:
 
     @property
     def needs_relogin(self) -> bool:
-        return bool(self.moved)
+        return bool(self.moved or self.brought_back)
 
     def to_dict(self) -> dict:
         return {"ok": self.ok, "needs_relogin": self.needs_relogin,
-                "moved": [asdict(m) for m in self.moved], "left": self.left, "errors": self.errors}
+                "moved": [asdict(m) for m in self.moved], "left": self.left, "errors": self.errors,
+                "brought_back": self.brought_back}
 
 
 def _stamp() -> str:
@@ -182,6 +189,46 @@ def take_over(reg: _registry.Registry | None = None, *, only: list[str] | None =
             st.taken_over.setdefault(m.id, []).append(
                 {"uuid": uuid, "from": moved.source, "backup": moved.backup, "version": version,
                  "elite_version": moved.elite_version, "at": now_iso(), "seen": seen})
+    return report
+
+
+def bring_back(reg: _registry.Registry | None = None, *, state_path: Path | None = None) -> TakeoverReport:
+    """Put back the third-party copies an Elite older than 0.2.0 took over, where nothing is installed now.
+
+    Left alone: one the person said no to installing, one set up since 0.2.0 (they removed it
+    themselves), and a copy made for another GNOME version (`elite setup` installs a current one)."""
+    from .setup import set_up_before_ego
+    reg = reg if reg is not None else _registry.load()
+    report = TakeoverReport()
+    with State.locked(state_path) as st:
+        for m in reg.modules:
+            if not m.from_ego:
+                continue
+            dest = user_extension_dir(m.extension.uuid)
+            if _exists(dest) or system_extension_dir(m.extension.uuid) is not None:
+                continue
+            if m.id in st.set_up and not set_up_before_ego(st.set_up[m.id]):
+                continue
+            if (st.failed.get(m.id) or {}).get("declined"):
+                continue
+            entry = _latest_backup(st.taken_over.get(m.id, []))
+            if entry is None:
+                continue
+            meta = read_metadata(Path(entry["backup"]))
+            shells = meta.get("shell-version")
+            majors = {str(v).split(".")[0] for v in shells} if isinstance(shells, list) else set()
+            if meta.get("uuid") != m.extension.uuid or reg.shell_major not in majors:
+                continue
+            try:
+                _move(Path(entry["backup"]), dest)
+            except (OSError, TakeoverError) as e:
+                report.errors.append({"module_id": m.id, "error": f"{m.name} could not be put back: {e}"})
+                continue
+            entry["restored_at"] = now_iso()
+            entry["seen"] = True
+            report.brought_back.append({"module_id": m.id, "name": m.name, "version": entry.get("version")})
+            with contextlib.suppress(OSError):
+                Path(entry["backup"]).parent.rmdir()
     return report
 
 

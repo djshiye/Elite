@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import stat
@@ -226,6 +227,80 @@ class Setup(unittest.TestCase):
         self.assertEqual([m.module_id for m in report.modules], ["windows"])
         self.assertEqual(self.shell.remote_installs, ["windows@test.example"])
         self.assertFalse(self.mgr.status("windows").enabled)             # off, as the person had it
+
+    def upgrade_that_lost_a_module(self, *, shells=("50", "51"), on=True):
+        """The PC of 2026-12-21: Elite 0.1 took over the person's own copy, the 0.2 upgrade took Elite's
+        copy away, and GNOME never ran `elite setup`, so nothing was ever recorded as set up."""
+        uuid = "windows@test.example"
+        own = install_extension(self.root, uuid, "46", user=True)
+        meta = json.loads((own / "metadata.json").read_text())
+        (own / "metadata.json").write_text(json.dumps(meta | {"shell-version": list(shells)}))
+        backup = self.root / "data/elite/backup/20261211-161028" / uuid
+        backup.parent.mkdir(parents=True)
+        own.rename(backup)
+        (self.keys.enable if on else self.keys.disable)(uuid)
+        with State.locked() as st:
+            st.taken_over["windows"] = [{"uuid": uuid, "from": str(own), "backup": str(backup), "version": "46",
+                                         "elite_version": "51.1", "at": "2026-12-11T16:10:28+00:00", "seen": True}]
+        self.drop_system_copy(uuid)
+        self.assertFalse(self.mgr.status("windows").installed)
+        return uuid, own, backup
+
+    def login(self):
+        """A login: elite-takeover.service, then GNOME Shell, then the autostart entry."""
+        takeover.take_over(self.mgr.registry)
+        back = takeover.bring_back(self.mgr.registry)
+        self.shell.login()
+        return back, self.run_setup()
+
+    def test_upgrade_puts_the_persons_own_copy_back_without_asking(self):
+        for before in ({}, {"elite_version": "0.1.6", "at": "x"}):       # setup never ran, or ran under 0.1
+            with self.subTest(before=before):
+                self.setUp()
+                uuid, own, backup = self.upgrade_that_lost_a_module()
+                if before:
+                    with State.locked() as st:
+                        st.set_up["windows"] = before
+                self.shell.remote_error = True                            # and offline too
+                back, report = self.login()
+                self.assertEqual([b["module_id"] for b in back.brought_back], ["windows"])
+                self.assertTrue(report.ok, report.to_dict())
+                self.assertTrue((own / "metadata.json").is_file())
+                self.assertFalse(backup.exists())
+                self.assertEqual(self.mgr.status("windows").state, "active")
+                self.assertEqual(self.shell.remote_installs, [])
+                # Removed by the person later: neither step brings it back.
+                shutil.rmtree(own)
+                back, report = self.login()
+                self.assertEqual((back.brought_back, self.shell.remote_installs), ([], []))
+
+    def test_upgrade_keeps_an_own_copy_that_was_off_turned_off(self):
+        self.upgrade_that_lost_a_module(on=False)
+        back, report = self.login()
+        self.assertEqual(len(back.brought_back), 1)
+        self.assertTrue(report.ok, report.to_dict())
+        self.assertFalse(self.mgr.status("windows").enabled)
+
+    def test_upgrade_with_a_copy_for_another_gnome_installs_a_current_one(self):
+        uuid, _, backup = self.upgrade_that_lost_a_module(shells=("48",))
+        back, report = self.login()
+        self.assertEqual(back.brought_back, [])
+        self.assertTrue(backup.is_dir())
+        self.assertTrue(report.ok, report.to_dict())
+        self.assertEqual(self.shell.remote_installs, [uuid])
+        self.assertEqual(self.mgr.status("windows").state, "active")
+
+    def test_a_reinstalled_or_declined_module_is_not_brought_back(self):
+        _, own, backup = self.upgrade_that_lost_a_module()
+        with State.locked() as st:
+            st.failed["windows"] = {"attempts": 3, "declined": True}
+        self.assertEqual(takeover.bring_back(self.mgr.registry).brought_back, [])
+        with State.locked() as st:
+            st.failed.clear()
+        install_extension(self.root, "windows@test.example", "47", user=True)    # Install pressed in the app
+        self.assertEqual(takeover.bring_back(self.mgr.registry).brought_back, [])
+        self.assertEqual(json.loads((own / "metadata.json").read_text())["version-name"], "47")
+        self.assertTrue(backup.is_dir())
 
     def test_one_the_person_removed_after_0_2_0_stays_removed(self):
         self.drop_system_copy("windows@test.example")

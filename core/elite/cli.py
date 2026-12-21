@@ -251,6 +251,9 @@ def cmd_takeover(args) -> int:
                 print("\n".join(lines) or "Elite hasn't taken over any separate copies.")
             return EXIT_OK
         report = takeover.take_over(reg, state_path=path)
+        back = takeover.bring_back(reg, state_path=path)
+        report.brought_back = back.brought_back
+        report.errors += back.errors
     except takeover.TakeoverError as e:
         return _fail(args, str(e))
     except (OSError, ValueError, RegistryError) as e:
@@ -265,9 +268,11 @@ def cmd_takeover(args) -> int:
         for m in report.moved:
             print(f"{m.name}: moved your separate copy{(' ' + m.version) if m.version else ''} to {m.backup}; "
                   f"Elite's {m.elite_version or ''} is used from now on.".replace("  ", " "))
+        for b in report.brought_back:
+            print(f"{b['name']}: put your own copy{(' ' + b['version']) if b['version'] else ''} back.")
         for e in report.errors:
             print(e["error"], file=sys.stderr)
-        if report.moved and not args.login:
+        if report.needs_relogin and not args.login:
             print("Log out and back in to finish.")
     return EXIT_OK if (report.ok or args.login) else EXIT_FAIL
 
