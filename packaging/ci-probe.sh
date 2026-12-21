@@ -66,8 +66,9 @@ check org.gnome.shell.extensions.trayicons icon-size 18
 check org.gnome.shell.extensions.soundmix toggle-popup "['<Super><Shift>a']"
 check org.gnome.shell.extensions.clipperino toggle-history "['<Super><Shift>v']"
 # The four third-party modules' schemas are per user (inside the extension GNOME Shell's installer puts
-# in the home folder): the system override names none of them.
-if grep -E 'dash-to-panel|just-perfection|deja-window|extension-list' /usr/share/glib-2.0/schemas/90_elite.gschema.override; then
+# in the home folder): no section of the system override is theirs. Only section headers are checked,
+# because a value may name one (Tray Icons' icon-order lists ext:extension-list@tu.berry).
+if grep -E '^\[[^]]*(dash-to-panel|just-perfection|deja-window|extension-list)' /usr/share/glib-2.0/schemas/90_elite.gschema.override; then
     echo "the override names a third-party schema" >&2; exit 1
 fi
 echo "ok: the override covers only the own modules"
