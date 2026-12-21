@@ -244,6 +244,12 @@ screen needs root, so Elite asks once:
   with `start=False`), so the look, the copy of the wallpaper, the password prompt and the trial are those
   of Fedora Glass's own button. If that code can't run, the app opens Fedora Glass at its Lock page.
   `tests/core/test_loginglass.py` checks the names it relies on against Fedora Glass's source.
+- The same notice and card also say when Fedora Glass's safety check turned the glass off (with the reason, once
+  each time it happens), and offer the glass once on PCs where it was never on. Nothing turns it back on
+  without the person.
+- **Out of the box:** the first install of Elite (never an update) runs `packaging/login-glass-first-install.sh` as
+  root, which asks Fedora Glass's helper to turn the glass on, with its usual checks and trial.
+  `tests/smoke/login-logout` starts that login screen, logs in and out, and brings it back.
 - The answer is kept in the state file (`login_glass`). Finding the glass already on counts as an answer,
   so turning it off on purpose later never brings the reminder back.
 

@@ -135,10 +135,15 @@ class DemoShell(GObject.Object):
                 "Elite's."]
 
     # ELITE_DEMO_LOGIN_GLASS=1: the reminder about the glass login screen after the switch on Arch. Turn On
-    # then works after a moment; =cancel, =fail and =fallback show the other answers.
+    # then works after a moment; =cancel, =fail and =fallback show the other answers, and
+    # =stopped the notice after Fedora Glass's safety check turned it off.
     def login_glass_pending(self):
         if not os.environ.get("ELITE_DEMO_LOGIN_GLASS") or self._glass_answered:
             return None
+        if os.environ["ELITE_DEMO_LOGIN_GLASS"] == "stopped":
+            return {"switched_at": "", "notified": True, "kind": "stopped",
+                    "title": "The glass login screen turned itself off",
+                    "why": "The login screen stopped before it was ready, or the PC was powered off while it started."}
         return {"switched_at": "2026-12-10T17:52:42+0000", "notified": True,
                 "title": "Turn the glass login screen back on?",
                 "why": "If you had it on, switching to Elite turned it off."}
