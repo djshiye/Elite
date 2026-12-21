@@ -65,6 +65,22 @@ What this protects against, and what it doesn't:
 
 Lost key, backups and moving to a new key: see [SIGNING.md](SIGNING.md).
 
+## What people see before and after an update
+
+- **What's new** in the app shows the release notes of each module, from its own project page. A release
+  without notes of its own shows the titles of the changes in it, so write those for people to read.
+- **Restore points**: Elite keeps every setting right before Update now installs. An update that came
+  another way (`dnf`, `apt`, `pacman`, GNOME) is noticed at the next login, before GNOME Shell loads the new
+  version, and the settings are kept then. Going back changes settings and on or off, never versions.
+
+## The next GNOME
+
+Every Monday, `.github/workflows/gnome-next.yml` runs the ten modules on Fedora Rawhide, which has each
+new GNOME months before it is out. Until then it says there is nothing newer to test. After that, its
+summary shows each module as works, broken or not tested, and whether it says it supports the new
+GNOME; a broken one fails the run and GitHub emails about it. To run it by hand:
+`tests/smoke/gnome-next/run.sh --now` in a disposable Rawhide container.
+
 ## Moving from Elite 0.1 to 0.2
 
 Tested on Fedora 45 and Ubuntu 26.10 (2026-12-19): Elite 0.1.5 installed from the live

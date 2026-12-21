@@ -89,9 +89,14 @@ Type a word and find the setting, whichever extension it lives in.
   <img src="docs/media/search-light.png" width="100%" alt="Searching for panel: results from Fedora Glass and Just Perfection, each with its switch or control right there.">
 </picture>
 
-### Updated together, tested together
+### Always up to date, and easy to undo
 
-Every module ships in one tested set and updates with the rest of your system.
+Each module updates by itself, as soon as it has a new release, with the rest of your system.
+**What's new** shows the release notes first. Elite keeps your settings before every update, so
+**Restore points…** in the app's menu can take you back to them.
+
+If something isn't right, **Check and repair…** finds what is missing, clashing or stopped, and fixes it
+with one button. In a terminal, that is `elite repair`.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/updates-phone-dark.png">

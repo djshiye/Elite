@@ -38,6 +38,9 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | Fedora Glass and Wheelguard settings | their JSON config files, written atomically, keeping keys the app doesn't know, under Fedora Glass's own lock; Fedora Glass is re-applied after a change |
 | Look of each module (colour, icon, grouping, hidden internal keys) | `elite_app/data/presentation.json` |
 | Setup files | `bridge/setupfile.py` (the format and its checks), GNOME's file chooser through the desktop portal (`native/portal.py`); without a portal, setups are saved to and found in Documents |
+| Restore points | `bridge/restorepoints.py`: a setup file in `~/.local/state/elite/restore-points/` before each update (the ten newest are kept), made by Update now and by `elite-app --restore-point` at login; going back is loading it, with Undo |
+| Check and repair | `elite.repair` (also `elite repair`): `diagnose()` in the background after the app starts and after GNOME reports a change; nothing is fixed until the button is pressed |
+| What's new | `bridge/whatsnew.py`: release notes from each project's own page on GitHub or GitLab, only when the person opens them, drawn as plain text |
 | Updates | `elite.updates.check()` / `apply()` in the background (PackageKit; on Arch, the pacman command); without the library, `elite update --check --json` (`backends/updates.py`) |
 | Screens | Qt Quick (`elite_app/qml/`), drawn by the app itself to follow GNOME's look: dark or light style, accent colour, text size, reduced motion, high contrast, button layout, and Fedora Glass's own colours and corner radius when it is on (`bridge/system.py`) |
 | Bridge from Python to the screens | `bridge/store.py` (one object, `Elite.Native/EliteBridge`), with the settings rows in `bridge/modules.py` and wording from `data/presentation.json` over `data/presentation.generated.json` (made by `tools/presentation_pass.py` from the extensions' own sources) |
@@ -45,7 +48,8 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | One window | `Gio.Application`: a second launch, `gapplication` or a notification reaches the running app, which raises its window |
 | Screen readers | pages are made ahead of time, out of sight; until a page is first shown, a screen reader hears nothing about it, so Orca isn't kept busy with thousands of updates and speaks the window and each key at once (`native/a11y.py`, only while accessibility is on) |
 
-The app never downloads or runs anything on its own: no shell, no free-form commands
+The app never downloads or runs anything on its own (the only thing it fetches itself is release
+notes, as text, when What's new is opened): no shell, no free-form commands
 from manifests, and file paths in its own config must stay inside the home folder. The
 screens load code only from the app's own folder and Qt's: `QML_IMPORT_PATH`, plugin paths
 and style switches in the environment are dropped, QML can't reach the network, and links
