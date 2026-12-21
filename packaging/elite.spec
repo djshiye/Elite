@@ -131,6 +131,9 @@ test ! -e %{buildroot}%{_prefix}/lib/elite/hooks
 %doc %{_docdir}/%{name}
 
 %changelog
+* Mon Dec 21 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.2.1-1
+- App: picture choices, a screen-spot picker and quick picks for module settings, plus live previews for Just Perfection, Spawn, Clipperino and SoundMix
+- Community extensions get your settings, an Install button, and real installed versions shown
 * Sat Dec 19 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.2.0-1
 - Elite is now a harness: each of Dino's modules (Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn, Wheelguard) installs and updates as its own package from its own repository
 - Dash to Panel, Just Perfection, Extension List and Deja Window come from extensions.gnome.org, set up for each user
