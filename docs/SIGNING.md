@@ -127,7 +127,26 @@ want), checks that it can sign, and saves the public key to
 `~/.config/elite-signing/RPM-GPG-KEY-elite`. It must be the same key as
 `packaging/RPM-GPG-KEY-elite` on `main` (the signer refuses to sign otherwise).
 
-When `packaging/elite-sign` changes on `main`, download it again the same way.
+## The signer updates itself
+
+The signer on your PC is a copy of `packaging/elite-sign`. Since 2026-12-21 it keeps itself up to
+date: each time the timer runs it, it first fetches `packaging/elite-sign` from `main` and, when that
+differs, checks that it is a whole bash script of this signer for `djshiye/Elite` (`bash -n`, the
+repository name, the `auto` command) and swaps itself for it, then carries on as the new version.
+You get a notification when that happens. A copy that fails any check is ignored and the old one
+keeps working.
+
+This trusts nothing new: every package the timer signs is built from `main` already, so whoever
+could change the signer on `main` could already ship a package that your PC installs.
+
+A signer older than this (before 2026-12-21) can't update itself. Replace it once, the last time
+by hand:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/djshiye/Elite/main/packaging/elite-sign -o ~/.local/bin/elite-sign.new &&
+bash -n ~/.local/bin/elite-sign.new && chmod +x ~/.local/bin/elite-sign.new &&
+mv ~/.local/bin/elite-sign.new ~/.local/bin/elite-sign
+```
 
 ## Turn on the website (once, in GitHub's settings)
 

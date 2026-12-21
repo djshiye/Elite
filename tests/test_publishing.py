@@ -157,6 +157,9 @@ if a[:2] == ["attestation", "verify"]:
     sys.exit(0 if ok else 1)
 if a[0] == "api":
     path = [x for x in a[1:] if x.startswith("repos/")][0]
+    if "/contents/packaging/elite-sign" in path:
+        if not os.path.exists(f"{F}/selfupdate"): sys.exit(1)
+        sys.stdout.write(rd("selfupdate")); sys.exit(0)
     if "/contents/packaging/" in path: print("PUBLIC KEY"); sys.exit(0)
     if "/git/ref/tags/" in path: print("commit " + rd("tagsha").strip()); sys.exit(0)
     if "/compare/main..." in path:
@@ -494,6 +497,32 @@ class Signer(unittest.TestCase):
         self.assertTrue(_read(self.fake / "notify.log").splitlines()[-1].startswith("Elite 0.3.0 is published"))
         self.assertEqual(self.run_sign("auto").returncode, 0)
         self.assertEqual(len(_read(self.fake / "notify.log").splitlines()), 2)
+
+    def test_auto_updates_itself_from_main_only_with_a_whole_signer(self):
+        own = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, own)
+        signer = own / "elite-sign"
+        shutil.copy(SIGN, signer)
+        original = signer.read_text()
+
+        def auto():
+            return subprocess.run(["bash", str(signer), "auto"], env=self.env, capture_output=True, text=True,
+                                  timeout=60, check=False)
+        # Not a signer for this repository, or broken: ignored, and the run goes on as usual.
+        for bad in ("echo hi\n", original.replace("REPO=djshiye/Elite", "REPO=someone/else"),
+                    original.replace("cmd_auto() {", "cmd_auto() {{", 1)):
+            (self.fake / "selfupdate").write_text(bad)
+            self.assertEqual(auto().returncode, 0)
+            self.assertEqual(signer.read_text(), original)
+        # A newer whole signer from main: it replaces this one and runs in its place, once.
+        newer = original.replace("    self_update\n", '    self_update\n    echo ran > "$FAKE/newer-ran"\n', 1)
+        (self.fake / "selfupdate").write_text(newer)
+        self.assertEqual(auto().returncode, 0)
+        self.assertEqual(signer.read_text(), newer)
+        self.assertTrue(os.access(signer, os.X_OK))
+        self.assertEqual(_read(self.fake / "newer-ran"), "ran\n")
+        self.assertIn("Elite: the signer updated itself", _read(self.fake / "notify.log"))
+        self.assertEqual([p.name for p in own.iterdir()], ["elite-sign"])     # no temporary file left
 
     def test_auto_says_not_signed_and_why(self):
         (self.fake / "attested").write_text("")
