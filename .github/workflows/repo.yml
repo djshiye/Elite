@@ -184,6 +184,15 @@ jobs:
           main="$(ls site/rpms/elite-"${TAG#v}"-*.rpm 2>/dev/null | head -1)"
           [ -n "$main" ] || { echo "the bundle has no elite ${TAG#v} RPM"; exit 1; }
           echo "EVR=$(rpm -qp --nosignature --qf '%{evr}' "$main")" >> "$GITHUB_ENV"
+          # No older Elite kept for rollback may obsolete what this one needs: Elite 0.1 obsoleted the
+          # module packages Elite 0.2 depends on, and dnf would "downgrade" to it and take them away.
+          # (A signer older than this rule keeps them; refresh it as docs/SIGNING.md says, then sign again.)
+          rpm -qp --nosignature --requires "$main" | awk '{ print $1 }' | sort -u > needs.txt
+          for p in site/rpms/*.rpm; do
+            [ "$p" != "$main" ] || continue
+            gone="$(rpm -qp --nosignature --obsoletes "$p" | awk '{ print $1 }' | sort -u | comm -12 - needs.txt | tr '\n' ' ')"
+            [ -z "$gone" ] || { echo "refusing: $(basename "$p") obsoletes what $TAG needs: $gone"; exit 1; }
+          done
           ls -l site/rpms site/apt site/apt/gnome51 site/arch
 
       - name: Never go back to an older version
