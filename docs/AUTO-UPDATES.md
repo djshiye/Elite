@@ -1,0 +1,100 @@
+# How updates reach people
+
+Since Elite 0.2.0, Elite is a harness. Installing it installs every module as a package of its
+own, from that module's own signed repository, under the module's own name. An update to any
+module reaches people through a normal `dnf upgrade`, `apt upgrade` or `pacman -Syu`, and
+through **Check for updates** in the Elite app, with no new Elite release. Elite's own version
+changes only for Elite's own features.
+
+## What comes from where
+
+| Module | Package | Comes from | Updates when |
+|---|---|---|---|
+| Fedora Glass | `fedora-glass` | djshiye.github.io/fedora-glass | Dino publishes a Fedora Glass release |
+| Tray Icons | `trayicons` | djshiye.github.io/trayicons | a Tray Icons release |
+| SoundMix | `soundmix` | djshiye.github.io/SoundMix | a SoundMix release |
+| Clipperino | `clipperino` | djshiye.github.io/clipperino | a Clipperino release |
+| Spawn | `spawn` | djshiye.github.io/spawn | a Spawn release |
+| Wheelguard | `wheelguard` | djshiye.github.io/wheelguard | a Wheelguard release |
+| Dash to Panel, Just Perfection, Extension List, Deja Window | none: GNOME extensions | extensions.gnome.org | their authors publish there; GNOME updates them |
+
+`elite` depends on the six packages by name. Each module package brings its own repository
+file (`/etc/yum.repos.d/<name>.repo`, an apt source and pin, or a pacman block) and its own
+copy of the signing key. Every repository is signed with the same key as Elite
+(fingerprint `D49A 3081 6825 7FDB F9D5  AE14 BD1A C1C6 F56A 7252`). Each repository lets only
+its own package through: dnf with `includepkgs`, apt with a pin on the repository's origin.
+
+The four extensions Dino doesn't own are installed by `elite setup` at login through GNOME
+Shell's own installer (the same one the extensions.gnome.org website uses). GNOME asks once per
+extension. They live in the person's home folder, and GNOME keeps them up to date itself. Elite
+writes Dino's settings for them key by key, only where the person has no value of their own.
+
+## From a module release to `dnf upgrade`
+
+1. Dino tags a release in the module's repository (for example `v2.1.1` in clipperino).
+2. That repository's release workflow builds the rpm, deb and Arch packages and makes a **draft**
+   release with build attestations. No key is involved. About 10 to 20 minutes.
+3. On Dino's PC, the module's signer timer (`<module>-sign enable-auto`) looks for new drafts
+   every 10 minutes. It checks the draft, signs the packages and the repository indexes, and
+   uploads the signed repository. The release goes public at that moment.
+4. The module's Pages workflow checks every signature again, refuses anything older than what is
+   already published, and publishes. A few minutes.
+5. On people's computers, the repository index is at most an hour old (`metadata_expire=1h`), so
+   a plain `dnf upgrade` sees the release within the hour; `dnf upgrade --refresh` and Elite's
+   **Check for updates** fetch a fresh index at once.
+
+So a tagged release is offered by `dnf upgrade --refresh` about 20 to 40 minutes after the tag,
+as long as Dino's PC is on and he is logged in. If it is off, the release is signed a few minutes
+after his next login.
+
+## Signing without anyone at the keyboard
+
+The private key never goes on GitHub, in any repository. It stays on Dino's PC, and only the
+signer there uses it. Running unattended means one trade-off: the key has to be unlockable
+without typing its password each time. The first time the signer asks for the password, tick
+**Save in password manager**. From then on GNOME's keyring unlocks the key whenever Dino is
+logged in, and the keyring itself is locked while he is logged out.
+
+What this protects against, and what it doesn't:
+
+- Nobody who can reach GitHub, the releases or the website can sign anything.
+- Every package is built by GitHub from a tagged commit, with attestations; the signer checks
+  the draft before it signs.
+- Anyone who can run programs as Dino while he is logged in can use the key, as they could with
+  any saved password. Keep the PC's own login strong and the disk encrypted.
+
+Lost key, backups and moving to a new key: see [SIGNING.md](SIGNING.md).
+
+## Moving from Elite 0.1 to 0.2
+
+Tested on Fedora 45 and Ubuntu 26.10 (2026-12-19): Elite 0.1.5 installed from the live
+repository, then 0.1.6 and 0.2.0 with the six module packages built from their own
+repositories. After the upgrade every module's files belong to its own package, nothing
+is left owned by `elite`, the bridge repository file is gone, each module's own repository
+is in place, every file verifies, and a later module release is offered with Elite unchanged.
+
+Arch tested the same way on 2026-12-21: Elite 0.1.5 (the signed release package), then 0.1.6
+from the live signed repository, then 0.2.0 by a plain `pacman -Syu`, with the six modules
+coming from their real signed repositories at djshiye.github.io. All 29 checks pass.
+
+Elite 0.1 shipped every module inside the `elite` package. The move takes two steps, so it
+works with a plain upgrade:
+
+- **Elite 0.1.6** adds the six module repositories (`elite-modules.repo`, an apt source, or
+  pacman blocks), so the package manager can see the module packages.
+- **Elite 0.2.0** depends on the six packages. In the same transaction, each module package
+  takes over its files from the old `elite` package (`Replaces`/`Breaks elite (<< 0.2.0~)` on
+  Ubuntu, the rpm's own file hand-over on Fedora), Elite 0.2.0 removes the 0.1.6 bridge
+  repository file, and the four third-party extensions leave the system folder. At the next
+  login `elite setup` puts them back from extensions.gnome.org, with the person's settings and
+  on/off choices kept.
+
+On Ubuntu, `sudo apt upgrade` and the Software Updater install 0.2.0 with its new module
+packages; the older `apt-get upgrade` holds Elite back, because it never installs new packages
+(`sudo apt-get dist-upgrade` or `sudo apt install elite` then does it).
+
+On Fedora, a computer that skipped 0.1.6 gets 0.1.6 first (dnf picks the newest version it can
+install), then 0.2.0 at the next upgrade. apt and pacman don't step through versions: an Ubuntu
+or Arch computer that never upgraded while 0.1.6 was the newest keeps its old Elite and is told
+nothing is wrong. Running `install.sh` once moves it to 0.2.0. So 0.2.0 is published only after
+0.1.6 has been out for a while.

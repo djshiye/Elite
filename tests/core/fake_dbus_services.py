@@ -127,7 +127,7 @@ RESOLVE = {
 }
 
 
-UPDATE_IDS = ["elite;0.2.0-1.fc45;noarch;elite", "elite-clipperino;2.0.4-1.fc45;x86_64;elite"]
+UPDATE_IDS = ["elite;0.2.0-1.fc45;noarch;elite", "clipperino;2.0.4-1.fc45;noarch;clipperino"]
 
 
 def pk_method(conn, sender, path, iface, method, params, inv):
@@ -152,7 +152,7 @@ def tx_method(conn, sender, path, iface, method, params, inv):
         elif method == "GetUpdates":
             sig("Package", "(uss)", (2, "kernel;6.20.1-200.fc45;x86_64;updates", "Kernel"))
             sig("Package", "(uss)", (2, "elite;0.2.0-1.fc45;noarch;elite", "Elite"))
-            sig("Package", "(uss)", (2, "elite-clipperino;2.0.4-1.fc45;x86_64;elite", "Clipperino for Elite"))
+            sig("Package", "(uss)", (2, "clipperino;2.0.4-1.fc45;noarch;clipperino", "Clipperino"))
             sig("Package", "(uss)", (2, "elitetool;9.0-1.fc45;x86_64;updates", "Not Elite's"))
             sig("Finished", "(uu)", (1, 10))
         elif method == "Resolve":

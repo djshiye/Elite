@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Make Elite's vendor override from every modules/<id>/defaults.ini.
+"""Make Elite's vendor override from the defaults.ini of Dino's own modules.
 
     python3 -I packaging/make-override.py MODULES SCHEMA_DIR OVERRIDE
 
 MODULES     the modules folder (see core/elite/defaults.py for the defaults.ini format)
-SCHEMA_DIR  the folder with the modules' *.gschema.xml (the package's /usr/share/glib-2.0/schemas)
+SCHEMA_DIR  the folder with the modules' *.gschema.xml: the schemas the modules' own packages
+            install into /usr/share/glib-2.0/schemas (the build reads them from vendor/)
 OVERRIDE    where to write 90_elite.gschema.override
+
+Only modules whose module.json says "origin": "own" are read: their schemas are installed
+system-wide by their own packages. A third-party module's schema lives inside each user's copy
+of the extension (where GNOME Shell's installer puts it), out of reach of a system override, so
+`elite setup` writes those defaults for each user instead.
 
 An override changes a key's default, not the user's value: Elite's settings show up as the
 defaults, and "Reset" in any settings page goes back to them. Sections without a fixed-path
@@ -16,6 +22,7 @@ glib-compile-schemas --strict then checks every value against its type.
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -30,6 +37,17 @@ def _defaults_module():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def own_defaults(modules: Path) -> list[Path]:
+    """The defaults.ini of every module that Dino's own package installs system-wide."""
+    found = []
+    for ini in sorted(modules.glob("*/defaults.ini")):
+        manifest = ini.parent / "module.json"
+        origin = json.loads(manifest.read_text(encoding="utf-8")).get("origin") if manifest.is_file() else None
+        if origin == "own":
+            found.append(ini)
+    return found
 
 
 def read_schemas(folder: Path) -> dict[str, tuple[str, set[str]]]:
@@ -69,7 +87,7 @@ def main(argv: list[str]) -> int:
     modules, schema_dir, out = map(Path, argv)
     read_ini = _defaults_module().read_defaults_ini
     defaults: dict[str, dict[str, str]] = {}
-    for ini in sorted(modules.glob("*/defaults.ini")):
+    for ini in own_defaults(modules):
         for path, keys in read_ini(ini.read_text(encoding="utf-8")).items():
             if path in defaults:
                 raise SystemExit(f"make-override: {path} is set by two modules")
@@ -77,7 +95,7 @@ def main(argv: list[str]) -> int:
     override, skipped = build(defaults, read_schemas(schema_dir))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("# Elite out-of-box defaults. Made by packaging/make-override.py from "
-                   "modules/*/defaults.ini.\n\n" + fmt(override), encoding="utf-8")
+                   "the own modules' defaults.ini.\n\n" + fmt(override), encoding="utf-8")
     for s in skipped:
         print(f"make-override: not in the installed schema, left out: {s}", file=sys.stderr)
     print(f"make-override: {sum(map(len, override.values()))} defaults in {len(override)} schemas")

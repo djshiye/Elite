@@ -200,6 +200,29 @@ class Setup(unittest.TestCase):
         self.assertEqual(loaded, ["/org/gnome/shell/extensions/s/folders/a/"])
         self.assertEqual(fake.loaded["/org/gnome/shell/extensions/s/folders/a/"], "[/]\nname='A'\n")
 
+    def test_relocatable_fills_missing_keys_and_keeps_the_users(self):
+        # Since Elite 0.2.0 a third-party extension's schema is out of the override's reach, so a
+        # person who had some keys of their own still gets Dino's value for every other key.
+        (self.dir / "defaults.ini").write_text(
+            "# path: /org/gnome/shell/extensions/p/\n[/]\nsize=48\nposition='TOP'\nanimate=true\n")
+
+        class KeyDconf(FakeDconf):
+            def present_keys(self, path):
+                return {"size"} if path == "/org/gnome/shell/extensions/p/" else set()
+
+        fake = KeyDconf(fixed=(), existing={"/org/gnome/shell/extensions/p/"})
+        self.assertEqual(dfl.apply_relocatable(self.mod, dconf=fake), ["/org/gnome/shell/extensions/p/"])
+        body = fake.loaded["/org/gnome/shell/extensions/p/"]
+        self.assertIn("position='TOP'", body)
+        self.assertIn("animate=true", body)
+        self.assertNotIn("size", body)
+
+        class FullDconf(FakeDconf):
+            def present_keys(self, path):
+                return {"size", "position", "animate"}
+
+        self.assertEqual(dfl.apply_relocatable(self.mod, dconf=FullDconf(fixed=())), [])
+
     def test_files_copied_once_never_over_the_users(self):
         self.assertEqual(dfl.install_files(self.mod), ["app/config.json"])
         dest = self.home / "app/config.json"

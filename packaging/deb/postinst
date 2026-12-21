@@ -42,12 +42,9 @@ if [ "$1" = triggered ]; then
 fi
 
 if [ "$1" = configure ]; then
-    # Dino's modules' own repositories, so the next Elite (0.2.0) can install each module as its
-    # own package from there. Elite's own file, always replaced; 0.2.0 takes it away again,
-    # because each module package brings its own source.
-    if [ -f /usr/share/elite/apt/elite-modules.sources ] && ! [ -L /etc/apt/sources.list.d/elite-modules.sources ]; then
-        install -m644 /usr/share/elite/apt/elite-modules.sources /etc/apt/sources.list.d/elite-modules.sources
-    fi
+    # Elite 0.1.6 added a source for the modules' repositories, so apt could find the module
+    # packages this Elite depends on. Each of them brings its own source now.
+    rm -f /etc/apt/sources.list.d/elite-modules.sources
 fi
 
 if [ "$1" = configure ]; then
@@ -71,7 +68,7 @@ if [ "$1" = configure ]; then
                 install -m644 "$new" "$f"
             elif [ "$(entries "$f" | sha256sum | cut -d' ' -f1)" = "$(earlier_entries "$pair")" ]; then
                 # Our pin as Elite 0.1.4 and older wrote it, which let only the elite package
-                # through: Elite's module packages (elite-<module>) need the new one.
+                # through: the new pin also lets elite-<module> packages through.
                 install -m644 "$new" "$f"
             fi
         elif [ -z "${2:-}" ] || [ -e "$removed_mark" ]; then
@@ -81,11 +78,7 @@ if [ "$1" = configure ]; then
     rm -f "$removed_mark"
     rmdir /var/lib/elite 2>/dev/null || :
 
-    # glib's dpkg trigger compiles the schemas and the override.
-    if [ -z "${2:-}" ]; then
-        /usr/lib/elite/elite-hooks post-install || :
-    else
-        /usr/lib/elite/elite-hooks post-upgrade || :
-    fi
+    # glib's dpkg trigger compiles the schemas and the override (and again when a module package
+    # brings its schema, so the order of the packages in a transaction does not matter).
 fi
 exit 0

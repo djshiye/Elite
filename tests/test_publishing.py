@@ -232,7 +232,14 @@ sys.exit(0 if "SIGNED" in open(a[-1]).read() else 1)
     "rpm": r'''
 import sys
 a = sys.argv[1:]
-name, ver, rel, arch = open(a[-1]).read().split("\n")[0].split()
+lines = [ln for p in [x for x in a if x.endswith(".rpm")] for ln in open(p).read().split("\n")]
+for flag in ("--requires", "--obsoletes"):
+    if flag in a:
+        for ln in lines:
+            if ln.startswith(flag[2:] + ": "):
+                print("\n".join(ln.split(": ", 1)[1].split()))
+        sys.exit(0)
+name, ver, rel, arch = lines[0].split()
 fmt = a[a.index("--qf") + 1].replace("\\n", "\n")
 sys.stdout.write(fmt.replace("%{name}", name).replace("%{version}", ver).replace("%{release}", rel)
                  .replace("%{arch}", arch))
@@ -256,8 +263,9 @@ open(os.environ["FAKE"] + "/notify.log", "a").write(sys.argv[-2] + " | " + sys.a
 }
 
 
-def _rpm(path: Path, ver: str, signed=False, name="elite", arch="noarch"):
-    path.write_text(f"{name} {ver} 1.fc44 {arch}\n" + ("SIGNED\n" if signed else ""))
+def _rpm(path: Path, ver: str, signed=False, name="elite", arch="noarch", requires="", obsoletes=""):
+    path.write_text(f"{name} {ver} 1.fc44 {arch}\n" + (f"requires: {requires}\n" if requires else "")
+                    + (f"obsoletes: {obsoletes}\n" if obsoletes else "") + ("SIGNED\n" if signed else ""))
 
 
 def _add_release(fake: Path, tag: str, files: dict):
@@ -311,6 +319,10 @@ def _old_bundle(tmp: Path) -> bytes:
         for d in ("rpms", "apt", "arch"):
             t.add(site / d, arcname=d)
     return buf.getvalue()
+
+
+def _read_bytes(p: Path) -> bytes:
+    return p.read_bytes()
 
 
 def _read(p: Path) -> str:
@@ -372,6 +384,36 @@ class Signer(unittest.TestCase):
         self.assertIn(f"--source-digest {SHA}", log)
         self.assertIn("workflow run repo.yml --repo djshiye/Elite --ref main -f tag=v0.3.0",
                       _read(self.fake / "workflow_runs"))
+
+    def test_an_older_elite_that_obsoletes_what_the_new_one_needs_is_not_kept(self):
+        # Elite 0.1 obsoleted the module packages that Elite 0.2 depends on: kept in the repository,
+        # dnf would "downgrade" to it and take the modules away.
+        src = self.fake / "releases/v0.3.0/elite.x86_64.rpm"
+        _rpm(src, "0.3.0", arch="x86_64", requires="clipperino spawn gnome-shell")
+        d = self.fake / "releases/v0.3.0"
+        (d / "SHA256SUMS").write_text("\n".join(
+            f"{hashlib.sha256((d / n).read_bytes()).hexdigest()}  {n}"
+            for n in sorted(os.listdir(d)) if n not in ("SHA256SUMS", "elite-repo.tar.gz")) + "\n")
+        site = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, site)
+        with tarfile.open(fileobj=io.BytesIO(_read_bytes(self.fake / "releases/v0.2.0/elite-repo.tar.gz"))) as t:
+            t.extractall(site, filter="data")
+        _rpm(site / "rpms/elite-0.2.0-1.fc44.noarch.rpm", "0.2.0", signed=True, obsoletes="clipperino clipped")
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as t:
+            for n in ("rpms", "apt", "arch"):
+                t.add(site / n, arcname=n)
+        (self.fake / "releases/v0.2.0/elite-repo.tar.gz").write_bytes(buf.getvalue())
+        r = self.run_sign("v0.3.0")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("Not kept (it replaces what v0.3.0 needs: clipperino): elite-0.2.0-1.fc44.noarch.rpm",
+                      r.stdout + r.stderr)
+        with tarfile.open(self.fake / "uploaded/elite-repo.tar.gz") as t:
+            names = set(t.getnames())
+        self.assertIn("rpms/elite-0.3.0-1.fc44.x86_64.rpm", names)
+        self.assertIn("rpms/elite-0.1.0-1.fc44.noarch.rpm", names)      # obsoletes nothing it needs
+        self.assertNotIn("rpms/elite-0.2.0-1.fc44.noarch.rpm", names)
+        self.assertIn("apt/gnome51/elite_0.2.0-1_amd64.deb", names)     # apt never downgrades: kept
 
     def test_a_draft_is_published_only_after_it_is_signed_and_uploaded(self):
         (self.fake / "drafts").write_text("v0.3.0")

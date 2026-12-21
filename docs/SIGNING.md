@@ -1,7 +1,11 @@
 # How the packages are signed
 
 The Elite packages in the dnf, apt and pacman repositories, and each repository's own
-index, are signed with Dino's own OpenPGP key. The signing happens on Dino's PC. The private key
+index, are signed with Dino's own OpenPGP key. The same key signs the repositories of Dino's six
+modules (Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard), each of which
+publishes its own package: Elite depends on them, so one key is what your PC trusts for all of it.
+(The other four modules come from extensions.gnome.org, with its own checks, not from these
+repositories.) The signing happens on Dino's PC. The private key
 is never on GitHub, in GitHub Actions, or anywhere online.
 
 ```
@@ -57,17 +61,24 @@ Signing key: Dino Klisura (djshiye package signing), RSA 4096, fingerprint
 
 The install commands in [INSTALL.md](INSTALL.md) (and `install.sh`) download the key from the site and
 refuse it unless its fingerprint is exactly the one above (and it is the only key in the file).
-Only then do they trust it and install `elite` from the signed repository:
+Only then do they trust it and install `elite`, and with it the six module packages it depends on,
+from the signed repositories (Elite's and each module's, all checked against that one key):
 
 - **Fedora**: the key goes to `/etc/pki/rpm-gpg/RPM-GPG-KEY-elite` and into rpm, a
   temporary `elite-setup.repo` (with `gpgcheck=1` and `repo_gpgcheck=1`) installs the
-  package, and is removed again. From then on the package's own `elite.repo` is used.
+  package, and is removed again; the six module repositories are given to the same `dnf install`
+  with `--repofrompath`, with the same `gpgcheck=1`, `repo_gpgcheck=1` and the key, so they are
+  never written to disk. From then on the package's own `elite.repo` (and each module package's
+  own repository file) is used.
 - **Ubuntu**: the key goes to `/usr/share/keyrings/elite.asc` (the same file the package
-  ships), a temporary `elite-setup.sources` with `Signed-By` installs the package, and is
-  removed again.
+  ships), a temporary `elite-setup.sources` with `Signed-By` (Elite's repository and the six
+  module repositories, all with that one key) installs the packages, and is removed again.
+  Each module package brings its own source.
 - **Arch**: the key goes to a private temporary file and is added with `pacman-key --add` only
   after its fingerprint is checked; `pacman-key --lsign-key` then trusts only the key with that
-  fingerprint.
+  fingerprint. The `[elite]` block and a block for each module repository (all
+  `SigLevel = Required DatabaseRequired`) go into `/etc/pacman.conf`, because a pacman package cannot
+  add a repository by itself.
 
 If dnf asks `Is this ok [y/N]` about the key, check that it shows the fingerprint above, then
 answer `y`.

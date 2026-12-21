@@ -1,10 +1,8 @@
 #!/bin/sh
 # Builds the Ubuntu/Debian package: packaging/deb/build-deb.sh OUT_DIR [SHELL_MAJOR]
-# Run from the source folder. Needs dpkg-deb, python3 and the build tools tools/vendor.py
-# uses (glib-compile-schemas, glib-compile-resources, msgfmt, meson, sassc, cargo, rustc, gcc).
-# No network.
+# Run from the source folder. Needs dpkg-deb, python3 and glib-compile-schemas. No network.
+# Elite ships no module: the six of Dino's own are packages it depends on (packaging/deb/control.in).
 set -eu
-export ELITE_PACKAGE_FORMAT=deb   # Debian-only module files (see modules/wheelguard)
 out="$(realpath -m "$1")"
 ver="$(sh packaging/version.sh)"
 shell_major="${2:-$(sh packaging/shell-major.sh)}"
@@ -19,9 +17,8 @@ install -m644 README.md docs/INSTALL.md "$doc/"
 # Debian keeps licence texts in copyright; the full Apache text sits beside it.
 install -m644 LICENSE "$doc/LICENSE"
 cat > "$doc/copyright" <<'TXT'
-Elite is licensed Apache-2.0 (see LICENSE). The extensions it carries keep their own
-licences (GPL-2.0-or-later, GPL-3.0-or-later, MIT): see each module's LICENSE under
-/usr/share/elite/modules and /usr/share/common-licenses on Debian and Ubuntu.
+Elite is licensed Apache-2.0 (see LICENSE; /usr/share/common-licenses/Apache-2.0 on Debian and
+Ubuntu). It carries no module: each of Dino's modules is its own package with its own licence.
 TXT
 
 # The repository it updates from, its key and the pin that lets only elite through. The
@@ -40,14 +37,12 @@ case "$shell_major" in
 esac
 [ ! -f "$root/usr/share/elite/apt/elite.sources" ] || chmod 644 "$root/usr/share/elite/apt/elite.sources"
 install -Dm644 packaging/deb/elite.pref "$root/usr/share/elite/apt/elite.pref"
-# Dino's modules' own repositories (postinst), so the next Elite can install each module from there.
-install -Dm644 packaging/deb/elite-modules.sources "$root/usr/share/elite/apt/elite-modules.sources"
 install -Dm644 packaging/RPM-GPG-KEY-elite "$root/usr/share/keyrings/elite.asc"
 
 install -d "$root/DEBIAN"
 size="$(du -sk --exclude=DEBIAN "$root" | cut -f1)"
-# Wheelguard's service is a Rust program (Wheelguard 1.15): the package is for this machine's
-# architecture.
+# Elite itself has no compiled code, but stays built for this machine's architecture like the
+# module packages it depends on (Wheelguard's service and SoundMix's engine are programs).
 arch="$(dpkg --print-architecture)"
 # The GNOME 50 build is $ver-1; a build for a newer GNOME is $ver-1+gnomeNN, which apt ranks
 # higher. So after Ubuntu moves from GNOME 50 to 51 (and the trigger in postinst moves the
@@ -55,28 +50,9 @@ arch="$(dpkg --print-architecture)"
 # of keeping it as "already the newest version".
 debver="$ver-1"
 [ "$shell_major" = 50 ] || debver="$ver-1+gnome$shell_major"
-# The libraries the package's programs link (Wheelguard's service, SoundMix's engine and mixer),
-# as dpkg-shlibdeps finds them, so each Ubuntu release gets its own library package names.
-extra=""
-elves="$(find "$root/usr/bin" "$root/usr/libexec" -type f 2>/dev/null | while read -r f; do
-    if [ "$(head -c4 "$f" | od -An -c | tr -d ' ')" = '177ELF' ]; then printf '%s\n' "$f"; fi; done)"
-if [ -n "$elves" ]; then
-    shl="$(mktemp -d)"
-    mkdir "$shl/debian"
-    printf 'Source: elite\n\nPackage: elite\nArchitecture: any\n' > "$shl/debian/control"
-    (cd "$shl" && printf '%s\n' "$elves" | xargs -d '\n' dpkg-shlibdeps -O > substvars)
-    libs="$(sed -n 's/^shlibs:Depends=//p' "$shl/substvars")"
-    rm -rf "$shl"
-    [ -z "$libs" ] || extra=", $libs"
-fi
-# SoundMix (GNOME 51 builds only): the QML modules its mixer window loads, Qt's Wayland
-# plugin, an audio server that speaks the PulseAudio protocol and the user bus its engine runs on.
-if [ -x "$root/usr/bin/soundmixd" ]; then
-    extra="$extra, qml6-module-qtquick-layouts, qml6-module-qtcore, qml6-module-qtqml-workerscript, qt6-wayland, pipewire-pulse | pulseaudio, dbus-user-session"
-fi
 sed -e "s/@VERSION@/$debver/" -e "s/@SIZE@/$size/" -e "s/@SHELL@/$shell_major/" -e "s/@ARCH@/$arch/" \
-    -e "s/@EXTRA_DEPENDS@/$extra/" packaging/deb/control.in > "$root/DEBIAN/control"
-install -m755 packaging/deb/postinst packaging/deb/prerm "$root/DEBIAN/"
+    packaging/deb/control.in > "$root/DEBIAN/control"
+install -m755 packaging/deb/postinst "$root/DEBIAN/"
 # Run postinst's "triggered" step whenever Ubuntu installs a new gnome-shell (a release upgrade).
 install -m644 packaging/deb/triggers "$root/DEBIAN/triggers"
 # postrm knows our source and pin by their entries (comments aside), as postinst does.

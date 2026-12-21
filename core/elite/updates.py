@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import os
 import subprocess
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 import gi
 
@@ -62,6 +62,9 @@ class UpdateInfo:
     available: str | None = None   # the newer version, when known
     command: str | None = None     # what to run in a terminal instead, when Elite can't do it
     message: str = ""
+    # Each of Dino's modules is a package of its own (clipperino, ...) that updates on its own:
+    # [{"id": "clipperino", "name": "Clipperino", "installed": "2.0.3", "available": "2.0.4"}]
+    modules: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -101,7 +104,7 @@ def _family() -> str:
 def _manual_command(family: str) -> str | None:
     return {
         "arch": "sudo pacman -Syu",
-        "fedora": "sudo dnf upgrade --refresh 'elite*'",
+        "fedora": "sudo dnf upgrade --refresh elite " + " ".join(MODULE_PACKAGES),
         "debian": "sudo apt update && sudo apt upgrade",
     }.get(family)
 
@@ -139,10 +142,46 @@ def _arch_foreign() -> bool:
     return res.returncode == 0 and bool(set(res.stdout.split()) & set(PACKAGE_NAMES))
 
 
+# Since Elite 0.2.0 each of Dino's own modules is a package of its own, named as the module, from
+# that module's own repository: these update by themselves as each module releases. (The other
+# four come from extensions.gnome.org, and GNOME keeps those up to date.) A test keeps this list
+# the same as the registry's "own" modules.
+MODULE_PACKAGES = ("clipperino", "fedora-glass", "soundmix", "spawn", "trayicons", "wheelguard")
+
+
 def is_elite_package(name: str) -> bool:
-    """elite itself, or one of its module packages (elite-<module>), which update on their own as each
-    module's upstream releases (docs/AUTO-UPDATES.md)."""
-    return any(name == n or (name.startswith(n + "-") and len(name) > len(n) + 1) for n in PACKAGE_NAMES)
+    """elite itself, or one of the module packages Elite installs."""
+    return name in PACKAGE_NAMES or name in MODULE_PACKAGES
+
+
+def _upstream_version(version: str) -> str:
+    """2.0.4 from 2.0.4-1.fc45 (rpm), 2.0.4-1+gnome51 (deb) or 2.0.4-1 (Arch)."""
+    v = version.split(":", 1)[-1]
+    return v.rsplit("-", 1)[0] if "-" in v else v
+
+
+def _module_names() -> dict[str, tuple[str, str]]:
+    """{id: (name, installed version)} from the installed registry; empty when it can't be read."""
+    try:
+        from . import registry
+        return {m.id: (m.name, str(getattr(m, "version", "") or "")) for m in registry.load().modules}
+    except Exception:   # noqa: BLE001 - only names for a message: never fail the check for them
+        return {}
+
+
+def module_updates(names_versions: list[tuple[str, str]]) -> list[dict]:
+    """The module packages among the updates, as {"id", "name", "installed", "available"}."""
+    known = None
+    out = []
+    for name, version in names_versions:
+        if name not in MODULE_PACKAGES:
+            continue
+        mid = name
+        if known is None:
+            known = _module_names()
+        title, installed = known.get(mid, (mid.replace("-", " ").title(), ""))
+        out.append({"id": mid, "name": title, "installed": installed, "available": _upstream_version(version)})
+    return sorted(out, key=lambda m: m["name"].lower())
 
 
 def _elite_version(package_ids: list[str]) -> str | None:
@@ -232,7 +271,7 @@ class PackageKit:
         self._transaction("RefreshCache", GLib.Variant("(b)", (False,)), REFRESH_TIMEOUT_S, False)
 
     def elite_updates(self) -> list[str]:
-        """Package ids of Elite's packages (elite and its elite-<module> packages) with an update waiting."""
+        """Package ids of Elite's packages (elite and the module packages) with an update waiting."""
         res = self._transaction("GetUpdates", GLib.Variant("(t)", (PK_FILTER_NONE,)), CHECK_TIMEOUT_S, False)
         return [pid for info, pid in res["packages"]
                 if is_elite_package(pid.split(";")[0]) and (info & PK_INFO_MASK) != PK_INFO_BLOCKED]
@@ -270,6 +309,7 @@ def check(*, packagekit: PackageKit | None = None, family: str | None = None) ->
                     own = [n for n in newer if n[0] in PACKAGE_NAMES and len(n) >= 4]
                     if own:
                         info.available = own[0][3].split("-")[0]
+                    info.modules = module_updates([(n[0], n[3]) for n in newer if len(n) >= 4])
             except (OSError, subprocess.TimeoutExpired):
                 pass
         info.message = _message(info)
@@ -287,7 +327,8 @@ def check(*, packagekit: PackageKit | None = None, family: str | None = None) ->
         return info
     if not ids and _installed_from_file(pk):
         return UpdateInfo("file", __version__, None, message=FROM_FILE)
-    info = UpdateInfo("packagekit", __version__, bool(ids), available=_elite_version(ids))
+    info = UpdateInfo("packagekit", __version__, bool(ids), available=_elite_version(ids),
+                      modules=module_updates([(i.split(";")[0], _version_from_id(i)) for i in ids]))
     info.message = _message(info)
     return info
 
@@ -314,8 +355,10 @@ def apply(*, packagekit: PackageKit | None = None, family: str | None = None) ->
         return UpdateInfo("packagekit", __version__, False, message="Elite is up to date.")
     pk.update(ids)
     new = _elite_version(ids)
-    done = f"Elite {new} is installed." if new else "Elite's updates are installed."
-    return UpdateInfo("packagekit", __version__, False, available=new,
+    mods = module_updates([(i.split(";")[0], _version_from_id(i)) for i in ids])
+    what = ([f"Elite {new}"] if new else []) + [f"{m['name']} {m['available']}" for m in mods]
+    done = f"{_and(what)} {'is' if len(what) == 1 else 'are'} installed." if what else "Elite's updates are installed."
+    return UpdateInfo("packagekit", __version__, False, available=new, modules=mods,
                       message=f"{done} Log out and back in to finish.")
 
 
@@ -336,10 +379,16 @@ def _installed_from_file(pk: PackageKit) -> bool:
         return False
 
 
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
 def _message(info: UpdateInfo) -> str:
     if info.update_available:
-        if info.available:
-            return f"Elite {info.available} is available."
+        what = ([f"Elite {info.available}"] if info.available else []) + \
+               [f"{m['name']} {m['available']}" for m in info.modules]
+        if what:
+            return f"{_and(what)} {'is' if len(what) == 1 else 'are'} available."
         return "Updates for Elite's modules are available."
     if info.update_available is False:
         return "Elite is up to date."

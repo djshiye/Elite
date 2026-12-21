@@ -4,7 +4,7 @@ On Arch, pacman removes the standalone fedora-glass package before Elite goes in
 it), and that package's removal script turns Fedora Glass's glass login screen off: it can't know
 that Fedora Glass stays, inside Elite. Nothing records whether it was on. Fedora and Ubuntu keep it
 on through the switch: there, Elite's files land before the old package's removal script runs, so
-Elite's guard in front of Fedora Glass's helpers (packaging/elite-guard) skips the undo. They have no
+the guard Elite 0.1 put in front of Fedora Glass's helpers skipped the undo. They have no
 pacman log either, so nothing here ever fires on them.
 
 So when pacman's log shows that the transaction which installed Elite also removed fedora-glass,

@@ -201,7 +201,8 @@ def test_the_overviews_changes_list_names_each_changed_setting_until_it_is_reset
 
 def test_the_overview_offers_the_ready_update_and_its_button_opens_updates(schemas, tmp_path):  # noqa: F811
     r = _run(schemas, tmp_path, "update-card", ELITE_DEMO_UPDATES="1")
-    assert r["cards"] == ["Elite 1.1.0 is ready to install"]
+    # Module updates: each module is a package of its own, so the card names what is new.
+    assert r["cards"] == ["Updates are ready to install"]
     assert "missing" not in r
     assert r["pageBefore"] == "overview" and r["pageAfter"] == "updates"
 

@@ -169,7 +169,8 @@ class Bridge(QObject):
         self._values: dict[str, dict] = {}
         self._qml_modules: list[dict] = []
         self._update = {"method": "", "installed": self._installed_version(), "update_available": None,
-                        "available": "", "command": "", "message": ""}
+                        "available": "", "command": "", "message": "", "what": "", "have": "", "many": False,
+                        "modules": []}
         self._update_phase, self._update_error, self._checked_dt = "idle", "", None
         self._takeover_entries: list[dict] = []
         self._takeover_busy: set[str] = set()
@@ -677,15 +678,35 @@ class Bridge(QObject):
         self._bump()
         self.updater.install()
 
+    def _module_name(self, mid: str) -> str:
+        return next((d.get("name") for d in self._qml_modules if d.get("id") == mid and d.get("name")),
+                    mid.replace("-", " ").title())
+
     def _report_dict(self, report) -> dict:
         method = getattr(report, "method", "") or ("pacman" if report.command else "")
         available = report.bundle.available or ""
         upd = None if report.unknown else bool(report.has_update)
         message = report.message or (f"Elite {available} is available." if upd and available else
                                      "Elite is up to date." if upd is False else "")
-        return {"method": method, "installed": report.bundle.installed or self._update["installed"],
+        # What is new: Elite itself, and each module, which is a package of its own and updates by
+        # itself when it has a new release. One thing is named ("Clipperino 2.0.4"); more are
+        # "updates", and the message lists them.
+        installed = report.bundle.installed or self._update["installed"]
+        items = ([("Elite", available, installed)] if available and available != "?" else []) + \
+                sorted(((m.name or self._module_name(m.id), m.available, m.installed) for m in report.pending),
+                       key=lambda it: it[0].lower())
+        one = len(items) == 1
+        if items and upd and not report.message:
+            named = [f"{n} {v}" for n, v, _ in items]
+            message = (f"{named[0]} is available." if one else
+                       ", ".join(named[:-1]) + " and " + named[-1] + " are available.")
+        return {"method": method, "installed": installed,
                 "update_available": upd, "available": available, "command": report.command or "",
-                "message": message}
+                "message": message, "what": f"{items[0][0]} {items[0][1]}" if one else "",
+                "have": (items[0][2] or "") if one else "", "many": not one,
+                "modules": [{"id": m.id, "name": m.name or self._module_name(m.id), "installed": m.installed,
+                             "available": m.available}
+                            for m in sorted(report.pending, key=lambda m: (m.name or self._module_name(m.id)).lower())]}
 
     def _on_update_finished(self, _updater, action, error):
         report = getattr(self.updater, "report", None)

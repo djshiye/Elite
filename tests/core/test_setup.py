@@ -1,4 +1,5 @@
 import os
+import shutil
 import stat
 import sys
 import types
@@ -132,6 +133,64 @@ class Setup(unittest.TestCase):
         self.run_setup()
         self.assertFalse(self.mgr.status("tray").enabled)
         self.assertTrue(self.mgr.status("mouse").enabled)
+
+    def drop_system_copy(self, uuid):
+        """What upgrading to Elite 0.2.0 does: its package no longer ships third-party extensions."""
+        shutil.rmtree(self.root / "sysdata" / "gnome-shell" / "extensions" / uuid)
+        self.shell.login()
+
+    def test_missing_third_party_module_comes_from_gnome_extensions(self):
+        self.drop_system_copy("panel@test.example")
+        report = self.run_setup()
+        self.assertTrue(report.ok, report.to_dict())
+        self.assertEqual(self.shell.remote_installs, ["panel@test.example"])
+        self.assertTrue((self.root / "data/gnome-shell/extensions/panel@test.example/metadata.json").is_file())
+        self.assertEqual(self.mgr.status("panel").state, "active")
+        # Its settings are filled before GNOME starts it.
+        self.assertEqual(self.defaults_calls, [("files", "glass"), ("relocatable", "panel")])
+        # Own modules never go through extensions.gnome.org.
+        self.drop_system_copy("tray@test.example")
+        self.run_setup(force=True, only=["tray"])
+        self.assertEqual(self.shell.remote_installs, ["panel@test.example"])
+
+    def test_cancelled_install_is_a_failed_attempt(self):
+        self.drop_system_copy("panel@test.example")
+        self.shell.remote_answer = "cancelled"
+        report = self.run_setup()
+        self.assertFalse(report.ok)
+        panel = next(m for m in report.modules if m.module_id == "panel")
+        self.assertIn("was not installed from extensions.gnome.org (cancelled)", panel.errors[0])
+        state = State().load()
+        self.assertNotIn("panel", state.set_up)
+        self.assertEqual(state.failed["panel"]["attempts"], 1)
+        self.shell.remote_answer = "successful"
+        self.assertTrue(self.run_setup().ok)
+        self.assertEqual(self.mgr.status("panel").state, "active")
+
+    def test_upgrade_from_older_elite_installs_and_keeps_off(self):
+        # Set up by Elite 0.1.6 with the panel turned off; the 0.2.0 upgrade took its system copy.
+        self.run_setup()
+        self.mgr.disable("panel")
+        with State.locked() as st:
+            for rec in st.set_up.values():
+                rec["elite_version"] = "0.1.6"
+        self.drop_system_copy("panel@test.example")
+        self.drop_system_copy("windows@test.example")
+        report = self.run_setup()
+        self.assertTrue(report.ok, report.to_dict())
+        self.assertEqual([m.module_id for m in report.modules], ["panel", "windows"])
+        self.assertEqual(sorted(self.shell.remote_installs), ["panel@test.example", "windows@test.example"])
+        self.assertFalse(self.mgr.status("panel").enabled)               # off, as the person had it
+        self.assertFalse(self.mgr.status("windows").enabled)             # off by Elite's default
+
+    def test_one_the_person_removed_after_0_2_0_stays_removed(self):
+        self.drop_system_copy("panel@test.example")
+        self.run_setup()
+        shutil.rmtree(self.root / "data" / "gnome-shell" / "extensions" / "panel@test.example")
+        self.shell.login()
+        report = self.run_setup()
+        self.assertEqual(report.modules, [])
+        self.assertEqual(self.shell.remote_installs, ["panel@test.example"])
 
     def test_force_sets_up_again_whatever_was_before(self):
         self.keys.disable("panel@test.example")

@@ -1,21 +1,22 @@
 # Elite architecture
 
-Elite puts ten GNOME desktop add-ons (nine on GNOME 50) into one install, with one app to turn them on and off, open
+Elite is a harness for ten GNOME desktop add-ons: one install, with one app to turn them on and off, open
 their settings, reset them, and keep them up to date. Out of the box, each one starts with Dino's own
-configuration.
+configuration. Elite itself ships no add-on. Dino's six each come as a package of their own, from their own
+repository, which the Elite package depends on; the four third-party ones come from extensions.gnome.org.
 
 | Module | Id | What it is | From |
 | --- | --- | --- | --- |
-| Fedora Glass | `fedora-glass` | App + shell extension (glass look) | Dino |
-| Spawn | `spawn` | Shell extension (app menu) | Dino |
-| Tray Icons | `trayicons` | Shell extension (status icons) | Dino |
-| Clipperino | `clipperino` | Shell extension (clipboard history) | Dino |
-| Wheelguard | `wheelguard` | App + user service + panel extension (mouse tools) | Dino |
-| SoundMix | `soundmix` | Shell extension + on-demand user service + mixer app (per-app volume; GNOME 51 only) | Dino |
-| Dash to Panel | `dash-to-panel` | Shell extension (taskbar) | third-party |
-| Just Perfection | `just-perfection` | Shell extension (shell tweaks) | third-party |
-| Extension List | `extension-list` | Shell extension (extensions menu) | third-party |
-| Deja Window | `deja-window` | Shell extension (window placement) | third-party |
+| Fedora Glass | `fedora-glass` | App + shell extension (glass look) | Dino: package `fedora-glass` |
+| Spawn | `spawn` | Shell extension (app menu) | Dino: package `spawn` |
+| Tray Icons | `trayicons` | Shell extension (status icons) | Dino: package `trayicons` |
+| Clipperino | `clipperino` | Shell extension (clipboard history) | Dino: package `clipperino` |
+| Wheelguard | `wheelguard` | App + user service + panel extension (mouse tools) | Dino: package `wheelguard` |
+| SoundMix | `soundmix` | Shell extension + on-demand user service + mixer app (per-app volume; GNOME 51 only) | Dino: package `soundmix` |
+| Dash to Panel | `dash-to-panel` | Shell extension (taskbar) | third-party: extensions.gnome.org |
+| Just Perfection | `just-perfection` | Shell extension (shell tweaks) | third-party: extensions.gnome.org |
+| Extension List | `extension-list` | Shell extension (extensions menu) | third-party: extensions.gnome.org |
+| Deja Window | `deja-window` | Shell extension (window placement) | third-party: extensions.gnome.org |
 
 This document is the contract the other parts of the project build on: the module manifest, the install
 layout, the `elite` command and library, first-login setup, defaults, updates and security. Change it by
@@ -33,8 +34,8 @@ There are two ways to put nine extensions into one unit.
    nine. It would also mix GPL code into an Apache-2.0 extension.
 2. **A bundle of real extensions, managed together.** Chosen. Each extension is installed exactly as its
    authors built it, under its real UUID, as a normal system-wide extension. Elite adds a thin layer on
-   top: one package that installs all nine, a registry that describes them, a library and `elite` command
-   that drive them through GNOME Shell's own D-Bus interface, and the control app.
+   top: a package that brings the six of Dino's, set-up of the other four, a registry that describes all ten, a
+   library and `elite` command that drive them through GNOME Shell's own D-Bus interface, and the control app.
 
 What this buys: native behaviour (GNOME's own enable/disable, each extension's own preferences window),
 fault isolation (GNOME Shell disables one broken extension, not nine), upstream updates without patches,
@@ -43,24 +44,34 @@ clean licensing, and nothing in Elite that runs inside GNOME Shell.
 ## 2. Parts
 
 ```
-Elite package (rpm / deb / pkg, one signed repository)
-├── 9 modules
-│   ├── 8 shell extensions        /usr/share/gnome-shell/extensions/<uuid>/
-│   ├── their GSettings schemas   /usr/share/glib-2.0/schemas/
-│   ├── Fedora Glass app, Wheelguard app + user service, udev/polkit files (from their own install steps)
+Elite package (rpm / deb / pkg, one signed repository)           ships no module; depends on the six below
 ├── Dino's defaults               /usr/share/glib-2.0/schemas/90_elite.gschema.override
+│                                 (only the six own modules' schemas; see section 7)
 │                                 /usr/share/elite/modules/<id>/ (default files, icon)
-├── registry                      /usr/share/elite/registry.json
+├── registry                      /usr/share/elite/registry.json (all ten modules)
 ├── core library `elite`          /usr/share/elite/lib/elite/
 ├── command                       /usr/bin/elite
 ├── control app                   (see app/; launched from the app grid)
+├── takeover unit                 /usr/lib/systemd/user/elite-takeover.service
 └── first-login setup             /etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop → `elite setup`
+
+Six packages of Dino's, each from its own signed repository (package name = module id)
+├── fedora-glass  trayicons  soundmix  clipperino  spawn  wheelguard
+│   each installs its extension (/usr/share/gnome-shell/extensions/<uuid>/), its GSettings schemas
+│   (/usr/share/glib-2.0/schemas/), and its app, service, udev, polkit and unit files; each brings its own
+│   repository file, so `dnf upgrade`, `apt upgrade` and `pacman -Syu` update it on its own
+
+Four third-party extensions, per user
+└── dash-to-panel  just-perfection  extension-list  deja-window
+    installed by `elite setup` from extensions.gnome.org through GNOME Shell's own installer, into
+    ~/.local/share/gnome-shell/extensions/<uuid>/, with Dino's settings written per user
 ```
 
 Everything Elite installs is root-owned and read-only. At run time Elite needs no root: it talks to
 GNOME Shell and GSettings as the logged-in user. The only privileged actions are the ones Fedora Glass
 and Wheelguard already perform through their own polkit policies, and package updates, which go through
-the system package manager.
+the system package manager. (The four third-party extensions live in the home folder, so installing
+them needs no root either.)
 
 ## 3. Repository layout
 
@@ -175,9 +186,25 @@ installed registry), the library builds the same registry from `modules/` on the
 
 ## 5. Lifecycle
 
-**Install.** `dnf install elite`, `apt install elite` or `pacman -S elite` (section 8 has the one-time
-repository setup). The package declares that it replaces the standalone `fedora-glass`, `spawn`,
-`trayicons`, `clipperino` and `wheelguard` packages, so they are swapped out cleanly.
+**Install.** `dnf install elite`, `apt install elite` or `pacman -S elite` (`install.sh` does the one-time
+repository setup: Elite's repository and the six module repositories, so the package manager can resolve
+Elite's dependencies). The Elite package depends on the packages `fedora-glass`, `trayicons`, `soundmix`,
+`clipperino`, `spawn` and `wheelguard`, so installing it installs all six, each from its own repository,
+and each module package brings its own repository file (dnf, apt) so it updates on its own afterwards. The
+package replaces, provides and obsoletes nothing: a module package is the same package on its own as under
+Elite. The four third-party extensions are not packages: `elite setup` installs each from
+extensions.gnome.org for the person, at the first login.
+
+**Upgrading from Elite 0.1.x.** Until 0.2.0 one `elite` package carried all ten modules. The module
+packages take over those files in the same transaction (their debs declare `Replaces`/`Breaks: elite (<< 0.2.0~)`,
+Clipperino's rpm `Conflicts: elite < 0.2.0`), so a module's files move from the old `elite` to its own package
+in one upgrade. Elite 0.1.6 had added the module repositories so the package manager can find them: on
+Fedora `/etc/yum.repos.d/elite-modules.repo` (0.2.0's rpm no longer owns it, so the upgrade removes it),
+on Ubuntu `/etc/apt/sources.list.d/elite-modules.sources` (0.2.0's `postinst` removes it, each module deb having
+brought its own source), and on Arch the module blocks in `/etc/pacman.conf`, which stay, because a pacman
+package cannot add a repository and is how Arch keeps finding module updates (`elite.install` adds any that
+are missing). The four third-party extensions the old package installed under `/usr/share/gnome-shell/extensions/`
+simply go away with the upgrade; `elite setup` installs them for each user from extensions.gnome.org.
 
 **Taking over copies someone already has (`elite takeover`).** Elite never leaves two copies of one of
 its extensions. Copies installed as packages are swapped out by the package manager at install (above).
@@ -202,11 +229,10 @@ records it in the state file. Only Elite's copy loads, from that very login.
   (`elite takeover --use-elite <id>`), which moves it to the backup again.
 - It never holds up a login: on any error the copy stays in use, and the next login tries again.
 
-**The glass login screen after the switch on Arch (`elite login-glass`).** On Fedora and Ubuntu, Elite's
-files land before the old `fedora-glass` package's removal script runs, so Elite's guard in front of
-Fedora Glass's helpers (`packaging/elite-guard`) keeps that script from undoing anything. On Arch, pacman
-removes the old package first, so its removal script turns the glass login screen off, and nothing records
-that it was on. The per-user look comes back by itself (`elite setup` runs `fedora-glass apply`); the login
+**The glass login screen after the switch on Arch (`elite login-glass`).** Elite 0.1.x replaced a standalone
+`fedora-glass` package, and on Arch pacman removed the old package first, so its removal script turned the
+glass login screen off, with nothing recording that it was on. (From 0.2.0 Elite replaces nothing: `fedora-glass`
+is a dependency, and the standalone package is the same package, so installing Elite no longer removes it.) The per-user look comes back by itself (`elite setup` runs `fedora-glass apply`); the login
 screen needs root, so Elite asks once:
 
 - `elite setup` reads pacman's log (`/var/log/pacman.log`, readable by anyone). When the transaction that
@@ -290,17 +316,25 @@ modules and turns back on what `replaces` turned off.
 | Ubuntu 26.10 | 51 (signed repository `apt/gnome51/`) |
 | Arch Linux | current stable (51) |
 
-- Ready-made packages are built for x86_64. Wheelguard's service is a Rust program (since
-  Wheelguard 1.15), so every package is architecture-specific; elsewhere, `install.sh
-  --from-source` builds one for the machine.
-- Ubuntu gets one package per GNOME major (Extension List ships one build per major), each in its
-  own signed flat repository. Each `.deb` carries the source for its own repository.
+- Ready-made packages are built for x86_64. The Elite package holds no compiled code, but is built per
+  architecture like the module packages it depends on (Wheelguard's service and SoundMix's engine are Rust
+  programs); elsewhere, `install.sh --from-source` builds Elite for the machine (the module packages must
+  exist for it too).
+- Ubuntu gets one Elite package per GNOME major, each in its own signed flat repository. Each `.deb`
+  carries the source for its own repository.
+- **The defaults override** (`90_elite.gschema.override`, made by `packaging/make-override.py`) covers only the
+  schemas of the six own modules, which their packages install system-wide. A third-party extension's schema
+  lives inside its per-user copy (where GNOME Shell's installer puts it), out of reach of a system override, so
+  `elite setup` writes those defaults per user. The override names schemas the Elite package does not install:
+  the build checks its keys against the schemas in `vendor/` (the files the module packages install), and on a
+  real system the distro's glib trigger compiles the schema folder after every package of the transaction is in,
+  and glib ignores a section whose schema is not installed, so the order of the packages does not matter.
 
 - Elite's supported set is `SUPPORTED_SHELLS = ("51",)` in `core/elite/__init__.py`. Every
   module's `shell_versions` must include at least one of them. A module that leaves a major out is
   left out of that major's package: its registry, extension, system files and defaults (SoundMix needs
   GNOME 51, so the GNOME 50 packages carry nine modules and the GNOME 51 ones ten).
-- Packages require `gnome-shell >= 50` and set **no upper bound**: an upper bound would block a distro
+- Packages require `gnome-shell >= 51` and set **no upper bound**: an upper bound would block a distro
   upgrade. On a newer GNOME, GNOME Shell itself marks extensions without support as out of date, and
   `elite status` and the app say which ones and that an Elite update is coming.
 - A new GNOME major is added when it reaches beta: CI tests against it, modules are bumped, and the
@@ -309,11 +343,14 @@ modules and turns back on what `replaces` turned off.
 
 ## 8. Updates and maintenance
 
-**One tested set.** Elite ships its modules as one versioned set (`elite_version`, SemVer). A new
-version of any module means a new Elite release. Modules are never updated one by one on a user's
-machine: the set is what was tested together, and it keeps updates signed and root-owned.
+**Independent updates.** From 0.2.0 each of Dino's six modules is released and updated on its own, as its own
+package from its own signed repository (the same key as Elite's); a new version of one is not a new Elite
+release. Elite's registry records which module versions it was tested with, but does not hold a module back.
+The four third-party modules update through GNOME Shell's own extension updates.
 
-**Pinning and vendoring.** Each module's upstream source is committed under `vendor/<id>/`, at the commit
+**Pinning and vendoring.** The sources of the modules are still committed under `vendor/<id>/`, as a record of what
+Elite was tested with and for its checks (the Elite package itself builds from none of it, except that the
+defaults override is checked against the six own modules' schemas). Each module's upstream source is committed under `vendor/<id>/`, at the commit
 in `upstream.ref`, runtime files only. Pins live only in `module.json`; there is no separate lock file.
 Because the source is in the repository, every update is a readable diff in a pull request, release
 tarballs build offline (as COPR, Launchpad and the AUR require), and no build step downloads code.
@@ -329,8 +366,8 @@ the tests. Dino merges; nothing updates itself.
 **Release.** Merging a version bump on `main` and tagging it builds signed rpm, deb and Arch packages and
 publishes them to the Elite repository (GitHub Pages), as Dino's other projects already do.
 
-**On the user's machine.** Updates arrive with normal system updates (`dnf upgrade`, `apt upgrade`,
-`pacman -Syu`, or GNOME Software). `elite update --check` asks PackageKit whether a newer `elite` is
+**On the user's machine.** Updates of Elite and of each of the six module packages arrive with normal system
+updates (`dnf upgrade`, `apt upgrade`, `pacman -Syu`, or GNOME Software). `elite update --check` asks PackageKit whether a newer `elite` is
 available (read-only, no password). `elite update` asks PackageKit to install it, which shows GNOME's
 own password prompt. On Arch, where PackageKit is not the norm and partial upgrades are unsupported,
 both report the command to run (`sudo pacman -Syu`). An Elite installed from a package file rather than

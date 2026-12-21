@@ -90,7 +90,18 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out), {"method": "packagekit", "installed": "0.1.0", "update_available": True,
                                            "available": "0.2.0", "command": None,
-                                           "message": "Elite 0.2.0 is available."})
+                                           "message": "Elite 0.2.0 is available.", "modules": []})
+
+    def test_module_updates_are_named(self):
+        u = updates.UpdateInfo("packagekit", "0.1.6", True,
+                               modules=[{"id": "clipperino", "name": "Clipperino", "installed": "2.0.3",
+                                         "available": "2.0.4"}])
+        self.assertEqual(updates._message(u), "Clipperino 2.0.4 is available.")
+        u.modules.append({"id": "spawn", "name": "Spawn", "installed": "1.8.0", "available": "1.9.0"})
+        self.assertEqual(updates._message(u), "Clipperino 2.0.4 and Spawn 1.9.0 are available.")
+        self.assertEqual(updates._upstream_version("0.20261115.235953.e21a9b7-1+gnome51"),
+                         "0.20261115.235953.e21a9b7")
+        self.assertEqual(updates._upstream_version("1:2.0.4-1.fc45"), "2.0.4")
 
     def test_update_failure(self):
         with mock.patch.object(updates, "apply", side_effect=updates.UpdateError("The update was cancelled.")):
