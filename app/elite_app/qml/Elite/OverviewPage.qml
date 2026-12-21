@@ -36,9 +36,22 @@ Page {
     signal resetSetting(string mid, string key)
     signal loadSetup(Item from, bool byKeys)      // App opens the file chooser, then the sheet
     readonly property int rev: Store.revision
-    readonly property bool showMap: columnWidth >= 600     // the brief: at 640 px the map gives way to the list
+    readonly property bool showMap: room >= 600     // the brief: at 640 px the map gives way to the list
     // Two columns need room for both at the text size in use: at 1.6x text and up, one column.
-    readonly property bool sideBySide: columnWidth >= 760 * Math.max(1, 0.8 * Theme.textScale)
+    readonly property bool sideBySide: room >= 760 * Math.max(1, 0.8 * Theme.textScale)
+    // The map leads the page: as large as the window lets it be while the whole of it stays in view.
+    // Everything here comes from the page's own size, never from the column's, which follows it.
+    readonly property real room: width - 2 * sidePadding
+    readonly property real listMin: Math.round(300 * Math.max(1, Theme.textScale))
+    readonly property real listMax: Math.round(420 * Math.max(1, Theme.textScale))
+    readonly property real screenShape: Math.max(400, screenSize.height) / Math.max(640, screenSize.width)
+    // Under the page's title and above its bottom edge, less the map's own caption bar.
+    readonly property real mapRoomH: height - Math.round(88 * Math.max(1, Theme.textScale)) - map.barH - Theme.s4 - Theme.s8
+    readonly property real mapFitW: Math.max(720, Math.round(mapRoomH / screenShape))
+    // The changes go beside the map where it keeps most of the size it could have; else under it.
+    readonly property bool changesBeside: showMap && legendInSidebar && sideBySide
+                                          && Math.min(mapFitW, room - Theme.s6 - listMin) >= 0.76 * Math.min(mapFitW, room)
+    maxColumnWidth: changesBeside ? mapFitW + Theme.s6 + listMax : mapFitW
     // What the attention area shows, as plain conditions. (A card's own `visible` reads false while its
     // column is hidden, so the column must not be shown or hidden from its children's `visible`.)
     readonly property bool showUpdate: { rev; return Store.update.update_available === true && Store.updatePhase !== "installed" }
@@ -398,26 +411,29 @@ Page {
     }
 
     // ---- your desktop and your changes ------------------------------------------------------------
-    // Side by side on a wide window, so the list you use most is in the first screen with the
-    // map; one above the other when the window is narrower.
+    // Side by side on a wide window; on a smaller one the map keeps the whole width, with your
+    // changes and the setup card next to each other under it.
     Item {
         id: duo
         visible: !ov.noModules          // no modules: nothing to map, and the card above says why
         width: parent.width
-        readonly property bool beside: ov.showMap && ov.legendInSidebar && ov.sideBySide
-        // The list keeps what its rows need (values sit under the names there); the map takes the
-        // rest, between 60% and two thirds of the row, so it is as large as the window allows.
-        readonly property real listW: Math.min(Math.round((width - Theme.s6) * 0.4),
-                                               Math.max(Math.round(300 * Math.max(1, Theme.textScale)), Math.round((width - Theme.s6) / 3)))
-        readonly property real leftW: beside ? width - Theme.s6 - listW : width
-        readonly property real rightH: carry.y + carry.height
-        height: beside ? Math.max(deskCol.height, rightH) : carry.y + carry.height
+        readonly property bool beside: ov.changesBeside
+        // The list keeps what its rows need (values sit under the names there); the map takes the rest.
+        readonly property real leftW: beside ? Math.min(ov.mapFitW, width - Theme.s6 - ov.listMin) : width
+        readonly property real sideW: width - leftW - Theme.s6
+        // Under the map: the setup card beside the changes, where both have room.
+        readonly property bool pair: !beside && width >= 760 * Math.max(1, 0.8 * Theme.textScale)
+        readonly property real pairW: Math.max(ov.listMin, Math.round((width - Theme.s6) * 0.36))
+        readonly property real below: deskCol.height + Theme.s6
+        readonly property real rightH: pair ? Math.max(changes.y + changes.height, carry.y + carry.height) : carry.y + carry.height
+        height: beside ? Math.max(deskCol.height, rightH) : rightH
     // ---- the desktop ----------------------------------------------------------------------------
     Column {
         id: deskCol
         width: duo.leftW
         spacing: Theme.s3
         Label {
+            visible: !ov.showMap        // the map says what it is; the list needs a name
             text: qsTr("Your desktop")
             role: "headline"
             width: parent.width
@@ -591,7 +607,7 @@ Page {
         visible: ov.welcomeBeside
         x: duo.leftW + Theme.s6
         y: desk.y
-        width: duo.width - duo.leftW - Theme.s6
+        width: duo.sideW
     }
 
     // ---- your changes ---------------------------------------------------------------------------
@@ -599,8 +615,8 @@ Page {
         id: changes
         visible: !ov.welcomeBeside
         x: duo.beside ? duo.leftW + Theme.s6 : 0
-        y: duo.beside ? 0 : deskCol.height + Theme.s6
-        width: duo.beside ? duo.width - duo.leftW - Theme.s6 : duo.width
+        y: duo.beside ? 0 : duo.below
+        width: duo.beside ? duo.sideW : duo.pair ? duo.width - duo.pairW - Theme.s6 : duo.width
         // Beside the map the list is narrow: each row puts its value under its name.
         readonly property bool narrow: width < 440
         prominent: true
@@ -747,9 +763,9 @@ Page {
         id: carry
         objectName: "setupCard"
         readonly property Item above: ov.welcomeBeside ? welcomeSide : changes
-        x: duo.beside ? duo.leftW + Theme.s6 : 0
-        y: above.y + above.height + Theme.s6
-        width: duo.beside ? duo.width - duo.leftW - Theme.s6 : duo.width
+        x: duo.beside ? duo.leftW + Theme.s6 : duo.pair ? duo.width - duo.pairW : 0
+        y: duo.pair ? duo.below : above.y + above.height + Theme.s6
+        width: duo.beside ? duo.sideW : duo.pair ? duo.pairW : duo.width
         height: carryCol.implicitHeight + 2 * Theme.s5
         Accessible.role: Accessible.Grouping
         Accessible.name: carryTitle.text

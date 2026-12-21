@@ -680,7 +680,7 @@ FocusScope {
                             Rectangle { required property real modelData; width: parent.width * modelData; height: 12; radius: 6; color: sketch.ink }
                         }
                         Item { width: 1; height: 6 }
-                        Rectangle { width: parent.width; height: 120; radius: 16; color: Theme.alpha(map.appSurf.fg, 0.05) }
+                        Rectangle { width: parent.width; height: Math.max(120, sketch.height - y - 52); radius: 16; color: Theme.alpha(map.appSurf.fg, 0.05) }
                     }
                 }
                 Rectangle {   // the window's edge

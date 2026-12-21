@@ -18,7 +18,8 @@ Flickable {
     property string backLabel: ""
     default property alias content: body.data
     readonly property real sidePadding: width < 600 ? Theme.s5 : Theme.s8
-    readonly property real columnWidth: Math.min(width - 2 * sidePadding, Theme.contentMaxWidth)
+    property real maxColumnWidth: Theme.contentMaxWidth     // text and settings read best at this; a page with a picture may ask for more
+    readonly property real columnWidth: Math.min(width - 2 * sidePadding, maxColumnWidth)
     readonly property bool scrolled: contentY > 2
     readonly property bool compactTitle: {
         contentY
