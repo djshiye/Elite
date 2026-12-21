@@ -118,6 +118,7 @@ QtObject {
     function setVariantText(mid, key, text) { return _said(EliteBridge.setVariantText(mid, key, text)) }
     function setEnabled(mid, on) { return _said(EliteBridge.setEnabled(mid, on)) }
     function openSettings(mid) { return _said(EliteBridge.openSettings(mid)) }
+    function installModule(mid) { return _said(EliteBridge.installModule(mid)) }   // GNOME asks first; the outcome comes as a toast
     function openLink(url) { return _said(EliteBridge.openLink(url)) }    // only Elite's own project pages
     function checkUpdates() { EliteBridge.checkUpdates(); return "" }
     function checkIfStale() { EliteBridge.checkIfStale(); return "" }     // Updates opened: an old check is made again
@@ -406,9 +407,17 @@ QtObject {
         if (n.length <= 1) return n.join("")
         return qsTr("%1 and %2").arg(n.slice(0, -1).join(", ")).arg(n[n.length - 1])
     }
+    // The version installed now, as GNOME reports it (each module updates by itself), else the one Elite knows.
+    function installedVersion(m) {
+        if (!m) return ""
+        var s = statuses[m.id]
+        // Installed: its own release number, or none (an extensions.gnome.org upload counter isn't one).
+        return (s && s.installed) ? String(s.version || "") : (m.version || "")
+    }
     function versionText(m) {
-        if (!m || !m.version) return ""
-        return m.version.indexOf("Snapshot") === 0 ? m.version : qsTr("Version %1").arg(m.version)
+        var v = installedVersion(m)
+        if (!v) return ""
+        return v.indexOf("Snapshot") === 0 ? v : qsTr("Version %1").arg(v)
     }
     // A numeric control's name with its unit in words, as a screen reader should say it:
     // "Icon size, in pixels". The value itself is read as a bare number.

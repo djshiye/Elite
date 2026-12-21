@@ -15,6 +15,7 @@ Rules:
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import logging
@@ -36,7 +37,7 @@ from .. import __version__ as APP_VERSION
 from ..backends.store import JsonStore, UnavailableStore, open_store
 from ..registry import DATA_DIR, load_presentation
 from . import notices, setupfile, variants
-from .modules import ModuleModel, Screens, load_generated, screen_ids
+from .modules import ModuleModel, Screens, load_generated, normalize_version, screen_ids
 
 log = logging.getLogger("elite.bridge")
 
@@ -174,6 +175,8 @@ class Bridge(QObject):
         self._update_phase, self._update_error, self._checked_dt = "idle", "", None
         self._takeover_entries: list[dict] = []
         self._takeover_busy: set[str] = set()
+        self._installing: set[str] = set()     # modules being installed from extensions.gnome.org now
+        self._switching: dict[str, bool] = {}  # modules whose service is being turned on (True) or off now
         self._takeover_seen = True
         self._put_back: dict[str, bool] = {}
         self._login_glass = None
@@ -233,9 +236,57 @@ class Bridge(QObject):
                 log.warning("settings of %s unavailable: %s", m.id, err)
                 store = UnavailableStore(_sentence(err))
             self._stores[m.id] = store
-            if hasattr(store, "connect"):
-                store.connect("changed", lambda _s, key, mid=m.id: self._on_store_changed(mid, key))
-                store.connect("problem", lambda _s, msg: self.message.emit(str(msg)))
+            self._connect_store(m.id, store)
+
+    def _connect_store(self, mid: str, store) -> None:
+        if hasattr(store, "connect"):
+            store.connect("changed", lambda _s, key, mid=mid: self._on_store_changed(mid, key))
+            store.connect("problem", lambda _s, msg: self.message.emit(str(msg)))
+            with contextlib.suppress(TypeError):
+                store.connect("availability", lambda s, ok, mid=mid: self._relayout(mid, s, ok))
+
+    def _relayout(self, mid: str, store, available: bool) -> None:
+        """A settings file became readable, or stopped being so, while the app is open."""
+        if self._stores.get(mid) is not store:
+            return
+        if not available:
+            self.message.emit(store.problem_text)
+        self._layout_module(mid, store)
+
+    def _reopen_module(self, mid: str) -> None:
+        """Open a module's settings again and lay out its rows, once they can be read."""
+        m = self._by_id.get(mid)
+        if m is None or mid not in self._models:
+            return
+        st = self._status_objs.get(mid)
+        try:
+            store = open_store(m, getattr(st, "path", None))
+        except Exception as err:  # noqa: BLE001
+            log.info("settings of %s still unavailable: %s", mid, err)
+            return
+        if not getattr(store, "available", False):
+            return
+        self._stores[mid] = store
+        self._connect_store(mid, store)
+        self._layout_module(mid, store)
+
+    def _layout_module(self, mid: str, store) -> None:
+        m = self._by_id[mid]
+        pres_all, generated = load_presentation(), load_generated()
+        pres = pres_all.get(mid) if isinstance(pres_all.get(mid), dict) else {}
+        try:
+            model = ModuleModel(m, store, pres, generated, self._gnome, self._screens)
+            values = model.values()
+        except Exception as err:  # noqa: BLE001
+            log.warning("couldn't lay out %s: %s", mid, err)
+            return
+        self._models[mid] = model
+        qml = model.to_qml()
+        self._qml_modules = [qml if d.get("id") == mid else d for d in self._qml_modules]
+        self._values[mid] = values
+        self.modulesChanged.emit()
+        self.valuesChanged.emit()
+        self._bump()
 
     def _build_modules(self) -> None:
         pres_all, generated = load_presentation(), load_generated()
@@ -359,9 +410,20 @@ class Bridge(QObject):
             except Exception as err:  # noqa: BLE001 - a broken module must not take the window down
                 st = Status(installed=False, state="unknown", detail=_sentence(err))
             objs[m.id] = st
-            out[m.id] = {"state": st.state, "on": bool(st.on), "detail": st.detail or "", "version": st.version or "",
-                         "ownCopy": bool(getattr(st, "own_copy", False)), "installed": bool(st.installed)}
+            if m.id in self._switching:        # as asked, until systemctl answers
+                want = self._switching[m.id]
+                st = Status(on=want, installed=True, state="on" if want else "off", version=st.version,
+                            detail="")
+            out[m.id] = {"state": st.state, "on": bool(st.on), "detail": st.detail or "",
+                         "version": normalize_version(st.version or "", m.version_variants, self._gnome),
+                         "ownCopy": bool(getattr(st, "own_copy", False)), "installed": bool(st.installed),
+                         "canInstall": bool(getattr(st, "can_install", False)), "installing": m.id in self._installing}
         self._status_objs = objs
+        # A module installed since its page was made (Install, `elite setup`, GNOME's own installer): its
+        # settings weren't there then, so open them now instead of leaving the page empty until a restart.
+        for mid, st in out.items():
+            if st["installed"] and not getattr(self._stores.get(mid), "available", True):
+                self._reopen_module(mid)
         if out != self._statuses:
             self._statuses = out
             for mid, st in out.items():
@@ -603,12 +665,50 @@ class Bridge(QObject):
         m = self._by_id.get(mid)
         if m is None:
             return "That module isn’t installed."
+        if any(t.type == "systemd-user" for t in getattr(m, "toggles", ())) and not self._demo:
+            # A background service starts and stops through systemctl, which can take seconds: off the UI
+            # thread. Meanwhile the module shows as asked, and a failure says so and shows it as it is.
+            if mid in self._switching:
+                return f"{m.name} is still turning {'on' if self._switching[mid] else 'off'}. Try again in a moment."
+            self._switching[mid] = bool(on)
+            self._refresh_statuses_now()
+
+            def done(result):
+                self._switching.pop(mid, None)
+                if isinstance(result, BaseException):
+                    self.message.emit(f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(result)}")
+                self._refresh_statuses_now()
+            self._in_background(lambda: self.shell.set_module(m, bool(on)), done)
+            return ""
         try:
             self.shell.set_module(m, bool(on))
         except Exception as err:  # noqa: BLE001 - said on the page
             self._refresh_statuses_now()
             return f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(err)}"
         self._refresh_statuses_now()
+        return ""
+
+    @Slot(str, result=str)
+    def installModule(self, mid):  # noqa: N802
+        """Install a module Elite brings from extensions.gnome.org. GNOME asks the person to confirm, so this
+        runs off the UI thread; the status says "installing" meanwhile, and the outcome comes as a message."""
+        m = self._by_id.get(mid)
+        if m is None or not hasattr(self.shell, "install_module"):
+            return "That can’t be installed here."
+        if mid in self._installing:
+            return ""
+        self._installing.add(mid)
+        self._refresh_statuses_now()
+
+        def done(result):
+            self._installing.discard(mid)
+            if isinstance(result, BaseException):
+                self.message.emit(f"{m.name} wasn’t installed. {_sentence(result)}")
+            elif result:
+                self.message.emit(list(result)[-1])
+            # Nothing at all after Cancel in GNOME's dialog: the person chose that, and the page still offers Install.
+            self._refresh_statuses_now()
+        self._in_background(lambda: self.shell.install_module(m), done)
         return ""
 
     @Slot(str, result=str)
@@ -1100,8 +1200,7 @@ class Bridge(QObject):
     @Slot()
     def saveSetup(self):  # noqa: N802
         """Ask where to save (GNOME's file chooser), then save the setup there."""
-        doc = self._setup_now()
-        name = setupfile.file_name(doc["computer"])
+        name = setupfile.file_name(self._setup_now()["computer"])
 
         def done(path, error):
             if error and error != "no-portal":
@@ -1113,7 +1212,7 @@ class Bridge(QObject):
             if target.suffix != setupfile.SUFFIX and not target.exists():
                 target = target.with_name(target.name + setupfile.SUFFIX)
             try:
-                self._write_setup(target, doc)
+                self._write_setup(target, self._setup_now())     # as it is now, not when the chooser opened
             except OSError as err:
                 self.message.emit(f"Couldn’t save your setup: {_sentence(err)}")
                 return
@@ -1210,12 +1309,20 @@ class Bridge(QObject):
                 cmds += setupfile.new_commands(mid, key, value, vals.get(key))
             resets = [k for k in self._changed_keys(mid) if k not in wanted and not setupfile.is_state(mid, k)]
             writes = {k: v for k, v in wanted.items() if not self._same(vals.get(k), v)}
+            if isinstance(model.store, JsonStore) and (writes or resets):
+                # Rules between keys (Wheelguard's hold under its lock) are checked on the whole result, so a
+                # file the program would refuse changes nothing.
+                try:
+                    model.store.check_change(list(writes.items()), resets)
+                except ValueError as err:
+                    raise setupfile.SetupError(f"That setup can’t be loaded: {name}’s settings don’t fit "
+                                               f"together. {_sentence(err)}") from None
             on = m["on"]
             now_on = bool(self._statuses.get(mid, {}).get("on"))
             turn = "" if on is None or on == now_on else ("on" if on else "off")
             plan_mods.append({"id": mid, "name": name, "writes": writes, "resets": resets, "turn": turn,
                               "changes": len(writes) + len(resets), "settings": len(wanted)})
-        return {"computer": doc["computer"], "saved": doc["saved"], "elite": doc["elite"], "modules": plan_mods,
+        return {"doc": doc, "computer": doc["computer"], "saved": doc["saved"], "elite": doc["elite"], "modules": plan_mods,
                 "skipped": skipped, "unknown": unknown, "commands": list(dict.fromkeys(cmds))[:12]}
 
     @staticmethod
@@ -1260,6 +1367,11 @@ class Bridge(QObject):
         plan = self._setup_pending
         if plan is None:
             return "Pick a setup file first."
+        try:
+            # Planned again: a setting may have changed since the file was read.
+            plan = dict(self._plan_setup(plan["doc"]), file=plan.get("file"), path=plan.get("path"))
+        except setupfile.SetupError as err:
+            return str(err)
         before = self._setup_now()
         self._keep_before(before)
         errors = self._apply_plan(plan)
@@ -1290,6 +1402,16 @@ class Bridge(QObject):
             mid, model = m["id"], self._models.get(m["id"])
             if model is None:
                 continue
+            if isinstance(model.store, JsonStore) and (m["resets"] or m["writes"]):
+                # One write: each key on its own could break a rule between keys half-way through.
+                try:
+                    model.store.change([(k, model._coerce(model.row(k), v)) for k, v in m["writes"].items()],
+                                       m["resets"])
+                except Exception as err:  # noqa: BLE001
+                    errors.append(f"{m['name']}: {_sentence(err)}")
+                for key in [*m["resets"], *m["writes"]]:
+                    self._sync_value(mid, key)
+                m = dict(m, resets=[], writes={})
             for key in m["resets"]:
                 try:
                     model.reset(key)

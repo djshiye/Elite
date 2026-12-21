@@ -137,6 +137,9 @@ class Module:
     settings_ui: str = ""                 # "extension-prefs" or "app": where the module's full settings live
     # Upstream versions per GNOME major, for modules pinned per GNOME version: ((major, version), ...)
     version_variants: tuple[tuple[str, str], ...] = ()
+    # Elite's settings for the module's schema (defaults.ini, absolute). They are the schema's own defaults
+    # only where Elite's override reaches it; the extensions.gnome.org modules' schemas are out of its reach.
+    defaults_ini: str = ""
 
     @property
     def has_prefs(self) -> bool:
@@ -243,6 +246,17 @@ def _default_files(data: dict, module_dir) -> tuple[tuple[str, str], ...]:
     return tuple(out)
 
 
+def _defaults_ini(data: dict, module_dir) -> str:
+    """defaults.dconf resolved against the module's folder, or "" (missing, or it leaves the folder)."""
+    d = data.get("defaults") if isinstance(data.get("defaults"), dict) else {}
+    rel = d.get("dconf")
+    if not module_dir or not isinstance(rel, str) or not rel or rel.startswith("/"):
+        return ""
+    base = Path(module_dir).resolve()
+    src = (base / rel).resolve()
+    return str(src) if src.is_relative_to(base) and src.is_file() else ""
+
+
 def parse_manifest(data: dict, where: str = "manifest", presentation: dict | None = None,
                    module_dir: str | Path | None = None) -> Module:
     if not isinstance(data, dict):
@@ -336,6 +350,7 @@ def parse_manifest(data: dict, where: str = "manifest", presentation: dict | Non
         authors=tuple(a for a in authors if isinstance(a, str))[:12],
         settings_ui=opt("settings_ui"),
         version_variants=tuple(version_variants),
+        defaults_ini=_defaults_ini(data, module_dir or data.get("module_dir")),
     )
 
 

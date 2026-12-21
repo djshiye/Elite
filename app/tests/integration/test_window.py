@@ -183,7 +183,8 @@ def test_the_overview_and_each_module_page_say_the_state_in_words(schemas, tmp_p
     assert pages["spawn"] == [f"{names['spawn']} stopped working"]
     assert pages["clipperino"] == [f"{names['clipperino']} is off"]
     assert pages["wheelguard"] == [f"Log out to finish loading {names['wheelguard']}"]
-    assert pages["dash-to-panel"] == [f"{names['dash-to-panel']} isn’t installed"]
+    # A community extension Elite installs from extensions.gnome.org: "yet", and an Install button.
+    assert pages["dash-to-panel"] == [f"{names['dash-to-panel']} isn’t installed yet"]
     assert pages["trayicons"] == [f"Elite can’t tell how {names['trayicons']} is doing"]
     assert pages["deja-window"] == [f"{names['deja-window']} needs an update"]
     assert pages["fedora-glass"] == []

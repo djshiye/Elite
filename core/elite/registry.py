@@ -465,6 +465,18 @@ class Module:
         return self.extension.schemas if self.extension else ()
 
     @property
+    def from_ego(self) -> bool:
+        """A third-party extension: since Elite 0.2.0, `elite setup` installs it per user from
+        extensions.gnome.org, so its copy in the home folder is the real one, never a stray."""
+        return self.extension is not None and self.origin == "third-party"
+
+    @property
+    def per_user(self) -> bool:
+        """Its extension lives in the home folder: put there by the module's own app, or from
+        extensions.gnome.org."""
+        return self.extension is not None and (self.extension.installed_by == "app" or self.from_ego)
+
+    @property
     def dir(self) -> Path:
         """The module's folder (installed: /usr/share/elite/modules/<id>). Used by elite.defaults."""
         return self.module_dir

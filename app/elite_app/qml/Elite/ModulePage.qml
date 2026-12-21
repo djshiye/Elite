@@ -80,8 +80,10 @@ Page {
             enabled: mp.st.state !== "not-installed" && mp.st.state !== "unknown" && mp.st.state !== "outdated"
             accessibleName: qsTr("%1, turn on or off").arg(mp.mod.name)
             onToggled: {
-                // A switch that couldn't turn it on or off shows how it really is again.
-                if (Store.setEnabled(mp.moduleId, checked)) checked = Qt.binding(function() { return mp.isOn })
+                // Follows the module again either way: a switch that couldn't turn it on or off shows how it
+                // really is, and one whose service is still starting shows it as asked meanwhile.
+                Store.setEnabled(mp.moduleId, checked)
+                checked = Qt.binding(function() { return mp.isOn })
             }
         }
     }
@@ -236,8 +238,21 @@ Page {
         objectName: "notInstalledCard"
         visible: mp.st.state === "not-installed"
         tone: "warning"
-        title: qsTr("%1 isn’t installed").arg(mp.mod.name)
-        body: qsTr("Its files are missing. Installing Elite again brings it back.")
+        title: mp.st.canInstall || mp.st.installing ? qsTr("%1 isn’t installed yet").arg(mp.mod.name)
+                                                    : qsTr("%1 isn’t installed").arg(mp.mod.name)
+        body: mp.st.canInstall || mp.st.installing
+              ? qsTr("Elite installs it from extensions.gnome.org with your Elite settings. GNOME asks you to confirm.")
+              : qsTr("Its files are missing. Installing Elite again brings it back.")
+        Button {
+            objectName: "install-" + mp.moduleId
+            visible: mp.st.canInstall === true || mp.st.installing === true
+            kind: "primary"
+            busy: mp.st.installing === true
+            text: mp.st.installing ? qsTr("Installing…") : qsTr("Install")
+            Accessible.name: mp.st.installing ? qsTr("Installing %1").arg(mp.mod.name) : qsTr("Install %1").arg(mp.mod.name)
+            iconName: "download"
+            onClicked: Store.installModule(mp.moduleId)
+        }
     }
     AttentionCard {
         objectName: "unknownCard"

@@ -129,6 +129,14 @@ class CommittedDefaults(unittest.TestCase):
         for ini in inis:
             self.assertTrue(dfl.read_defaults_ini(ini.read_text()))
 
+    def test_every_defaults_ini_is_declared(self):
+        """A defaults.ini the manifest doesn't name is never installed and never applied: setup would
+        leave that module on upstream's settings (Elite 0.2.0's four extensions.gnome.org modules)."""
+        inis = list(ROOT.glob("modules/*/defaults.ini"))
+        for ini in inis:
+            manifest = json.loads((ini.parent / "module.json").read_text())
+            self.assertEqual((manifest.get("defaults") or {}).get("dconf"), "defaults.ini", ini.parent.name)
+
     def test_json_defaults_parse(self):
         for f in ROOT.glob("modules/*/defaults/*.json"):
             json.loads(f.read_text())

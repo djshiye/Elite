@@ -8,9 +8,13 @@ Page {
     id: ov
     title: qsTr("Overview")
     subtitle: sentence()
-    subtitleIcon: { rev; return Store.modules.length === 0 ? "triangle-alert" : Store.needsYou().length ? "circle-alert"
+    // The same tone as the cards below: red only for a module that stopped working, else a warning.
+    readonly property bool anyError: { rev; return Store.needsYou().some(function(mid) { return Store.status(mid).state === "error" }) }
+    subtitleIcon: { rev; return Store.modules.length === 0 ? "triangle-alert"
+                         : Store.needsYou().length ? (ov.anyError ? "circle-alert" : "triangle-alert")
                          : (Store.update.update_available === true ? "arrow-down-to-line" : "circle-check") }
-    subtitleColor: { rev; return Store.modules.length === 0 ? Theme.warning : Store.needsYou().length ? Theme.danger
+    subtitleColor: { rev; return Store.modules.length === 0 ? Theme.warning
+                          : Store.needsYou().length ? (ov.anyError ? Theme.danger : Theme.warning)
                           : (Store.update.update_available === true ? Theme.accentText : Theme.success) }
     property string hoverModule: ""
     property url wallpaper: ""
@@ -195,17 +199,30 @@ Page {
                 tone: st.state === "error" ? "danger" : "warning"
                 title: st.state === "error" ? qsTr("%1 stopped working").arg(m.name)
                      : st.state === "outdated" ? qsTr("%1 needs an update").arg(m.name)
-                     : st.state === "not-installed" ? qsTr("%1 isn’t installed").arg(m.name)
+                     : st.state === "not-installed" ? ((st.canInstall || st.installing) ? qsTr("%1 isn’t installed yet").arg(m.name)
+                                                                                         : qsTr("%1 isn’t installed").arg(m.name))
                      : st.state === "unknown" ? qsTr("Elite can’t tell how %1 is doing").arg(m.name)
                      : qsTr("Log out to finish loading %1").arg(m.name)
                 body: st.state === "error" ? qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
                     : st.state === "outdated" ? qsTr("This version doesn’t support GNOME %1 yet. An Elite update brings one that does.").arg(Store.gnomeVersion)
-                    : st.state === "not-installed" ? qsTr("Its files are missing. Installing Elite again brings it back.")
+                    : st.state === "not-installed" ? ((st.canInstall || st.installing)
+                                                      ? qsTr("Elite installs it from extensions.gnome.org with your Elite settings. GNOME asks you to confirm.")
+                                                      : qsTr("Its files are missing. Installing Elite again brings it back."))
                     : st.state === "unknown" ? (st.detail || qsTr("Its state couldn’t be read."))
                     : qsTr("GNOME finishes loading it the next time you log in.")
                 detail: st.state === "error" ? st.detail : ""
                 // GNOME never runs a failed extension again in the same session (it won't
                 // re-enable it, and ReloadExtension isn't supported), so the way back is a new login.
+                Button {
+                    visible: pc.st.canInstall === true || pc.st.installing === true
+                    objectName: "install-" + pc.modelData
+                    kind: "primary"
+                    busy: pc.st.installing === true
+                    text: pc.st.installing ? qsTr("Installing…") : qsTr("Install")
+                    Accessible.name: pc.st.installing ? qsTr("Installing %1").arg(pc.m.name) : qsTr("Install %1").arg(pc.m.name)
+                    iconName: "download"
+                    onClicked: Store.installModule(pc.modelData)
+                }
                 Button {
                     visible: pc.st.state === "error"
                     objectName: "logOut-" + pc.modelData

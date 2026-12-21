@@ -7,8 +7,10 @@
   Wheelguard). Writes are atomic, keep keys the app doesn't know, and optionally take the
   module's own lock file and run its "apply" command afterwards.
 
-"Default" means the value Elite ships: Elite installs its defaults as schema overrides,
-so resetting a GSettings key brings back the Elite default, not upstream's.
+"Default" means the value Elite ships. For Dino's own modules Elite installs its defaults as
+schema overrides, so the schema's default is Elite's. The extensions.gnome.org modules keep
+their schema in their own folder, out of the override's reach: there the module's defaults.ini
+says what Elite's default is, and resetting a key writes that value instead of upstream's.
 """
 
 from __future__ import annotations
@@ -78,6 +80,7 @@ class Store(GObject.Object):
     __gsignals__ = {
         "changed": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
         "problem": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
+        "availability": (GObject.SignalFlags.RUN_FIRST, None, (bool,)),   # it became readable, or stopped being
     }
 
     available = True
@@ -158,22 +161,70 @@ def _first_sentence(text: str, limit: int = 160) -> str:
     return cut[:dot + 1] if dot > 40 else cut.rsplit(" ", 1)[0] + "…"
 
 
+def elite_defaults(ini: str, schema) -> dict[str, GLib.Variant]:
+    """Elite's values for the schema's own keys from a module's defaults.ini (its root section, when the
+    file's path is the schema's), only where they differ from the schema's default. A value that doesn't
+    parse, or that the key's type or range refuses, is left out: the schema's default stands."""
+    if not ini or schema is None or not schema.get_path():
+        return {}
+    try:
+        text = Path(ini).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    base = next((ln[len("# path: "):].strip() for ln in text.splitlines() if ln.startswith("# path: ")), None)
+    if base != schema.get_path():
+        return {}
+    out, section = {}, None
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip("/")
+            continue
+        key, eq, value = line.partition("=")
+        if section != "" or not eq or not schema.has_key(key):
+            continue
+        k = schema.get_key(key)
+        try:
+            v = GLib.Variant.parse(k.get_value_type(), value, None, None)
+        except GLib.Error:
+            continue
+        if k.range_check(v) and not v.equal(k.get_default_value()):
+            out[key] = v
+    return out
+
+
 class GSettingsStore(Store):
-    def __init__(self, schema, hidden=frozenset(), groups=()):
+    def __init__(self, schema, hidden=frozenset(), groups=(), defaults: dict | None = None):
         super().__init__()
         self.schema = schema
         self.settings = Gio.Settings.new_full(schema, None, None)
         self.hidden = hidden
         self.groups = groups
+        self.defaults = dict(defaults or {})     # key -> Elite's value, where the schema's default isn't it
         self._specs: list[KeySpec] | None = None
         self.settings.connect("changed", lambda _s, key: self.emit("changed", key))
 
     @classmethod
-    def open(cls, schema_id: str, uuid: str = "", shell_path: str | None = None, hidden=frozenset(), groups=()):
+    def open(cls, schema_id: str, uuid: str = "", shell_path: str | None = None, hidden=frozenset(), groups=(),
+             defaults_ini: str = ""):
         schema = find_schema(schema_id, extension_schema_dirs(uuid, shell_path) if uuid else [])
         if schema is None:
             return UnavailableStore("Its settings aren't installed yet. Install or update the module to edit them here.")
-        return cls(schema, hidden, groups)
+        return cls(schema, hidden, groups, elite_defaults(defaults_ini, schema))
+
+    def default_value(self, key) -> GLib.Variant:
+        """Elite's default for the key."""
+        # Not `get(key) or ...`: a GLib.Variant of false, 0 or "" is falsy.
+        return self.defaults[key] if key in self.defaults else self.settings.get_default_value(key)
+
+    def reset_on(self, settings, key) -> None:
+        """Puts the key back to Elite's default on `settings` (this store's, or a delayed writer on the same schema)."""
+        if key in self.defaults:
+            settings.set_value(key, self.defaults[key])
+        else:
+            settings.reset(key)
 
     def _deprecated(self, key: str) -> bool:
         k = self.schema.get_key(key)
@@ -252,7 +303,7 @@ class GSettingsStore(Store):
         self.settings.set_value(key, v)
 
     def reset(self, key):
-        self.settings.reset(key)
+        self.reset_on(self.settings, key)
 
     def set_many(self, pairs) -> None:
         """Several keys in one change set (delay, then apply): a reader sees them change together."""
@@ -273,18 +324,19 @@ class GSettingsStore(Store):
         s = Gio.Settings.new_full(self.schema, None, None)
         s.delay()
         for key in keys:
-            s.reset(key)
+            self.reset_on(s, key)
         s.apply()
 
     def is_default(self, key):
-        # Elite's defaults are schema overrides, so the schema default is the Elite default. Extensions
-        # often write a key back with the value it already had (Dash to Panel on first start, its prefs
-        # window on opening): a user value equal to the default is not a change.
+        # Extensions often write a key back with the value it already had (Dash to Panel on first start,
+        # its prefs window on opening): a user value equal to the default is not a change.
+        if key in self.defaults:
+            return self.settings.get_value(key).equal(self.defaults[key])
         user = self.settings.get_user_value(key)
         return user is None or user.equal(self.settings.get_default_value(key))
 
     def default_text(self, key) -> str:
-        return self.settings.get_default_value(key).print_(False)
+        return self.default_value(key).print_(False)
 
 
 def auto_group(specs: list[KeySpec], min_size: int = 4, general: str = "General") -> list[KeySpec]:
@@ -401,7 +453,12 @@ class JsonStore(Store):
             return {}
 
     def _on_file_changed(self, *_args):
+        was = self.available
         old, self._data = self._data, self._read()
+        if self.available != was:
+            # Damaged, or repaired, by someone else while Elite is open: the page shows it now.
+            self.emit("availability", self.available)
+            return
         for k in self.keys:
             if old.get(k) != self._data.get(k):
                 self.emit("changed", k)
@@ -436,8 +493,9 @@ class JsonStore(Store):
             data = self._read()
             if not self.available:
                 raise OSError(self.problem_text)
+            before = dict(data)
             mutate(data)
-            self._check_rules(data)
+            self._check_rules(data, {k for k in set(before) | set(data) if before.get(k) != data.get(k)})
             fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self.path.name}.", suffix=".tmp")
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -470,6 +528,8 @@ class JsonStore(Store):
             raise ValueError("not one of the choices")
         if k.type in ("string", "color") and not isinstance(value, str):
             raise ValueError("expected text")
+        if k.type == "color" and value and not COLOR_RE.match(value.strip()):
+            raise ValueError("That isn’t a colour.")
         return value
 
     def _value(self, data: dict, key: str):
@@ -477,9 +537,13 @@ class JsonStore(Store):
         k = self.keys.get(key) or self.all_keys.get(key)
         return k.default if v is None and k is not None else v
 
-    def _check_rules(self, data: dict) -> None:
-        """Refuse a change the module's own program would reject when it reads the file."""
+    def _check_rules(self, data: dict, touched=None) -> None:
+        """Refuse a change the module's own program would reject when it reads the file. With `touched`, only
+        rules about a key that changes: a file someone already left breaking a rule never blocks an
+        unrelated setting."""
         for r in self.rules:
+            if touched is not None and r.key not in touched and getattr(r, "other", None) not in touched:
+                continue
             a = self._value(data, r.key)
             if not isinstance(a, (int, float)) or isinstance(a, bool):
                 continue
@@ -506,6 +570,35 @@ class JsonStore(Store):
         pairs = [(key, self._check(key, value)) for key, value in pairs]
         self._write(lambda d: d.update(pairs))
         for key, _v in pairs:
+            self.emit("changed", key)
+
+    def _change(self, sets, resets):
+        """The mutation for writing `sets` (checked (key, value) pairs) and putting `resets` back, together."""
+        defaults = {key: self.keys[key].default for key in resets}
+
+        def mutate(d):
+            for key, default in defaults.items():
+                if default is None:
+                    d.pop(key, None)
+                else:
+                    d[key] = default
+            d.update(sets)
+        return mutate
+
+    def check_change(self, pairs, resets=()) -> None:
+        """Raises ValueError if change(pairs, resets) would be refused; writes nothing."""
+        pairs = [(key, self._check(key, value)) for key, value in pairs]
+        data = dict(self._data)
+        before = dict(data)
+        self._change(pairs, list(resets))(data)
+        self._check_rules(data, {k for k in set(before) | set(data) if before.get(k) != data.get(k)})
+
+    def change(self, pairs, resets=()) -> None:
+        """Writes and resets in one write, as loading a setup needs: rules between keys see only the result."""
+        pairs = [(key, self._check(key, value)) for key, value in pairs]
+        resets = list(resets)
+        self._write(self._change(pairs, resets))
+        for key in [*resets, *(k for k, _v in pairs)]:
             self.emit("changed", key)
 
     def reset_many(self, keys) -> None:
@@ -556,7 +649,8 @@ class JsonStore(Store):
 def open_store(module, shell_path: str | None = None) -> Store:
     s = module.settings
     if s.backend == "gsettings":
-        return GSettingsStore.open(s.schema, module.uuid, shell_path, s.hidden, s.groups)
+        return GSettingsStore.open(s.schema, module.uuid, shell_path, s.hidden, s.groups,
+                                   getattr(module, "defaults_ini", ""))
     if s.backend == "json":
         apply = () if os.environ.get("ELITE_DEMO") == "1" else s.apply  # demo: never touch the desktop
         rel = s.path[len("~/.config/"):] if s.path.startswith("~/.config/") else None

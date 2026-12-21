@@ -8,6 +8,7 @@ updates-install: Update now, and the page while installing.
 takeover-empty / takeover-done: the takeover sheet with nothing, and with entries, closed with Done.
 own-copy:        a module on the person's own copy, and Use Elite's copy.
 unavailable:     a module whose settings can't be read.
+install:         a community extension that isn't installed: Install, then its settings come without a restart.
 search:          Ctrl+F, then a settings key, a section title, a module name and nonsense.
 all-filter:      All settings' own filter on Dash to Panel's page: a key, a section title and nonsense.
 let-go:          All settings pages let go while their rows are still being made: the page finishes them
@@ -116,6 +117,25 @@ def main() -> int:
         def open_store(module, path=None):
             if module.id == "wheelguard":
                 return bstore.UnavailableStore("The settings file is not readable.")
+            return real_open(module, path)
+        bstore.open_store = open_store
+    if scenario == "install":
+        # Its schema comes with the extension: until it is installed, its settings can't be read.
+        import elite_app.bridge.store as bstore
+        import elite_app.demo as demo
+        real_open = bstore.open_store
+        installed = {"just-perfection": False}
+        real_install = demo.DemoShell.install_module
+
+        def install_module(self, module):
+            msgs = real_install(self, module)
+            installed[module.id] = True
+            return msgs
+        demo.DemoShell.install_module = install_module
+
+        def open_store(module, path=None):
+            if installed.get(module.id) is False:
+                return bstore.UnavailableStore("Its settings aren't installed yet.")
             return real_open(module, path)
         bstore.open_store = open_store
     app = QGuiApplication(["elite-app"])
@@ -247,7 +267,27 @@ def main() -> int:
                 reset = button(p, "Back to Elite defaults")
                 out["resetOffered"] = reset is not None and reset.isEnabled()
                 out["resetShown"] = reset is not None
-                if scenario == "own-copy":
+                if scenario == "install":
+                    out["rowsBefore"] = len([r for r in of_type(p, "SettingRow") if r.isVisible()])
+                    install = button(p, "Install")
+                    out["installShown"] = install is not None
+                    if install is not None:
+                        click(install)
+
+                    def installed():
+                        q = card.property("currentPage")
+                        out["toasts"] = list(toasts)
+                        out["statusAfter"] = bridge.property("statuses").get(mid, {}).get("state")
+                        out["cardAfter"] = any(c.objectName() == "notInstalledCard" and c.isVisible()
+                                               for c in of_type(q, "AttentionCard"))
+                        out["rowsAfter"] = len([r for r in of_type(q, "SettingRow") if r.isVisible()])
+                        then()
+
+                    def busy():
+                        out["installing"] = bridge.property("statuses").get(mid, {}).get("installing")
+                        until(lambda: bool(toasts), lambda: QTimer.singleShot(SETTLE * 2, installed), 200)
+                    QTimer.singleShot(150, busy)
+                elif scenario == "own-copy":
                     use = button(p, "Use Elite’s copy")
                     out["useShown"] = use is not None
                     if use is not None:
@@ -437,6 +477,8 @@ def main() -> int:
         steps += [module_cards("wheelguard")]
     elif scenario == "unavailable":
         steps += [module_cards("wheelguard")]
+    elif scenario == "install":
+        steps += [module_cards("just-perfection")]
     elif scenario == "search":
         steps += [search_facts]
         # the queries come from the facts, so the steps are made when they run
