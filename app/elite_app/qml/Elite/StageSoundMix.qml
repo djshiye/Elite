@@ -16,7 +16,9 @@ StageFrame {
     readonly property bool meters: !!v("show-meters")
     readonly property bool over: !!v("allow-overamplify")
     readonly property real most: over ? 1.5 : 1.0
-    readonly property color ink: Theme.dark ? "#f4f5f9" : "#1a1b20"
+    // The glass is dark or light as Fedora Glass's style says, as on the desktop (and its own preview).
+    readonly property bool darkGlass: g("scheme") === "dark" || (g("scheme") !== "light" && Theme.dark)
+    readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
     readonly property var keys: { var a = v("toggle-popup") || []; return a.length ? Store.accelKeys(a[0]) : [] }
     // Stand-in apps: two playing, one paused. Volumes as SoundMix shows them, 0 to 1 (1.5 when allowed).
     readonly property var apps: [
@@ -38,6 +40,7 @@ StageFrame {
         tintStrength: Number(st.g("tint_strength"))
         rim: Number(st.g("highlight"))
         solid: Store.status("fedora-glass").state !== "on"
+        darkScheme: st.darkGlass
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 12
@@ -137,6 +140,7 @@ StageFrame {
         tintStrength: Number(st.g("tint_strength"))
         rim: Number(st.g("highlight"))
         solid: Store.status("fedora-glass").state !== "on"
+        darkScheme: st.darkGlass
         Behavior on height { enabled: !Theme.reduceMotion; NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic } }
         Column {
             id: col

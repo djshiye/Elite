@@ -19,8 +19,10 @@ StageFrame {
     readonly property int clockAt: Number(v("clock-menu-position"))     // 0 center, 1 right, 2 left
     readonly property int bannerAt: Number(v("notification-banner-position"))
     readonly property real ph: 30
-    readonly property color ink: Theme.dark ? "#f4f5f9" : "#1a1b20"
-    readonly property color wash: Theme.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.55)
+    // The glass is dark or light as Fedora Glass's style says, as on the desktop (and its own preview).
+    readonly property bool darkGlass: g("scheme") === "dark" || (g("scheme") !== "light" && Theme.dark)
+    readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
+    readonly property color wash: st.darkGlass ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.55)
     onText: qsTr("Click a part to hide it, or its outline to bring it back. Point at a position setting to see where it shows.")
     offText: qsTr("Just Perfection is off, so GNOME shows all of these. Settings are kept.")
 
@@ -102,6 +104,7 @@ StageFrame {
         tintStrength: Number(st.g("tint_strength"))
         rim: Number(st.g("highlight"))
         solid: Store.status("fedora-glass").state !== "on"
+        darkScheme: st.darkGlass
     }
     Item {
         id: panelParts
@@ -183,7 +186,7 @@ StageFrame {
             border.width: Theme.hairline
             border.color: Theme.alpha(st.ink, 0.18)
             Rectangle { x: parent.width * 0.2; y: 8; width: parent.width * 0.6; height: parent.height - 16; radius: 5
-                        color: Theme.dark ? "#2b2f38" : "#fafbfc"; opacity: 0.9 }
+                        color: st.darkGlass ? "#2b2f38" : "#fafbfc"; opacity: 0.9 }
         }
         Item {      // the dash at the bottom, with the Show Apps button at its end
             id: dashArea
@@ -221,7 +224,10 @@ StageFrame {
     onBannerAtChanged: flash("notification-banner-position")
     readonly property int osdAt: Number(v("osd-position"))
     onOsdAtChanged: flash("osd-position")
-    function flash(k) { flashKey = k; flashTimer.restart() }
+    // Not while the page is being made: values arriving then are not changes.
+    property bool settled: false
+    Timer { running: true; interval: 1000; onTriggered: st.settled = true }
+    function flash(k) { if (!settled) return; flashKey = k; flashTimer.restart() }
     Timer { id: flashTimer; interval: 2500; onTriggered: st.flashKey = "" }
     function showing(k) { return pointed === mid + ":" + k || flashKey === k }
     Rectangle {
@@ -236,7 +242,7 @@ StageFrame {
         width: 132; height: 34; radius: 17
         x: col === 0 ? 14 : col === 1 ? (st.width - width) / 2 : st.width - width - 14
         y: line === 0 ? overview.y + 10 : line === 1 ? overview.y + (overview.height - height) / 2 : overview.y + overview.height - height - 56
-        color: Theme.dark ? Qt.rgba(0.14, 0.15, 0.18, 0.94) : Qt.rgba(1, 1, 1, 0.96)
+        color: st.darkGlass ? Qt.rgba(0.14, 0.15, 0.18, 0.94) : Qt.rgba(1, 1, 1, 0.96)
         border.width: Theme.hairline
         border.color: Theme.alpha(st.ink, 0.18)
         Behavior on x { enabled: !Theme.reduceMotion; NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic } }
@@ -256,7 +262,7 @@ StageFrame {
         width: 168; height: 40; radius: 10
         x: col === 0 ? 14 : col === 1 ? (st.width - width) / 2 : st.width - width - 14
         y: low ? overview.y + overview.height - height - 56 : overview.y + 10
-        color: Theme.dark ? Qt.rgba(0.14, 0.15, 0.18, 0.94) : Qt.rgba(1, 1, 1, 0.96)
+        color: st.darkGlass ? Qt.rgba(0.14, 0.15, 0.18, 0.94) : Qt.rgba(1, 1, 1, 0.96)
         border.width: Theme.hairline
         border.color: Theme.alpha(st.ink, 0.18)
         Behavior on x { enabled: !Theme.reduceMotion; NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic } }

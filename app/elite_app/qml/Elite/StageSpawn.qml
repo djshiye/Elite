@@ -27,7 +27,9 @@ StageFrame {
     readonly property bool searchTop: { var s = String(v("search-entry-location"))
                                         return s === "Top" || (s === "Auto" && !panelLow) }
     readonly property real ph: 30
-    readonly property color ink: Theme.dark ? "#f4f5f9" : "#1a1b20"
+    // The glass is dark or light as Fedora Glass's style says, as on the desktop (and its own preview).
+    readonly property bool darkGlass: g("scheme") === "dark" || (g("scheme") !== "light" && Theme.dark)
+    readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
     readonly property color faint: Theme.alpha(ink, 0.14)
     readonly property color line: Theme.alpha(ink, 0.30)
     readonly property var tiles: ["#5b8def", "#e8a33d", "#46a37a", "#9a6fdc", "#d9534f", "#3fb6c8", "#c7a03b", "#7c8a99"]
@@ -47,6 +49,7 @@ StageFrame {
         tintStrength: Number(st.g("tint_strength"))
         rim: Number(st.g("highlight"))
         solid: Store.status("fedora-glass").state !== "on"
+        darkScheme: st.darkGlass
         Text { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
                visible: st.at !== "Right"
                text: "14:32"; color: st.ink; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Theme.semibold
@@ -100,6 +103,7 @@ StageFrame {
         tintStrength: Number(st.g("tint_strength"))
         rim: Number(st.g("highlight"))
         solid: Store.status("fedora-glass").state !== "on"
+        darkScheme: st.darkGlass
         Behavior on width { enabled: !Theme.reduceMotion; NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic } }
 
         Rectangle {     // the search field

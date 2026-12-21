@@ -16,7 +16,9 @@ StageFrame {
     readonly property bool pastes: !!v("paste-on-select")
     readonly property int keep: Number(v("max-history"))
     readonly property int days: Number(v("expire-days"))
-    readonly property color ink: Theme.dark ? "#f4f5f9" : "#1a1b20"
+    // The glass is dark or light as Fedora Glass's style says, as on the desktop (and its own preview).
+    readonly property bool darkGlass: g("scheme") === "dark" || (g("scheme") !== "light" && Theme.dark)
+    readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
     readonly property var keys: { var a = v("toggle-history") || []; return a.length ? Store.accelKeys(a[0]) : [] }
     readonly property string kept: {
         var n = keep === 1 ? qsTr("Keeps the last entry") : qsTr("Keeps the last %1 entries").arg(keep)
@@ -38,6 +40,7 @@ StageFrame {
         tintStrength: Number(st.g("tint_strength"))
         rim: Number(st.g("highlight"))
         solid: Store.status("fedora-glass").state !== "on"
+        darkScheme: st.darkGlass
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 12
@@ -110,6 +113,7 @@ StageFrame {
         tintStrength: Number(st.g("tint_strength"))
         rim: Number(st.g("highlight"))
         solid: Store.status("fedora-glass").state !== "on"
+        darkScheme: st.darkGlass
         Behavior on height { enabled: !Theme.reduceMotion; NumberAnimation { duration: Theme.base; easing.type: Easing.OutCubic } }
         Column {
             id: col
