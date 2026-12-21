@@ -118,7 +118,7 @@ def shell_info(uuid: str) -> dict:
     """State and error as GNOME Shell tells them; {} when it doesn't answer."""
     r = subprocess.run(["busctl", "--user", "--json=short", "call", "org.gnome.Shell", "/org/gnome/Shell",
                         "org.gnome.Shell.Extensions", "GetExtensionInfo", "s", uuid],
-                       capture_output=True, text=True, timeout=20)
+                       capture_output=True, text=True, timeout=20, check=False)
     if r.returncode:
         return {}
     data = json.loads(r.stdout)["data"][0]

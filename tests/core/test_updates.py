@@ -9,6 +9,17 @@ from helpers import REPO  # noqa: F401  (environment first)
 from elite import updates
 
 
+class ModuleUpdates(unittest.TestCase):
+    def test_the_version_you_have_is_the_packages_not_the_one_elite_was_built_with(self):
+        with mock.patch("elite.modules.package_versions", return_value={"spawn": "9.8.7", "clipperino": None}):
+            got = {m["id"]: m for m in updates.module_updates([("spawn", "9.9.0-1.fc45"), ("clipperino", "9.9.1-1"),
+                                                              ("something-else", "1")])}
+        self.assertEqual(set(got), {"spawn", "clipperino"})
+        self.assertEqual((got["spawn"]["installed"], got["spawn"]["available"]), ("9.8.7", "9.9.0"))
+        # Not installed as a package: the version Elite was built with.
+        self.assertNotIn(got["clipperino"]["installed"], ("", "None"))
+
+
 class FromRepository(unittest.TestCase):
     def test_package_ids_from_the_real_backends(self):
         cases = {

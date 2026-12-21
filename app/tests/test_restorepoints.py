@@ -96,7 +96,8 @@ def test_save_go_back_and_undo(env):  # noqa: F811 - env is a fixture
     assert b.setValue("fedora-glass", "frost", 0.9) == "" and b.setValue("dash-to-panel", "panel-sizes", 30) == ""
     assert b.useRestorePoint(point["name"]) == ""
     plan = b.setupPending
-    assert plan["restore"] == "Saved by you" and {m["id"] for m in plan["modules"] if m["changes"]} == {"fedora-glass", "dash-to-panel"}
+    assert plan["restore"] == "Saved by you"
+    assert {m["id"] for m in plan["modules"] if m["changes"]} == {"fedora-glass", "dash-to-panel"}
     assert b.values["fedora-glass"]["frost"] == 0.9                 # nothing yet
     assert b.loadSetup() == ""
     assert b.values["fedora-glass"]["frost"] == 0.4 and b.values["dash-to-panel"]["panel-sizes"] == 48
@@ -131,13 +132,52 @@ def test_update_now_keeps_a_point_first(env):  # noqa: F811 - env is a fixture
 
 
 # ---------------------------------------------------------------- the login step
-def test_the_login_step_runs_without_qt_and_quickly(tmp_path):
-    app, core = Path(__file__).parents[1], Path(__file__).parents[2] / "core"
-    env_ = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "XDG_STATE_HOME": str(tmp_path / "state"),
-            "XDG_CONFIG_HOME": str(tmp_path / "config"), "GSETTINGS_BACKEND": "memory",
-            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"}
-    code = (f"import sys; sys.path[:0] = [{str(app)!r}, {str(core)!r}]\n"
+APP, REPO = Path(__file__).parents[1], Path(__file__).parents[2]
+JP = "just-perfection-desktop@just-perfection"
+
+
+def _login(home, bus):
+    env_ = {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_STATE_HOME": str(home / "state"),
+            "XDG_CONFIG_HOME": str(home / "config"), "XDG_DATA_HOME": str(home / "data"), "GSETTINGS_BACKEND": "keyfile",
+            "GSETTINGS_SCHEMA_DIR": str(home / "schemas"), "DBUS_SESSION_BUS_ADDRESS": bus}
+    code = (f"import sys; sys.path[:0] = [{str(APP)!r}, {str(REPO / 'core')!r}]\n"
             "from elite_app.application import main\nrc = main(['elite-app', '--restore-point'])\n"
             "print('qt' if any(m.startswith('PySide6') for m in sys.modules) else 'no qt', rc)")
     r = subprocess.run([sys.executable, "-c", code], env=env_, capture_output=True, text=True, timeout=15)
-    assert r.stdout.splitlines()[-1:] == ["no qt 0"], r.stdout + r.stderr
+    assert r.stdout.splitlines()[-1:] == ["no qt 0"] and "no restore point" not in r.stderr, r.stdout + r.stderr
+    return rp.points(home / "state/elite")
+
+
+def test_the_login_step_without_qt_or_gnome_shell(tmp_path):
+    """As the unit runs it: no window, no GNOME Shell yet. What is on, and each setting, is still known."""
+    ext, home = tmp_path / "data/gnome-shell/extensions" / JP, tmp_path
+    (ext / "schemas").mkdir(parents=True)
+    (ext / "metadata.json").write_text(json.dumps({"uuid": JP, "version": 34, "shell-version": ["51"]}))
+    for src in (REPO / "vendor/just-perfection").rglob("*.gschema.xml"):
+        (ext / "schemas" / src.name).write_bytes(src.read_bytes())
+    (home / "schemas").mkdir()
+    for src in (Path(__file__).parent / "fixtures/gnome-schemas").glob("*.xml"):
+        (home / "schemas" / src.name).write_bytes(src.read_bytes())
+    keys = "".join(f'<key name="{k}" type="{t}"><default>{d}</default></key>' for k, t, d in (
+        ("enabled-extensions", "as", "[]"), ("disabled-extensions", "as", "[]"), ("disable-user-extensions", "b", "false")))
+    (home / "schemas/org.gnome.shell.gschema.xml").write_text(
+        f'<schemalist><schema id="org.gnome.shell" path="/org/gnome/shell/">{keys}</schema></schemalist>')
+    for d in (ext / "schemas", home / "schemas"):
+        subprocess.run(["glib-compile-schemas", str(d)], check=True, capture_output=True)
+    (home / "config/liquid-glass").mkdir(parents=True)
+    (home / "config/liquid-glass/settings.json").write_text('{"frost": 0.33}')
+    (home / "config/glib-2.0/settings").mkdir(parents=True)
+    (home / "config/glib-2.0/settings/keyfile").write_text(
+        f"[org/gnome/shell]\nenabled-extensions=['{JP}']\n[org/gnome/shell/extensions/just-perfection]\npanel-size=40\n")
+    bus = "unix:path=/nonexistent"
+    ((_, doc),) = _login(home, bus)
+    jp = doc["modules"]["just-perfection"]
+    assert jp["on"] is True and jp["settings"]["panel-size"] == 40
+    assert doc["modules"]["fedora-glass"]["settings"] == {"frost": 0.33}
+    assert "dash-to-panel" not in doc["modules"]              # not installed: nothing is said about it
+    assert len(_login(home, bus)) == 1                        # nothing was updated since
+    waiting = home / "data/gnome-shell/extension-updates" / JP
+    waiting.mkdir(parents=True)
+    (waiting / "metadata.json").write_text(json.dumps({"uuid": JP, "version": 35}))
+    (_, new), _first = _login(home, bus)                      # GNOME puts version 35 in place as it starts
+    assert new["reason"] == "update" and new["updates"] == ["Just Perfection 35"]

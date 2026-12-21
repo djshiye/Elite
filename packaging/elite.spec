@@ -131,6 +131,10 @@ test ! -e %{buildroot}%{_prefix}/lib/elite/hooks
 %doc %{_docdir}/%{name}
 
 %changelog
+* Mon Dec 21 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.3.0-1
+- Check and repair: one button, or elite repair, finds what is missing, clashing or stopped and fixes it
+- Restore points: Elite keeps your settings before each update, so you can go back to them
+- What's new: each module's release notes inside the app
 * Mon Dec 21 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.2.2-1
 - Login setup runs again: GNOME skipped it, so upgrading to 0.2 could leave you without Dash to Panel, Just Perfection, Extension List and Deja Window
 - Upgrading puts your own copies of those four back at login, with your settings

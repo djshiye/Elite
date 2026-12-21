@@ -254,7 +254,8 @@ def main(state_dir: Path | None = None) -> int:
     try:
         from ..backends.select import real_backends
         from ..backends.store import open_store
-        from .modules import ModuleModel, load_generated, load_presentation
+        from ..registry import load_presentation
+        from .modules import ModuleModel, load_generated
         shell, _updater, modules, _problems = real_backends()
         statuses = {m.id: shell.module_status(m) for m in modules}
         elite = str(getattr(getattr(shell, "core", None), "__version__", ""))
@@ -267,7 +268,7 @@ def main(state_dir: Path | None = None) -> int:
         for m in modules:
             try:
                 p = pres.get(m.id) if isinstance(pres.get(m.id), dict) else {}
-                models[m.id] = ModuleModel(m, open_store(m, None), p, generated, "")
+                models[m.id] = ModuleModel(m, open_store(m, getattr(statuses[m.id], "path", None)), p, generated, "")
                 values[m.id] = models[m.id].values()
             except Exception as err:  # noqa: BLE001 - one module never costs the others their point
                 models.pop(m.id, None)

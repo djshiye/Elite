@@ -161,10 +161,12 @@ def _upstream_version(version: str) -> str:
 
 
 def _module_names() -> dict[str, tuple[str, str]]:
-    """{id: (name, installed version)} from the installed registry; empty when it can't be read."""
+    """{id: (name, installed version)}; empty when the registry can't be read. The version is the package's own:
+    the registry only knows the one this Elite was built with, and modules move on by themselves."""
     try:
-        from . import registry
-        return {m.id: (m.name, str(getattr(m, "version", "") or "")) for m in registry.load().modules}
+        from . import modules, registry
+        now = modules.package_versions(MODULE_PACKAGES)
+        return {m.id: (m.name, now.get(m.id) or str(getattr(m, "version", "") or "")) for m in registry.load().modules}
     except Exception:   # noqa: BLE001 - only names for a message: never fail the check for them
         return {}
 
