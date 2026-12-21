@@ -186,7 +186,7 @@ class Notify(unittest.TestCase):
         with mock.patch.object(takeover, "_send_notification", side_effect=lambda *a: sent.append(a) or True):
             self.assertTrue(loginglass.notify(**self.kw))
             self.assertFalse(loginglass.notify(**self.kw))
-        self.assertEqual(sent, [(loginglass.TITLE, loginglass.BODY, "login-glass")])
+        self.assertEqual(sent, [(loginglass.TITLE, loginglass.WHY, "login-glass")])
         self.assertIsNotNone(loginglass.pending(**self.kw))   # the app still shows the card
 
     def test_tried_again_when_it_couldnt_be_shown(self):
@@ -196,6 +196,114 @@ class Notify(unittest.TestCase):
     def test_nothing_when_not_due(self):
         loginglass.dismiss()
         self.assertFalse(loginglass.notify(send=lambda *a: self.fail("sent"), **self.kw))
+
+
+class Due(unittest.TestCase):
+    """Everywhere, not only on Arch: the glass is off, and the person may not know."""
+
+    def setUp(self):
+        self.root = fresh_dirs()
+        self.status = dict(OFF)
+
+    def due(self):
+        return loginglass.due(status=lambda: dict(self.status), db=self.root / "no-pacman")
+
+    def notify(self):
+        sent = []
+        loginglass.notify(send=lambda *a: sent.append(a) or True, status=lambda: dict(self.status),
+                          db=self.root / "no-pacman")
+        return sent
+
+    def test_its_safety_check_turned_it_off(self):
+        """A forced power-off on 2026-12-21 was taken for a crash, and nobody was told."""
+        self.status["stopped"] = "crash"
+        r = self.due()
+        self.assertEqual((r.kind, r.title), ("stopped", "The glass login screen turned itself off"))
+        self.assertIn("powered off", r.why)
+        self.assertEqual(self.notify(), [(r.title, r.why)])
+        self.assertEqual(self.notify(), [])                   # said once
+        self.assertEqual(self.due().kind, "stopped")          # the app's card stays until it is answered
+        loginglass.dismiss()
+        self.assertIsNone(self.due())
+
+    def test_every_new_stop_is_said(self):
+        self.status["stopped"] = "crash"
+        self.notify()
+        loginglass.dismiss()
+        self.status.update(state="on", stopped="")
+        self.assertIsNone(self.due())
+        self.status.update(state="off", stopped="crash")
+        self.assertEqual(len(self.notify()), 1)
+        # Turned on, and stopped again before Elite ever saw it on.
+        loginglass._answer("turned-on", None)
+        self.assertEqual(len(self.notify()), 1)
+
+    def test_switched_off_by_hand_at_boot(self):
+        self.status["stopped"] = "kernel-arg"
+        self.assertIsNone(self.due())
+
+    def test_offered_once_where_it_was_never_on(self):
+        self.assertEqual(self.due().kind, "offer")
+        self.assertEqual(len(self.notify()), 1)
+        self.assertEqual(self.notify(), [])
+        loginglass.dismiss()
+        self.assertIsNone(self.due())
+
+    def test_turned_off_on_purpose_later_is_never_asked(self):
+        self.status["state"] = "trial"
+        self.assertIsNone(self.due())
+        self.status["state"] = "off"
+        self.assertIsNone(self.due())
+
+    def test_where_it_cant_be_on(self):
+        for change in ({"available": False}, {"available": False, "stopped": "gnome-version"}, {"leaving": True}):
+            self.status = {**OFF, **change}
+            self.assertIsNone(self.due(), change)
+
+
+class FirstInstall(unittest.TestCase):
+    """packaging/login-glass-first-install.sh against a stand-in for Fedora Glass's helper."""
+
+    def run_it(self, booted=True, **status):
+        root = fresh_dirs()
+        helper = root / "usr/libexec/fedora-glass-login"
+        helper.parent.mkdir(parents=True)
+        if booted:
+            (root / "run/systemd/system").mkdir(parents=True)
+        answer = json.dumps({**OFF, **status})
+        helper.write_text(f"#!/bin/sh\n[ $1 = status ] && echo '{answer}' || echo \"$@\" >> {root}/ran\n")
+        helper.chmod(0o755)
+        p = subprocess.run(["sh", str(REPO / "packaging/login-glass-first-install.sh"), str(root)],
+                           capture_output=True, text=True, check=False)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        ran = root / "ran"
+        return ran.read_text() if ran.exists() else ""
+
+    def test_turns_it_on(self):
+        self.assertEqual(self.run_it(), 'on {"picture":"system"}\n')
+
+    def test_leaves_every_other_state_alone(self):
+        for status in ({"state": "on"}, {"state": "trial"}, {"stopped": "crash"}, {"available": False},
+                       {"leaving": True}):
+            self.assertEqual(self.run_it(**status), "", status)
+        self.assertEqual(self.run_it(booted=False), "")
+
+    def test_the_look_is_one_fedora_glass_takes(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("lg", REPO / "vendor/fedora-glass/fedoraglass/login_glass.py")
+        lg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lg)
+        self.assertEqual(lg.parse_values('{"picture":"system"}')["picture"], "system")
+
+    def test_only_at_the_first_install(self):
+        script = "login-glass-first-install.sh"
+        spec = (REPO / "packaging/elite.spec").read_text()
+        self.assertIn("if [ $1 -eq 1 ]; then : > /run/elite-first-install", spec)
+        deb = (REPO / "packaging/deb/postinst").read_text()
+        self.assertIn('if [ -z "${2:-}" ]; then\n        /usr/share/elite/' + script, deb)
+        arch = (REPO / "packaging/arch/elite.install").read_text()
+        self.assertIn(script, arch.split("post_install()")[1].split("post_upgrade()")[0])
+        self.assertNotIn(script, arch.split("post_upgrade()")[1])
 
 
 class TurnOn(unittest.TestCase):
@@ -356,7 +464,7 @@ class Command(unittest.TestCase):
         self.assertEqual(json.loads(self.run_cli("login-glass", "--json")[1]), None)
 
     def test_due(self):
-        with mock.patch.object(loginglass, "pending", return_value=loginglass.Reminder(SYU, False)):
+        with mock.patch.object(loginglass, "due", return_value=loginglass.Reminder(SYU, False)):
             code, out, _ = self.run_cli("login-glass")
         self.assertEqual(code, 0)
         self.assertIn("If you had it on, switching to Elite turned it off.", out)

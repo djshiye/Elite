@@ -324,8 +324,7 @@ def _announce_takeover() -> None:
 
 
 def _announce_login_glass() -> None:
-    """At login, once: on Arch, the switch from the fedora-glass package may have turned the glass login
-    screen off (loginglass.py)."""
+    """At login, once each time: the glass login screen is off, and the person may not know (loginglass.py)."""
     from . import loginglass
     try:
         loginglass.notify()
@@ -352,12 +351,12 @@ def cmd_login_glass(args) -> int:
         else:
             print(res.message, file=sys.stdout if res.ok else sys.stderr)
         return EXIT_OK if res.ok else EXIT_FAIL
-    r = loginglass.pending()
+    r = loginglass.due()
     if args.json:
         _print_json(r.to_dict() if r else None)
     elif r:
-        print(f"The glass login screen is off. {loginglass.WHY}\n"
-              "To turn it back on: elite login-glass --on\nTo stop this reminder: elite login-glass --dismiss")
+        print(f"The glass login screen is off. {r.why}\n"
+              "To turn it on: elite login-glass --on\nTo stop this reminder: elite login-glass --dismiss")
     else:
         print("Nothing to do: Elite has no reminder about the glass login screen.")
     return EXIT_OK

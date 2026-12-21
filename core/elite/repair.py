@@ -16,17 +16,19 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import SUPPORTED_SHELLS, __version__, setup
+from . import SUPPORTED_SHELLS, __version__, setup, takeover
 from . import modules as _m
 from .modules import Manager, ModuleError
 from .services import ServiceError
-from .shell import ShellError
+from .shell import ShellError, damaged_file, system_extension_dir, user_extension_dir
 from .state import State
 from .updates import MODULE_PACKAGES, _family
 
@@ -171,8 +173,38 @@ def _damaged_files(m) -> list:
     return out
 
 
+def _files_damaged(m, s) -> bool:
+    """Whether the copy of the extension that GNOME loads has lost files. (An extra copy in the home
+    folder doesn't count: "second-copy" moves it away, broken or not.)"""
+    if m.extension is None or (s.shadowed and not s.own_copy):
+        return False
+    uuid = m.extension.uuid
+    mine = user_extension_dir(uuid)
+    where = mine if (m.per_user or s.own_copy) and mine.is_dir() else system_extension_dir(uuid)
+    return where is not None and damaged_file(where, uuid) is not None
+
+
+def _broken(m, s) -> Finding:
+    """An extension whose files are there but empty or cut off, as a forced power-off can leave them."""
+    title = f"{m.name}’s files are damaged"
+    if m.from_ego:
+        return Finding("files-damaged", title, "Installs a fresh copy from extensions.gnome.org. Your settings stay. "
+                       "GNOME asks you to confirm.", FIX, m.id)
+    if m.per_user:
+        return Finding("files-damaged", title, "Sets it up again with fresh files. Your settings stay.", FIX, m.id)
+    if s.own_copy:
+        return Finding("files-damaged", title, "This is your own copy. Fixing it moves that copy to Elite’s backup "
+                       "folder and uses Elite’s. Your settings stay.", FIX, m.id)
+    package = m.id if m.id in MODULE_PACKAGES else "elite"
+    return Finding("files-damaged", title,
+                   f"Installing the {package} package again brings them back. Your settings stay.",
+                   MANUAL, m.id, _reinstall(package))
+
+
 def _module_findings(mgr: Manager, m, s, up: bool, pending: set[str]) -> list[Finding]:
     out: list[Finding] = []
+    if _files_damaged(m, s):
+        return [_broken(m, s)]                       # it can't run, whatever GNOME says about it
     if s.state == _m.NOT_INSTALLED:
         if m.from_ego:
             out.append(Finding("not-installed", f"{m.name} isn’t installed",
@@ -274,7 +306,16 @@ def _set_up(mgr: Manager, f: Finding, run_command) -> Fixed:
     if was_off:
         mgr.disable(m.id)                            # it was off before it went missing: it stays off
         return Fixed(f, True, f"{m.name} is back. It stays off, as you had it.")
-    return Fixed(f, True, f"{m.name} is back." if f.code == "not-installed" else f"{m.name} is set up.")
+    return Fixed(f, True, f"{m.name} is back." if f.code in ("not-installed", "files-damaged")
+                 else f"{m.name} is set up.")
+
+
+def _set_aside(uuid: str) -> Path:
+    """Move an extension's folder into Elite's backup folder, so GNOME installs into an empty place."""
+    dest = takeover._backup_dest(time.strftime("%Y%m%d-%H%M%S"), uuid)
+    dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    shutil.move(user_extension_dir(uuid), dest)
+    return dest
 
 
 def _fix(mgr: Manager, f: Finding, run_command) -> Fixed:
@@ -286,6 +327,17 @@ def _fix(mgr: Manager, f: Finding, run_command) -> Fixed:
     m = mgr.module(f.module_id)
     if f.code in ("not-installed", "not-set-up"):
         return _set_up(mgr, f, run_command)
+    if f.code == "files-damaged":
+        if not m.per_user:
+            mgr.remove_user_copy(m.id)
+            return Fixed(f, True, f"{m.name} uses Elite’s copy. Yours is in Elite’s backup folder.")
+        kept = _set_aside(m.extension.uuid)
+        r = _set_up(mgr, f, run_command)
+        if not r.ok:                                 # said no, or offline: as it was, so the check still finds it
+            back = user_extension_dir(m.extension.uuid)
+            if not os.path.lexists(back):
+                shutil.move(kept, back)
+        return r
     if f.code == "second-copy":
         mgr.remove_user_copy(m.id)
         return Fixed(f, True, f"The extra copy of {m.name} is in Elite’s backup folder.")
@@ -323,7 +375,7 @@ def repair(manager: Manager | None = None, *, keys: Iterable[str] | None = None,
         if not r.ok and not r.declined:
             print(f"elite repair: {f.key}: {r.message}", file=sys.stderr)
         report.results.append(r)
-        if r.ok and f.code in ("second-copy", "settings-damaged"):
+        if r.ok and f.code in ("second-copy", "settings-damaged", "files-damaged"):
             report.needs_relogin = True              # what is running now still uses the old one
     report.remaining = diagnose(mgr)
     report.needs_relogin = report.needs_relogin or any(f.action == LOGIN for f in report.remaining)

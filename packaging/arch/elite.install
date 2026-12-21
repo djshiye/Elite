@@ -25,6 +25,8 @@ Server = https://djshiye.github.io/${m#*:}/arch
 # glib2's pacman hook compiles the schemas and the override.
 post_install() {
     _elite_module_repos || :
+    # The first install only: the glass login screen, out of the box.
+    /usr/share/elite/login-glass-first-install.sh || :
 }
 
 post_upgrade() {

@@ -273,13 +273,13 @@ jobs:
       - name: GNOME and the test's tools
         run: |
           case "${{ matrix.kind }}" in
-            rpm) dnf install -y --setopt=install_weak_deps=False git gnome-shell gnome-session python3-dbusmock dbus-daemon \
+            rpm) dnf install -y --setopt=install_weak_deps=False git gdm gnome-shell gnome-session python3-dbusmock dbus-daemon \
                    dbus-tools dconf procps-ng mesa-dri-drivers mesa-libEGL util-linux shadow-utils curl ;;
             deb) apt-get update -qq
                  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates curl \
-                   gnome-shell gnome-session python3-gi python3-dbusmock dbus dbus-user-session dconf-cli dconf-service \
+                   gdm3 gnome-shell gnome-session python3-gi python3-dbusmock dbus dbus-user-session dconf-cli dconf-service \
                    libglib2.0-bin procps libgl1-mesa-dri libegl-mesa0 ;;
-            arch) pacman -Syu --noconfirm --needed git gnome-shell gnome-session python-gobject python-dbusmock dbus dconf \
+            arch) pacman -Syu --noconfirm --needed git gdm gnome-shell gnome-session python-gobject python-dbusmock dbus dconf \
                     procps-ng mesa curl ;;
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -289,6 +289,8 @@ jobs:
           path: out
       - name: Upgrade, log in, and check
         run: bash tests/smoke/upgrade-login/run.sh ${{ matrix.kind }} out/elite*
+      - name: The login screen, a login and a logout
+        run: bash tests/smoke/login-logout/run.sh
       - name: Keep the logs when it fails
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -297,5 +299,6 @@ jobs:
           path: |
             /tmp/elite-upgrade/*.log
             /tmp/elite-upgrade/run-*/*.log
+            /tmp/elite-login-logout/*.log
           retention-days: 7
           if-no-files-found: ignore

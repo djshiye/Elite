@@ -91,7 +91,7 @@ def test_login_glass_bridge():
     from elite_app.backends.core import CoreShell
     calls = []
     lg = SimpleNamespace(
-        pending=lambda state_path=None: calls.append(("pending", state_path)) or SimpleNamespace(to_dict=lambda: {"why": "w"}),
+        due=lambda state_path=None: calls.append(("pending", state_path)) or SimpleNamespace(to_dict=lambda: {"why": "w"}),
         turn_on=lambda state_path=None: SimpleNamespace(to_dict=lambda: {"ok": True, "message": "On trial."}),
         dismiss=lambda state_path=None: calls.append(("dismiss", state_path)),
         open_fedora_glass=lambda: calls.append("open"))

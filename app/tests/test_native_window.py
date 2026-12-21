@@ -24,5 +24,7 @@ def test_start_size_never_below_minimum():
     assert start_size(800, 600) == (747, 520)
 
 
-def test_start_size_never_above_card():
-    assert start_size(10000, 10000) == (1180, 700)
+def test_start_size_grows_on_bigger_screens():
+    assert start_size(1920, 1080) == (1180, 700)
+    assert start_size(2560, 1440) == (1638, 881)       # more room for the Overview
+    assert start_size(10000, 10000) == (1770, 933)     # never more than 1.5 times as wide

@@ -126,11 +126,26 @@ test ! -e %{buildroot}%{_datadir}/gnome-shell
 test -z "$(find %{buildroot}%{_datadir}/glib-2.0/schemas -name '*.gschema.xml')"
 test ! -e %{buildroot}%{_prefix}/lib/elite/hooks
 
+%posttrans
+# The first install only: an update never touches the login screen. (%%post, which knows which one it is,
+# runs before the other packages of the transaction are all in; this runs after them.)
+if [ -e /run/elite-first-install ]; then
+    rm -f /run/elite-first-install
+    %{_datadir}/elite/login-glass-first-install.sh || :
+fi
+
+%post
+if [ $1 -eq 1 ]; then : > /run/elite-first-install || : ; fi
+
 %files -f elite.files
 %license %{_licensedir}/%{name}
 %doc %{_docdir}/%{name}
 
 %changelog
+* Mon Dec 21 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.3.1-1
+- The Overview's picture of your desktop is much larger and fills the window
+- The glass login screen is on from the first install, and Elite tells you if its safety check turns it off
+- Check and repair finds extensions with empty or broken files and installs them again
 * Mon Dec 21 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.3.0-1
 - Check and repair: one button, or elite repair, finds what is missing, clashing or stopped and fixes it
 - Restore points: Elite keeps your settings before each update, so you can go back to them

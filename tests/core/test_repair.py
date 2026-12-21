@@ -61,6 +61,55 @@ class Repair(unittest.TestCase):
         shutil.rmtree(self.root / "data" / "gnome-shell" / "extensions" / uuid)
         self.shell.login()
 
+    def ext_dir(self, uuid, base="data"):
+        return self.root / base / "gnome-shell" / "extensions" / uuid
+
+    def test_emptied_files_are_found_and_installed_again(self):
+        """A forced power-off left Extension List and Deja Window with empty files (2026-12-21)."""
+        d = self.ext_dir("windows@test.example")
+        self.keys.enable("windows@test.example")
+        good = (d / "metadata.json").read_text()
+        (d / "schemas").mkdir()
+        for name, data in (("metadata.json", b""), ("extension.js", b""), ("extension.js", b"\0" * 9000),
+                           ("schemas/gschemas.compiled", b""), ("metadata.json", b'{"uuid": "wind')):
+            (d / "metadata.json").write_text(good)
+            (d / "extension.js").write_text("ok")
+            (d / name).write_bytes(data)
+            with self.subTest(name=name, data=data[:9]):
+                self.assertEqual(self.codes(), ["files-damaged:windows"])
+        self.shell.login()
+        report = self.repair()
+        self.assertTrue(report.ok, report.to_dict())
+        self.assertTrue(report.needs_relogin)
+        self.assertEqual(self.shell.remote_installs, ["windows@test.example"])
+        self.assertIn("windows@test.example", self.keys.enabled())
+        self.assertEqual(report.remaining, [])
+        kept = list((self.root / "data" / "elite" / "backup").glob("*/windows@test.example/extension.js"))
+        self.assertEqual(len(kept), 1)
+
+    def test_emptied_files_stay_found_when_the_install_is_refused_or_offline(self):
+        d = self.ext_dir("windows@test.example")
+        (d / "extension.js").write_text("")
+        self.shell.remote_answer = "cancelled"
+        report = self.repair()
+        self.assertTrue(report.results[0].declined)
+        self.assertEqual([f.key for f in report.remaining], ["files-damaged:windows"])
+        self.shell.remote_error = True
+        report = self.repair()
+        self.assertFalse(report.ok)
+        self.assertEqual([f.key for f in report.remaining], ["files-damaged:windows"])
+
+    def test_damaged_package_files_name_the_command(self):
+        (self.ext_dir("tray@test.example", "sysdata") / "extension.js").write_text("")
+        with mock.patch.object(repair, "_family", return_value="fedora"):
+            found = repair.diagnose(self.mgr)
+        self.assertEqual([(f.key, f.action) for f in found], [("files-damaged:tray", repair.MANUAL)])
+        self.assertTrue(found[0].command.startswith("sudo dnf "))
+
+    def test_an_empty_style_sheet_or_translation_is_fine(self):
+        (self.ext_dir("windows@test.example") / "stylesheet.css").write_text("")
+        self.assertEqual(self.codes(), [])
+
     def test_lost_extension_that_was_off_stays_off(self):
         self.keys.disable("windows@test.example")
         self.lose("windows@test.example")

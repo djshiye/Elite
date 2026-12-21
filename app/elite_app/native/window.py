@@ -18,7 +18,10 @@ from .wayland import QtWaylandPrivate
 
 log = logging.getLogger("elite.window")
 
-CARD = (1180, 700)          # the card at most: about the screen's shape, so the Overview fills it
+CARD = (1180, 700)          # the card on an ordinary screen: about the screen's shape, so the Overview fills it
+ORDINARY = 1920             # up to this screen width
+GROW = 0.5                  # on wider ones it gains up to this share of its width,
+GROW_OVER = 1650            # a full card width more for each of these px
 MIN_CARD = (640, 520)
 SHADOW = 20                 # Window.qml's shadowMargin
 GRIP = 10                   # resize grip outside the card, inside the input region
@@ -26,11 +29,15 @@ PANELS = 48                 # room for GNOME's top bar and a panel (Wayland does
 
 
 def start_size(avail_w: int, avail_h: int) -> tuple[int, int]:
-    """The card's start size: as large as 1180 x 700, but fitting the screen with room for panels,
-    and under 75% of its area (GNOME maximizes new windows that nearly fill the work area)."""
+    """The card's start size: 1180 x 700, larger on a screen over 1920 wide (1638 at 2560, up to 1.5 times;
+    its height grows two thirds as much, so the Overview's map and list fill it), but fitting the screen
+    with room for panels, and under 75% of its area (GNOME maximizes new windows that nearly fill the
+    work area)."""
     aw, ah = avail_w, avail_h - PANELS
-    s = min(1.0, (0.75 * aw * ah / (CARD[0] * CARD[1])) ** 0.5, (ah - 2 * SHADOW) / CARD[1], (aw - 2 * SHADOW) / CARD[0])
-    return max(MIN_CARD[0], round(CARD[0] * s)), max(MIN_CARD[1], round(CARD[1] * s))
+    grow = max(0.0, min(GROW, (aw - ORDINARY) / GROW_OVER))
+    w, h = CARD[0] * (1 + grow), CARD[1] * (1 + grow * 2 / 3)
+    s = min(1.0, (0.75 * aw * ah / (w * h)) ** 0.5, (ah - 2 * SHADOW) / h, (aw - 2 * SHADOW) / w)
+    return max(MIN_CARD[0], round(w * s)), max(MIN_CARD[1], round(h * s))
 
 
 class DprWatch(QObject):

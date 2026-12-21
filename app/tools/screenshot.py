@@ -11,6 +11,7 @@ schemas (tests/fixtures/gnome-schemas plus vendor/). Options:
     --accent=NAME        GNOME accent colour (blue, teal, green, yellow, orange, red, pink, purple, slate)
     --only=a,b           only these shots (names below)
     --size=WxH           window size in logical px (default: the app's own start size)
+    --settle=MS          how long each page settles before its picture (default 900; more for a big window here)
     --up-to-date         Elite shows as up to date at this build's version (no made-up update)
     --width=N            window width in logical pixels (the window's smallest is the default narrowest)
 Xvfb needs OpenGL (Mesa) for the effects; the offscreen platform has none.
@@ -58,7 +59,7 @@ SHOTS = [
     ("restore-points", {"page": "overview", "overlay": "restore"}),
     ("whats-new", {"page": "updates", "overlay": "whatsnew"}),
 ]
-SETTLE = 900
+SETTLE = int(OPTS.get("settle", "900"))
 
 
 def main() -> int:
@@ -83,6 +84,10 @@ def main() -> int:
         running.win.resize(w, h)
     if "width" in OPTS:
         running.win.setWidth(max(running.win.minimumWidth(), int(OPTS["width"])))
+
+    # The pointer starts in the middle of the screen: out of the way, or it lights whatever is under it.
+    from PySide6.QtGui import QCursor
+    QCursor.setPos(running.win.screen().geometry().bottomRight())
 
     def step(i=0):
         if i >= len(shots):

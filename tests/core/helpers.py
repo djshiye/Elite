@@ -70,6 +70,7 @@ def install_extension(root: Path, uuid: str, version_name: str = "1.0", *, user:
     meta = {"uuid": uuid, "name": name or uuid.split("@")[0], "shell-version": ["50", "51"],
             "version-name": version_name}
     (base / "metadata.json").write_text(json.dumps(meta))
+    (base / "extension.js").write_text("export default class {}\n")
     return base
 
 
