@@ -38,6 +38,41 @@ def test_set_reset_and_changed(gstore):
     assert gstore.get("icon-size") == 16 and gstore.changed_keys() == []
 
 
+def test_elite_defaults_from_defaults_ini_where_the_override_cant_reach(schema_dir, tmp_path):
+    """An extensions.gnome.org module: its schema's defaults are upstream's, Elite's are in defaults.ini."""
+    from elite_app.backends.store import elite_defaults
+    ini = tmp_path / "defaults.ini"
+    ini.write_text("# path: /org/example/elite-test/\n# comment\n\n[/]\nicon-size=32\nside='LEFT'\nshow-icon=false\n"
+                   "opacity=0.5\nicon-size-bad=1\nlabel=not-gvariant\nitems=['a', 'b']\n"
+                   "[child]\nshow-icon=false\n")
+    schema = find_schema("org.example.elite-test", [schema_dir])
+    d = elite_defaults(str(ini), schema)
+    # Only valid values that differ from the schema's own default; child sections aren't this schema's.
+    assert sorted(d) == ["icon-size", "items", "show-icon", "side"]
+    store = GSettingsStore(schema, defaults=d)
+    # Fresh: nothing written yet, so upstream's value is a change from Elite's.
+    assert sorted(store.changed_keys()) == ["icon-size", "items", "show-icon", "side"]
+    # A false, 0 or "" default is Elite's too (a Variant of false is falsy in Python).
+    assert store.default_value("show-icon").unpack() is False and store.default_text("show-icon") == "false"
+    for key, value in d.items():
+        store.settings.set_value(key, value)       # what `elite setup` writes
+    assert store.changed_keys() == []
+    store.set("icon-size", 40)
+    assert store.changed_keys() == ["icon-size"] and store.default_text("icon-size") == "32"
+    store.reset("icon-size")
+    assert store.get("icon-size") == 32 and store.changed_keys() == []
+    store.set("icon-size", 16)                     # upstream's default is a change here
+    store.set("label", "x")
+    store.reset_many(["icon-size", "label"])
+    assert store.get("icon-size") == 32 and store.get("label") == "hi"
+    # A file for another path, or no file, gives nothing.
+    ini.write_text("# path: /org/example/other/\n[/]\nicon-size=32\n")
+    assert elite_defaults(str(ini), schema) == {} and elite_defaults("", schema) == {}
+    assert elite_defaults(str(tmp_path / "missing.ini"), schema) == {}
+    for key in schema.list_keys():                 # the in-memory settings are shared by the tests
+        store.settings.reset(key)
+
+
 def test_humanize():
     assert humanize("show-apps_icon") == "Show apps icon"
     assert humanize("BOTTOM") == "Bottom"
@@ -113,3 +148,23 @@ def test_json_defaults_come_from_the_shipped_file(tmp_path):
     s.reset("frost")
     assert json.loads(f.read_text())["frost"] == 0.8               # back to the shipped value
     assert s.get("on") is True                                      # not in the file: presentation default
+
+
+def test_a_file_already_breaking_a_rule_never_blocks_an_unrelated_setting(tmp_path):
+    from elite_app.registry import JsonRule
+    keys = (JsonKey("lock", "int", "Lock", default=300, min=0, max=2000),
+            JsonKey("hold", "int", "Hold", default=25, min=1, max=2000),
+            JsonKey("speed", "int", "Speed", default=100, min=50, max=300),
+            JsonKey("tint", "color", "Tint", default="#ffffff"))
+    f = tmp_path / "config.json"
+    f.write_text(json.dumps({"lock": 100, "hold": 200}))      # edited by hand: hold over lock
+    s = JsonStore(str(f), keys, rules=(JsonRule("hold", "below", "Hold must be shorter.", other="lock"),))
+    s.set("speed", 120)                                       # not about the rule: written
+    assert json.loads(f.read_text())["speed"] == 120
+    with pytest.raises(ValueError, match="Hold must be shorter"):
+        s.set("lock", 150)                                    # about it: still refused
+    s.change([("lock", 400)], resets=["speed"])               # one write, the rule sees the result
+    assert json.loads(f.read_text()) == {"lock": 400, "hold": 200, "speed": 100}
+    with pytest.raises(ValueError, match="colour"):
+        s.set("tint", "red; x")
+    s.set("tint", "rgba(1, 2, 3, 0.5)")

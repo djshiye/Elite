@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field
@@ -78,13 +79,24 @@ class ModuleStatus:
     loaded_version: str | None = None
     disk_version: str | None = None
     service_active: bool | None = None
+    release: str | None = None    # the release installed now, as people know it (None: it has no such number)
     clashing: list[str] = field(default_factory=list)
     can_change: bool = True
     has_settings: bool = True
 
+    @property
+    def installed_version(self) -> str:
+        """The version installed now: since 0.2.0 each module updates through its own package (or
+        extensions.gnome.org), so it moves on from the version this Elite was built with. "" when the
+        installed copy has no release number (an extensions.gnome.org upload counter isn't one)."""
+        if self.installed:
+            return self.release or ""
+        return self.version
+
     def to_dict(self) -> dict:
         d = asdict(self)
         d["parts"] = list(self.parts)
+        d["installed_version"] = self.installed_version
         return d
 
 
@@ -224,6 +236,7 @@ class Manager:
 
     # -- status -------------------------------------------------------------------------------------------
     def statuses(self) -> list[ModuleStatus]:
+        package_versions(m.id for m in self.registry.modules if m.origin == "own")   # one look for all
         up = self._shell_up()
         infos = self._infos(up)
         own = self._own_copies()
@@ -234,6 +247,8 @@ class Manager:
 
     def status(self, module_id: str) -> ModuleStatus:
         m = self.module(module_id)
+        # The app asks module by module: the first one looks up every own module's package at once.
+        package_versions(o.id for o in self.registry.modules if o.origin == "own")
         up = self._shell_up()
         infos = {}
         if up and m.extension:
@@ -249,11 +264,13 @@ class Manager:
         if m.extension:
             uuid = m.extension.uuid
             info = infos.get(uuid) or {}
-            per_user = m.extension.installed_by == "app"   # the module's app installs it in the home folder
+            per_user = m.per_user   # its app, or extensions.gnome.org, installs it in the home folder
             sys_dir = system_extension_dir(uuid)
             user_dir = user_extension_dir(uuid)
             user_copy = (user_dir / "metadata.json").is_file()
-            st.disk_version = version_label(read_metadata(user_dir if per_user and user_copy else sys_dir))
+            meta = read_metadata(user_dir if per_user and user_copy else sys_dir)
+            st.disk_version = version_label(meta)
+            st.release = _release(m, meta)
             st.installed = sys_dir is not None or bool(info) or (per_user and user_copy)
             if user_copy and not per_user:
                 st.shadowed, st.shadow_path = True, str(user_dir)
@@ -320,6 +337,9 @@ class Manager:
             if m.extension.installed_by == "app":
                 raise ModuleError(f"{m.name} isn't set up yet. Open {m.name} once, or run "
                                   f"`elite setup --force --module {m.id}`.")
+            if m.from_ego:
+                raise ModuleError(f"{m.name} isn't installed yet. Elite installs it from extensions.gnome.org "
+                                  f"at your next login, or now with `elite setup --force --module {m.id}`.")
             raise ModuleError(f"{m.name} isn't installed. Reinstall Elite to get it back.")
 
         with State.locked(self.state_path) as st:
@@ -400,13 +420,15 @@ class Manager:
             was_on = self._is_on(uuid, up)
             self._turn_off(uuid, up)
             res.changed = was_on
+        service_error = None
         if m.service:
             try:
                 if self.services.is_active(m.service.unit) or self.services.enabled_state(m.service.unit) == "enabled":
                     res.changed = True
                 self.services.disable(m.service.unit)
             except ServiceError as e:
-                raise ModuleError(f"{m.name}'s background service could not be stopped: {e}") from e
+                # Said after what it replaced is back on: the extension is already off.
+                service_error = ModuleError(f"{m.name}'s background service could not be stopped: {e}")
 
         with State.locked(self.state_path) as st:
             for uuid in st.replaced.pop(m.id, []):
@@ -426,6 +448,8 @@ class Manager:
                 self._turn_on(uuid, up)
                 res.changed = True
                 res.messages.append(f"Turned {name} back on.")
+        if service_error is not None:
+            raise service_error
         res.messages.insert(0, f"{m.name} is off." if res.changed else f"{m.name} was already off.")
         return res
 
@@ -462,13 +486,22 @@ class Manager:
         a backup of the current ones next to them."""
         m = self.module(module_id)
         res = ChangeResult(m.id)
+        d = _optional_defaults()
+        missing = False
         for schema_id in m.schemas:
             if _reset_schema(schema_id):
                 res.changed = True
-        if m.schemas:
-            d = _optional_defaults()
-            if d is not None and hasattr(d, "apply_relocatable"):
-                d.apply_relocatable(m)
+            else:
+                missing = True
+        if missing and d is not None and _reset_defaults_path(m, d):
+            # The extensions.gnome.org modules keep their schema in their own folder, where the system's
+            # schema source can't see it: clear their settings in dconf, and Elite's values go back below.
+            res.changed = True
+        if m.schemas and d is not None and hasattr(d, "apply_relocatable"):
+            if d.apply_relocatable(m):
+                res.changed = True
+        if m.schemas and not res.changed:
+            raise ModuleError(f"{m.name}'s settings aren't installed, so there is nothing to reset yet.")
         if files:
             for f in m.default_files:
                 backup = _restore_file(f.src, f.dest)
@@ -544,6 +577,10 @@ class Manager:
                 if m.extension and m.extension.installed_by == "app":
                     issues.append(Issue("warning", s.id, "not-set-up",
                                         f"{s.name} isn't set up yet. Open {s.name} once to finish."))
+                elif m.from_ego:
+                    issues.append(Issue("warning", s.id, "not-set-up",
+                                        f"{s.name} isn't installed yet. Run `elite setup --force --module {s.id}` "
+                                        "to install it from extensions.gnome.org."))
                 else:
                     issues.append(Issue("error", s.id, "not-installed", f"{s.name} is missing. Reinstall Elite."))
                 continue
@@ -636,6 +673,125 @@ def _reset_schema(schema_id: str) -> bool:
         subprocess.run([_DCONF, "reset", "-f", path], check=False, timeout=30,
                        stdin=subprocess.DEVNULL, capture_output=True)
     return True
+
+
+_NUMBERED = re.compile(r"v?(\d+)(\.0)?")
+
+
+def _release(m, meta: dict) -> str | None:
+    """The installed release's number: the module's own package's version (Dino's modules ship as packages,
+    and not all write a version-name), else the extension's version-name. For an extensions.gnome.org
+    extension without a version-name, its integer version is the site's upload counter: a release number
+    only for a project numbered that way itself (Dash to Panel's v74, Just Perfection's 38.0)."""
+    if m.origin == "own":
+        pkg = package_version(m.id)
+        if pkg:
+            return pkg
+    name = meta.get("version-name")
+    if name:
+        return str(name)
+    v = meta.get("version")
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    if isinstance(v, int) and not isinstance(v, bool):
+        if m.origin == "own" or _NUMBERED.fullmatch(str(m.version or "")):
+            return str(v)
+        return None
+    return None if m.origin == "third-party" else (m.version or None)
+
+
+_PKG_DBS = ("/var/lib/dpkg/status", "/var/lib/rpm/rpmdb.sqlite", "/var/lib/rpm/Packages", "/var/lib/pacman/local")
+_pkg_cache: dict[str, tuple[float, str | None]] = {}
+
+
+def _pkg_stamp() -> float:
+    stamp = 0.0
+    for p in _PKG_DBS:
+        with contextlib.suppress(OSError):
+            stamp = max(stamp, os.stat(p).st_mtime)
+    return stamp
+
+
+_PKG_NAME = re.compile(r"[a-z0-9][a-z0-9.+-]*")
+_PACMAN_LOCAL = Path("/var/lib/pacman/local")
+
+
+def _pacman_versions(names: list[str]) -> dict[str, str]:
+    """Read straight from pacman's local database (a folder per package): no program to start."""
+    out = {}
+    for name in names:
+        for d in _PACMAN_LOCAL.glob(f"{name}-*"):
+            try:
+                desc = (d / "desc").read_text(encoding="utf-8", errors="replace").split("\n")
+            except OSError:
+                continue
+            fields = {desc[i]: desc[i + 1] for i in range(len(desc) - 1) if desc[i].startswith("%")}
+            if fields.get("%NAME%") == name and fields.get("%VERSION%"):
+                out[name] = fields["%VERSION%"].split(":", 1)[-1].rsplit("-", 1)[0]
+                break
+    return out
+
+
+def _run_lines(argv: list[str]) -> list[str]:
+    try:
+        r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5, check=False,
+                           env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"})
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return r.stdout.splitlines()
+
+
+def package_versions(names) -> dict[str, str | None]:
+    """The upstream version of each installed distro package (dpkg, rpm or pacman), None where not installed.
+    One look for all of them, cached until the package database changes: the app asks at every status
+    refresh, and its start-up waits for the first."""
+    names = [n for n in dict.fromkeys(names) if _PKG_NAME.fullmatch(n)]
+    stamp = _pkg_stamp()
+    todo = [n for n in names if _pkg_cache.get(n, (None,))[0] != stamp]
+    if todo:
+        # A folder or program can be there without being the system's package manager (Ubuntu and
+        # Fedora both package pacman, Arch packages dpkg), so go on to the next until one knows them.
+        found: dict[str, str] = {}
+        if _PACMAN_LOCAL.is_dir():
+            found = _pacman_versions(todo)
+        if not found and os.access("/usr/bin/dpkg-query", os.X_OK):
+            for line in _run_lines(["/usr/bin/dpkg-query", "-W", "-f=${Package} ${db:Status-Status} ${Version}\n",
+                                    *todo]):
+                parts = line.split()
+                if len(parts) == 3 and parts[1] == "installed":
+                    found[parts[0]] = parts[2].split(":", 1)[-1].rsplit("-", 1)[0]   # no epoch or revision
+        if not found and os.access("/usr/bin/rpm", os.X_OK):
+            for line in _run_lines(["/usr/bin/rpm", "-q", "--qf", "%{NAME} %{VERSION}\n", *todo]):
+                parts = line.split()
+                if len(parts) == 2 and parts[0] in todo:
+                    found[parts[0]] = parts[1]
+        for n in todo:
+            _pkg_cache[n] = (stamp, found.get(n))
+    return {n: _pkg_cache[n][1] for n in names}
+
+
+def package_version(name: str) -> str | None:
+    return package_versions([name]).get(name)
+
+
+def _reset_defaults_path(m, defaults) -> bool:
+    """`dconf reset -f` on the path of the module's defaults.ini, for a schema that isn't installed system-wide."""
+    name = (getattr(m, "defaults", None) or {}).get("dconf")
+    if not name or not os.access(_DCONF, os.X_OK) or os.environ.get("GSETTINGS_BACKEND", "dconf") != "dconf":
+        return False
+    try:
+        ini = (Path(m.dir) / name)
+        if ".." in Path(name).parts or Path(name).is_absolute() or not ini.is_file():
+            return False
+        paths = defaults.read_defaults_ini(ini.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    base = min(paths, key=len) if paths else None
+    if not base:
+        return False
+    r = subprocess.run([_DCONF, "reset", "-f", base], check=False, timeout=30, stdin=subprocess.DEVNULL,
+                       capture_output=True)
+    return r.returncode == 0
 
 
 def _reset_settings(settings) -> None:

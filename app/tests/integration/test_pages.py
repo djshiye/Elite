@@ -90,6 +90,17 @@ def test_a_module_whose_settings_cant_be_read_shows_the_reason_and_no_reset(sche
     assert r["resetOffered"] is False
 
 
+def test_a_community_extension_that_isnt_installed_installs_from_its_page_and_its_settings_follow(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "install", ELITE_DEMO_STATES="just-perfection=not-installed", ELITE_DEMO_INSTALL_S="0.6")
+    card = r["cards"]["notInstalledCard"]
+    assert card["title"] == f"{r['name']} isn’t installed yet"
+    assert "extensions.gnome.org" in card["body"] and r["rowsBefore"] == 0
+    assert r["installShown"] is True and r["installing"] is True
+    assert f"{r['name']} is installed from extensions.gnome.org." in r["toasts"]
+    # Installed and on, its card gone, and its settings there without a restart.
+    assert r["statusAfter"] == "on" and r["cardAfter"] is False and r["rowsAfter"] > 5
+
+
 def test_search_finds_a_setting_by_its_key_a_section_title_and_a_module_name(schemas, tmp_path):  # noqa: F811
     r = _run(schemas, tmp_path, "search")
     f, s = r["facts"], r["search"]

@@ -35,6 +35,9 @@
     "prefs": true
   },
   "settings_ui": "extension-prefs",
+  "defaults": {
+    "dconf": "defaults.ini"
+  },
   "enabled_by_default": true,
   "version": "e21a9b7df8cc"
 }

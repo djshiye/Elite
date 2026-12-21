@@ -5,7 +5,7 @@
   "name": "Test Panel",
   "summary": "Test Panel for tests.",
   "category": "panel",
-  "origin": "third-party",
+  "origin": "own",
   "license": "GPL-2.0-or-later",
   "homepage": "https://example.org/panel",
   "version": "74",

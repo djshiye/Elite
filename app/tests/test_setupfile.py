@@ -196,3 +196,49 @@ def test_without_a_portal_only_documents_is_looked_in(env, monkeypatch, tmp_path
     assert b._newest_setup() is None
     (docs / "mine.elite").write_text("{}", encoding="utf-8")
     assert b._newest_setup() == docs / "mine.elite"
+
+
+def test_keys_that_depend_on_each_other_load_together(env, monkeypatch):  # noqa: F811 - env is a fixture
+    """Wheelguard refuses a file whose hold isn't under its lock: a setup moves both in one write, and one
+    that breaks the rule is refused whole, before anything is written."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
+    cfg = env / "config/wheelguard/config.json"
+    cfg.write_text(json.dumps({"enabled": True, "lock_ms": 300, "hold_ms": 200, "scroll_speed": 120}))
+    b = make(env)
+    path = _saved(b, env)
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["modules"]["wheelguard"]["settings"] = {"lock_ms": 100, "hold_ms": 50}
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert b.readSetup(str(path)) == ""
+    assert b.loadSetup() == ""
+    assert (b.values["wheelguard"]["lock_ms"], b.values["wheelguard"]["hold_ms"]) == (100, 50)
+    assert b.undoLoadSetup() == ""
+    assert (b.values["wheelguard"]["lock_ms"], b.values["wheelguard"]["hold_ms"]) == (300, 200)
+
+    doc["modules"]["wheelguard"]["settings"] = {"lock_ms": 100, "hold_ms": 150}
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    err = b.readSetup(str(path))
+    assert "don’t fit together" in err and "Hold must be shorter" in err
+    assert b._setup_pending is None and b.values["wheelguard"]["lock_ms"] == 300
+
+
+def test_a_colour_must_be_a_colour(env, monkeypatch):  # noqa: F811 - env is a fixture
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
+    b = make(env)
+    path = _saved(b, env)
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["modules"]["fedora-glass"]["settings"] = {"tint": "url(javascript:x)"}
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    err = b.readSetup(str(path))
+    assert "can’t be loaded" in err and "colour" in err
+    assert b.values["fedora-glass"]["tint"] == "#8fa8c8"
+
+
+def test_load_plans_again_with_the_settings_as_they_are_then(env, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
+    b = make(env)
+    path = _saved(b, env)                                  # frost 0.4 in the file
+    assert b.readSetup(str(path)) == "" and b.setupPending["changes"] == 0
+    assert b.setValue("fedora-glass", "frost", 0.7) == ""  # changed while the sheet is open
+    assert b.loadSetup() == ""
+    assert b.values["fedora-glass"]["frost"] == 0.4

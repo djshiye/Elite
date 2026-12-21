@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 
 from helpers import FakeServices, FakeShell, fresh_dirs, install_extension, load_registry, reset_keys
@@ -175,8 +176,13 @@ class EnableDisable(Base):
         import shutil
         shutil.rmtree(self.root / "sysdata" / "gnome-shell" / "extensions" / "windows@test.example")
         self.shell.login()
-        with self.assertRaisesRegex(ModuleError, "Test Windows isn't installed. Reinstall Elite"):
+        with self.assertRaisesRegex(ModuleError, "Test Windows isn't installed yet. Elite installs it from "
+                                                 "extensions.gnome.org"):
             Manager(reg, shell=self.shell, keys=self.keys, services=self.services).enable("windows")
+        shutil.rmtree(self.root / "sysdata" / "gnome-shell" / "extensions" / "panel@test.example")
+        self.shell.login()
+        with self.assertRaisesRegex(ModuleError, "Test Panel isn't installed. Reinstall Elite"):
+            Manager(reg, shell=self.shell, keys=self.keys, services=self.services).enable("panel")
 
 
 class Offline(Base):
@@ -241,6 +247,10 @@ class Problems(Base):
         st = self.status("windows")
         self.assertTrue(st.needs_relogin)
         self.assertEqual((st.loaded_version, st.disk_version), ("1.0", "2.0"))
+        # What is installed now, not the version this Elite was built with.
+        self.assertEqual(st.installed_version, "2.0")
+        self.assertNotEqual(st.version, "2.0")
+        self.assertEqual(st.to_dict()["installed_version"], "2.0")
         self.assertIn("Test Windows was updated. Log out and back in to finish.",
                       [i.message for i in self.mgr.health()])
 
@@ -333,3 +343,73 @@ class Watch(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InstalledRelease(unittest.TestCase):
+    """The version shown is the release installed now, never an extensions.gnome.org upload counter."""
+
+    def mod(self, origin="own", version="1.0", mid="mod"):
+        return type("M", (), {"origin": origin, "version": version, "id": mid})()
+
+    def test_rules(self):
+        from unittest import mock
+
+        from elite import modules
+        with mock.patch.object(modules, "package_version", return_value=None):
+            self.assertEqual(modules._release(self.mod(), {"version-name": "2.1.0", "version": 7}), "2.1.0")
+            self.assertEqual(modules._release(self.mod(), {"version": 7}), "7")
+            # Dash to Panel and Just Perfection number their releases as the site counts uploads.
+            self.assertEqual(modules._release(self.mod("third-party", "v74"), {"version": 68}), "68")
+            self.assertEqual(modules._release(self.mod("third-party", "38.0"), {"version": 38}), "38")
+            # Deja Window (a commit pin) and Extension List (51.1): the counter isn't a release number.
+            self.assertIsNone(modules._release(self.mod("third-party", "e21a9b7df8cc"), {"version": 1}))
+            self.assertIsNone(modules._release(self.mod("third-party", ""), {"version": 30}))
+        with mock.patch.object(modules, "package_version", return_value="0.1.2"):
+            # Dino's modules: their package says (SoundMix writes no version-name).
+            self.assertEqual(modules._release(self.mod(), {"version": 1}), "0.1.2")
+            self.assertIsNone(modules._release(self.mod("third-party", "e21a9b7df8cc"), {"version": 1}))
+
+    def test_package_versions_read_each_package_manager_once(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from elite import modules
+        calls = []
+
+        def run(argv, **_kw):
+            calls.append(argv)
+            out = {"dpkg-query": "soundmix installed 1:0.1.2-1+gnome51\nspawn config-files 1.8.0-1\n",
+                   "rpm": "soundmix 0.1.2\npackage spawn is not installed\n"}[os.path.basename(argv[0])]
+            return mock.Mock(returncode=0, stdout=out)
+        no_pacman = Path(tempfile.mkdtemp()) / "none"
+        for tool in ("dpkg-query", "rpm"):
+            modules._pkg_cache.clear()
+            calls.clear()
+            with mock.patch.object(modules, "_PACMAN_LOCAL", no_pacman), \
+                    mock.patch.object(modules.os, "access", side_effect=lambda p, _m, tool=tool: p.endswith(tool)), \
+                    mock.patch.object(modules.subprocess, "run", side_effect=run):
+                got = modules.package_versions(["soundmix", "spawn", "../x"])
+                self.assertEqual(got, {"soundmix": "0.1.2", "spawn": None}, tool)
+                self.assertEqual(modules.package_version("soundmix"), "0.1.2")      # cached: no second run
+            self.assertEqual(len(calls), 1, tool)
+        # pacman: read from its local database, no program started.
+        local = Path(tempfile.mkdtemp())
+        (local / "spawn-1:1.8.3-1").mkdir()
+        (local / "spawn-1:1.8.3-1" / "desc").write_text("%NAME%\nspawn\n\n%VERSION%\n1:1.8.3-1\n")
+        (local / "spawn-extra-2.0-1").mkdir()
+        (local / "spawn-extra-2.0-1" / "desc").write_text("%NAME%\nspawn-extra\n\n%VERSION%\n2.0-1\n")
+        modules._pkg_cache.clear()
+        with mock.patch.object(modules, "_PACMAN_LOCAL", local), \
+                mock.patch.object(modules.subprocess, "run", side_effect=AssertionError("no program")):
+            self.assertEqual(modules.package_versions(["spawn", "soundmix"]), {"spawn": "1.8.3", "soundmix": None})
+        # An empty pacman folder on Ubuntu or Fedora (pacman is packaged there) must not hide dpkg or rpm.
+        empty = Path(tempfile.mkdtemp())
+        modules._pkg_cache.clear()
+        calls.clear()
+        with mock.patch.object(modules, "_PACMAN_LOCAL", empty), \
+                mock.patch.object(modules.os, "access", side_effect=lambda p, _m: p.endswith("dpkg-query")), \
+                mock.patch.object(modules.subprocess, "run", side_effect=run):
+            self.assertEqual(modules.package_versions(["soundmix", "spawn"]), {"soundmix": "0.1.2", "spawn": None})
+        self.assertEqual(len(calls), 1)
+        modules._pkg_cache.clear()

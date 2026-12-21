@@ -67,7 +67,8 @@ def test_shape(env):
     b = make(env)
     assert [m["id"] for m in b.modules] == ORDER
     assert set(b.statuses) == set(ORDER) == set(b.values)
-    assert set(b.statuses["spawn"]) == {"state", "on", "detail", "version", "ownCopy", "installed"}
+    assert set(b.statuses["spawn"]) == {"state", "on", "detail", "version", "ownCopy", "installed", "canInstall",
+                                        "installing"}
     assert b.statuses["extension-list"]["state"] == "off" and b.statuses["spawn"]["on"] is True
     assert b.values["wheelguard"]["lock_ms"] == 300 and b.values["fedora-glass"]["frost"] == 0.4
     assert b.values["dash-to-panel"]["panel-sizes"] == 48 and b.values["dash-to-panel"]["panel-positions"] == "BOTTOM"
@@ -220,10 +221,76 @@ def test_on_and_off(env):
     b = make(env)
     assert b.setEnabled("extension-list", True) == ""
     assert b.statuses["extension-list"] == {"state": "on", "on": True, "detail": "", "version": "51",
-                                            "ownCopy": False, "installed": True}
+                                            "ownCopy": False, "installed": True, "canInstall": False,
+                                            "installing": False}
     assert b.setEnabled("nope", True) == "That module isn’t installed."
     b = make(env, FailingShell())
     assert b.setEnabled("spawn", False) == "Couldn’t turn Spawn off: The extension isn't installed yet."
+
+
+class SlowServiceShell(demo.DemoShell):
+    """systemctl taking its time, then failing to start Wheelguard's service."""
+    def __init__(self, fail=False):
+        super().__init__()
+        self.fail, self.threads = fail, []
+
+    def set_module(self, module, on):
+        import threading
+        import time
+        self.threads.append(threading.current_thread().name)
+        time.sleep(0.2)
+        if self.fail:
+            raise RuntimeError("the service failed to start")
+        super().set_module(module, on)
+
+
+def test_a_service_starts_off_the_ui_thread_and_shows_as_asked_meanwhile(env):
+    shell = SlowServiceShell()
+    b = make(env, shell, demo_mode=False)
+    assert b.statuses["wheelguard"]["on"] is True
+    assert b.setEnabled("wheelguard", False) == ""                   # back at once
+    assert b.statuses["wheelguard"]["state"] == "off"                # as asked, while systemctl runs
+    assert spin(lambda: shell.threads and "wheelguard" not in b._switching, timeout=3)
+    assert shell.threads == ["elite-bridge"] and b.statuses["wheelguard"]["state"] == "off"
+    # A failure says so and shows the module as it really is.
+    shell = SlowServiceShell(fail=True)
+    b = make(env, shell, demo_mode=False)
+    b.setEnabled("wheelguard", False)
+    assert b.statuses["wheelguard"]["state"] == "off"
+    assert spin(lambda: "wheelguard" not in b._switching, timeout=3)
+    assert b.statuses["wheelguard"]["state"] == "on"
+    assert b.toasts == ["Couldn’t turn Wheelguard off: The service failed to start."]
+
+
+def test_install_runs_off_the_ui_thread_and_says_how_it_went(env, monkeypatch):
+    monkeypatch.setenv("ELITE_DEMO_STATES", "deja-window=not-installed")
+    monkeypatch.setenv("ELITE_DEMO_INSTALL_S", "0.1")
+    b = make(env)
+    st = b.statuses["deja-window"]
+    assert (st["state"], st["canInstall"], st["installing"]) == ("not-installed", True, False)
+    assert b.installModule("deja-window") == ""
+    assert b.statuses["deja-window"]["installing"] is True
+    assert b.installModule("deja-window") == ""                      # a second press while it runs: nothing
+    assert spin(lambda: not b.statuses["deja-window"]["installing"], timeout=3)
+    assert b.statuses["deja-window"]["state"] == "on"
+    assert b.toasts == ["Deja Window is installed from extensions.gnome.org."]
+    assert b.installModule("nope") == "That can’t be installed here."
+
+
+@pytest.mark.parametrize("answer, toasts", [
+    ("cancel", []),                    # they said no: nothing more to say, Install is still there
+    ("offline", ["Deja Window wasn’t installed. Couldn’t reach extensions.gnome.org. Check your connection "
+                 "and press Install again."]),
+])
+def test_install_cancelled_or_offline_says_it_plainly(env, monkeypatch, answer, toasts):
+    monkeypatch.setenv("ELITE_DEMO_STATES", "deja-window=not-installed")
+    monkeypatch.setenv("ELITE_DEMO_INSTALL_S", "0.05")
+    monkeypatch.setenv("ELITE_DEMO_INSTALL", answer)
+    b = make(env)
+    b.installModule("deja-window")
+    assert spin(lambda: not b.statuses["deja-window"]["installing"], timeout=3)
+    assert b.toasts == toasts
+    assert b.statuses["deja-window"]["canInstall"] is True
 
 
 # ---------------------------------------------------------------- updates
@@ -641,3 +708,18 @@ def test_update_check_time_in_words_and_made_again_when_old(env):
     assert b.updatePhase == "checking"
     assert spin(lambda: b.updatePhase == "idle") and b.checkedAt.startswith("today at ")
 
+
+
+def test_a_settings_file_damaged_and_repaired_while_open_shows_on_its_page(env):
+    b = make(env)
+    cfg = env / "config/wheelguard/config.json"
+
+    def wheelguard():
+        return next(m for m in b.modules if m["id"] == "wheelguard")
+    assert wheelguard()["available"] is True
+    cfg.write_text("{ not json")
+    assert spin(lambda: wheelguard()["available"] is False, timeout=5)
+    assert any("Elite can't read config.json" in t for t in b.toasts)
+    cfg.write_text(json.dumps({"enabled": True, "lock_ms": 250}))
+    assert spin(lambda: wheelguard()["available"] is True, timeout=5)
+    assert b.values["wheelguard"]["lock_ms"] == 250

@@ -9,7 +9,7 @@ from unittest import mock
 from helpers import FakeServices, FakeShell, fresh_dirs, install_extension, load_registry, reset_keys
 
 import elite
-from elite import setup
+from elite import setup, takeover
 from elite.modules import Manager, ModuleError
 from elite.state import State
 
@@ -107,7 +107,13 @@ class Setup(unittest.TestCase):
         self.assertTrue(report.ok)
         self.assertTrue(self.shell.info(DOCK)["enabled"])
         self.assertFalse(self.mgr.status("panel").enabled)
-        self.assertEqual(State().load().set_up, {})
+        self.assertTrue(all("undone_at" in rec for rec in State().load().set_up.values()))
+        # The login autostart runs setup again: what was undone stays undone.
+        self.assertEqual(self.run_setup().modules, [])
+        self.assertFalse(self.mgr.status("panel").enabled)
+        # Asked for by name, setup does it all again.
+        self.assertTrue(self.run_setup(force=True).ok)
+        self.assertTrue(self.mgr.status("panel").enabled)
 
     def test_what_you_had_before_elite_is_kept(self):
         # Before Elite: the window module on (Elite's default is off), the panel and the glass off.
@@ -140,57 +146,95 @@ class Setup(unittest.TestCase):
         self.shell.login()
 
     def test_missing_third_party_module_comes_from_gnome_extensions(self):
-        self.drop_system_copy("panel@test.example")
-        report = self.run_setup()
+        self.keys.enable("windows@test.example")
+        self.drop_system_copy("windows@test.example")
+        report = self.run_setup(force=True, only=["windows"])
         self.assertTrue(report.ok, report.to_dict())
-        self.assertEqual(self.shell.remote_installs, ["panel@test.example"])
-        self.assertTrue((self.root / "data/gnome-shell/extensions/panel@test.example/metadata.json").is_file())
-        self.assertEqual(self.mgr.status("panel").state, "active")
-        # Its settings are filled before GNOME starts it.
-        self.assertEqual(self.defaults_calls, [("files", "glass"), ("relocatable", "panel")])
+        self.assertEqual(self.shell.remote_installs, ["windows@test.example"])
+        self.assertTrue((self.root / "data/gnome-shell/extensions/windows@test.example/metadata.json").is_file())
+        self.assertEqual(self.mgr.status("windows").state, "active")
+        # Its home-folder copy is Elite's, never a stray one to take over.
+        self.assertFalse(self.mgr.status("windows").shadowed)
+        self.assertEqual(takeover.separate_copies(self.mgr.registry), [])
+        self.assertNotIn("shadowed", [i.code for i in self.mgr.health()])
         # Own modules never go through extensions.gnome.org.
         self.drop_system_copy("tray@test.example")
         self.run_setup(force=True, only=["tray"])
-        self.assertEqual(self.shell.remote_installs, ["panel@test.example"])
+        self.assertEqual(self.shell.remote_installs, ["windows@test.example"])
 
-    def test_cancelled_install_is_a_failed_attempt(self):
-        self.drop_system_copy("panel@test.example")
+    def test_cancelled_install_is_not_asked_again(self):
+        self.drop_system_copy("windows@test.example")
         self.shell.remote_answer = "cancelled"
         report = self.run_setup()
         self.assertFalse(report.ok)
-        panel = next(m for m in report.modules if m.module_id == "panel")
-        self.assertIn("was not installed from extensions.gnome.org (cancelled)", panel.errors[0])
+        windows = next(m for m in report.modules if m.module_id == "windows")
+        self.assertIn("You chose not to install Test Windows", windows.errors[0])
         state = State().load()
+        self.assertNotIn("windows", state.set_up)
+        self.assertTrue(state.failed["windows"]["declined"])
+        # The person said no: the next login doesn't ask again.
+        self.shell.remote_answer = "successful"
+        skipped = self.run_setup().modules
+        self.assertEqual([(m.module_id, m.skipped) for m in skipped], [("windows", True)])
+        self.assertIn("as you chose", skipped[0].messages[0])
+        self.assertEqual(self.shell.remote_installs, ["windows@test.example"])     # asked once
+        # Asked for by name, it is installed.
+        self.assertTrue(self.run_setup(force=True, only=["windows"]).ok)
+        self.assertTrue(self.mgr.status("windows").installed)
+
+    def test_offline_install_is_not_counted_as_an_attempt(self):
+        self.drop_system_copy("windows@test.example")
+        self.shell.remote_error = True
+        for _ in range(setup.MAX_ATTEMPTS + 1):
+            report = self.run_setup()
+            self.assertFalse(report.ok)
+            windows = next(m for m in report.modules if m.module_id == "windows")
+            # Plain words; the D-Bus error only in the log.
+            self.assertEqual(windows.errors[0], "Couldn’t reach extensions.gnome.org to install Test Windows. "
+                                                "Elite tries again at your next login.")
+            self.assertEqual(windows.reason, "offline")
+        self.assertEqual(State().load().failed["windows"]["attempts"], 0)
+        self.shell.remote_error = False
+        self.assertTrue(self.run_setup().ok)
+        self.assertTrue(self.mgr.status("windows").installed)
+
+    def test_a_dconf_failure_keeps_the_other_modules_results(self):
+        import subprocess
+        def boom(m):
+            if m.id == "panel":
+                raise subprocess.CalledProcessError(1, ["dconf", "load"])
+            self.defaults_calls.append(("relocatable", m.id))
+        sys.modules["elite.defaults"].apply_relocatable = boom
+        report = self.run_setup()
+        self.assertFalse(report.ok)
+        state = State().load()
+        self.assertIn("tray", state.set_up)
         self.assertNotIn("panel", state.set_up)
         self.assertEqual(state.failed["panel"]["attempts"], 1)
-        self.shell.remote_answer = "successful"
-        self.assertTrue(self.run_setup().ok)
-        self.assertEqual(self.mgr.status("panel").state, "active")
 
     def test_upgrade_from_older_elite_installs_and_keeps_off(self):
-        # Set up by Elite 0.1.6 with the panel turned off; the 0.2.0 upgrade took its system copy.
+        # Set up by Elite 0.1.6 with the extension turned on, then off; the 0.2.0 upgrade took its system copy.
+        self.keys.enable("windows@test.example")
         self.run_setup()
-        self.mgr.disable("panel")
+        self.mgr.disable("windows")
         with State.locked() as st:
             for rec in st.set_up.values():
                 rec["elite_version"] = "0.1.6"
-        self.drop_system_copy("panel@test.example")
         self.drop_system_copy("windows@test.example")
         report = self.run_setup()
         self.assertTrue(report.ok, report.to_dict())
-        self.assertEqual([m.module_id for m in report.modules], ["panel", "windows"])
-        self.assertEqual(sorted(self.shell.remote_installs), ["panel@test.example", "windows@test.example"])
-        self.assertFalse(self.mgr.status("panel").enabled)               # off, as the person had it
-        self.assertFalse(self.mgr.status("windows").enabled)             # off by Elite's default
+        self.assertEqual([m.module_id for m in report.modules], ["windows"])
+        self.assertEqual(self.shell.remote_installs, ["windows@test.example"])
+        self.assertFalse(self.mgr.status("windows").enabled)             # off, as the person had it
 
     def test_one_the_person_removed_after_0_2_0_stays_removed(self):
-        self.drop_system_copy("panel@test.example")
+        self.drop_system_copy("windows@test.example")
         self.run_setup()
-        shutil.rmtree(self.root / "data" / "gnome-shell" / "extensions" / "panel@test.example")
+        shutil.rmtree(self.root / "data" / "gnome-shell" / "extensions" / "windows@test.example")
         self.shell.login()
         report = self.run_setup()
         self.assertEqual(report.modules, [])
-        self.assertEqual(self.shell.remote_installs, ["panel@test.example"])
+        self.assertEqual(self.shell.remote_installs, ["windows@test.example"])
 
     def test_force_sets_up_again_whatever_was_before(self):
         self.keys.disable("panel@test.example")

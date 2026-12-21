@@ -44,8 +44,10 @@ for id in ${ID:-} ${ID_LIKE:-}; do
     esac
 done
 [ -n "$family" ] || fail "Elite supports Fedora, Ubuntu and Arch. This is ${PRETTY_NAME:-unknown}."
-command -v gnome-shell >/dev/null 2>&1 || fail "GNOME Shell is not installed. Elite needs a GNOME desktop."
-shell_major="$(gnome-shell --version | sed 's/[^0-9]*\([0-9]*\).*/\1/')"
+# Removing Elite works without GNOME too (someone who moved to another desktop).
+[ "${1:-}" = --remove ] || command -v gnome-shell >/dev/null 2>&1 \
+    || fail "GNOME Shell is not installed. Elite needs a GNOME desktop."
+shell_major="$(gnome-shell --version 2>/dev/null | sed 's/[^0-9]*\([0-9]*\).*/\1/')"
 # GNOME 50 is no longer supported (2026-12-19). Removing Elite still works there.
 [ "${1:-}" = --remove ] || [ "${shell_major:-0}" -ge 51 ] \
     || fail "Elite needs GNOME 51 or newer (Fedora 45, Ubuntu 26.10 or Arch); this is GNOME $shell_major."
