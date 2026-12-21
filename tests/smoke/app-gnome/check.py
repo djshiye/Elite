@@ -681,8 +681,21 @@ def part_main():
 def part_setup():
     """Elite's first-login setup, as at a person's first login. The parts after it run with every
     module on and its extension loaded in GNOME Shell, as on a real desktop (dconf keeps the setup)."""
-    r = subprocess.run(["elite", "setup"], capture_output=True, text=True, timeout=180, check=False)
-    check(r.returncode == 0, "elite setup succeeds", None if r.returncode == 0 else (r.stdout + r.stderr)[-1500:])
+    # The four third-party modules come from extensions.gnome.org through GNOME Shell's own installer,
+    # which asks the person first: its dialog is answered here as a person would, with Install.
+    p = subprocess.Popen(["elite", "setup"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    installs, end = 0, time.time() + 300
+    while p.poll() is None and time.time() < end:
+        if ev("(() => { const d = Main.layoutManager.modalDialogGroup.get_children()"
+              ".find(c => c.constructor.name === 'InstallExtensionDialog');"
+              " if (!d) return false; d._onInstallButtonPressed(); return true; })()"):
+            installs += 1
+        time.sleep(0.5)
+    if p.poll() is None:
+        p.kill()
+    out = p.communicate()[0]
+    check(p.returncode == 0, "elite setup succeeds", None if p.returncode == 0 else out[-1500:])
+    check(installs == 4, "GNOME asked once for each of the four extensions from extensions.gnome.org", installs)
     time.sleep(3.0)
     out = subprocess.run(["elite", "list", "--json"], capture_output=True, text=True, timeout=60, check=False).stdout
     mods = json.loads(out or "{}").get("modules") or []
