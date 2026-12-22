@@ -40,6 +40,7 @@ Column {
                 Accessible.name: modelData.title
                 Accessible.description: Store.plural(qsTr("%n setting(s)", "", modelData.count), modelData.count)
                 onClicked: ix.page.goToGroup(index, visualFocus)
+                Keys.onTabPressed: function(e) { e.accepted = ix.page.tabFromIndex(ix.current) }
                 Keys.onLeftPressed: ix.move(index, -1)
                 Keys.onUpPressed: ix.move(index, -1)
                 Keys.onRightPressed: ix.move(index, 1)

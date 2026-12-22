@@ -21,7 +21,7 @@ import QtQuick
 // show(groups) sets the list: [{ id, title, mid, rows: [{ mid, key, spec, context }] }].
 Column {
     id: list
-    property Flickable flick: null          // the page that scrolls
+    property Page flick: null               // the page that scrolls
     property bool moduleGroups: false       // search: a group per module, with its icon and count
     readonly property int total: _total
     readonly property int groupCount: groups.count
@@ -41,7 +41,9 @@ Column {
     function groupTop(i) { var g = groupRep.itemAt(i); return g ? offset + g.y : 0 }
     function focusGroup(i) {
         var g = groupRep.itemAt(i), sl = g ? g.slots.itemAt(0) : null
-        if (!sl) return
+        if (sl) focusSlot(sl)
+    }
+    function focusSlot(sl) {                // the row's first control, made if it isn't yet
         _enterDir = 1
         sl.forceActiveFocus(Qt.TabFocusReason)
     }
@@ -313,7 +315,7 @@ Column {
     // screen down: the view moves with it instead.
     function keepPlace(slotTop, delta) {
         if (!flick || Math.abs(delta) < 0.5) return
-        if (slotTop + offset < flick.contentY - 0.5) flick.contentY += delta
+        if (slotTop + offset < flick.contentY - 0.5) flick.follow(delta)
     }
 
     Repeater {

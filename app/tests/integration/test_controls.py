@@ -94,9 +94,14 @@ def test_typed_text_is_stored_and_an_app_is_shown_by_name(schemas, tmp_path):  #
     assert s["before"] == "Apps" and s["whileTyping"] == "Apps"      # nothing is written while typing
     assert s["stored"] == "Launcher" and s["shown"] == "Launcher" and s["reset"] is True
     # Never an empty box, and never a file name: with none set it says what happens then.
-    assert r["app"]["shown"] == ["The website", "Some Tool (not installed)", "Settings"]
-    assert [e[:2] for e in r["app"]["entries"]] == [["The website", "Files"], ["The website", "Some Tool (not installed)"],
-                                                    ["The website", "Files"]]
+    site, a = "GNOME Extensions website", r["app"]
+    assert a["shown"] == [site, "Some Tool (not installed)", "Settings"]
+    assert a["entries"] == [[site, "Files"], [site, "Some Tool (not installed)"], [site, "Files"]]
+    # The open list shows its longest entry whole, whatever is in the box.
+    assert [site, False] in a["list"] and not any(cut for _, cut in a["list"]), a["list"]
+    # In a list of apps too, with the exact id beside it.
+    assert a["removes"] == ["Remove Telegram Desktop", "Remove Spotify Client", "Remove qBittorrent", "Remove Files"]
+    assert sorted(t.split(" · ")[1] for t in a["ids"]) == ["com.spotify.Client", "org.qbittorrent.qBittorrent", "org.telegram.desktop"]
 
 
 def test_a_list_of_text_takes_new_items_and_drops_one_and_never_stores_an_empty_one(schemas, tmp_path):  # noqa: F811

@@ -229,16 +229,21 @@ QtObject {
                 if (installedApps[i].id === key)
                     return { title: installedApps[i].name, module: null, seen: true, art: null,
                              iconName: installedApps[i].icon, caption: "" }
-            return { title: appWords(key), module: null, seen: false, art: null, caption: qsTr("Not installed on this computer") }
+            return { title: appWords(key), module: null, seen: false, art: null,
+                     caption: qsTr("Not installed on this computer") + " · " + key.replace(/\.desktop$/, "") }
         }
         return { title: key, module: null, seen: true, art: null, caption: "" }
     }
     // An app that isn't installed has no name here, only its id: "com.mattjakeman.ExtensionManager.desktop"
-    // reads as "Extension Manager".
+    // reads as "Extension Manager", and one whose last word says little takes the word before it too:
+    // "com.spotify.Client" as "Spotify Client".
     function appWords(id) {
-        var last = String(id).replace(/\.desktop$/, "").split(".").pop()
-        var words = last.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").trim()
-        return words === "" ? String(id) : words.charAt(0).toUpperCase() + words.slice(1)
+        var parts = String(id).replace(/\.desktop$/, "").split("."), last = parts.pop()
+        if (/^(app|application|browser|client|desktop|gui|launcher|main|player|ui)$/i.test(last) && parts.length > 1)
+            last = parts.pop() + " " + last
+        return last.replace(/([a-z\d]{2})([A-Z][a-z])/g, "$1 $2").split(/[-_ ]+/).filter(Boolean).map(function(w) {
+            return /[A-Z]/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)
+        }).join(" ") || String(id)
     }
     // What can be added to such a list: the ids the computer knows that aren't in it yet.
     function itemChoices(source, exclude) {

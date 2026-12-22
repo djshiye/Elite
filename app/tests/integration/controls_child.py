@@ -15,6 +15,9 @@ richer:   a picture choice clicked and moved with Left, a spot on the screen pic
           a quick pick and Custom with its stepper, and a part of Just Perfection's preview clicked to hide it.
 panes:    a wide window: the preview stays in view while the settings scroll beside it, the index goes to a group by
           mouse and keyboard on a module's page and in All settings; then a narrower one, in one column.
+place:    neither pane moves the other (the switch clicked while the settings are scrolled, a pane taller than the
+          window), Tab goes on from the group picked, a window that changes size keeps the control with focus or the
+          top setting where it was, and a filter typed while scrolled starts at the first match.
 colour:   a colour stored as CSS with an opacity (shown with it, the opacity changed, a swatch picked, a CSS code
           typed) and a plain #rrggbb colour (no opacity, a colour that lets the background through refused)."""
 import json
@@ -174,6 +177,20 @@ def main() -> int:
 
     def later(fn, ms=SETTLE):
         QTimer.singleShot(ms, fn)
+
+    def played(steps_, then):
+        """Runs a generator that yields how long to wait (ms) between what it does, then `then`."""
+        try:
+            wait = next(steps_)
+        except StopIteration:
+            then()
+            return
+        except Exception as err:  # noqa: BLE001 - said, and the child ends
+            out["error"] = f"{type(err).__name__}: {err} (line {err.__traceback__.tb_next.tb_lineno})"
+            out["messages"] = messages
+            app.quit()
+            return
+        later(lambda: played(steps_, then), wait)
 
     def toast_text():
         return of_type(card, "Toast", shown_only=False)[0].property("text")
@@ -519,28 +536,40 @@ def main() -> int:
         return row
 
     def app_setting(then):
-        """A text that holds an app: Spawn's button label, with the words Extension List's app setting has."""
-        mid, k = "spawn", "menu-button-text"
-        row = made_row(mid, k, items="apps", noneLabel="The website")
+        """A text that holds an app: Extension List's, and a list of apps, with ids of apps that aren't here."""
+        mid, k = "extension-list", "extension-appid"
+        row = made_row(mid, k)
         box = of_type(row, "DropDown")[0]
         seen = out["app"] = {"shown": [], "entries": []}
 
-        def step(values):
-            if not values:
-                row.setParentItem(None)
-                row.deleteLater()
-                then()
-                return
-            bridge.setValue(mid, k, values[0])
-            later(lambda: look(values[1:]))
-
-        def look(rest):
-            choices = box.property("choices")
-            choices = choices.toVariant() if hasattr(choices, "toVariant") else choices
-            seen["shown"].append(box.property("displayText"))
-            seen["entries"].append([c[1] for c in choices][:3])
-            step(rest)
-        step(["", "com.example.SomeTool.desktop", "org.gnome.Settings.desktop"])
+        def steps_():
+            for value in ("", "com.example.SomeTool.desktop", "org.gnome.Settings.desktop"):
+                bridge.setValue(mid, k, value)
+                yield SETTLE
+                choices = box.property("choices")
+                choices = choices.toVariant() if hasattr(choices, "toVariant") else choices
+                seen["shown"].append(box.property("displayText"))
+                seen["entries"].append([c[1] for c in choices][:2])
+            click(win, centre(box))                             # opened with a short name in the box
+            yield SETTLE * 2
+            key(win, Qt.Key.Key_Home)
+            yield SETTLE
+            over = [i for i in win.contentItem().childItems() if "Overlay" in i.metaObject().className()]
+            seen["list"] = [[t.property("text"), t.property("truncated")] for o in over for t in inheriting(o, "QQuickText")]
+            key(win, Qt.Key.Key_Escape)
+            yield SETTLE
+            row.setParentItem(None)
+            row.deleteLater()
+            apps = made_row("spawn", "hidden-apps")
+            bridge.setValue("spawn", "hidden-apps", ["org.telegram.desktop.desktop", "com.spotify.Client.desktop",
+                                                     "org.qbittorrent.qBittorrent.desktop", "org.gnome.Nautilus.desktop"])
+            yield SETTLE * 2
+            buttons = sorted(of_type(apps, "IconButton"), key=lambda b: b.mapToScene(QPointF(0, 0)).y())
+            seen["removes"] = [b.property("text") for b in buttons if str(b.property("text")).startswith("Remove ")]
+            seen["ids"] = [t.property("text") for t in inheriting(apps, "QQuickText") if " · " in str(t.property("text"))]
+            apps.setParentItem(None)
+            apps.deleteLater()
+        played(steps_(), then)
 
     def well_of(row):
         return of_type(row, "ColorWell")[0]
@@ -777,6 +806,23 @@ def main() -> int:
             later(lambda: (seen.update(afterSecond=stored(mid, k)), then()))
         page(mid, start_)
 
+    def ignore_menu(then):
+        """Extension List's preview: the button at each entry's end, and in the menu for the ignore list."""
+        def tails():
+            return {i.objectName()[5:]: i.property("name") for i in walk(card.property("currentPage"))
+                    if i.objectName().startswith("tail-")}
+
+        def steps_():
+            card.setProperty("page", "extension-list")
+            yield SETTLE * 2
+            bridge.setEnabled("extension-list", True)
+            yield SETTLE
+            seen = out["ignoreMenu"] = {"normal": tails()}
+            bridge.setValue("extension-list", "ignore-menu", True)
+            yield SETTLE
+            seen["ignoring"] = tails()
+        played(steps_(), then)
+
     # ---- two panes on a wide window ----------------------------------------------------------------
     def panes(then):
         seen = out["panes"] = {}
@@ -878,16 +924,20 @@ def main() -> int:
             stage, row = of_type(cur(), "StageDashToPanel")[0], of_type(cur(), "SettingRow")[0]
             seen["oneColumn"] = y_of(row) > y_of(stage) + stage.height()
             seen["narrowIndex"] = len(chips())
-            win.resize(1678, 921)               # as the app opens on a 2560 x 1440 screen
-            page("clipperino", shape)
+            shape()
 
         def shape():
-            row = row_of("expire-days")
+            row = made_row("clipperino", "expire-days")
             control = named_in(row, "presets-expire-days")[0]
+            row.setWidth(1400)
+            while not row.property("stacked"):
+                row.setWidth(row.width() - 4)
+            row.setWidth(row.width() + 4)       # as narrow as it gets with the control beside its text, in any font
             seen["rowBefore"] = [row.property("stacked"), x_of(control), y_of(control)]
             bridge.setValue("clipperino", "expire-days", 7)
             later(lambda: (seen.update(rowAfter=[row.property("stacked"), x_of(control), y_of(control)],
-                                       rowChanged=row.property("changed")), smallest()))
+                                       rowChanged=row.property("changed")), row.setParentItem(None), row.deleteLater(),
+                           smallest()))
 
         def smallest():
             win.resize(1552, 900)               # the smallest window with two panes
@@ -908,12 +958,108 @@ def main() -> int:
         win.resize(1700, 900)
         page("dash-to-panel", start_)
 
-    steps += {"richer": [pictures, spot, presets, preview_parts],
+    def place(then):
+        seen = out["place"] = {}
+
+        def cur():
+            return card.property("currentPage")
+
+        def at():
+            return round(cur().property("contentY"))
+
+        def y(item):
+            return round(item.mapToItem(cur(), QPointF(0, 0)).y())      # in the view
+
+        def switch():
+            return named_in(cur(), "moduleSwitch")[0]
+
+        def row_with_focus():
+            it = win.activeFocusItem()
+            while it is not None and not it.metaObject().className().startswith("SettingRow_QML"):
+                it = it.parentItem()
+            return it
+
+        def top_row():
+            return next(r for r in sorted(of_type(cur(), "SettingRow"), key=y) if y(r) + r.height() > 1)
+
+        def steps_():
+            win.resize(1700, 900)
+            card.setProperty("page", "spawn")
+            yield 700
+            # The module's switch, clicked while its settings are scrolled.
+            cur().setProperty("contentY", 900)
+            yield SETTLE
+            seen["switch"] = [at(), y(switch())]
+            for _ in range(2):
+                click(win, centre(switch()))
+                yield 500
+                seen["switch"] += [at(), y(switch())]
+            # A group picked with the mouse, then Tab.
+            click(win, centre(named_in(cur(), "index-2")[0]))
+            yield 700
+            seen["picked"] = at()
+            key(win, Qt.Key.Key_Tab, "\t")
+            yield 500
+            row = row_with_focus()
+            seen["tab"] = [at(), row is not None and row.property("spec")["title"]]
+            # One column and two, larger and smaller: the control with focus stays where it is.
+            seen["focus"], seen["beside"] = [y(row)], [cur().property("beside")]
+            for w in (1200, 1700, 2400, 1700):
+                win.resize(w, 900)
+                yield 700
+                seen["focus"].append(y(row))
+                seen["beside"].append(cur().property("beside"))
+            # Without focus in the settings it is the setting at the top of the view.
+            switch().forceActiveFocus()
+            cur().setProperty("contentY", 700)
+            yield SETTLE
+            row = top_row()
+            seen["top"] = [y(row)]
+            for w in (1200, 1700):
+                win.resize(w, 900)
+                yield 700
+                seen["top"].append(y(row))
+            # A page still at its start stays there.
+            cur().setProperty("contentY", 0)
+            for w in (1200, 1700):
+                win.resize(w, 900)
+                yield 500
+                seen.setdefault("start", []).append(at())
+            # A pane taller than the window: scrolling down shows its end, a little up its start again, and
+            # focus on a part out of view moves that pane alone.
+            win.resize(1700, 520)
+            yield 500
+            over = round(cur().property("asideOverflow"))
+            cur().setProperty("contentY", 700)
+            yield SETTLE
+            seen["tall"] = {"over": over, "down": y(switch())}
+            cur().setProperty("contentY", 700 - over)
+            yield SETTLE
+            seen["tall"]["up"] = y(switch())
+            named_in(cur(), "index-0")[0].forceActiveFocus()
+            cur().setProperty("contentY", 700)
+            yield SETTLE
+            switch().forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            yield 500
+            seen["tall"].update(focused=y(switch()), settings=at())
+            # A filter typed while the settings are scrolled.
+            win.resize(1700, 900)
+            card.setProperty("page", "all:dash-to-panel")
+            yield 900
+            cur().setProperty("contentY", 6000)
+            yield SETTLE
+            named_in(cur(), "allSettingsFilter")[0].forceActiveFocus()
+            typed(win, "color")
+            yield 900
+            seen["filter"] = [at(), y(top_row())]
+        played(steps_(), then)
+
+    steps += {"richer": [pictures, spot, presets, preview_parts, ignore_menu],
               "switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
               "numbers": [stepper, int_slider, double_slider], "slider-keys": [slider_keys],
               "stepsize": [big_step], "text": [text_setting, app_setting],
               "list": [list_setting], "failed": [failed_switch, failed_text], "refused": [refused_slider],
-              "panes": [panes], "colour": [css_colour, hex_colour, css_field]}[scenario]
+              "panes": [panes], "place": [place], "colour": [css_colour, hex_colour, css_field]}[scenario]
     QTimer.singleShot(1500, run)          # the pages made ahead of time are on their way by then
     app.exec()
     running.look.close()

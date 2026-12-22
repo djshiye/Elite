@@ -246,6 +246,7 @@ Item {
             current: row.v
             accessibleName: row.spec.title
             listPlace: row.note
+            atEnd: !row.stacked
             onPicked: function(value) { row.write(value, dd, "current", function() { return row.v }) }
         }
     }
@@ -375,6 +376,7 @@ Item {
             current: row.v
             accessibleName: row.spec.title
             listPlace: row.note
+            atEnd: !row.stacked
             onPicked: function(value) { row.write(value, pk, "current", function() { return row.v }) }
         }
     }

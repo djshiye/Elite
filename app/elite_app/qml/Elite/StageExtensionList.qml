@@ -1,7 +1,9 @@
 import QtQuick
 
-// Extension List preview: its menu in the top bar with stand-in entries: a switch and a button on
-// each row, the entries you ignore left out or shown, and the toolbar with the buttons you keep.
+// Extension List preview: its menu in the top bar with stand-in entries. Each has a check while it is on
+// and a button at its end; the ones you ignore are left out or dimmed; the toolbar has the buttons you
+// keep. In the menu for the ignore list, the button at the end leaves an entry out or brings it back.
+// Glyphs are what its symbolic icons show (its const.js, extension.js).
 StageFrame {
     id: st
     Accessible.name: qsTr("Preview of the extensions menu, with these settings")
@@ -16,7 +18,7 @@ StageFrame {
     readonly property bool filters: v("enable-filter") !== false
     readonly property bool ignoring: v("ignore-menu") === true          // the menu picks what to ignore
     readonly property int tail: Number(v("button-icon")) || 0
-    readonly property string tailGlyph: ["settings-2", "x", "globe"][tail] || "settings-2"
+    readonly property string tailGlyph: ["settings", "trash-2", "house"][tail] || "settings"
     readonly property bool tools: toolRep.model.some(function(t) { return t.on })
     onText: qsTr("Preview with stand-in entries. Your menu lists the extensions you have.")
     offText: qsTr("Extension List is off, so its menu isn’t in the top bar. Settings are kept.")
@@ -80,19 +82,20 @@ StageFrame {
                     visible: !modelData.ignored || !st.filters || st.ignoring
                     width: col.width
                     height: 30
-                    opacity: modelData.ignored ? 0.6 : 1
-                    Icon {
-                        x: 14; anchors.verticalCenter: parent.verticalCenter; size: 13; color: st.ink
-                        visible: st.ignoring || entry.modelData.on
-                        name: st.ignoring ? (entry.modelData.ignored ? "eye-off" : "eye") : "check"
-                    }
+                    Icon { x: 14; anchors.verticalCenter: parent.verticalCenter; visible: entry.modelData.on
+                           name: "check"; size: 13; color: st.ink }
                     Text {
                         x: 38; width: parent.width - 80; anchors.verticalCenter: parent.verticalCenter
-                        text: entry.modelData.name; elide: Text.ElideRight; color: st.ink
+                        text: entry.modelData.name; elide: Text.ElideRight
+                        color: entry.modelData.ignored ? Theme.alpha(st.ink, 0.6) : st.ink
                         font.family: Theme.fontFamily; font.pixelSize: 13
                     }
-                    Icon { x: parent.width - 28; anchors.verticalCenter: parent.verticalCenter; visible: !st.ignoring
-                           name: st.tailGlyph; size: 13; color: Theme.alpha(st.ink, 0.75) }
+                    Icon {
+                        objectName: "tail-" + entry.modelData.name
+                        x: parent.width - 28; anchors.verticalCenter: parent.verticalCenter
+                        name: !st.ignoring ? st.tailGlyph : entry.modelData.ignored ? "eye" : "eye-off"
+                        size: 13; color: Theme.alpha(st.ink, 0.75)
+                    }
                 }
             }
             Rectangle { visible: st.tools; x: 12; width: parent.width - 24; height: Theme.hairline; color: Theme.alpha(st.ink, 0.15) }
@@ -107,10 +110,10 @@ StageFrame {
                         id: toolRep
                         model: { st.rev; return [
                             { on: st.v("extension-button") !== false, glyph: "puzzle" },
-                            { on: st.v("filter-button") !== false, glyph: st.filters ? "eye-off" : "eye" },
-                            { on: st.v("remove-button") !== false, glyph: "x" },
-                            { on: st.v("homepage-button") !== false, glyph: "globe" },
-                            { on: st.v("ignore-button") !== false, glyph: "list-checks" } ] }
+                            { on: st.v("filter-button") !== false, glyph: st.filters ? "zoom-in" : "zoom-out" },
+                            { on: st.v("remove-button") !== false, glyph: st.tail === 1 ? "settings" : "trash-2" },
+                            { on: st.v("homepage-button") !== false, glyph: st.tail === 2 ? "settings" : "house" },
+                            { on: st.v("ignore-button") !== false, glyph: st.ignoring ? "eye-off" : "eye" } ] }
                         Rectangle {
                             required property var modelData
                             visible: modelData.on

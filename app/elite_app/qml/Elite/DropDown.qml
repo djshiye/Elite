@@ -9,6 +9,7 @@ T.ComboBox {
     property var current
     property string accessibleName: ""
     property string listPlace: ""         // in a long list, where it is ("3 of 207"): said after the rest
+    property bool atEnd: false            // it sits at the end of its row: a wider list ends where it does
     signal picked(var value)
     model: choices
     textRole: ""
@@ -41,6 +42,13 @@ T.ComboBox {
     function say(text) { if (text !== "") { lastSaid = text; Accessible.announce(text, Accessible.Assertive) } }
     onHighlightedIndexChanged: if (popup.opened) say(entryWords(highlightedIndex))
     TextMetrics { id: labelMetrics; font: control.font; text: control.displayText }
+    // The list is as wide as its longest entry, whatever the box shows now.
+    FontMetrics { id: entryMetrics; font: control.font }
+    function listWidth() {
+        var w = 0
+        for (var i = 0; i < choices.length; i++) w = Math.max(w, entryMetrics.advanceWidth(choices[i][1]))
+        return Math.min(480 * Math.max(1, Theme.textScale), Math.ceil(w) + 60)       // its mark, gaps and edges
+    }
 
     contentItem: Text {
         text: control.displayText
@@ -87,6 +95,8 @@ T.ComboBox {
             }
             Text {
                 text: item.text
+                width: item.width - x - Theme.s3
+                elide: Text.ElideRight
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.bodySize
                 color: Theme.fg
@@ -100,14 +110,16 @@ T.ComboBox {
     }
     popup: T.Popup {
         id: pop
-        width: Math.max(control.width, 200)
+        property real entries: 0
+        width: Math.max(control.width, 200, entries)
+        x: control.atEnd ? control.width - width : 0
         implicitHeight: Math.min(contentItem.implicitHeight + 12, 320)
         padding: 6
         leftMargin: Theme.popupInsets.x
         topMargin: Theme.popupInsets.y
         rightMargin: Theme.popupInsets.width
         bottomMargin: Theme.popupInsets.height
-        onAboutToShow: y = Theme.dropY(control, implicitHeight, 6, control.Window.height)
+        onAboutToShow: { entries = control.listWidth(); y = Theme.dropY(control, implicitHeight, 6, control.Window.height) }
         onOpened: control.say(control.entryWords(control.highlightedIndex))
         onClosed: control.say(control.accessibleName + (control.displayText !== "" ? ", " + control.displayText : ""))
         transformOrigin: Item.Top

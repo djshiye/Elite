@@ -38,6 +38,7 @@ Page {
                 if (matches(sec.rows[r], sec.title, words)) rows.push({ mid: moduleId, key: sec.rows[r].key, spec: sec.rows[r], context: "" })
             if (rows.length) groups.push({ id: "s" + s, title: sec.title, rows: rows })
         }
+        if (filter !== shownFilter) jump(0)     // the filter may stay in view while the settings scroll: they start over
         list.show(groups)
         pickedGroup = -1
         shownGroups = groups.map(function(g) { return { title: g.title, count: g.rows.length } })

@@ -54,6 +54,44 @@ def test_all_settings_keeps_the_preview_and_reaches_its_last_group(seen):
     assert 0 <= seen["lastGroupY"] < seen["viewHeight"]
 
 
+@pytest.fixture(scope="module")
+def place(schemas, tmp_path_factory):  # noqa: F811 - the fixture's value
+    out = run_child(CHILD, schemas, tmp_path_factory.mktemp("place"), "place")
+    assert out["messages"] == [], out["messages"]
+    return out["place"]
+
+
+def test_the_modules_switch_leaves_the_settings_where_they_are(place):
+    # It is close to the view's top, so the page used to scroll back to its start for it.
+    at, y = place["switch"][0], place["switch"][1]
+    assert at == 900 and place["switch"] == [at, y] * 3 and y >= 0, place["switch"]
+
+
+def test_tab_goes_on_from_the_group_picked_with_the_mouse(place):
+    at, title = place["tab"]
+    assert place["picked"] > 600 and at == place["picked"]
+    assert title == "Search field position"                # the first setting of "Search"
+
+
+def test_a_window_that_changes_size_keeps_your_place(place):
+    assert place["beside"] == [True, False, True, True, True]
+    assert max(place["focus"]) - min(place["focus"]) <= 1, place["focus"]
+    assert max(place["top"]) - min(place["top"]) <= 1, place["top"]
+    assert place["start"] == [0, 0]
+
+
+def test_a_pane_taller_than_the_window_moves_by_itself(place):
+    t = place["tall"]
+    assert t["over"] > 40
+    assert t["down"] < 0 <= t["up"], t                     # its end, then its start again, far from the page's top
+    assert t["focused"] >= 0 and t["settings"] == 700, t   # shown for the keyboard, and the settings stay
+
+
+def test_a_filter_typed_while_scrolled_starts_at_the_first_match(place):
+    at, first = place["filter"]
+    assert at == 0 and 0 <= first < 100, place["filter"]
+
+
 def test_a_row_keeps_its_shape_when_its_value_changes(seen):
     # The reset arrow that appears used to push the control under the text, away from the pointer.
     assert seen["rowChanged"] is True

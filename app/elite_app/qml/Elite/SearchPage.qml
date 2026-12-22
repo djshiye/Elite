@@ -30,6 +30,7 @@ Page {
             return { id: mid, title: g.module.name, mid: mid,
                      rows: g.hits.map(function(h) { return { mid: mid, key: h.spec.key, spec: h.spec, context: h.section } }) }
         }))
+        if (q !== shownQuery) jump(0)           // the search field stays in view: new results start at the first
         pickedGroup = -1
         shownGroups = found.map(function(g) { return { title: g.module.name, count: g.hits.length, module: g.module } })
         shownQuery = q

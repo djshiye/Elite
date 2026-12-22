@@ -5,7 +5,8 @@ import QtQuick.Templates as T
 // at a comfortable reading width, an overlay scroll bar, and keyboard focus kept in view.
 // A page may name an `aside`: what says where you are (its title, its switch, its preview). On a
 // wide window (twoPane) that stays beside the content and in view while the content scrolls; on a
-// narrower one it leads the page, in one column.
+// narrower one it leads the page, in one column. Neither pane moves the other: a click or a Tab stop
+// in one leaves what is in view in the other where it is.
 Flickable {
     id: page
     property string title: ""
@@ -23,15 +24,31 @@ Flickable {
     property alias aside: asideBody.data
     property bool twoPane: false            // the page wants its title and aside beside its content where there is room
     readonly property real paneRoom: width - 2 * sidePadding
-    readonly property bool beside: twoPane && paneRoom >= 1200 * Math.max(1, Theme.textScale)
+    readonly property bool roomForTwo: twoPane && paneRoom >= 1200 * Math.max(1, Theme.textScale)
+    property bool beside: false             // in two panes now (turn)
+    onRoomForTwoChanged: turn()
     // What the content keeps, whatever the aside wants: a slider's row stays on one line (SettingRow).
     readonly property real bodyMin: 640 * Math.max(1, Theme.textScale)
     readonly property bool longBody: column.y + body.height > height      // the content beside it scrolls: an index helps
     property real asideWants: 0             // one that can't be drawn smaller (a preview at real size) may want more than its share
     readonly property real asideWidth: Math.round(Math.min(960, paneRoom - paneGap - bodyMin, Math.max(paneRoom * 0.42, asideWants)))
     readonly property real paneGap: Theme.s10
-    // An aside taller than the view scrolls with the page until its end shows, then stays.
-    readonly property real asideOverflow: Math.max(0, column.y + asideCol.height + Theme.s8 + bottomInset - height)
+    // An aside taller than the view moves with the page as you scroll, as far as its own two ends: scrolling
+    // down brings its end in view, scrolling up its start, wherever the content is.
+    readonly property real asideOverflow: beside ? Math.max(0, column.y + asideCol.height + Theme.s8 + bottomInset - height) : 0
+    property real asideShift: 0             // how far it has moved up
+    property real _lastY: 0
+    property bool _own: false               // the page moves itself (jump): the aside stays
+    onContentYChanged: {
+        var by = _own || scrollAnim.running ? 0 : contentY - _lastY
+        _lastY = contentY
+        if (asideOverflow === 0 && asideShift === 0) return
+        if (by !== 0) asideAnim.stop()
+        asideShift = _asideWithin(asideShift + by)
+    }
+    onAsideOverflowChanged: asideShift = _asideWithin(asideShift)
+    function _asideWithin(shift) { return Math.max(0, Math.min(shift, asideOverflow, contentY)) }
+    NumberAnimation { id: asideAnim; target: page; property: "asideShift"; duration: Theme.base; easing.type: Easing.OutCubic }
     readonly property real sidePadding: width < 600 ? Theme.s5 : Theme.s8
     property real maxColumnWidth: Theme.contentMaxWidth     // text and settings read best at this; a page with a picture may ask for more
     readonly property real columnWidth: beside ? asideWidth + paneGap + Math.min(paneRoom - asideWidth - paneGap, maxColumnWidth)
@@ -40,8 +57,8 @@ Flickable {
     readonly property bool compactTitle: {
         contentY
         if (!titleItem || !titleItem.visible) return true
-        if (beside)     // it stays in view, unless its pane is taller than the view and has scrolled
-            return Math.min(contentY, asideOverflow) > column.y + titleItem.mapToItem(asideCol, 0, titleItem.height).y - 6
+        if (beside)     // it stays in view, unless its pane is taller than the view and has moved up
+            return asideShift > column.y + titleItem.mapToItem(asideCol, 0, titleItem.height).y - 6
         var p = titleItem.mapToItem(contentItem, 0, titleItem.height)
         return contentY > p.y - 6
     }
@@ -82,7 +99,7 @@ Flickable {
         height: page.beside ? Math.max(asideCol.height, body.height) : body.y + body.height
         Column {
             id: asideCol
-            y: page.beside ? Math.max(0, page.contentY - page.asideOverflow) : 0
+            y: page.beside ? Math.max(0, page.contentY - page.asideShift) : 0
             width: page.beside ? page.asideWidth : parent.width
             spacing: Theme.s6
             Column {
@@ -149,9 +166,35 @@ Flickable {
         // At once when it is far (no rush past everything between), and for the keyboard: focus goes to
         // the group's first control, which must be in view by then or the page would scroll for it instead.
         if (!byKeys && Math.abs(to - contentY) < height) { glide(to); return }
-        scrollAnim.stop()
-        contentY = to
+        jump(to)
         if (byKeys) focusGroup(i)
+    }
+    // Tab out of the index goes on to the group it marks, never back to the page's first setting: to the
+    // first setting in view when that group began above it. False: nothing to go to, Tab does as usual.
+    function tabFromIndex(i) {
+        var top = groupTop(i)
+        if (top >= contentY - 1 && top < contentY + height) { focusGroup(i); return true }
+        var row = rowAt(contentY)
+        if (row) focusRow(row)
+        return row !== null
+    }
+    // The setting at `y` in the page's content, or the first one below it that is still in view.
+    function rowAt(y) {
+        var x = column.x + body.x + body.width / 2
+        for (var at = y; at < y + height; at += Theme.s4) {
+            var it = body
+            while (it && it.spec === undefined) {       // a SettingRow has one, and so has its place in a RowList
+                var p = contentItem.mapToItem(it, x, at)
+                it = it.childAt(p.x, p.y)
+            }
+            if (it) return it
+        }
+        return null
+    }
+    function focusRow(row) {
+        if (row.rowSlotOf) { row.rowSlotOf.focusSlot(row); return }
+        var to = row.nextItemInFocusChain(true)
+        if (to) to.forceActiveFocus(Qt.TabFocusReason)
     }
     function groupAt(count) {
         if (pickedGroup >= 0 && pickedGroup < count
@@ -162,6 +205,39 @@ Flickable {
         for (var i = 1; i < count; i++) if (groupTop(i) <= line) at = i
         return at
     }
+
+    // ---- your place when the window changes size ----
+    // Rows get higher or lower as their text wraps, and when the page goes from one pane to two, or back,
+    // the settings move by the height of what was above them. What you were at stays where it was on screen:
+    // the control with focus, or else the setting at the top of the view. A page still at its start opens
+    // at its start.
+    property var held: null                 // { item, at }: kept there while the new layout settles
+    onWidthChanged: hold()
+    function hold() {                       // called before anything has moved: positions follow at the next frame
+        if (!held && visible) held = _place()
+        if (held) settled.restart()
+    }
+    function turn() {
+        if (beside === roomForTwo) return
+        hold()
+        beside = roomForTwo
+        if (held) _keepPlace(); else jump(0)
+    }
+    function _place() {
+        var w = page.Window.window, f = w ? w.activeFocusItem : null
+        if (f && _within(f, body)) {
+            var y = f.mapToItem(contentItem, 0, 0).y - contentY
+            if (y + f.height > 0 && y < height - bottomInset) return { item: f, at: y }
+        }
+        var row = contentY > column.y + body.y ? rowAt(contentY) : null
+        return row ? { item: row, at: row.mapToItem(contentItem, 0, 0).y - contentY } : null
+    }
+    function _keepPlace() {
+        if (held && _within(held.item, body))
+            jump(Math.max(0, Math.min(held.item.mapToItem(contentItem, 0, 0).y - held.at, contentHeight - height)))
+    }
+    FrameAnimation { running: page.held !== null; onTriggered: page._keepPlace() }
+    Timer { id: settled; interval: 250; onTriggered: page.held = null }
 
     T.ScrollBar.vertical: ScrollBar {}
 
@@ -175,17 +251,7 @@ Flickable {
         var top = item.mapToItem(page.contentItem, 0, 0).y
         var margin = Theme.s6
         var target = contentY
-        if (page.beside && _within(item, asideCol)) {
-            // The aside stays in view by itself; only one taller than the view has parts to scroll to.
-            top -= asideCol.y
-            var seen = Math.min(contentY, asideOverflow)
-            if (top - margin < seen) target = Math.max(0, top - margin)
-            else if (top + item.height + margin > seen + height - bottomInset)
-                target = Math.min(asideOverflow, top + item.height + margin - height + bottomInset)
-            else return
-            glide(target)
-            return
-        }
+        if (page.beside && _within(item, asideCol)) { _showInAside(top - asideCol.y, item.height + margin, margin); return }
         var bottom = top + item.height
         if (top - margin < contentY) target = Math.max(0, top - margin)
         else if (bottom + margin > contentY + height - bottomInset)
@@ -196,11 +262,37 @@ Flickable {
         for (var p = item; p; p = p.parent) if (p === box) return true
         return false
     }
+    // The aside stays in view by itself: only one taller than the view has parts to move to, and it moves
+    // alone. (Near the page's top it can't: it never starts lower than the content does.)
+    function _showInAside(top, h, margin) {
+        var to = asideShift
+        if (top - margin < to) to = Math.max(0, top - margin)
+        else if (top + h > to + height - bottomInset) to = Math.min(asideOverflow, top + h - height + bottomInset)
+        if (Math.abs(to - asideShift) < 1) return
+        asideAnim.stop()
+        if (to > contentY) { jump(to); asideShift = to; return }
+        if (Theme.reduceMotion) { asideShift = to; return }
+        asideAnim.to = to
+        asideAnim.start()
+    }
     function glide(target) {
         if (Math.abs(target - contentY) < 1) return
+        held = null
         scrollAnim.stop()
+        if (Theme.reduceMotion) { jump(target); return }
         scrollAnim.to = target
         scrollAnim.start()
+    }
+    function jump(y) {
+        scrollAnim.stop()
+        _own = true
+        contentY = y
+        _own = false
+    }
+    function follow(by) {                   // rows above the view grew: what is on screen stays (RowList)
+        _own = true
+        contentY += by
+        _own = false
     }
     Connections {
         target: page.Window.window

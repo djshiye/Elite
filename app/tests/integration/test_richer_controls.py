@@ -69,3 +69,10 @@ def test_no_arrow_key_is_a_dead_end_on_the_spot_picker(seen):
     assert s["osdAfterRight"] == 1                         # Right from the last choice wraps to the first spot
     assert s["osdAfterLeft"] == 0
     assert s["osdAfterDown"] == 1 and s["osdFocus"]["name"] == "Top start"
+
+
+def test_the_extension_list_preview_shows_the_buttons_its_real_menu_has(seen):
+    s = seen["ignoreMenu"]
+    assert s["normal"] == {"Clipperino": "settings", "Dash to Panel": "settings", "Spawn": "settings"}
+    # The button says what it does: a crossed eye leaves an entry out, an open one brings it back.
+    assert s["ignoring"] == {"Clipperino": "eye-off", "Dash to Panel": "eye-off", "Spawn": "eye-off", "Apps Menu": "eye"}
