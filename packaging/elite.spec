@@ -142,6 +142,11 @@ if [ $1 -eq 1 ]; then : > /run/elite-first-install || : ; fi
 %doc %{_docdir}/%{name}
 
 %changelog
+* Tue Dec 22 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.3.2-1
+- Wide windows: a module's name and larger live preview stay in view beside its settings, and a page keeps your place when the window changes
+- Live previews for Deja Window and Extension List, and buttons that take you to a group of settings
+- Load a setup lists every command in full, and Undo afterwards brings everything back exactly
+- Fedora Glass: what you do last counts, however quickly, and changing its settings while it is off no longer turns it on
 * Mon Dec 21 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.3.1-1
 - The Overview's picture of your desktop is much larger and fills the window
 - The glass login screen is on from the first install, and Elite tells you if its safety check turns it off
