@@ -24,11 +24,20 @@ class FakeManager:
 
     family = "fake"
 
-    def __init__(self, repo, installed, *, lists=True):
-        self.repo, self.now, self.lists = list(repo), installed, lists
-        self.skips: list[str] = []
-        self.fail: dict[str, mv.Failed] = {}
+    def __init__(self, case, repo, installed):
+        self.repo, self.now, self.lists = list(repo), installed, True
+        self.fail: dict[str, Exception] = {}
         self.installs_instead = ""
+        d = tempfile.TemporaryDirectory()
+        case.addCleanup(d.cleanup)
+        self.file = Path(d.name) / "skipped"
+
+    @property
+    def skips(self):
+        return json.loads(mv._read(self.file) or "[]")
+
+    def files(self):
+        return [self.file]
 
     def _maybe_fail(self, step):
         if step in self.fail:
@@ -53,10 +62,10 @@ class FakeManager:
 
     def skip(self, module, versions, back):
         self._maybe_fail("skip")
-        self.skips = versions
+        self.file.write_text(json.dumps(versions))
 
     def unskip(self, module):
-        self.skips = []
+        self.file.unlink(missing_ok=True)
 
 
 REPO3 = ["1.3-1.fc45", "1.4-1.fc45", "1.4.1-1.fc45"]
@@ -64,7 +73,7 @@ REPO3 = ["1.3-1.fc45", "1.4-1.fc45", "1.4.1-1.fc45"]
 
 class Rules(unittest.TestCase):
     def setUp(self):
-        self.pm = FakeManager(REPO3, REPO3[-1])
+        self.pm = FakeManager(self, REPO3, REPO3[-1])
         patch = mock.patch.object(mv, "skipped", lambda fam=None: {"trayicons": self.pm.skips} if self.pm.skips else {})
         patch.start()
         self.addCleanup(patch.stop)
@@ -113,23 +122,31 @@ class Rules(unittest.TestCase):
         self.refused("refused", mv.newest, "trayicons")
         self.assertEqual((self.pm.now, self.pm.skips), ("", []))
 
-    def test_a_failed_install_leaves_nothing_skipped(self):
+    def test_back_is_all_or_nothing(self):
         self.pm.fail["install"] = mv.Failed("download", "no connection")
         self.refused("download", mv.back, "trayicons", "1.4-1.fc45")
         self.assertEqual((self.pm.now, self.pm.skips), ("1.4.1-1.fc45", []))
+        self.assertFalse(self.pm.file.exists())
+        self.pm.fail = {"skip": mv.Failed("failed", "x", "the reason")}
+        self.assertEqual(self.refused("failed", mv.back, "trayicons", "1.4-1.fc45").detail, "the reason")
+        self.assertEqual(self.pm.now, "1.4.1-1.fc45")
+        self.pm.fail = {}
+        self.pm.skip = lambda *_: None                                 # said yes, did nothing
+        self.assertIn("1.4.1-1.fc45", self.refused("failed", mv.back, "trayicons", "1.4-1.fc45").detail)
+        self.assertEqual(self.pm.now, "1.4.1-1.fc45")
 
-    def test_it_says_so_when_another_version_came_or_the_skip_did_not_hold(self):
+    def test_a_second_step_back_that_fails_keeps_the_first(self):
+        mv.back(self.pm, "trayicons", "1.4-1.fc45")
+        for failure in (mv.Failed("busy", "x"), OSError("disk full")):
+            self.pm.fail["install"] = failure
+            self.assertRaises(type(failure), mv.back, self.pm, "trayicons", "1.3-1.fc45")
+            self.assertEqual((self.pm.now, self.pm.skips), ("1.4-1.fc45", ["1.4.1-1.fc45"]))
+
+    def test_it_says_so_when_another_version_came(self):
         self.pm.installs_instead = "1.3-1.fc45"
         self.refused("failed", mv.back, "trayicons", "1.4-1.fc45")
-        self.pm = FakeManager(REPO3, REPO3[-1])
-        self.pm.fail["skip"] = mv.Failed("failed", "x", "the reason")
-        self.assertEqual(self.refused("skip", mv.back, "trayicons", "1.4-1.fc45").detail, "the reason")
-        self.assertEqual(self.pm.now, "1.4-1.fc45")
-        self.pm = FakeManager(REPO3, REPO3[-1])
-        self.pm.skip = lambda *_: None                                 # said yes, did nothing
-        self.assertIn("1.4.1-1.fc45", self.refused("skip", mv.back, "trayicons", "1.4-1.fc45").detail)
 
-    def test_after_a_skip_that_failed_asking_again_makes_up_for_it(self):
+    def test_asking_for_the_same_again_changes_nothing(self):
         mv.back(self.pm, "trayicons", "1.4-1.fc45")
         self.assertEqual(mv.back(self.pm, "trayicons", "1.4-1.fc45")["skips"], ["1.4.1-1.fc45"])
 
@@ -138,14 +155,17 @@ class Rules(unittest.TestCase):
         self.assertEqual(mv.newest(self.pm, "trayicons"), {"installed": "1.4.1-1.fc45", "skips": []})
         self.assertEqual(self.pm.skips, [])
 
-    def test_newest_offline_comes_with_the_next_update(self):
+    def test_newest_is_all_or_nothing_too(self):
         mv.back(self.pm, "trayicons", "1.4-1.fc45")
-        self.pm.fail["upgrade"] = mv.Failed("download", "x", "Curl error (6)")
-        self.assertEqual(self.refused("later", mv.newest, "trayicons").message, mv.LATER)
-        self.assertEqual(self.pm.skips, [])
-        self.pm.skips, self.pm.fail = ["1.4.1-1.fc45"], {}
-        self.pm.upgrade = lambda _module: None                         # its index couldn't be read: nothing to do
-        self.refused("later", mv.newest, "trayicons")
+        for code in ("download", "busy"):
+            self.pm.fail["upgrade"] = mv.Failed(code, "x")
+            self.refused(code, mv.newest, "trayicons")
+            self.assertEqual(self.pm.skips, ["1.4.1-1.fc45"])
+        with mock.patch.object(self.pm, "upgrade", lambda _module: None):     # its index couldn't be read
+            self.refused("download", mv.newest, "trayicons")
+        self.assertEqual(self.pm.skips, ["1.4.1-1.fc45"])
+        self.pm.fail = {}
+        self.assertEqual(mv.newest(self.pm, "trayicons")["installed"], "1.4.1-1.fc45")   # so trying again works
 
 
 class Versions(unittest.TestCase):
@@ -314,7 +334,7 @@ class Main(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(io.StringIO()), mock.patch.object(mv.os, "geteuid", return_value=uid), \
                 mock.patch.object(mv, "LOCK", lock or str(Path(d) / "lock")), mock.patch.object(mv.signal, "signal"), \
-                mock.patch.object(mv, "manager", return_value=pm or FakeManager(REPO3, REPO3[-1])):
+                mock.patch.object(mv, "manager", return_value=pm or FakeManager(self, REPO3, REPO3[-1])):
             old = os.umask(0o022)
             try:
                 code = mv.main(["elite-module-version", *args])
@@ -339,7 +359,7 @@ class Main(unittest.TestCase):
             with self.subTest(args=args):
                 code, answer = self.answer(*args)
                 self.assertEqual((code, answer["ok"], answer["code"]), (1, False, "refused"))
-        broken = FakeManager(REPO3, REPO3[-1])
+        broken = FakeManager(self, REPO3, REPO3[-1])
         broken.refresh = mock.Mock(side_effect=OSError(28, "No space left on device"))
         code, answer = self.answer("back", "trayicons", "1.4-1.fc45", pm=broken)
         self.assertEqual((code, answer["code"]), (1, "failed"))

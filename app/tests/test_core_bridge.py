@@ -30,6 +30,10 @@ def test_status_mapping():
     st = to_status(_ms(state="error", error="boom"))
     assert st.state == "error" and st.detail == "boom"
     assert to_status(_ms(state="waiting-for-login")).state == "needs-relogin"
+    # It failed, and another version of it is installed by now: that one starts at the next login.
+    st = to_status(_ms(state="error", error="boom", needs_relogin=True))
+    assert st.state == "needs-relogin" and "boom" not in st.detail
+    assert to_status(_ms(state="out-of-date", needs_relogin=True)).state == "needs-relogin"
     st = to_status(_ms(needs_relogin=True))
     assert st.state == "on" and "Log out" in st.detail
     assert "Another extension" in to_status(_ms(clashing=["x@y"])).detail

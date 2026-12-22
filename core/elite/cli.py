@@ -48,16 +48,21 @@ def _manager():
     return Manager()
 
 
+def _state(s) -> str:
+    """One that failed waits for a new login as soon as another version of it is installed."""
+    return "waiting-for-login" if s.needs_relogin and s.state in ("error", "out-of-date") else s.state
+
+
 def _state_word(s) -> str:
     if s.state == "unknown":
         return "On" if s.enabled else "Off"
-    return _STATE_WORDS.get(s.state, s.state)
+    return _STATE_WORDS.get(_state(s), s.state)
 
 
 def _mark(s, st: _Style) -> str:
-    if s.state in ("error", "not-installed"):
+    if _state(s) in ("error", "not-installed"):
         return st.red("✕")
-    if s.state == "out-of-date" or s.shadowed or s.clashing:
+    if _state(s) == "out-of-date" or s.shadowed or s.clashing:
         return st.yellow("!")
     if s.enabled:
         return st.green("●")

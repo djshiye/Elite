@@ -236,16 +236,16 @@ def _module_findings(mgr: Manager, m, s, up: bool, pending: set[str]) -> list[Fi
         out.append(Finding("clash", f"{other} and {m.name} do the same job",
                            f"Turns {other} off, so only {m.name} runs.", FIX, m.id))
         break                                        # one press turns every one of them off
-    if s.state == _m.ERROR:
+    if s.state == _m.WAITING_FOR_LOGIN or s.needs_relogin:
+        out.append(Finding("relogin", f"{m.name} is waiting for a new login",
+                           "GNOME finishes loading it when you log in.", LOGIN, m.id))
+    elif s.state == _m.ERROR:
         out.append(Finding("stopped", f"{m.name} stopped working",
                            "GNOME starts it again when you log in.", LOGIN, m.id))
     elif s.state == _m.OUT_OF_DATE:
         how = ("Its author has to release a version for it. GNOME then installs it by itself."
                if m.origin == "third-party" else f"A {m.name} update brings one that does.")
         out.append(Finding("out-of-date", f"{m.name} doesn’t support your GNOME version yet", how, MANUAL, m.id))
-    elif s.state == _m.WAITING_FOR_LOGIN or s.needs_relogin:
-        out.append(Finding("relogin", f"{m.name} is waiting for a new login",
-                           "GNOME finishes loading it when you log in.", LOGIN, m.id))
     if s.service_active is False:
         out.append(Finding("service-stopped", f"{m.name}’s background service isn’t running",
                            "Starts it again.", FIX, m.id))

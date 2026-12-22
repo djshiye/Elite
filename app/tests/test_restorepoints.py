@@ -44,6 +44,23 @@ def test_a_module_that_came_is_remembered_not_an_update(tmp_path):
     assert login(tmp_path, {"elite": "1", "spawn": "1.9"}, 2)
 
 
+def test_going_back_a_version_is_no_update(tmp_path):
+    login(tmp_path, {"spawn": "1.10.0", "trayicons": "1.4.1"})
+    assert login(tmp_path, {"spawn": "1.9.0", "trayicons": "1.4.1"}, 1) == ""       # the person went back (elite.undo)
+    assert login(tmp_path, {"spawn": "1.10.0", "trayicons": "1.4.1"}, 2)            # the next update is one again
+    assert login(tmp_path, {"elite": "0.5.0", "spawn": "1.9.0", "trayicons": "1.4.1"}, 3, mods(24)) == ""
+    assert login(tmp_path, {"elite": "0.5.1", "spawn": "1.8.3", "trayicons": "1.4.1"}, 4, mods(24))
+    assert [d["updates"] for _, d in rp.points(tmp_path)] == [["Elite 0.5.1"], ["Spawn 1.10.0"], []]
+
+
+def test_a_put_back_version_names_itself(tmp_path):
+    meta = tmp_path / "metadata.json"
+    for text, version in (({"version": 73}, "73"), ({"version": 73, "elite-version": "72", "elite-skips": "73"}, "72"),
+                          ({"version": 73, "elite-version": "72", "version-name": "68.2"}, "68.2"), ([], "")):
+        meta.write_text(json.dumps(text))
+        assert rp._meta_version(tmp_path) == version
+
+
 def test_update_nows_own_point_is_enough(tmp_path):
     old, new = {"spawn": "1.8"}, {"spawn": "1.9"}
     rp.save(tmp_path, rp.build(mods(), reason="update", versions=old, updates=["Spawn 1.9"], elite="1", now=T0), now=T0)

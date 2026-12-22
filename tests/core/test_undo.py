@@ -346,19 +346,20 @@ class Packages(PackageBase):
 class ABadUpdate(PackageBase):
     """At login: a module that stopped working since its update."""
 
-    def tell(self, state="error", answer=True):
+    def tell(self, state="error", answer=True, waits=False):
         self.said = []
 
         def send(*note):
             self.said.append(note)
             return answer
-        with mock.patch.object(self.mgr, "status", lambda mid: mock.Mock(state=state)):
+        with mock.patch.object(self.mgr, "status", lambda mid: mock.Mock(state=state, needs_relogin=waits)):
             return undo.notify(self.mgr, send=send, family="fedora")
 
     def test_it_is_said_once_for_each_update(self):
         self.assertEqual(self.tell(), [])                                 # no update: nothing to undo
         self.update("1.4.1")
         self.assertEqual(self.tell("active"), [])                         # it works
+        self.assertEqual(self.tell(waits=True), [])                       # another version starts at the next login
         self.assertEqual(self.tell(answer=False), [])                     # nobody there to show it: again next time
         self.assertEqual(self.tell(), ["trayicons"])
         self.assertEqual(self.said, [("Tray Icons stopped working", "It was updated from 1.4 to 1.4.1. Click to go "

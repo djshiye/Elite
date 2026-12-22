@@ -192,7 +192,7 @@ QtObject {
     }
     function fetchNews(ids) { EliteBridge.fetchNews(ids); return "" }
     function undoUpdate(id, newest) { EliteBridge.undoUpdate(id, newest) }   // the system asks for the password
-    function closeUndo() { EliteBridge.closeUndo() }
+    function seeUndo(seen) { EliteBridge.seeUndo(seen) }                     // its sheet opened, or closed
     function logOut() { EliteBridge.logOut() }                              // GNOME's own dialog asks first
     function copyText(text) { EliteBridge.copyText(String(text)) }
     function preparePages() { return EliteBridge.preparePages() }

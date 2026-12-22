@@ -1471,19 +1471,21 @@ class Bridge(QObject):
                 message = result[0]
                 self._take_undo(result[1])
             if self._undo_unseen:
+                name, failed = self._module_name(mid), "couldn’t be updated" if newest else "couldn’t go back"
+                self.message.emit(f"{name} {failed}. {message}" if phase == "failed" else message)
                 phase = ""
-                self.message.emit(message)
             self._undo_phase, self._undo_result = phase, dict(self._undo_result, message=message, detail=detail)
             self._refresh_statuses_now()
             self._undo_note()
         self._in_background(work, done)
 
-    @Slot()
-    def closeUndo(self):  # noqa: N802
-        """The sheet closed. A package manager at work goes on, and how it went is said in a line."""
+    @Slot(bool)
+    def seeUndo(self, seen):  # noqa: N802
+        """The sheet opened (True) or closed. Closing it doesn't stop a package manager at work: how that went is
+        then said in a line."""
         if self._undo_phase == "working":
-            self._undo_unseen = True
-        elif self._undo_phase:
+            self._undo_unseen = not seen
+        elif self._undo_phase and not seen:
             self._undo_phase = ""
             self._undo_note()
 

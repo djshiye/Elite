@@ -35,10 +35,10 @@ Sheet {
     onPhaseChanged: {
         if (!opened) return
         if (phase === "done" || phase === "failed") contentItem.Accessible.announce(title + ". " + subtitle)
-        if (phase !== "working") Qt.callLater(function() { if (sheet.opened) sheet.firstFocus.forceActiveFocus(Qt.TabFocusReason) })
+        Qt.callLater(function() { if (sheet.opened) sheet.firstFocus.forceActiveFocus(Qt.TabFocusReason) })
     }
-    onAboutToShow: { u = Store.undoOf(moduleId) || ({}); had = Store.installedVersion(Store.module(moduleId)) }
-    onClosed: Store.closeUndo()
+    onAboutToShow: { u = Store.undoOf(moduleId) || ({}); had = Store.installedVersion(Store.module(moduleId)); Store.seeUndo(true) }
+    onClosed: Store.seeUndo(false)
 
     Card {
         objectName: "undoFacts"

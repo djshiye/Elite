@@ -787,8 +787,14 @@ Item {
     }
     function openUndo(id, newest, from, byKeys) {
         if (undoSheet.visible) return
+        // One at a time: the sheet of the one at work shows how it goes, another one waits.
+        var busy = Store.undoPhase === "working" ? Store.undoResult : null
+        if (busy && busy.id !== id) {
+            Store.note(qsTr("%1 is still being changed. Try again when it’s done.").arg(Store.module(busy.id).name), null)
+            return
+        }
         undoSheet.moduleId = id
-        undoSheet.newest = newest
+        undoSheet.newest = busy ? busy.newest : newest
         openSheet("undo", from, byKeys)
     }
     // id: one module's newest releases, or "" for what the waiting update brings.

@@ -429,9 +429,11 @@ def notify(mgr, *, send: Callable[[str, str, str, str], bool] | None = None, **k
     state, told = State(mgr.state_path).load(), []
     for m in mgr.registry.modules:
         record, before = _known(state, m.id)
-        if not before or not _recent(str(record.get("at"))) or record.get("told") or \
-                mgr.status(m.id).state not in (_m.ERROR, _m.OUT_OF_DATE):
+        if not before or not _recent(str(record.get("at"))) or record.get("told"):
             continue
+        st = mgr.status(m.id)
+        if st.state not in (_m.ERROR, _m.OUT_OF_DATE) or st.needs_relogin:
+            continue                                  # it runs, or the next login starts another version
         u = next(iter(look(mgr.registry, state_path=mgr.state_path, only=m.id, **kw)), None)
         if u is None or not u.recent:
             continue

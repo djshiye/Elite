@@ -288,8 +288,10 @@ class Manager:
                     st.shadow_path = str(info.get("path") or user_dir)
                     st.own_copy = m.id in own
                 st.can_change = bool(info.get("canChange", True))
-                st.needs_relogin = (st.state == ACTIVE and not st.shadowed and st.loaded_version is not None
-                                    and st.disk_version is not None and st.loaded_version != st.disk_version)
+                # Another version is installed than the one GNOME runs, or couldn't run: a new login starts that one.
+                st.needs_relogin = (st.state in (ACTIVE, ERROR, OUT_OF_DATE) and not st.shadowed
+                                    and st.loaded_version is not None and st.disk_version is not None
+                                    and st.loaded_version != st.disk_version)
             else:
                 st.enabled = self._keys_enabled(uuid)
                 if not st.installed:
@@ -593,7 +595,12 @@ class Manager:
                 issues.append(Issue("warning", s.id, "shadowed",
                                     f"A separate copy of {s.name} in your home folder is used instead of Elite's. "
                                     "Elite moves it to its backup folder at your next login."))
-            if s.state == ERROR:
+            if s.state == WAITING_FOR_LOGIN:
+                issues.append(Issue("info", s.id, "relogin", f"Log out and back in to start {s.name}."))
+            elif s.needs_relogin:
+                what = f"{s.name} {s.installed_version}" if s.installed_version else f"Another version of {s.name}"
+                issues.append(Issue("info", s.id, "relogin", f"{what} is installed. Log out and back in to finish."))
+            elif s.state == ERROR:
                 why = f": {s.error}" if s.error else "."
                 issues.append(Issue("error", s.id, "error", f"{s.name} failed to start{why}"))
             elif s.state == OUT_OF_DATE:
@@ -601,11 +608,6 @@ class Manager:
                                     f"{s.name} doesn't support this GNOME version yet. "
                                     + ("Its author has to release a version for it; GNOME then installs it."
                                        if s.origin == "third-party" else f"A {s.name} update brings one that does.")))
-            if s.state == WAITING_FOR_LOGIN:
-                issues.append(Issue("info", s.id, "relogin", f"Log out and back in to start {s.name}."))
-            elif s.needs_relogin:
-                issues.append(Issue("info", s.id, "relogin",
-                                    f"{s.name} was updated. Log out and back in to finish."))
             for uuid in s.clashing:
                 issues.append(Issue("warning", s.id, "clash",
                                     f"{self._ext_name(uuid, up)} is on and clashes with {s.name}. Turning {s.name} "

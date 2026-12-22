@@ -306,6 +306,8 @@ class DemoShell(GObject.Object):
         name = self.NAMES.get(mid, {"trayicons": "Tray Icons", "soundmix": "SoundMix"}.get(mid, mid.title()))
         was, now = self.undo_state[mid][1], self.versions.get(mid) or ""
         self.versions[mid] = was
+        if mid in self.states:                      # it failed: the version it has now starts at the next login
+            self.states[mid] = ("needs-relogin", "")
         if newest:
             self.undo_state[mid] = ("updated", now)
             return f"{name} {was} is installed again. Log out and back in to finish."

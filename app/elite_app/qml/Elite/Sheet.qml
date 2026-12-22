@@ -47,7 +47,11 @@ T.Popup {
     onClosed: {
         var r = returnFocus, k = returnByKeys
         returnFocus = null
-        Qt.callLater(function() { if (r && r.visible) r.forceActiveFocus(k ? Qt.TabFocusReason : Qt.OtherFocusReason) })
+        Qt.callLater(function() {
+            // The button that opened it may be gone by now, when the sheet did what it was for: on to the one after it.
+            var to = r && !r.visible ? r.nextItemInFocusChain(true) : r
+            if (to) to.forceActiveFocus(k ? Qt.TabFocusReason : Qt.OtherFocusReason)
+        })
     }
     // Focus starts on firstFocus when the sheet names one, else on its first control, and the sheet is named by its title, so a screen
     // reader says "Extensions You Already Had, dialog" and then the control.

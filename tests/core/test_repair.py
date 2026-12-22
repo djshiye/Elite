@@ -45,6 +45,13 @@ class Repair(unittest.TestCase):
         report = self.repair()
         self.assertEqual((report.results, report.remaining, report.ok, report.needs_relogin), ([], [], True, False))
 
+    def test_one_that_failed_waits_for_a_login_once_another_version_is_there(self):
+        self.keys.enable("windows@test.example")
+        self.shell.errors_by_uuid["windows@test.example"] = "TypeError: x is undefined"
+        self.assertEqual(self.codes(), ["stopped:windows"])
+        install_extension(self.root, "windows@test.example", "0.9", user=True)
+        self.assertEqual(self.codes(), ["relogin:windows"])
+
     def test_lost_extension_comes_back_and_on(self):
         """The 0.2.0 upgrade: an extensions.gnome.org module Elite had set up is gone from disk."""
         self.keys.enable("windows@test.example")

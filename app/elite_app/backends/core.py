@@ -96,14 +96,14 @@ def to_status(ms) -> Status:
     st = Status(on=bool(ms.enabled), installed=bool(ms.installed), state=state,
                 # What is installed now (modules update by themselves), not what this Elite was built with.
                 version=_installed_version(ms))
-    if ms.state == "error":
+    if ms.state == "waiting-for-login" or ms.needs_relogin:
+        st.detail = "Log out and back in to finish loading it."
+        # One that runs goes on until then. One that doesn't has another version now, which starts then.
+        st.state = "on" if ms.state == "active" else "needs-relogin"
+    elif ms.state == "error":
         st.detail = ms.error or "It stopped with an error."
     elif ms.state == "out-of-date":
         st.detail = "This version doesn't support your GNOME version yet."
-    elif ms.state == "waiting-for-login" or ms.needs_relogin:
-        st.detail = "Log out and back in to finish loading it."
-        if ms.state == "active":
-            st.state = "on"
     elif ms.state == "not-installed" and getattr(ms, "origin", "") == "third-party":
         st.can_install = True
         st.detail = ("Not installed yet. Elite installs it from extensions.gnome.org at your next login, "

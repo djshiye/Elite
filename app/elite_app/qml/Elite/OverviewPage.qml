@@ -245,6 +245,7 @@ Page {
             model: { ov.rev; return ov.ownCards() }
             AttentionCard {
                 id: pc
+                objectName: "problem-" + modelData
                 required property string modelData
                 required property int index
                 readonly property var st: Store.status(modelData)

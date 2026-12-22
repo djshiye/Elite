@@ -1,7 +1,6 @@
 """Child for test_same_setup.py: the sheet that keeps your computers the same, worked with real clicks or keys in the
 real app in demo mode. The other computer is a file in the demo's synced folder, written as Elite writes it.
 `same_child.py mouse|keys|met|surprise|lost|large` prints one RESULT line. Not a test itself."""
-import json
 import os
 import sys
 import time
@@ -10,37 +9,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from PySide6.QtCore import QObject, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QAccessible, QGuiApplication  # noqa: E402
 
-from elite_app.application import start  # noqa: E402
 from elite_app.bridge import setupfile  # noqa: E402
-from elite_app.demo import prepare  # noqa: E402
-from elite_app.security import harden_environment  # noqa: E402
 from tests._bridge_fixtures import Laptop  # noqa: E402
-from tests.integration.window_child import click, key, messages, named, of_type, walk, with_text  # noqa: E402
+from tests.integration import _play  # noqa: E402
+from tests.integration.window_child import key  # noqa: E402
 
-WAIT_S = 10
 
-
-class Ui:
-    """The window as a person sees it: what is written where, and what a click or a key does."""
-
-    def __init__(self, running):
-        self.win, self.card, self.bridge = running.win, running.card, running.bridge
-        self.sheet = self.card.findChild(QObject, "sameSetupSheet")
-
-    def find(self, name):
-        found = named(self.win.contentItem(), name)
-        return found[0] if found else None
-
-    def there(self, name):
-        return lambda: self.find(name) is not None
-
-    def open(self):
-        return self.sheet.property("opened")
-
-    def closed(self):
-        return not self.sheet.property("visible")
+class Ui(_play.Ui):
+    SHEET = "sameSetupSheet"
 
     def mode(self, mode):
         return lambda: self.bridge.same["mode"] == mode and not self.bridge.same["busy"]
@@ -49,39 +26,11 @@ class Ui:
         """The question is there, and has been for as long as it takes to see it: before that no press answers it."""
         return self.mode("asking")() and not self.sheet.findChild(QObject, "sameJustAsked").property("running")
 
-    def press(self, name):
-        item = self.find(name)
-        assert item is not None, f"{name} isn't there"
-        click(self.win, item)
-
-    def focus(self):
-        item = self.win.activeFocusItem()
-        return item.objectName() if item else None
-
-    def title(self):
-        return self.sheet.property("title")
-
-    def said(self):
-        """What a screen reader says of the sheet after its title."""
-        return self.sheet.property("description").replace("\xa0", " ")
-
-    def texts(self, name):
-        """What is written in one card, top to bottom."""
-        item = self.find(name)
-        if item is None:
-            return None
-        labels = [(round(it.mapToScene(it.boundingRect().topLeft()).y()), it.property("text")) for it in walk(item)
-                  if it.metaObject().className().startswith(("Label_QML", "QQuickText"))]
-        return [t.replace("\xa0", " ") for _, t in sorted(labels, key=lambda x: x[0]) if t]
-
-    def toast(self):
-        return next((it.property("text") for it in of_type(self.win.contentItem(), "Toast")), "")
-
-    def press_undo(self):
-        click(self.win, with_text(of_type(self.win.contentItem(), "Toast")[0], "Undo")[0])
-
     def frost(self):
         return self.bridge.values["fedora-glass"]["frost"]
+
+    def state(self):
+        return {"same": self.bridge.same}
 
 
 def folder():
@@ -346,51 +295,7 @@ def large(ui, out):
     yield lambda: boxes() == out["row"]
 
 
-def main() -> int:
-    harden_environment()
-    prepare()
-    QAccessible.setActive(True)
-    app = QGuiApplication(["elite-app"])
-    running = start(["elite-app"], {})
-    if running is None:
-        print("RESULT " + json.dumps({"started": False, "messages": messages}))
-        return 2
-    running.win.resize(1800, 1100)                   # the setup card is beside the map: in view without scrolling
-    out, ui = {"started": True}, Ui(running)
-    steps = {"mouse": mouse, "keys": keys, "met": met, "surprise": surprise, "lost": lost, "large": large}[sys.argv[1]](ui, out)
-
-    def end(error=""):
-        if error:
-            out["error"] = error
-        out["messages"] = messages
-        app.quit()
-
-    def go():
-        try:
-            ready = next(steps)
-        except StopIteration:
-            end()
-            return
-        except Exception as err:  # noqa: BLE001 - said, and the child ends
-            end(f"line {err.__traceback__.tb_next.tb_lineno if err.__traceback__.tb_next else 0}: {type(err).__name__}: {err}")
-            return
-        until, line = time.monotonic() + WAIT_S, steps.gi_frame.f_lineno
-
-        def poll():
-            if ready():
-                QTimer.singleShot(80, go)            # a few frames, so what it shows is drawn
-            elif time.monotonic() > until:
-                end(f"line {line}: it never happened. Focus: {ui.focus()}, same: {json.dumps(ui.bridge.same, default=str)[:1500]}")
-            else:
-                QTimer.singleShot(30, poll)
-        poll()
-    QTimer.singleShot(1200, go)
-    app.exec()
-    running.bridge.close()
-    running.look.close()
-    print("RESULT " + json.dumps(out, default=str), flush=True)
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    # The setup card is beside the map in a window this wide: in view without scrolling.
+    sys.exit(_play.play(Ui, {"mouse": mouse, "keys": keys, "met": met, "surprise": surprise, "lost": lost, "large": large},
+                        (1800, 1100)))

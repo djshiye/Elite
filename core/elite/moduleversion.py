@@ -9,7 +9,7 @@ asks for the password each time):
     tidy                   Arch only, run by pacman after an upgrade: stop skipping where a newer version
                            is out. (pacman can only skip a package by name; dnf and apt skip one version.)
 
-It does little and trusts nobody:
+Both are all or nothing: if a step fails, what is skipped stays as it was. It does little and trusts nobody:
 
 * MODULE is one of the six packages below; VERSION has to look like one and be older than what is
   installed. It takes no option, file name or address from its caller.
@@ -54,8 +54,7 @@ PACMAN_HOOK = Path("/etc/pacman.d/hooks/elite-skip.hook")
 
 class Failed(Exception):
     """Why it didn't happen. code: "refused" (asked for something it doesn't do), "missing" (that version
-    isn't there any more), "busy" (another install is running), "download", "skip" (the version changed,
-    but the newer one couldn't be skipped), "later" (no longer skipped, but not installed yet) or "failed"."""
+    isn't there any more), "busy" (another install is running), "download" or "failed"."""
 
     def __init__(self, code: str, message: str, detail: str = ""):
         super().__init__(message)
@@ -63,7 +62,6 @@ class Failed(Exception):
 
 
 GONE = "That version isn’t there any more."
-LATER = "It couldn’t be downloaded now. Elite no longer skips it, so your next system update brings it."
 
 
 def order(version: str) -> tuple:
@@ -198,6 +196,11 @@ class Dnf:
     family = "fedora"
     DNF = "/usr/bin/dnf5"
 
+    @staticmethod
+    def files() -> list[Path]:
+        """Where it is told what to skip."""
+        return [VERSIONLOCK]
+
     def _dnf(self, module: str, *args: str, timeout: float | None = None) -> tuple[int, str]:
         return _run([self.DNF, "-y", f"--repo={module}", "--setopt=exit_on_lock=True", *args], timeout=timeout)
 
@@ -239,6 +242,10 @@ class Apt:
     family = "debian"
     HEAD = ("# Written by Elite. You went back from these versions, so apt leaves them out until a newer one is\n"
             "# out. Elite takes a module out of here when you choose to use its newest version again.\n")
+
+    @staticmethod
+    def files() -> list[Path]:
+        return [APT_PREF]
 
     def installed(self, module: str) -> str:
         parts = _ask(["/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status} ${Version}\\n", module]).split()
@@ -315,6 +322,10 @@ Description = Looking for newer versions of the modules Elite went back with...
 When = PostTransaction
 Exec = {HELPER} tidy
 """
+
+    @staticmethod
+    def files() -> list[Path]:
+        return [PACMAN_HOOK, PACMAN_CONF]
 
     def installed(self, module: str) -> str:
         parts = _ask([self.PACMAN, "-Q", module]).split()
@@ -411,6 +422,22 @@ def _module(module: str) -> str:
     return module
 
 
+@contextlib.contextmanager
+def _or_as_before(pm):
+    """What is skipped goes back to how it was if anything in here fails."""
+    before = {path: _read(path) for path in pm.files()}
+    try:
+        yield
+    except BaseException:
+        for path, text in before.items():
+            if text != _read(path):
+                if text:
+                    _write(path, text)
+                else:
+                    path.unlink(missing_ok=True)
+        raise
+
+
 def back(pm, module: str, version: str) -> dict:
     """An earlier version in place of the installed one, which is skipped from now on."""
     _module(module)
@@ -424,26 +451,23 @@ def back(pm, module: str, version: str) -> dict:
     if order(version) > order(installed) or (version == installed and not before):
         raise Failed("refused", "That version isn’t older than the one you have.")
     listed = pm.available(module)
-    if version != installed:
-        if listed is not None and version not in listed:
-            raise Failed("missing", GONE)
-        pm.install(module, version)
-        now = pm.installed(module)
-        if now != version:
-            raise Failed("failed", "Your package manager didn’t put it back.", f"asked for {version}, found {now}")
+    if version != installed and listed is not None and version not in listed:
+        raise Failed("missing", GONE)
     # Everything after it, up to the newest one that was turned down: that one, or one skipped already.
     last = max([order(installed), *map(order, before)])
     skip = {v for v in (listed or []) if is_version(v) and order(version) < order(v) <= last}
     skip |= {v for v in [installed, *before] if order(v) > order(version)}
-    try:
+    with _or_as_before(pm):
         pm.skip(module, sorted(skip, key=order), version)
-    except (Failed, OSError) as e:
-        raise Failed("skip", "It went back, but your next system update may bring the newer version again.",
-                     getattr(e, "detail", "") or str(e)) from None
-    # dnf only leaves out versions its repository still has: one that is gone can't come back anyway.
-    if missing := {v for v in skip if listed is None or v in listed} - set(skipped(pm.family).get(module, [])):
-        raise Failed("skip", "It went back, but your next system update may bring the newer version again.",
-                     "not skipped: " + ", ".join(sorted(missing)))
+        # dnf only leaves out versions its repository still has: one that is gone can't come back anyway.
+        if missing := {v for v in skip if listed is None or v in listed} - set(skipped(pm.family).get(module, [])):
+            raise Failed("failed", "Your package manager wouldn’t skip the newer version.",
+                         "not skipped: " + ", ".join(sorted(missing)))
+        if version != installed:
+            pm.install(module, version)
+            now = pm.installed(module)
+            if now != version:
+                raise Failed("failed", "Your package manager didn’t put it back.", f"asked for {version}, found {now}")
     return {"installed": version, "skips": sorted(skip, key=order)}
 
 
@@ -453,18 +477,15 @@ def newest(pm, module: str) -> dict:
     if not is_version(pm.installed(module)):
         raise Failed("refused", "That module isn’t installed as a package.")
     before = skipped(pm.family).get(module, [])
-    if before:
-        pm.unskip(module)
     pm.refresh(module)
-    try:
+    with _or_as_before(pm):
+        if before:
+            pm.unskip(module)
         pm.upgrade(module)
-    except Failed as e:
-        if e.code == "download":
-            raise Failed("later", LATER, e.detail) from None
-        raise
-    now = pm.installed(module)
-    if before and order(now) < order(before[-1]):      # nothing to install: its index couldn't be read
-        raise Failed("later", LATER, f"still on {now}")
+        now = pm.installed(module)
+        if before and order(now) < order(before[-1]):      # nothing to install: its site didn't answer, or took it back
+            raise Failed("download", "The newer version couldn’t be found. Check your connection and try again.",
+                         f"still on {now}")
     return {"installed": now, "skips": []}
 
 

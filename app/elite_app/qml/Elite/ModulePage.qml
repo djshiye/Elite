@@ -228,6 +228,7 @@ Page {
         }
         AttentionCard {
             id: errorCard
+            objectName: "errorCard"
             visible: mp.st.state === "error"
             module: null
             tone: "danger"
@@ -269,6 +270,7 @@ Page {
             }
         }
         AttentionCard {
+            objectName: "reloginCard"
             visible: mp.st.state === "needs-relogin"
             tone: "warning"
             iconName: "log-out"
