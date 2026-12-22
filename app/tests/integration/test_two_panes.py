@@ -87,9 +87,33 @@ def test_a_pane_taller_than_the_window_moves_by_itself(place):
     assert t["focused"] >= 0 and t["settings"] == 700, t   # shown for the keyboard, and the settings stay
 
 
+def test_at_the_pages_end_the_wheel_shows_the_end_of_a_tall_pane(place):
+    e = place["end"]
+    assert e["hidden"] > 0                                 # focus went to the page's last setting, and that pane stayed
+    assert e["after"] <= 0 and e["settings"] == e["most"], e
+
+
+def test_what_you_do_right_after_a_resize_counts_at_once(place):
+    # For a moment the page keeps your place: it used to undo the wheel and a picked group while it did.
+    assert place["wheel"] > 330 and place["group"] == 16, (place["wheel"], place["group"])
+
+
+def test_the_control_with_focus_stays_in_view_in_a_shorter_or_narrower_window(place):
+    before, after, most = place["shorter"]
+    assert before > most >= after >= 0, place["shorter"]
+    beside, y, whole = place["glided"]
+    assert beside is False and y >= 0 and whole is True, place["glided"]
+
+
 def test_a_filter_typed_while_scrolled_starts_at_the_first_match(place):
     at, first = place["filter"]
     assert at == 0 and 0 <= first < 100, place["filter"]
+
+
+def test_every_setting_is_back_once_a_filter_is_cleared(place):
+    # Qt before 6.11.2 mixes up an object whose keys are deleted and added again: a row was left without its setting.
+    count, wrong = place["cleared"]
+    assert count > 150 and wrong == [], place["cleared"]
 
 
 def test_a_row_keeps_its_shape_when_its_value_changes(seen):

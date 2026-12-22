@@ -17,11 +17,14 @@ panes:    a wide window: the preview stays in view while the settings scroll bes
           mouse and keyboard on a module's page and in All settings; then a narrower one, in one column.
 place:    neither pane moves the other (the switch clicked while the settings are scrolled, a pane taller than the
           window), Tab goes on from the group picked, a window that changes size keeps the control with focus or the
-          top setting where it was, and a filter typed while scrolled starts at the first match.
+          top setting where it was, and a filter typed while scrolled starts at the first match. Right after a resize
+          the wheel and a picked group count at once; a shorter window keeps the control with focus in view; at the
+          page's end the wheel shows a tall pane's end; every setting is back once a filter is cleared.
 colour:   a colour stored as CSS with an opacity (shown with it, the opacity changed, a swatch picked, a CSS code
           typed) and a plain #rrggbb colour (no opacity, a colour that lets the background through refused)."""
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -95,8 +98,10 @@ def click(win, pos):
 
 
 def wheel(win, pos, dy):
-    QGuiApplication.sendEvent(win, QWheelEvent(pos, win.mapToGlobal(pos), QPoint(), QPoint(0, dy),
-                                               Qt.MouseButton.NoButton, NONE, Qt.ScrollPhase.NoScrollPhase, False))
+    e = QWheelEvent(pos, win.mapToGlobal(pos), QPoint(), QPoint(0, dy), Qt.MouseButton.NoButton, NONE,
+                    Qt.ScrollPhase.NoScrollPhase, False)
+    e.setTimestamp(int(time.monotonic() * 1000))        # as a real one has: Qt leaves out ticks with no time between them
+    QGuiApplication.sendEvent(win, e)
 
 
 def centre(item, dx=0.0):
@@ -1052,7 +1057,77 @@ def main() -> int:
             typed(win, "color")
             yield 900
             seen["filter"] = [at(), y(top_row())]
-        played(steps_(), then)
+            # Typed and cleared a few times, every row still has its own setting.
+            for word in ("color", "overview", "color"):
+                if word != "color" or not named_in(cur(), "allSettingsFilter")[0].property("text"):
+                    typed(win, word)
+                    yield 900
+                for _ in word:
+                    key(win, Qt.Key.Key_Backspace)
+                yield 900
+            places = {i.property("uid"): i.property("spec") for i in walk(cur(), shown_only=False) if i.property("uid")}
+            specs = {uid: s.toVariant() if hasattr(s, "toVariant") else s for uid, s in places.items()}
+            seen["cleared"] = [len(specs), [u for u, s in specs.items() if not s or u != "dash-to-panel:" + s["key"]]]
+
+        def switches_below(top):
+            return [s for r in sorted(of_type(cur(), "SettingRow"), key=y) if y(r) > top for s in of_type(r, "Switch")[:1]]
+
+        def soon_():
+            card.setProperty("page", "spawn")
+            yield 700
+            # Right after the window changed size, what you do yourself counts at once.
+            for name, do in (("wheel", lambda: wheel(win, centre(cur()), -240)),
+                             ("group", lambda: click(win, centre(named_in(cur(), "index-2")[0])))):
+                win.resize(1700, 900)
+                yield 500
+                cur().setProperty("contentY", 300)
+                yield SETTLE
+                win.resize(1900, 900)
+                yield 60
+                do()
+                yield 900
+                seen[name] = at()
+            title = next(h for h in of_type(cur(), "Heading") if h.property("text") == "Search")
+            seen["group"] = y(title)
+            # On its way to the control that just got focus when the window turns to one column: it still gets there.
+            win.resize(1700, 900)
+            yield 500
+            cur().setProperty("contentY", 0)
+            yield SETTLE
+            low = switches_below(900)[0]
+            low.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            yield 40
+            win.resize(1200, 900)
+            yield 900
+            seen["glided"] = [cur().property("beside"), y(low), y(low) + low.height() <= cur().height()]
+            # A shorter window: the control with focus, low in the view, stays in view.
+            win.resize(1700, 1100)
+            yield 500
+            cur().setProperty("contentY", 500)
+            yield SETTLE
+            low = [s for s in switches_below(500) if y(s) < cur().height() - 60][-1]
+            low.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            yield 500
+            seen["shorter"] = [y(low)]
+            win.resize(1700, 600)
+            yield 700
+            seen["shorter"] += [y(low), round(cur().height() - low.height())]
+            # The page's end reached by focus, so the pane beside it stayed: the wheel then moves that pane alone.
+            win.resize(1700, 520)
+            cur().setProperty("contentY", 0)
+            yield 500
+            last = sorted(of_type(cur(), "SettingRow"), key=y)[-1]
+            last.nextItemInFocusChain(True).forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            yield 700
+            chip = named_in(cur(), "index-3")[0]
+            seen["end"] = {"hidden": y(chip) + chip.height() - cur().height()}
+            for _ in range(12):
+                wheel(win, centre(cur()), -120)
+                yield 60
+            yield 500
+            seen["end"].update(after=y(chip) + chip.height() - cur().height(), settings=at(),
+                               most=round(cur().property("contentHeight") - cur().height()))
+        played(steps_(), lambda: played(soon_(), then))
 
     steps += {"richer": [pictures, spot, presets, preview_parts, ignore_menu],
               "switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
