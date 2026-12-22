@@ -49,9 +49,10 @@ class Computer(Home):
                "GSETTINGS_BACKEND": "keyfile", "GSETTINGS_SCHEMA_DIR": str(self.path / "schemas"),
                "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent", "QT_QPA_PLATFORM": "offscreen", "LANG": "C.UTF-8",
                "ELITE_TEST_SOON": "1", **env}
-        with self.log.open("a") as log:
-            self.app = subprocess.Popen(["dbus-run-session", "--", sys.executable, "-I", str(CHILD), self.name], env=env,
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, cwd=self.path)
+        # The log is the app's own output only: services that the bus starts for it (portals) print to the bus's.
+        self.app = subprocess.Popen(["dbus-run-session", "--", "sh", "-c", 'exec "$0" -I "$1" "$2" 2>>"$3"', sys.executable,
+                                     str(CHILD), self.name, str(self.log)], env=env, stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=self.path)
         self.until(lambda: self.ask("shows", "mainMenuButton"), 30)
 
     def ask(self, what: str, *args):
