@@ -96,9 +96,13 @@ def test_a_setup_saved_from_the_menu_loads_back_through_its_sheet_and_undo_bring
     loaded = r["loaded"]
     assert loaded["frost"] == r["frostBefore"] and loaded["extensionList"] is False and loaded["sheetGone"]
     assert loaded["toasts"] == ["Setup loaded: 1 setting changed, Extension List turned off"]
-    # What a module says once it has started goes under it: Undo, pressed next, is still there.
-    assert loaded["late"] == ["Setup loaded: 1 setting changed, Extension List turned off\nWheelguard is on."]
+    # What modules say once they have started goes under it: Undo, pressed next, is still there.
+    assert loaded["late"] == ["Setup loaded: 1 setting changed, Extension List turned off\nWheelguard is on.\nFedora Glass is on."]
     assert r["undone"] == {"frost": 0.9, "extensionList": True}
+    # What could be loaded of it can be undone too.
+    partly = r["partly"]
+    assert partly["toasts"] == ["Not everything could be set. Dash to Panel: The disk is full."]
+    assert partly["values"] == [r["frostBefore"], 40] and partly["undone"] == [0.9, 40]
     assert r["messages"] == []
 
 
@@ -117,6 +121,10 @@ def test_repair_whats_new_and_restore_points_work_with_real_clicks_and_keep_the_
     assert back["frost"] == r["frostBefore"]
     assert any(t.startswith("Went back: ") for t in back["toasts"]), back["toasts"]
     assert back["undoSays"] == ["There’s nothing to undo."]       # an Undo that can't says why, and stays to be read
+    look = r["restoreLook"]
+    assert look["title"] and look["toasts"] == ["Went back"]
+    assert look["says"] == ["The only difference is 1 colour or shape of Dash to Panel. Fedora Glass works those out again, to fit "
+                            "how your desktop looks now. Module versions stay as they are. You can undo this right after."]
 
 
 def test_a_window_narrower_than_720_slides_the_sidebar_away_and_a_button_brings_it_back(schemas, tmp_path):  # noqa: F811
@@ -254,6 +262,7 @@ def test_a_setup_that_adds_commands_says_so_first_to_eyes_and_screen_readers(sch
     # Every one of them, in a list that opens at its top and scrolls.
     assert all(f"“True” runs true {n}" in c["focusName"] for n in range(45)) and r["scrolls"] == [0, True]
     # And what the file can't set here: Fedora Glass is on, and works out this computer's own.
-    assert len(c["stays"]) == 1 and "except 1 colour or shape of Dash to Panel: Fedora Glass sets those itself" in c["stays"][0]
+    assert c["stays"] == ["Each module in the setup ends up as it was on the computer it came from. Fedora Glass works out its "
+                          "colours and shapes for Dash to Panel and Spawn on this computer itself. You can undo this right after."]
     assert c["button"] == ["Load, with commands", "secondary"]
     assert r["messages"] == []

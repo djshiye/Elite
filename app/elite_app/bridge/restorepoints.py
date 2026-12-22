@@ -33,7 +33,7 @@ log = logging.getLogger("elite.restore")
 
 KEEP = 10
 FOLDER = "restore-points"
-NAME = re.compile(r"^point-\d{8}T\d{6}Z(-\d{1,3})?\.elite$")
+NAME = re.compile(r"point-\d{8}T\d{6}Z(-\d{1,3})?\.elite")
 REASONS = ("update", "asked", "first")
 MAX_SCREENS_TEXT = 64 * 1024
 
@@ -107,7 +107,7 @@ def parse(data: bytes) -> dict:
         screens = raw["modules"][mid].get("screens")
         m["screens"] = {}
         for key, pair in (screens.items() if isinstance(screens, dict) else ()):
-            if not setupfile.NAME.match(key) or not isinstance(pair, dict) or not all(
+            if not setupfile.NAME.fullmatch(key) or not isinstance(pair, dict) or not all(
                     isinstance(k, str) and isinstance(v, (str, int)) and not isinstance(v, bool)
                     and len(str(v)) <= MAX_SCREENS_TEXT for k, v in pair.items()):
                 raise setupfile.SetupError("That restore point is damaged: a screen’s setting can’t be read.")
@@ -129,7 +129,7 @@ def _read(path: Path) -> dict | None:
 def points(state_dir: Path) -> list[tuple[str, dict]]:
     """(file name, content) of each restore point, newest first."""
     try:
-        names = [n for n in os.listdir(folder(state_dir)) if NAME.match(n)]
+        names = [n for n in os.listdir(folder(state_dir)) if NAME.fullmatch(n)]
     except OSError:
         return []
     out = [(n, _read(folder(state_dir) / n)) for n in names]
@@ -172,7 +172,7 @@ def save(state_dir: Path, doc: dict, *, now: datetime | None = None) -> str:
         n += 1
         name = f"point-{stamp}-{n}.elite"
     write(d / name, doc, 0o600)
-    names = sorted((x for x in os.listdir(d) if NAME.match(x)), key=_order)
+    names = sorted((x for x in os.listdir(d) if NAME.fullmatch(x)), key=_order)
     for old in names[:-KEEP]:
         (d / old).unlink(missing_ok=True)
     return name

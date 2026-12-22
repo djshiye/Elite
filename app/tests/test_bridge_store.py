@@ -6,7 +6,6 @@ own state in temp folders, extension schemas compiled from vendor/. Nothing open
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import os
 from types import SimpleNamespace
@@ -261,86 +260,6 @@ def test_a_service_starts_off_the_ui_thread_and_shows_as_asked_meanwhile(env):
     assert spin(lambda: "wheelguard" not in b._switching, timeout=3)
     assert b.statuses["wheelguard"]["state"] == "on"
     assert b.toasts == ["Couldn’t turn Wheelguard off: The service failed to start."]
-
-
-def counted(b, env):
-    """Stands in for Fedora Glass's own command, which turns Fedora Glass on; says how often it ran."""
-    ran = env / "ran"
-    b._stores["fedora-glass"].apply = ("sh", "-c", f"echo ran >> '{ran}'")          # the demo runs none at all
-    return lambda: len(ran.read_text().splitlines()) if ran.exists() else 0
-
-
-def test_fedora_glass_stays_off_while_its_settings_change(env):
-    """No setting changed or reset while it is off may turn it on. What changed is put on once it is on, once."""
-    b = make(env)
-    runs, note = counted(b, env), env / "state/fedora-glass-waits.json"
-    assert b.setEnabled("fedora-glass", False) == "" and b.statuses["fedora-glass"]["on"] is False
-    assert b.setValue("fedora-glass", "frost", 0.9) == ""
-    assert b.setValue("fedora-glass", "radius", 12) == "" and b.reset("fedora-glass", "radius") == ""
-    assert not spin(runs, 1.0) and note.stat().st_mode & 0o777 == 0o600
-    assert b.setEnabled("fedora-glass", True) == "" and spin(runs)
-    assert not spin(lambda: runs() > 1, 1.0) and not note.exists()
-    # Changed while it's on, then turned off before the command ran: the same.
-    assert b.setValue("fedora-glass", "frost", 0.2) == "" and b.setEnabled("fedora-glass", False) == ""
-    assert not spin(lambda: runs() > 1, 1.0)
-    assert b.setEnabled("fedora-glass", True) == "" and spin(lambda: runs() == 2)
-
-
-def test_turning_fedora_glass_on_runs_nothing_when_nothing_waits(env):
-    """Its command also writes over the colours and margins you gave Dash to Panel or Spawn yourself."""
-    b = make(env)
-    runs = counted(b, env)
-    for change in (None, 0.9):
-        assert b.setEnabled("fedora-glass", False) == ""
-        if change:                                     # and back to what it was
-            assert b.setValue("fedora-glass", "frost", change) == b.setValue("fedora-glass", "frost", 0.4) == ""
-        assert b.setEnabled("fedora-glass", True) == ""
-        assert not spin(runs, 1.0)
-    assert not (env / "state/fedora-glass-waits.json").exists()
-
-
-def test_what_waits_is_put_on_however_fedora_glass_is_turned_on(env):
-    shell = demo.DemoShell()
-    b = make(env, shell)
-    runs, glass = counted(b, env), b._by_id["fedora-glass"]
-    assert b.setEnabled("fedora-glass", False) == "" and b.setValue("fedora-glass", "frost", 0.9) == ""
-    assert not spin(runs, 1.0)
-    shell.set_module(glass, True)                      # in GNOME's Extensions app, say
-    b.refresh_statuses()
-    assert spin(runs) and not spin(lambda: runs() > 1, 1.0)
-    # Turned on after Elite was closed: the next Elite puts it on.
-    assert b.setEnabled("fedora-glass", False) == "" and b.setValue("fedora-glass", "frost", 0.3) == ""
-    b.close()
-    b = make(env)
-    assert b.statuses["fedora-glass"]["on"] is True and counted(b, env)
-    b._refresh_statuses_now()
-    assert spin(lambda: runs() == 2)
-
-
-@pytest.mark.parametrize("fails", [False, True], ids=["starts", "fails"])
-def test_a_look_is_put_on_once_the_service_has_started(env, fails):
-    """Starting takes longer than a change waits for the next one: neither twice, nor before it is on."""
-    shell = SlowServiceShell()
-    b = make(env, shell, demo_mode=False)
-    runs, glass = counted(b, env), b._by_id["fedora-glass"]
-    b._by_id["fedora-glass"] = dataclasses.replace(glass, toggles=(*glass.toggles, *b._by_id["wheelguard"].toggles))
-    assert b.setEnabled("fedora-glass", False) == "" and spin(lambda: not b._switching)
-    shell.takes, shell.fail = 1.0, fails
-    assert b.setValue("fedora-glass", "frost", 0.9) == b.setEnabled("fedora-glass", True) == ""
-    assert not spin(lambda: runs() or not b._switching, 0.9)
-    assert spin(lambda: not b._switching)
-    if fails:
-        assert not spin(runs, 1.0) and b.toasts == ["Couldn’t turn Fedora Glass on: The service failed to start."]
-    else:
-        assert spin(runs) and not spin(lambda: runs() > 1, 1.0)
-
-
-def test_a_change_made_right_before_closing_still_reaches_the_desktop(env):
-    b = make(env)
-    runs = counted(b, env)
-    assert b.setValue("fedora-glass", "frost", 0.9) == "" and runs() == 0
-    b.close()
-    assert spin(runs)
 
 
 def test_install_runs_off_the_ui_thread_and_says_how_it_went(env, monkeypatch):

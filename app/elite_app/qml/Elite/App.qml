@@ -640,7 +640,6 @@ Item {
             property var saved: ({})
             property string mid: ""
             property var undo: null
-            property string first: ""        // what it says about the action that can be undone
             onAction: {
                 var err = undo ? undo() : Store.restore(mid, saved)
                 undo = null
@@ -780,10 +779,11 @@ Item {
         id: loadSetup
         host: app
         onLoaded: function(error, summary) {
-            if (error) return                       // Store said why
-            app.notify(restored ? (summary ? qsTr("Went back: %1").arg(summary) : qsTr("Went back"))
-                                : summary ? qsTr("Setup loaded: %1").arg(summary) : qsTr("Setup loaded"),
-                       function() { return Store.undoLoadSetup() })
+            if (error && !Store.loadCanBeUndone()) return           // nothing was changed, and Store said why
+            app.notify(error ? qsTr("Not everything could be set. %1").arg(error)
+                       : restored ? (summary ? qsTr("Went back: %1").arg(summary) : qsTr("Went back"))
+                       : summary ? qsTr("Setup loaded: %1").arg(summary) : qsTr("Setup loaded"),
+                       function() { return Store.undoLoadSetup() }, error !== "")
         }
     }
     Connections {
@@ -849,7 +849,7 @@ Item {
     // in its place, it would take the Undo away.
     function tell(text) {
         if (!toast.shown || toast.actionText === "") { notify(text, null); return }
-        toast.text = toast.first + "\n" + text
+        toast.text += "\n" + text
         toast.Accessible.announce(text)
     }
     function notify(text, undo, warning) {
@@ -859,7 +859,7 @@ Item {
         toast.mid = ""
         toast.actionText = undo ? qsTr("Undo") : ""
         toast.text = ""
-        toast.text = toast.first = text
+        toast.text = text
         toast.Accessible.announce(text)
     }
     function resetModule(mid) {
@@ -870,7 +870,7 @@ Item {
         toast.undo = null
         toast.warning = !!r.error
         // A setting that couldn't go back is said, never covered by "back to defaults".
-        toast.text = toast.first = r.error ? qsTr("Not all of %1 went back to Elite’s defaults. %2").arg(name).arg(r.error)
+        toast.text = r.error ? qsTr("Not all of %1 went back to Elite’s defaults. %2").arg(name).arg(r.error)
                              : qsTr("%1 is back to Elite’s defaults").arg(name)
         toast.Accessible.announce(toast.text)
     }

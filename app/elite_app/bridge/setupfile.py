@@ -31,7 +31,7 @@ SUFFIX = ".elite"
 MAX_BYTES = 2 * 1024 * 1024
 MAX_MODULES = 64
 MAX_KEYS = 4000
-NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,127}$")
+NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,127}")
 
 # Keys that hold state or history, not a choice (tools/import-defaults.py drops the same ones from
 # Elite's defaults). They stay on the computer they belong to.
@@ -76,7 +76,7 @@ COMMAND_KEYS = {
     "dash-to-panel": ("context-menu-entries", "panel-context-menu-commands", "show-apps-button-context-menu-commands"),
     "spawn": ("pinned-apps", "directory-shortcuts", "application-shortcuts", "context-menu-items"),
 }
-DESKTOP_ID = re.compile(r"^[A-Za-z0-9_.+-]+\.desktop$")
+DESKTOP_ID = re.compile(r"[A-Za-z0-9_.+-]+\.desktop")
 # What a sheet can list for someone to read: a file that adds more commands than this isn't loaded.
 MOST_COMMANDS, MOST_TEXT = 200, 20_000
 GAP = re.compile(r" {4,}")
@@ -141,7 +141,7 @@ def parse(data: bytes) -> dict:
         raise SetupError("That setup file is damaged: it has no list of modules.")
     out, total = {}, 0
     for mid, m in mods.items():
-        if not isinstance(mid, str) or not NAME.match(mid) or not isinstance(m, dict):
+        if not isinstance(mid, str) or not NAME.fullmatch(mid) or not isinstance(m, dict):
             raise SetupError("That setup file is damaged: a module in it has no proper name.")
         on = m.get("on")
         if on is not None and not isinstance(on, bool):
@@ -153,7 +153,7 @@ def parse(data: bytes) -> dict:
         if total > MAX_KEYS:
             raise SetupError("That setup has more settings than Elite has.")
         for key in settings:
-            if not isinstance(key, str) or not NAME.match(key):
+            if not isinstance(key, str) or not NAME.fullmatch(key):
                 raise SetupError("That setup file is damaged: a setting in it has no proper name.")
         out[mid] = {"on": on, "settings": {k: v for k, v in settings.items() if not is_state(mid, k)}}
     computer = _text(doc.get("computer"), 64)
@@ -187,10 +187,10 @@ def spawn_runs(entry, in_pinned: bool) -> bool:
     if eid.startswith(("Spawn_", "ArcMenu_")):
         return False
     if eid.endswith(".desktop"):
-        return in_pinned and not DESKTOP_ID.match(eid)
+        return in_pinned and not DESKTOP_ID.fullmatch(eid)
     if eid.startswith("/") or "://" in eid:
         return False
-    return not DESKTOP_ID.match(eid)
+    return not DESKTOP_ID.fullmatch(eid)
 
 
 def menu_entries(text: str) -> list[dict]:

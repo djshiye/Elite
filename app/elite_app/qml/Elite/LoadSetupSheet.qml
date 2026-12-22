@@ -8,7 +8,7 @@ Sheet {
     objectName: "load-setup-sheet"
     readonly property var plan: Store.setupPending
     readonly property var changed: plan ? plan.modules.filter(function(m) { return m.changes > 0 || m.turn !== "" }) : []
-    readonly property bool nothing: plan !== null && changed.length === 0
+    readonly property bool nothing: plan !== null && changed.length === 0 && !(point !== "" && stay > 0)
     property bool loading: false
     // One of Elite's own restore points on this computer, not a file: its name ("Before Spawn 1.9.0").
     readonly property string point: plan ? plan.restore : ""
@@ -26,7 +26,9 @@ Sheet {
         if (off.length) parts.push(qsTr("%1 turned off").arg(Store.joinNames(off, 2)))
         return parts.join(", ")
     }
-    // Colours and shapes that differ in the file and stay as they are here: Fedora Glass works out its own.
+    // The modules whose colours and shapes won't be the setup's, because Fedora Glass works them out itself.
+    readonly property string glass: plan ? Store.joinNames(plan.glass, 2) : ""
+    // How many of those differ from the setup now, and the same in words.
     readonly property int stay: plan ? plan.stay : 0
     readonly property string stays: stay > 0
         ? Store.plural(qsTr("%n colour(s) or shape(s) of %1", "", stay), stay).arg(Store.joinNames(plan.stayIn, 2)) : ""
@@ -198,9 +200,16 @@ Sheet {
         dim: true
         text: {
             if (!sheet.plan) return ""
-            var s = sheet.point !== "" ? qsTr("Your settings go back to how they were. Module versions stay as they are. You can undo this right after.")
-                    : sheet.stay > 0 ? qsTr("Each module in the setup ends up as it was on the computer it came from, except %1: Fedora Glass sets those itself on this computer. You can undo this right after.").arg(sheet.stays)
-                    : qsTr("Each module in the setup ends up exactly as it was on the computer it came from. You can undo this right after.")
+            var point = sheet.point !== "", s = ""
+            if (sheet.changed.length === 0)
+                s = qsTr("The only difference is %1. Fedora Glass works those out again, to fit how your desktop looks now.").arg(sheet.stays)
+            else {
+                s = point ? qsTr("Your settings go back to how they were.") : qsTr("Each module in the setup ends up as it was on the computer it came from.")
+                if (sheet.glass !== "")
+                    s += " " + (point ? qsTr("Fedora Glass works out its colours and shapes for %1 again, to fit how your desktop looks now.")
+                                      : qsTr("Fedora Glass works out its colours and shapes for %1 on this computer itself.")).arg(sheet.glass)
+            }
+            s += " " + (point ? qsTr("Module versions stay as they are. You can undo this right after.") : qsTr("You can undo this right after."))
             var left = sheet.plan.skipped + sheet.plan.unknown
             if (left > 0)
                 s += " " + Store.plural(qsTr("%n setting(s) or module(s) this Elite doesn’t have are left out.", "", left), left)

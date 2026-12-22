@@ -174,6 +174,23 @@ echo "first $?"
     assert pages[0] == "overview" and "updates" in pages   # one process showed both pages
 
 
+@pytest.mark.parametrize("asked", ["change", "switch"])
+def test_what_was_asked_right_before_quitting_is_still_done(schemas, tmp_path, asked):
+    """Fedora Glass's command, and the switch that has to come after it. Nobody sees Elite wait for that: its window
+    is gone, and its name on the bus is free, so that opening Elite again opens it."""
+    log, ran = tmp_path / "app.log", tmp_path / "ran"
+    out = subprocess.run(["dbus-run-session", "--", "sh", "-c", 'exec "$0" -I "$1" "$2" "$3" 2>"$4"', sys.executable,
+                          str(CHILD.with_name("closing_child.py")), asked, str(ran), str(log)],
+                         env=_env(schemas, tmp_path), capture_output=True, text=True, timeout=60)
+    line = next((ln for ln in out.stdout.splitlines() if ln.startswith("RESULT ")), None)
+    assert line, f"no result (rc {out.returncode})\n{log.read_text() if log.exists() else ''}\n{out.stderr[-3000:]}"
+    res = json.loads(line[7:])
+    assert res["rc"] == 0 and not any(res["said"]) and _noise(log.read_text()) == [], (res, log.read_text())
+    assert res["open"] == {"window": True, "name": True, "command": asked == "switch", "on": asked == "change"}, res
+    assert res["closing"] == {"window": False, "name": False, "command": True, "on": asked == "change"}, res
+    assert res["left"] is (asked == "change") and ran.read_text() == "ran\n" and res["took"] < 5, res
+
+
 SESSION_CONF = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig>

@@ -100,6 +100,11 @@ def main() -> int:
         out["messages"] = messages
         app.quit()
 
+    def broke(kind, err, _where):            # in a step's later part
+        out["error"] = f"{kind.__name__}: {err}"
+        finish()
+    sys.excepthook = broke
+
     def page(name, then):
         card.setProperty("page", name)
         QTimer.singleShot(SETTLE * 2, then)
@@ -373,6 +378,11 @@ def main() -> int:
     def toasts():
         return [it.property("text") for it in of_type(win.contentItem(), "Toast") if it.property("text")]
 
+    def sentences(about):
+        """Texts about something, with an ordinary space where the last two words are kept together."""
+        texts = (str(it.property("text") or "") for it in walk(win.contentItem()))
+        return [t.replace("\xa0", " ") for t in texts if about in t]
+
     def save_setup(then):
         def look():
             click(win, menu_item("menu-save-setup"))
@@ -409,7 +419,8 @@ def main() -> int:
                              "extensionList": bridge.property("statuses")["extension-list"]["on"],
                              "toasts": toasts(),
                              "sheetGone": not with_text(win.contentItem(), "Load this setup?")}
-            bridge.message.emit("Wheelguard is on.")             # a module that took its time to start says so
+            bridge.message.emit("Wheelguard is on.")             # modules that took their time to start say so
+            bridge.message.emit("Fedora Glass is on.")
             QTimer.singleShot(SETTLE, late)
 
         def late():
@@ -426,6 +437,34 @@ def main() -> int:
                              "extensionList": bridge.property("statuses")["extension-list"]["on"]}
             then()
         open_menu(look)
+
+    def load_partly(then):
+        """Dash to Panel can't save anything; Fedora Glass's settings are loaded all the same."""
+        dtp = bridge._models["dash-to-panel"]
+
+        def full(_key):
+            raise OSError("the disk is full")
+
+        def values():
+            now = bridge.property("values")
+            return [now["fedora-glass"]["frost"], now["dash-to-panel"]["panel-sizes"]]
+
+        def pick():
+            dtp.reset = full
+            click(win, menu_item("menu-load-setup"))
+            QTimer.singleShot(SETTLE * 3, load)
+
+        def load():
+            click(win, menu_item("load-setup-confirm"))
+            QTimer.singleShot(SETTLE * 3, loaded)
+
+        def loaded():
+            del dtp.reset
+            out["partly"] = {"toasts": toasts(), "values": values()}
+            click(win, next(b for b in with_text(win.contentItem(), "Undo") if b.isVisible()))
+            QTimer.singleShot(SETTLE * 2, lambda: (out["partly"].__setitem__("undone", values()), then()))
+        bridge.setValue("dash-to-panel", "panel-sizes", 40)
+        open_menu(pick)
 
     def plant_command(then):
         # A file from elsewhere: Spawn's App shortcuts get an entry named "Files" that runs a command.
@@ -461,8 +500,7 @@ def main() -> int:
                                "warningShown": bool(warn and warn.isVisible()),
                                "description": iface.text(QAccessible.Text.Description) if iface else None,
                                "button": [button.property("text"), button.property("kind")] if button else None,
-                               "stays": [it.property("text") for it in walk(win.contentItem()) if it.isVisible()
-                                         and "Fedora Glass sets those itself" in str(it.property("text") or "")]}
+                               "stays": sentences("Fedora Glass works out")}
             key(win, Qt.Key.Key_Escape)
             QTimer.singleShot(SETTLE * 2, lambda: (out.__setitem__("frostAfterCancel",
                                                                    bridge.property("values")["fedora-glass"]["frost"]), then()))
@@ -556,12 +594,25 @@ def main() -> int:
             QTimer.singleShot(SETTLE, lambda: (out["restore"].__setitem__("undoSays", toasts()), then()))
         open_menu(pick)
 
+    def restore_look(then):
+        """All that differs from the point is what Fedora Glass has worked out since."""
+        def back():
+            click(win, menu_item("goBack-0"))
+            QTimer.singleShot(SETTLE * 3, confirm)
+
+        def confirm():
+            out["restoreLook"] = {"title": shown("Go back to these settings?"), "says": sentences("Fedora Glass works")}
+            click(win, menu_item("load-setup-confirm"))
+            QTimer.singleShot(SETTLE * 3, lambda: (out["restoreLook"].__setitem__("toasts", toasts()), then()))
+        bridge.setValue("dash-to-panel", "dot-size", 4)
+        open_menu(lambda: (click(win, menu_item("menu-restore")), QTimer.singleShot(SETTLE * 2, back)))
+
     if scenario == "improvements":
-        steps += [repair, whats_new, restore]
+        steps += [repair, whats_new, restore, restore_look]
     elif scenario == "setup-commands":
         steps += [save_setup, plant_command, commands_sheet]
     elif scenario == "setup":
-        steps += [save_setup, change_things, load_setup]
+        steps += [save_setup, change_things, load_setup, load_partly]
     elif scenario == "quit-q":
         steps += [quit_by(Qt.Key.Key_Q)]
     elif scenario == "quit-q-menu":

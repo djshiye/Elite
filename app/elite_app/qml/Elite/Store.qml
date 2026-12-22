@@ -149,6 +149,7 @@ QtObject {
     function cancelSetup() { EliteBridge.cancelSetup(); return "" }
     function loadSetup() { return _said(EliteBridge.loadSetup()) }
     function undoLoadSetup() { return _said(EliteBridge.undoLoadSetup()) }
+    function loadCanBeUndone() { return EliteBridge.loadCanBeUndone() }
     function checkHealth() { EliteBridge.checkHealth(); return "" }
     function repairAll() { EliteBridge.repairAll(); return "" }
     function closeRepair() { EliteBridge.closeRepair(); return "" }
