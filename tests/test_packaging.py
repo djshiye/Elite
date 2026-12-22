@@ -8,9 +8,12 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "packaging"
@@ -153,6 +156,8 @@ class InstallTreeShipsNoModule(unittest.TestCase):
         self.assertEqual([f for f in self.files if f.endswith(".gschema.xml")], [])
         self.assertFalse((self.dest / "usr/lib/elite").exists())
         for f in self.files:
+            if f == "usr/libexec/elite-module-version":     # Elite's own, see UndoingAModulesUpdate
+                continue
             self.assertFalse(f.startswith(("usr/libexec/", "etc/udev/", "usr/lib/udev/", "usr/lib/systemd/system/")), f)
             self.assertNotIn(f.split("/")[-1], ("soundmixd", "wheelguard-daemon"), f)
 
@@ -208,6 +213,79 @@ class InstallTreeShipsNoModule(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copy(self.dest / "usr/share/glib-2.0/schemas/90_elite.gschema.override", tmp)
             subprocess.run(["glib-compile-schemas", "--strict", "--dry-run", tmp], check=True)
+
+
+class UndoingAModulesUpdate(unittest.TestCase):
+    """The one step of Elite that runs as root: where it is, who may run it, and what it leaves behind."""
+
+    HELPER = "/usr/libexec/elite-module-version"
+
+    def test_the_program_polkit_and_the_code_name_the_same_file(self):
+        code = (ROOT / "core/elite/moduleversion.py").read_text()
+        self.assertIn(f'HELPER = "{self.HELPER}"\n', code)
+        tree = (PKG / "install-tree.sh").read_text()
+        self.assertIn(f'install -Dm755 packaging/elite-module-version "$dest{self.HELPER}"\n', tree)
+        stub = (PKG / "elite-module-version").read_text().splitlines()
+        self.assertEqual(stub[0], "#!/usr/bin/python3 -IB")          # nothing of the caller's reaches Python
+        self.assertEqual([ln for ln in stub[1:] if ln and not ln.startswith("#")],
+                         ["import sys", 'sys.path.insert(0, "/usr/share/elite/lib")',
+                          "from elite.moduleversion import main", "sys.exit(main(sys.argv))"])
+
+    def test_polkit_asks_for_an_administrators_password_every_time(self):
+        root = ET.parse(PKG / "io.github.djshiye.Elite.policy").getroot()
+        self.assertEqual([a.get("id") for a in root.iter("action")], ["io.github.djshiye.Elite.module-version"])
+        self.assertEqual({e.tag: e.text for e in root.find("action/defaults")},
+                         {"allow_any": "no", "allow_inactive": "no", "allow_active": "auth_admin"})
+        self.assertEqual([(a.get("key"), a.text) for a in root.iter("annotate")],
+                         [("org.freedesktop.policykit.exec.path", self.HELPER)])
+
+    def test_the_packages_bring_what_asks_for_the_password(self):
+        self.assertRegex((PKG / "elite.spec").read_text(), r"(?m)^Requires: +polkit$")
+        self.assertIn("'polkit'", (PKG / "arch/PKGBUILD").read_text())
+        depends = re.search(r"^Depends: (.*)$", (PKG / "deb/control.in").read_text(), re.M).group(1).split(", ")
+        self.assertLessEqual({"pkexec", "polkitd"}, set(depends))
+
+    def test_the_root_step_needs_nothing_but_pythons_own_library(self):
+        # It must work while the desktop's packages are being changed, and import nothing a person could replace.
+        out = subprocess.run([sys.executable, "-ISB", "-c", "import sys; sys.path.insert(0, sys.argv[1]); before = set("
+                              "sys.modules); import elite.moduleversion; print(*(m for m in set(sys.modules) - before "
+                              "if m.split('.')[0] not in sys.stdlib_module_names))", str(ROOT / "core")],
+                             capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(sorted(out), ["elite", "elite.moduleversion"])
+
+    def test_removing_elite_on_ubuntu_ends_the_skipping(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prefs = Path(tmp) / "etc/apt/preferences.d"
+            prefs.mkdir(parents=True)
+            script = Path(tmp) / "postrm"
+            script.write_text((PKG / "deb/postrm").read_text().replace("/etc/apt/", f"{tmp}/etc/apt/")
+                              .replace("/var/lib/elite", f"{tmp}/var/lib/elite"))
+            for how, left in (("upgrade", ["00-elite-skip.pref", "mine.pref"]), ("remove", ["mine.pref"]),
+                              ("purge", ["mine.pref"])):
+                for name in ("00-elite-skip.pref", "mine.pref"):
+                    (prefs / name).write_text("Package: trayicons\n")
+                subprocess.run(["sh", str(script), how], check=True, capture_output=True)
+                self.assertEqual(sorted(p.name for p in prefs.iterdir()), left, how)
+
+    def test_removing_elite_on_arch_ends_the_skipping(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conf, hook = Path(tmp) / "pacman.conf", Path(tmp) / "hooks/elite-skip.hook"
+            hook.parent.mkdir()
+            sys.path.insert(0, str(ROOT / "core"))
+            self.addCleanup(sys.path.remove, str(ROOT / "core"))
+            from elite import moduleversion as mv
+            text = "[options]\nHoldPkg = pacman\nIgnorePkg = linux trayicons\n# Elite: my own note\n\n[core]\n"
+            conf.write_text(text)
+            with mock.patch.object(mv, "PACMAN_CONF", conf), mock.patch.object(mv, "PACMAN_HOOK", hook):
+                mv.Pacman().skip("trayicons", ["1.4-1", "1.4.1-1"], "1.3-1")
+                mv.Pacman().skip("fedora-glass", ["1.7.20-1"], "1.7.19-1")
+            self.assertEqual(conf.read_text().count("IgnorePkg"), 3)
+            script = (PKG / "arch/elite.install").read_text().replace("/etc/pacman.conf", str(conf))
+            script = script.replace("/etc/pacman.d/hooks/elite-skip.hook", str(hook))
+            subprocess.run(["bash", "-euc", script + "\npost_remove"], check=True, capture_output=True)
+            self.assertEqual((conf.read_text(), hook.exists()), (text, False))
+            subprocess.run(["bash", "-euc", script + "\npost_remove"], check=True, capture_output=True)
+            self.assertEqual(conf.read_text(), text)
 
 
 class OverrideReadsOnlyOwnModules(unittest.TestCase):

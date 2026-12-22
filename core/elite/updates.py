@@ -33,6 +33,7 @@ PK_FILTER_NONE = 1 << 1
 PK_TRANSACTION_FLAG_ONLY_TRUSTED = 1 << 1
 PK_EXIT_SUCCESS = 1
 PK_EXIT_CANCELLED = 3
+PK_INFO_AVAILABLE = 2
 PK_INFO_BLOCKED = 9      # PK_INFO_ENUM_BLOCKED (11 is UPDATING)
 PK_INFO_MASK = 0xFFFF    # PackageKit 1.2 packs an update's severity into the high bits
 
@@ -287,6 +288,16 @@ class PackageKit:
         if not ids:
             return None
         return any(from_repository(pid) for pid in ids)
+
+    def versions(self, names) -> dict[str, list[str]]:
+        """Every version of each module's package that the module's own repository has and that may be installed."""
+        res = self._transaction("Resolve", GLib.Variant("(tas)", (PK_FILTER_NONE, list(names))), CHECK_TIMEOUT_S, False)
+        out: dict[str, list[str]] = {}
+        for info, pid in res["packages"]:
+            name = pid.split(";")[0]
+            if (info & PK_INFO_MASK) == PK_INFO_AVAILABLE and _origin(pid) == name:
+                out.setdefault(name, []).append(_version_from_id(pid).split(":", 1)[-1])
+        return out
 
     def update(self, package_ids: list[str]) -> None:
         self._transaction("UpdatePackages", GLib.Variant("(tas)", (PK_TRANSACTION_FLAG_ONLY_TRUSTED, package_ids)),

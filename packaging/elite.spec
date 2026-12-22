@@ -37,6 +37,7 @@ BuildRequires:  glib2
 # owners of the shared folders the file list below must not claim
 BuildRequires:  hicolor-icon-theme
 BuildRequires:  systemd
+BuildRequires:  polkit
 
 # Dino's six modules, each from its own signed repository (docs/ARCHITECTURE.md). The package
 # name of each is its module id, and it installs exactly what Elite used to install for it, so
@@ -56,6 +57,8 @@ Requires:       gnome-shell >= %{shell_major}
 # GNOME Shell's own installer unpacks extensions from extensions.gnome.org with unzip (first-login
 # setup installs the four third-party modules that way); gnome-shell itself doesn't require it.
 Requires:       unzip
+# Undoing a module's update (/usr/libexec/elite-module-version) goes through pkexec
+Requires:       polkit
 Requires:       glib2
 Requires:       dconf
 Requires:       python3

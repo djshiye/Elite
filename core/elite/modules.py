@@ -25,6 +25,7 @@ from .shell import (
     ShellError,
     ShellExtensions,
     read_metadata,
+    site_version,
     system_extension_dir,
     user_extension_dir,
     version_label,
@@ -692,17 +693,16 @@ def _release(m, meta: dict) -> str | None:
     name = meta.get("version-name")
     if name:
         return str(name)
-    v = meta.get("version")
-    if isinstance(v, float) and v.is_integer():
-        v = int(v)
-    if isinstance(v, int) and not isinstance(v, bool):
+    v = site_version(meta)
+    if v is not None:
         if m.origin == "own" or _NUMBERED.fullmatch(str(m.version or "")):
             return str(v)
         return None
     return None if m.origin == "third-party" else (m.version or None)
 
 
-_PKG_DBS = ("/var/lib/dpkg/status", "/var/lib/rpm/rpmdb.sqlite", "/var/lib/rpm/Packages", "/var/lib/pacman/local")
+_PKG_DBS = ("/var/lib/dpkg/status", "/usr/lib/sysimage/rpm/rpmdb.sqlite", "/var/lib/rpm/rpmdb.sqlite",
+            "/var/lib/pacman/local")
 _pkg_cache: dict[str, tuple[float, str | None]] = {}
 
 
@@ -729,7 +729,7 @@ def _pacman_versions(names: list[str]) -> dict[str, str]:
                 continue
             fields = {desc[i]: desc[i + 1] for i in range(len(desc) - 1) if desc[i].startswith("%")}
             if fields.get("%NAME%") == name and fields.get("%VERSION%"):
-                out[name] = fields["%VERSION%"].split(":", 1)[-1].rsplit("-", 1)[0]
+                out[name] = fields["%VERSION%"].split(":", 1)[-1]
                 break
     return out
 
@@ -743,8 +743,9 @@ def _run_lines(argv: list[str]) -> list[str]:
     return r.stdout.splitlines()
 
 
-def package_versions(names) -> dict[str, str | None]:
-    """The upstream version of each installed distro package (dpkg, rpm or pacman), None where not installed.
+def package_versions(names, *, whole: bool = False) -> dict[str, str | None]:
+    """The upstream version of each installed distro package (dpkg, rpm or pacman), None where not installed;
+    whole: as the package manager has it, with its release (1.4.1-1.fc45), without an epoch.
     One look for all of them, cached until the package database changes: the app asks at every status
     refresh, and its start-up waits for the first."""
     names = [n for n in dict.fromkeys(names) if _PKG_NAME.fullmatch(n)]
@@ -761,15 +762,15 @@ def package_versions(names) -> dict[str, str | None]:
                                     *todo]):
                 parts = line.split()
                 if len(parts) == 3 and parts[1] == "installed":
-                    found[parts[0]] = parts[2].split(":", 1)[-1].rsplit("-", 1)[0]   # no epoch or revision
+                    found[parts[0]] = parts[2].split(":", 1)[-1]
         if not found and os.access("/usr/bin/rpm", os.X_OK):
-            for line in _run_lines(["/usr/bin/rpm", "-q", "--qf", "%{NAME} %{VERSION}\n", *todo]):
+            for line in _run_lines(["/usr/bin/rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\n", *todo]):
                 parts = line.split()
                 if len(parts) == 2 and parts[0] in todo:
                     found[parts[0]] = parts[1]
         for n in todo:
             _pkg_cache[n] = (stamp, found.get(n))
-    return {n: _pkg_cache[n][1] for n in names}
+    return {n: v if whole or v is None else v.rsplit("-", 1)[0] for n, v in ((n, _pkg_cache[n][1]) for n in names)}
 
 
 def package_version(name: str) -> str | None:

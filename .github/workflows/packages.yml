@@ -65,7 +65,9 @@ jobs:
           mkdir -p out && cp /tmp/rpm/RPMS/x86_64/elite-*.rpm out/
           rpm -qlp out/*.rpm | grep -E '90_elite|/usr/bin/elite$'
           # No module in it: its six come as packages of their own, and no standalone package is replaced
-          ! rpm -qlp out/*.rpm | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/'
+          # (/usr/libexec has one program of Elite's own, for undoing a module's update)
+          if rpm -qlp out/*.rpm | grep -vx '/usr/libexec/elite-module-version' \
+            | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/'; then exit 1; fi
           [ -z "$(rpm -qp --obsoletes --conflicts out/*.rpm | grep -v '^$')" ]
           [ "$(rpm -qp --provides out/*.rpm | grep -vc '^\(elite\|application\|metainfo\|config\)')" = 0 ]
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
@@ -141,7 +143,9 @@ jobs:
           # Each Ubuntu package updates from its own GNOME version's repository.
           dpkg-deb --fsys-tarfile out/*.deb | tar -xO ./usr/share/elite/apt/elite.sources | grep -x "URIs: $REPO"
           # No module in it: its six come as packages of their own, and no standalone package is replaced
-          ! dpkg-deb -c out/*.deb | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/|elite-modules'
+          # (/usr/libexec has one program of Elite's own, for undoing a module's update)
+          if dpkg-deb -c out/*.deb | grep -vE ' \./usr/libexec/(elite-module-version)?$' \
+            | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/|elite-modules'; then exit 1; fi
           [ -z "$(dpkg-deb -f out/*.deb Breaks Replaces Conflicts Provides)" ]
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
             dpkg-deb -f out/*.deb Depends | tr ',' '\n' | sed 's/^ *//' | grep -qx "$m"
@@ -206,9 +210,11 @@ jobs:
           su builder -c "git config --global --add safe.directory '$GITHUB_WORKSPACE' && cd '$GITHUB_WORKSPACE' && sh packaging/arch/build-pkg.sh out"
           bsdtar -tf out/*.pkg.tar.xz | grep -E '90_elite|usr/bin/elite$'
           # No module in it: its six come as packages of their own, and no standalone package is replaced
-          ! bsdtar -tf out/*.pkg.tar.xz | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/'
+          # (/usr/libexec has one program of Elite's own, for undoing a module's update)
+          if bsdtar -tf out/*.pkg.tar.xz | grep -vxE 'usr/libexec/(elite-module-version)?' \
+            | grep -E '/gnome-shell/extensions/|^usr/libexec/|\.gschema\.xml$|^usr/lib/elite/'; then exit 1; fi
           bsdtar -xOf out/*.pkg.tar.xz .PKGINFO > pkginfo
-          ! grep -E '^(conflict|replaces|provides) =' pkginfo
+          if grep -E '^(conflict|replaces|provides) =' pkginfo; then exit 1; fi
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
             grep -qx "depend = $m" pkginfo
           done

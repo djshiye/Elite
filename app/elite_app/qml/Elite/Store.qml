@@ -71,6 +71,11 @@ QtObject {
     readonly property var sameSetup: EliteBridge.same
     readonly property string followers: sameSetup.mode === "on" ? sameSetup.names : ""
     readonly property var news: EliteBridge.news          // release notes by module id, once asked for
+    // Undoing a module's update: {id: {backTo, canGoBack, from, when, recent, skipping, skips, password}},
+    // and how it goes ("", working, done, failed).
+    readonly property var undos: EliteBridge.undo
+    readonly property string undoPhase: EliteBridge.undoPhase
+    readonly property var undoResult: EliteBridge.undoResult      // {id, newest, message, detail}
     // The design draws made-up tiles for a few apps in its renders; the app draws the theme's own
     // icon, or a plain tile when the theme has none.
     readonly property var standIns: ({})
@@ -186,6 +191,8 @@ QtObject {
         return out
     }
     function fetchNews(ids) { EliteBridge.fetchNews(ids); return "" }
+    function undoUpdate(id, newest) { EliteBridge.undoUpdate(id, newest) }   // the system asks for the password
+    function closeUndo() { EliteBridge.closeUndo() }
     function logOut() { EliteBridge.logOut() }                              // GNOME's own dialog asks first
     function copyText(text) { EliteBridge.copyText(String(text)) }
     function preparePages() { return EliteBridge.preparePages() }
@@ -485,6 +492,27 @@ QtObject {
         var v = installedVersion(m)
         if (!v) return ""
         return v.indexOf("Snapshot") === 0 ? v : qsTr("Version %1").arg(v)
+    }
+    // What can be undone for a module, or null. Not every version has a number people know: then it goes by words.
+    function undoOf(id) { return undos[id] || null }
+    function goBackText(id) {
+        var u = undoOf(id)
+        return u && u.backTo ? qsTr("Go back to %1…").arg(u.backTo) : qsTr("Go back to the version before…")
+    }
+    function useNewestText(id) {
+        var u = undoOf(id)
+        return u && u.skips ? qsTr("Use %1 again…").arg(u.skips) : qsTr("Use the newer version again…")
+    }
+    function skippingText(id) {
+        var u = undoOf(id)
+        return u && u.skips ? qsTr("You went back from %1. The next version comes by itself.").arg(u.skips)
+                            : qsTr("You went back a version. The next one comes by itself.")
+    }
+    // A module that fails since it was updated.
+    function brokenText(id) {
+        var u = undoOf(id) || ({})
+        return u.from ? qsTr("It runs into an error. It was updated from %1 %2, so going back may help. GNOME also starts it again when you log in.").arg(u.from).arg(u.when)
+                      : qsTr("It runs into an error. It was updated %1, so going back may help. GNOME also starts it again when you log in.").arg(u.when || "")
     }
     // A numeric control's name with its unit in words, as a screen reader should say it:
     // "Icon size, in pixels". The value itself is read as a bare number.

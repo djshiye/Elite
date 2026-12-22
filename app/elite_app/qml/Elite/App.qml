@@ -703,6 +703,7 @@ Item {
             onOpenRepair: function(from, byKeys) { app.openSheet("repair", from, byKeys) }
             onOpenSame: function(from, byKeys) { app.openSheet("same", from, byKeys) }
             onOpenWhatsNew: function(from, byKeys) { app.openWhatsNew("", from, byKeys) }
+            onOpenUndo: function(id, from, byKeys) { app.openUndo(id, false, from, byKeys) }
             onLoadSetup: function(from, byKeys) { app.setupFrom = from; app.setupByKeys = byKeys; Store.chooseSetup() }
             onResetSetting: function(mid, key) {
                 var before = Store.value(mid, key), r = Store.row(mid, key)
@@ -718,10 +719,17 @@ Item {
             wallpaperBlur: app.wallpaperBlur
             onAskReset: function(mid) { app.overlay = "reset:" + mid }
             onOpenTakeover: app.overlay = "takeover"
+            onOpenUndo: function(newest, from, byKeys) { app.openUndo(moduleId, newest, from, byKeys) }
         }
     }
     Component { id: allC; AllSettingsPage { wallpaper: app.wallpaper } }
-    Component { id: updatesC; UpdatesPage { onOpenWhatsNew: function(id, from, byKeys) { app.openWhatsNew(id, from, byKeys) } } }
+    Component {
+        id: updatesC
+        UpdatesPage {
+            onOpenWhatsNew: function(id, from, byKeys) { app.openWhatsNew(id, from, byKeys) }
+            onOpenUndo: function(id, newest, from, byKeys) { app.openUndo(id, newest, from, byKeys) }
+        }
+    }
     Component { id: searchC; SearchPage { query: app.searchText } }
 
     // ---- dialogs ----------------------------------------------------------------------------------
@@ -772,6 +780,17 @@ Item {
         host: app
         onClosed: if (app.overlay === "whatsnew") app.overlay = ""
     }
+    UndoSheet {
+        id: undoSheet
+        host: app
+        onClosed: if (app.overlay === "undo") app.overlay = ""
+    }
+    function openUndo(id, newest, from, byKeys) {
+        if (undoSheet.visible) return
+        undoSheet.moduleId = id
+        undoSheet.newest = newest
+        openSheet("undo", from, byKeys)
+    }
     // id: one module's newest releases, or "" for what the waiting update brings.
     function openWhatsNew(id, from, byKeys) { pickNews(id); openSheet("whatsnew", from, byKeys) }
     function pickNews(id) {
@@ -821,7 +840,8 @@ Item {
     }
     function openSheet(name, from, byKeys) {
         var s = name === "takeover" ? takeover : name === "shortcuts" ? shortcuts : name === "about" ? about
-              : name === "repair" ? repair : name === "restore" ? restore : name === "same" ? same : name === "whatsnew" ? whatsNew : null
+              : name === "repair" ? repair : name === "restore" ? restore : name === "same" ? same : name === "whatsnew" ? whatsNew
+              : name === "undo" ? undoSheet : null
         if (!s || s.visible) return
         s.returnTo(from, byKeys)
         overlay = ""
@@ -888,6 +908,7 @@ Item {
         else if (overlay === "repair") repair.open()
         else if (overlay === "restore") restore.open()
         else if (overlay === "same") same.open()
+        else if (overlay === "undo") { if (undoSheet.moduleId) undoSheet.open() }
         else if (overlay === "whatsnew") { if (!whatsNew.ids.length) pickNews(""); whatsNew.open() }
         else if (overlay.indexOf("reset:") === 0) { resetAlert.mid = overlay.substring(6); resetAlert.open() }
     }

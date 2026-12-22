@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Lets Elite put an earlier version of one of its modules back (or the newest again), after your password.
+     Only this one helper can run, only for the person at the screen, and it asks every time. -->
+<policyconfig>
+  <vendor>Elite</vendor>
+  <vendor_url>https://github.com/djshiye/Elite</vendor_url>
+  <action id="io.github.djshiye.Elite.module-version">
+    <description>Change the version of one of Elite’s modules</description>
+    <message>Elite needs your password to change the version of a module</message>
+    <icon_name>io.github.djshiye.Elite</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/elite-module-version</annotate>
+  </action>
+</policyconfig>

@@ -27,10 +27,19 @@ else
     deps="$(pacman -Qi elite | sed -n 's/^Depends On *: *//p' | tr -s ' ' '\n')"
 fi
 # Elite ships no module: no extension, no module program, system file or hook.
-if echo "$files" | grep -E '^/usr/share/gnome-shell/|^/usr/libexec/|^/usr/lib/udev/|^/etc/udev/|^/usr/lib/elite/|\.gschema\.xml$'; then
+helper=/usr/libexec/elite-module-version      # Elite's own (undoing a module's update), and the only thing there
+if echo "$files" | grep -vxE "$helper|/usr/libexec/?" | grep -E '^/usr/share/gnome-shell/|^/usr/libexec/|^/usr/lib/udev/|^/etc/udev/|^/usr/lib/elite/|\.gschema\.xml$'; then
     echo "the Elite package must not ship a module's files" >&2; exit 1
 fi
 echo "ok: the Elite package ships no module"
+# That one runs as root: nobody else may change it, polkit asks for the password, and it does nothing but its job.
+[ "$(stat -c '%U:%G %a' "$helper")" = "root:root 755" ] || { stat "$helper" >&2; exit 1; }
+[ "$(stat -c '%U:%G %a' /usr/share/elite/lib/elite/moduleversion.py)" = "root:root 644" ]
+grep -q ">$helper</annotate>" /usr/share/polkit-1/actions/io.github.djshiye.Elite.policy
+test -x /usr/bin/pkexec
+if answer="$("$helper" back bash 1.0-1)"; then echo "$helper took on a package that isn't Elite's" >&2; exit 1; fi
+echo "$answer" | grep -q '"code": "refused"' || { echo "$helper said: $answer" >&2; exit 1; }
+echo "ok: the step that runs as root is root's own, and refuses what isn't its job"
 # It depends on each of Dino's six modules, by their package name, and on no other module.
 for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
     echo "$deps" | grep -qx "$m" || { echo "elite does not depend on $m" >&2; exit 1; }

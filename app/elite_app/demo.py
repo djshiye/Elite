@@ -108,19 +108,20 @@ class DemoShell(GObject.Object):
         self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") != "1"
         self._glass_answered = False
         self.versions = {}
+        self._undo_state()
 
     def module_status(self, module):
-        self.versions[module.id] = module.version
+        version = self.versions.setdefault(module.id, module.version)
         on = module.id in self.on
         if module.id in self.states:
             state, detail = self.states[module.id]
             return Status(on=state in ("on", "error", "needs-relogin"), state=state, detail=detail,
-                          installed=state not in ("not-installed", "unknown"), version=module.version,
+                          installed=state not in ("not-installed", "unknown"), version=version,
                           can_install=state == "not-installed" and module.origin == "third-party")
         if module.id in self.own:
-            return Status(on=on, state="on" if on else "off", version=module.version, own_copy=True,
+            return Status(on=on, state="on" if on else "off", version=version, own_copy=True,
                           detail=self.OWN_COPY_TEXT)
-        return Status(on=on, state="on" if on else "off", version=module.version)
+        return Status(on=on, state="on" if on else "off", version=version)
 
     def takeover_unseen(self):
         if self._seen:
@@ -265,6 +266,51 @@ class DemoShell(GObject.Object):
 
     def repair_report(self):
         return "Elite (demo)\n"
+
+    # Undoing an update. ELITE_DEMO_UNDO="trayicons=updated:1.4:1.4.1;spawn=skips:1.9.0;clipperino=can:2.0.3": updated
+    # from that version yesterday, went back from it, or can go back to it (and the version it has now).
+    # ELITE_DEMO_UNDO_ANSWER=cancel (the password), busy (the package manager) or nothing (it works).
+    def _undo_state(self):
+        if "undo_state" not in self.__dict__:
+            self.undo_state = {}
+            for part in filter(None, os.environ.get("ELITE_DEMO_UNDO", "").split(";")):
+                mid, _, rest = part.partition("=")
+                how, other, now = (rest.split(":") + ["", ""])[:3]
+                self.undo_state[mid.strip()] = (how, other)
+                if now:
+                    self.versions[mid.strip()] = now
+        return self.undo_state
+
+    def undo_list(self):
+        from datetime import UTC, datetime, timedelta
+        at, out = (datetime.now(UTC) - timedelta(days=1)).isoformat(), []
+        for mid, (how, version) in self._undo_state().items():
+            updated, skips = how == "updated", how == "skips"
+            out.append({"id": mid, "back_to": "" if skips else version, "target": "" if skips else "x",
+                        "updated_from": version if updated else "", "updated_at": at if updated else "",
+                        "recent": updated, "skipping": skips, "skips": version if skips else "",
+                        "password": mid not in self.NAMES})
+        return out
+
+    def undo_apply(self, mid, newest):
+        import time
+        time.sleep(float(os.environ.get("ELITE_DEMO_INSTALL_S", "1.2")))
+        answer = os.environ.get("ELITE_DEMO_UNDO_ANSWER", "")
+        if answer:
+            from .backends.core import import_core
+            undo = import_core().undo
+            if answer == "cancel":
+                raise undo.Declined("You closed the password dialog, so nothing changed.")
+            raise undo.UndoError("Your system is installing something else right now. Try again when it is done.",
+                                 "error: could not lock database: File exists")
+        name = self.NAMES.get(mid, {"trayicons": "Tray Icons", "soundmix": "SoundMix"}.get(mid, mid.title()))
+        was, now = self.undo_state[mid][1], self.versions.get(mid) or ""
+        self.versions[mid] = was
+        if newest:
+            self.undo_state[mid] = ("updated", now)
+            return f"{name} {was} is installed again. Log out and back in to finish."
+        self.undo_state[mid] = ("skips", now)
+        return f"{name} is back to {was}. Log out and back in to finish."
 
 
 class DemoUpdater(GObject.Object):

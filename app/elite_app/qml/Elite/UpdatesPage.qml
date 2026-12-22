@@ -29,6 +29,9 @@ Page {
     title: qsTr("Updates")
     twoPane: true
     signal openWhatsNew(string id, Item from, bool byKeys)     // "": what the waiting update brings
+    signal openUndo(string id, bool newest, Item from, bool byKeys)
+    // Updated in the last two weeks and can be taken back, or taken back already.
+    readonly property var lately: Store.modules.filter(function(m) { var u = Store.undoOf(m.id); return !!u && (u.recent || u.skipping) })
 
     aside: Card {
         id: hero
@@ -218,6 +221,24 @@ Page {
                         onClicked: { Store.copyText(Store.updateError || Store.update.message || ""); Store.note(qsTr("Copied the update details"), null) }
                     }
                 }
+            }
+        }
+    }
+
+    Section {
+        objectName: "recentlyUpdated"
+        visible: up.lately.length > 0
+        width: parent.width
+        title: qsTr("Recently updated")
+        description: qsTr("If one doesn’t work as well as before, go back to the version you had. Your settings stay as they are.")
+        Repeater {
+            model: up.lately
+            UpdateRow {
+                required property var modelData
+                required property int index
+                module: modelData
+                last: index === up.lately.length - 1
+                onPicked: function(newest, from, byKeys) { up.openUndo(modelData.id, newest, from, byKeys) }
             }
         }
     }

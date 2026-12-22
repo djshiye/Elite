@@ -36,7 +36,7 @@ KEEP_SAME = 3           # of the points made before other computers' changes cam
 SAME_EVERY = timedelta(days=1)
 FOLDER = "restore-points"
 NAME = re.compile(r"point-\d{8}T\d{6}Z(-\d{1,3})?\.elite")
-REASONS = ("update", "asked", "first", "same")
+REASONS = ("update", "asked", "first", "same", "back")
 MAX_SCREENS_TEXT = 64 * 1024
 
 
@@ -189,9 +189,17 @@ def due_same(state_dir: Path, now: datetime | None = None) -> bool:
     return made is None or not timedelta(0) <= (now or datetime.now(UTC)) - made < SAME_EVERY
 
 
+def _lower(a: str, b: str) -> bool:
+    """Whether version a comes before b. False when they aren't plain numbers."""
+    if not all(re.fullmatch(r"\d{1,9}(\.\d{1,9}){0,7}", v) for v in (a, b)):
+        return False
+    return [int(n) for n in a.split(".")] < [int(n) for n in b.split(".")]
+
+
 def moved(before: dict[str, str], after: dict[str, str]) -> list[str]:
-    """The modules whose version isn't what it was. One that came or went isn't an update."""
-    return [mid for mid, v in after.items() if v and before.get(mid) and before[mid] != v]
+    """The modules that were updated. One that came or went wasn't, nor one you went back with (elite.undo)."""
+    return [mid for mid, v in after.items()
+            if v and before.get(mid) and before[mid] != v and not _lower(v, before[mid])]
 
 
 def at_login(state_dir: Path, mods: dict[str, dict], versions: dict[str, str], names: dict[str, str], elite: str,
@@ -203,7 +211,7 @@ def at_login(state_dir: Path, mods: dict[str, dict], versions: dict[str, str], n
     name, newest = have[0]
     ids = moved(newest["versions"], versions)
     if not ids:
-        if newest["versions"] != versions:      # a module came or went: remember what is there now
+        if newest["versions"] != versions:      # a module came, went or went back: remember what is there now
             _remember(state_dir, name, versions)
         return ""
     # Elite's own Update now made its point right before installing, with these same settings: that one is it.
@@ -234,12 +242,14 @@ def _remember(state_dir: Path, name: str, versions: dict[str, str]) -> None:
 
 # ---------------------------------------------------------------- the login step, without a window
 def _meta_version(folder_: Path) -> str:
-    """The version an extension's own metadata names, as written there; "" when there is none."""
+    """The version an extension's own metadata names; "" when there is none. An earlier one that Elite put back
+    names itself in "elite-version" (elite.undo)."""
     try:
         meta = json.loads((folder_ / "metadata.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ""
-    return str(meta.get("version-name") or meta.get("version") or "")[:80] if isinstance(meta, dict) else ""
+    return str(meta.get("version-name") or meta.get("elite-version") or meta.get("version") or "")[:80] \
+        if isinstance(meta, dict) else ""
 
 
 def _shell_data() -> Path:

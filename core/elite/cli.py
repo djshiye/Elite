@@ -254,6 +254,8 @@ def cmd_takeover(args) -> int:
             return EXIT_OK
         report = takeover.take_over(reg, state_path=path)
         back = takeover.bring_back(reg, state_path=path)
+        if args.login:
+            _keep_versions(mgr, "at_login")     # before GNOME Shell puts the updates it downloaded in place
         report.brought_back = back.brought_back
         report.errors += back.errors
     except takeover.TakeoverError as e:
@@ -277,6 +279,21 @@ def cmd_takeover(args) -> int:
         if report.needs_relogin and not args.login:
             print("Log out and back in to finish.")
     return EXIT_OK if (report.ok or args.login) else EXIT_FAIL
+
+
+def _keep_versions(mgr, *steps: str) -> None:
+    """So an update can be undone (undo.py): which version of each module is here ("note"), a copy of those GNOME
+    would throw away ("at_login"), and word of an update that broke one ("notify"). Whatever goes wrong in here,
+    the login goes on."""
+    try:
+        from . import undo
+        for step in steps:
+            if step == "notify":
+                undo.notify(mgr)
+            else:
+                getattr(undo, step)(mgr.registry, mgr.state_path)
+    except Exception as e:  # noqa: BLE001
+        print(f"elite: couldn't note the modules' versions: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def cmd_setup(args) -> int:
@@ -309,6 +326,7 @@ def cmd_setup(args) -> int:
         if not args.undo:
             _announce_takeover()
             _announce_login_glass()
+            _keep_versions(_manager(), "note", "notify")
     return EXIT_OK if report.ok else EXIT_FAIL
 
 
@@ -428,6 +446,47 @@ def cmd_update(args) -> int:
     return EXIT_OK
 
 
+def _undo_line(u) -> str:
+    """One module's version, and what can be done about it, in a sentence each."""
+    parts = [f"{u.name} {u.installed}".strip()]
+    if u.skipping:
+        parts.append(f"you went back from {u.skips or 'a newer version'}: elite undo --newest {u.id}")
+    elif u.updated_at:
+        parts.append(f"updated from {u.updated_from or 'the version before'}")
+    if u.target:
+        parts.append(f"go back to {u.back_to or 'the version before'}: elite undo {u.id}")
+    return "; ".join(parts)
+
+
+def cmd_undo(args) -> int:
+    from . import undo
+    from .modules import ModuleError
+    mgr = _manager()
+    module = args.module or args.newest
+    try:
+        if module is None:
+            _keep_versions(mgr, "note")
+            found = undo.look(mgr.registry, state_path=mgr.state_path)
+            if args.json:
+                _print_json([u.to_dict() for u in found])
+            else:
+                lines = [_undo_line(u) for u in found if u.target or u.skipping]
+                print("\n".join(lines) or "There is no earlier version of any module to go back to.")
+            return EXIT_OK
+        message = (undo.use_newest if args.newest else undo.go_back)(mgr, module)
+    except undo.Declined as e:
+        return _fail(args, str(e))
+    except (undo.UndoError, ModuleError) as e:
+        if getattr(e, "detail", "") and not args.json:
+            print(e.detail, file=sys.stderr)
+        return _fail(args, str(e))
+    if args.json:
+        _print_json({"ok": True, "message": message})
+    else:
+        print(message)
+    return EXIT_OK
+
+
 def cmd_version(args) -> int:
     from .registry import RegistryError, load
     shell_version = None
@@ -528,6 +587,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("update", parents=[common], help="update Elite")
     sp.add_argument("--check", action="store_true", help="only check whether an update is available")
     sp.set_defaults(func=cmd_update)
+    sp = sub.add_parser("undo", parents=[common],
+                        help="undo a module's update: go back to the version before it (without a module: show "
+                             "what can be undone)")
+    g = sp.add_mutually_exclusive_group()
+    g.add_argument("module", nargs="?", help="go back to the earlier version of this module, and skip the newer one")
+    g.add_argument("--newest", metavar="module", help="use the newest version again after going back")
+    sp.set_defaults(func=cmd_undo)
     sp = sub.add_parser("version", parents=[common], help="show versions")
     sp.set_defaults(func=cmd_version)
     return p

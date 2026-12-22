@@ -34,6 +34,7 @@ Page {
     signal openRepair(Item from, bool byKeys)
     signal openSame(Item from, bool byKeys)
     signal openWhatsNew(Item from, bool byKeys)
+    signal openUndo(string id, Item from, bool byKeys)      // go back to the version before a module's update
     signal resetSetting(string mid, string key)
     signal loadSetup(Item from, bool byKeys)      // App opens the file chooser, then the sheet
     readonly property int rev: Store.revision
@@ -256,7 +257,9 @@ Page {
                                                                                          : qsTr("%1 isn’t installed").arg(m.name))
                      : st.state === "unknown" ? qsTr("Elite can’t tell how %1 is doing").arg(m.name)
                      : qsTr("Log out to finish loading %1").arg(m.name)
-                body: st.state === "error" ? qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
+                readonly property bool undoable: (st.state === "error" || st.state === "outdated") && !!Store.undoOf(modelData) && Store.undoOf(modelData).recent
+                body: st.state === "error" && undoable ? Store.brokenText(modelData)
+                    : st.state === "error" ? qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
                     : st.state === "outdated" ? qsTr("This version doesn’t support GNOME %1 yet. A %2 update brings one that does.").arg(Store.gnomeVersion).arg(m.name)
                     : st.state === "not-installed" ? ((st.canInstall || st.installing)
                                                       ? qsTr("Elite installs it from extensions.gnome.org with your Elite settings. GNOME asks you to confirm.")
@@ -275,6 +278,14 @@ Page {
                     Accessible.name: pc.st.installing ? qsTr("Installing %1").arg(pc.m.name) : qsTr("Install %1").arg(pc.m.name)
                     iconName: "download"
                     onClicked: Store.installModule(pc.modelData)
+                }
+                Button {
+                    visible: pc.undoable
+                    objectName: "goBack-" + pc.modelData
+                    kind: pc.index === 0 && !ov.showRepair ? "primary" : "secondary"
+                    text: Store.goBackText(pc.modelData)
+                    Accessible.name: pc.m.name + ": " + text
+                    onClicked: ov.openUndo(pc.modelData, this, visualFocus)
                 }
                 Button {
                     visible: pc.st.state === "error"

@@ -262,9 +262,9 @@ def restorable(*, state_path: Path | None = None) -> list[dict]:
 NOTE_PAGES = {"takeover": "takeover", "login-glass": "overview"}
 
 
-def _send_notification(summary: str, body: str, note_id: str = "takeover") -> bool:
+def _send_notification(summary: str, body: str, note_id: str = "takeover", page: str = "") -> bool:
     """A desktop notification from the Elite app. False when nothing could show it. note_id keeps
-    different notes apart (a newer one with the same id replaces the older one).
+    different notes apart (a newer one with the same id replaces the older one); page: what a click opens.
 
     Sent as the app (org.gtk.Notifications, what GApplication uses), so it stays in the notification
     list after this short-lived command ends, shows Elite's name and icon, and, when clicked, starts
@@ -279,7 +279,8 @@ def _send_notification(summary: str, body: str, note_id: str = "takeover") -> bo
     note = {"title": GLib.Variant("s", summary), "body": GLib.Variant("s", body),
             "priority": GLib.Variant("s", "normal"),
             "default-action": GLib.Variant("s", "app.show-page"),
-            "default-action-target": GLib.Variant("v", GLib.Variant("s", NOTE_PAGES.get(note_id, "overview")))}
+            "default-action-target": GLib.Variant("v", GLib.Variant(
+                "s", page or NOTE_PAGES.get(note_id, "overview")))}
     try:
         bus.call_sync("org.gtk.Notifications", "/org/gtk/Notifications", "org.gtk.Notifications",
                       "AddNotification", GLib.Variant("(ssa{sv})", (APP_ID, note_id, note)),

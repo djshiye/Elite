@@ -50,6 +50,10 @@ def import_core():
     except ImportError:
         pass                    # no Check and repair then
     try:
+        import elite.undo  # noqa: F401
+    except ImportError:
+        pass                    # a module's update can't be undone then
+    try:
         import elite.session  # noqa: F401
     except ImportError:
         pass
@@ -192,6 +196,20 @@ class CoreShell(GObject.Object):
 
     def repair_report(self) -> str:
         return self.core.repair.text_report(self.manager)
+
+    # -- undoing a module's update (elite.undo) ----------------------------------------------------------
+    # All three wait on other programs (the package manager, the password dialog): call them off the UI thread.
+    def undo_list(self) -> list[dict]:
+        """For each installed module: the version before, what it was updated from and when, what is skipped."""
+        undo = getattr(self.core, "undo", None)
+        if undo is None:
+            return []
+        undo.note(self.manager.registry, self.manager.state_path)
+        return [u.to_dict() for u in undo.look(self.manager.registry, state_path=self.manager.state_path)]
+
+    def undo_apply(self, mid: str, newest: bool) -> str:
+        """The version before (or the newest again); what happened, in words. Raises elite.undo.UndoError."""
+        return (self.core.undo.use_newest if newest else self.core.undo.go_back)(self.manager, mid)
 
     # -- separate copies Elite took over (elite.takeover) --------------------------------------------------
     def takeover_unseen(self) -> list[dict]:
