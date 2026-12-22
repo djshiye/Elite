@@ -9,6 +9,7 @@ Item {
     id: frame
     property url wallpaper: ""
     property bool showWallpaper: true
+    property real wants: 0                // the width that shows all of it, for one that can't be drawn smaller
     property bool atRealSize: false       // drawn at the size it has on the desktop: never magnified
     property real magnified: 1            // how much ModuleStage magnifies it (its words below stay as they are)
     // The caption says what the stage shows, in every state the module can be in: one sentence

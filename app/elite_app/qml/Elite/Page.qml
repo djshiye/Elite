@@ -23,9 +23,12 @@ Flickable {
     property alias aside: asideBody.data
     property bool twoPane: false            // the page wants its title and aside beside its content where there is room
     readonly property real paneRoom: width - 2 * sidePadding
-    readonly property bool beside: twoPane && paneRoom >= 1080 * Math.max(1, Theme.textScale)
+    readonly property bool beside: twoPane && paneRoom >= 1200 * Math.max(1, Theme.textScale)
+    // What the content keeps, whatever the aside wants: a slider's row stays on one line (SettingRow).
+    readonly property real bodyMin: 640 * Math.max(1, Theme.textScale)
     readonly property bool longBody: column.y + body.height > height      // the content beside it scrolls: an index helps
-    readonly property real asideWidth: Math.round(Math.min(960, paneRoom * 0.42))
+    property real asideWants: 0             // one that can't be drawn smaller (a preview at real size) may want more than its share
+    readonly property real asideWidth: Math.round(Math.min(960, paneRoom - paneGap - bodyMin, Math.max(paneRoom * 0.42, asideWants)))
     readonly property real paneGap: Theme.s10
     // An aside taller than the view scrolls with the page until its end shows, then stays.
     readonly property real asideOverflow: Math.max(0, column.y + asideCol.height + Theme.s8 + bottomInset - height)
@@ -137,24 +140,28 @@ Flickable {
     // a group's first control when the keyboard picked it.
     function groupTop(i) { return 0 }
     function focusGroup(i) {}
-    property int pickedGroup: -1            // the one just picked, until the page is scrolled again
+    property int pickedGroup: -1            // the one just picked: marked for as long as it stays where that put it
+    property real pickedAt: 0               // which is this far below the top of the view
     function goToGroup(i, byKeys) {
-        var to = Math.min(Math.max(0, contentHeight - height), Math.max(0, groupTop(i) - Theme.s4))
-        if (Math.abs(to - contentY) < height) glide(to)
-        else { scrollAnim.stop(); contentY = to }       // far: no rush past everything between
+        var top = groupTop(i), to = Math.min(Math.max(0, contentHeight - height), Math.max(0, top - Theme.s4))
+        pickedAt = top - to
         pickedGroup = i
+        // At once when it is far (no rush past everything between), and for the keyboard: focus goes to
+        // the group's first control, which must be in view by then or the page would scroll for it instead.
+        if (!byKeys && Math.abs(to - contentY) < height) { glide(to); return }
+        scrollAnim.stop()
+        contentY = to
         if (byKeys) focusGroup(i)
     }
     function groupAt(count) {
-        if (pickedGroup >= 0 && pickedGroup < count) return pickedGroup
+        if (pickedGroup >= 0 && pickedGroup < count
+            && (scrollAnim.running || Math.abs(groupTop(pickedGroup) - contentY - pickedAt) < Theme.s6)) return pickedGroup
         // The line that says which group is in view goes down the view as the page scrolls, so the
         // first group is marked at the start and the last one at the end.
         var line = contentY + height * Math.min(1, contentY / Math.max(1, contentHeight - height)), at = 0
         for (var i = 1; i < count; i++) if (groupTop(i) <= line) at = i
         return at
     }
-    onMovementStarted: pickedGroup = -1
-    WheelHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; blocking: false; onWheel: function(e) { page.pickedGroup = -1; e.accepted = false } }
 
     T.ScrollBar.vertical: ScrollBar {}
 

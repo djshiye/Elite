@@ -80,8 +80,9 @@ StageFrame {
                 text: part.shown ? qsTr("Hide %1").arg(part.title.toLowerCase()) : qsTr("Show %1").arg(part.title.toLowerCase())
                 implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
                 implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding)
-                x: (part.width - implicitWidth) / 2
-                y: part.mapToItem(part.stage, 0, 0).y > 40 ? -implicitHeight - 6 : part.height + 6
+                readonly property real by: part.stage.magnified     // the part is drawn this much larger, a tooltip never is
+                x: (part.width - implicitWidth / by) / 2
+                y: part.mapToItem(part.stage, 0, 0).y > 40 ? -(implicitHeight + 6) / by : part.height + 6 / by
                 padding: 6
                 leftPadding: 10
                 rightPadding: 10

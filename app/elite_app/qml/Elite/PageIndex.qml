@@ -8,7 +8,8 @@ Column {
     property Item page: null                // a Page (goToGroup, groupAt)
     property var groups: []                 // [{ title, count, module? }]
     readonly property int count: groups.length
-    readonly property int current: page && visible ? (page.contentY, page.contentHeight, page.pickedGroup, page.groupAt(count)) : 0
+    // Named here too: groupAt maps positions, which a binding doesn't follow by itself.
+    readonly property int current: page && visible ? (page.contentY, page.contentHeight, page.groupAt(count)) : 0
     spacing: Theme.s2
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("On this page")
@@ -34,6 +35,8 @@ Column {
                 hoverEnabled: true
                 focusPolicy: here || activeFocus ? Qt.StrongFocus : Qt.ClickFocus
                 Accessible.role: Accessible.Link
+                Accessible.selectable: true
+                Accessible.selected: here
                 Accessible.name: modelData.title
                 Accessible.description: Store.plural(qsTr("%n setting(s)", "", modelData.count), modelData.count)
                 onClicked: ix.page.goToGroup(index, visualFocus)
@@ -59,7 +62,7 @@ Column {
                 background: Rectangle {
                     radius: height / 2
                     color: chip.here ? Theme.selectedRow : chip.down ? Theme.pressed : chip.hovered ? Theme.hover : "transparent"
-                    border.width: Theme.hairline
+                    border.width: chip.here && Theme.highContrast ? 2 : Theme.hairline
                     border.color: Theme.edge
                 }
                 FocusRing { target: chip; controlRadius: chip.height / 2 }

@@ -12,6 +12,7 @@ Page {
     property url wallpaper: ""
     property var shownGroups: []             // the groups on screen, for the index
     twoPane: true
+    asideWants: stage.wants
     function groupTop(i) { return list.groupTop(i) }
     function focusGroup(i) { list.focusGroup(i) }
     property string filter: ""               // what is typed
@@ -68,9 +69,15 @@ Page {
         onTextChanged: ap.filter = text
         // Tab right after typing: the rows catch up with the filter first, so Tab lands on a row
         // that matches (and a screen reader never reads one that is about to go).
-        Keys.onTabPressed: function(e) { if (settle.running) ap.refresh(); e.accepted = false }
+        // With the preview and the index in between (two panes), it goes there directly.
+        Keys.onTabPressed: function(e) {
+            if (settle.running) ap.refresh()
+            if (ap.beside && ap.shownFilter !== "" && list.total > 0) list.focusGroup(0)
+            else e.accepted = false
+        }
       },
       ModuleStage {     // the preview follows any of them, so it stays in view where there is room
+        id: stage
         width: parent.width
         visible: ap.beside && has
         moduleId: ap.beside ? ap.moduleId : ""

@@ -7,6 +7,7 @@ import "glyphs.js" as Glyphs
 StageFrame {
     id: st
     atRealSize: true
+    wants: 760          // all its apps and its tray at 48 px. Fixed: the page must not move as its settings change
     Accessible.name: qsTr("Preview of the panel at its real size")
     implicitHeight: 176
     readonly property int rev: Store.revision

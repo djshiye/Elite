@@ -26,8 +26,9 @@ Item {
     // The control's own size, never the size it was stretched to (that would feed back into "stacked").
     readonly property real controlW: controlLoader.item ? controlLoader.item.implicitWidth : 0
     readonly property real controlH: controlLoader.item ? controlLoader.item.implicitHeight : 0
-    readonly property bool stacked: controlW + resetSlot.width + textMin + 2 * Theme.s4 + gap > width
-                                    || kind === "strv"
+    // The reset arrow isn't counted (the text gives it room): a row must not change its shape, and move the
+    // control under the pointer, because its value just changed.
+    readonly property bool stacked: controlW + textMin + 2 * Theme.s4 + gap > width || kind === "strv"
     width: parent ? parent.width : 400
     implicitHeight: stacked
         ? textCol.implicitHeight + Theme.s2 + controlH + 2 * Theme.s3 + 4

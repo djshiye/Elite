@@ -23,8 +23,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from PySide6.QtCore import QEvent, QPointF, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
-from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
+from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent, QMouseEvent, QWheelEvent  # noqa: E402
 from PySide6.QtQml import QQmlComponent  # noqa: E402
 
 messages: list[str] = []
@@ -89,6 +89,11 @@ def click(win, pos):
                           (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
         QGuiApplication.sendEvent(win, QMouseEvent(kind, pos, win.mapToGlobal(pos), Qt.MouseButton.LeftButton,
                                                    buttons, NONE))
+
+
+def wheel(win, pos, dy):
+    QGuiApplication.sendEvent(win, QWheelEvent(pos, win.mapToGlobal(pos), QPoint(), QPoint(0, dy),
+                                               Qt.MouseButton.NoButton, NONE, Qt.ScrollPhase.NoScrollPhase, False))
 
 
 def centre(item, dx=0.0):
@@ -801,7 +806,36 @@ def main() -> int:
             while it is not None and not it.metaObject().className().startswith("SettingRow_QML"):
                 it = it.parentItem()
             seen["focusedRow"] = it.property("spec")["title"] if it is not None else None
-            page("all:dash-to-panel", every)
+            seen["keyedGroupY"] = y_of(heading("App icons")) - y_of(cur())
+            # The wheel over the side that stays, then the scroll bar's way of moving the page.
+            before = cur().property("contentY")
+            wheel(win, centre(of_type(cur(), "StageDashToPanel")[0]), -120)
+            later(lambda: wheeled(before))
+
+        def wheeled(before):
+            seen["wheel"] = cur().property("contentY") - before
+            cur().setProperty("contentY", 0)
+            later(lambda: (seen["marked"].append(marked()), typing()))
+
+        def typing():
+            page("all:dash-to-panel", filtered)
+
+        def filtered():
+            field = named_in(cur(), "allSettingsFilter")[0]
+            field.forceActiveFocus()
+            typed(win, "hover")
+            key(win, Qt.Key.Key_Tab)            # at once, before the rows have followed the typing
+            later(to_row)
+
+        def to_row():
+            it = win.activeFocusItem()
+            while it is not None and not it.metaObject().className().startswith("SettingRow_QML"):
+                it = it.parentItem()
+            rows = sorted(of_type(cur(), "SettingRow"), key=y_of)
+            seen["tabAfterTyping"] = [it is not None, it is not None and it.property("spec")["key"],
+                                      rows[0].property("spec")["key"], len(rows)]
+            named_in(cur(), "allSettingsFilter")[0].setProperty("text", "")
+            later(every, 900)
 
         def every():
             seen["allStage"] = len(of_type(cur(), "StageDashToPanel"))
@@ -820,7 +854,32 @@ def main() -> int:
             stage, row = of_type(cur(), "StageDashToPanel")[0], of_type(cur(), "SettingRow")[0]
             seen["oneColumn"] = y_of(row) > y_of(stage) + stage.height()
             seen["narrowIndex"] = len(chips())
-            then()
+            win.resize(1678, 921)               # as the app opens on a 2560 x 1440 screen
+            page("clipperino", shape)
+
+        def shape():
+            row = row_of("expire-days")
+            control = named_in(row, "presets-expire-days")[0]
+            seen["rowBefore"] = [row.property("stacked"), x_of(control), y_of(control)]
+            bridge.setValue("clipperino", "expire-days", 7)
+            later(lambda: (seen.update(rowAfter=[row.property("stacked"), x_of(control), y_of(control)],
+                                       rowChanged=row.property("changed")), smallest()))
+
+        def smallest():
+            win.resize(1552, 900)               # the smallest window with two panes
+            page("trayicons", lambda: tray([16, 24]))
+
+        def tray(sizes):
+            stage = of_type(cur(), "StageTrayIcons")[0]
+            icons = named_in(stage, "trayPreviewIcons")[0]
+            seen.setdefault("tray", []).append({"beside": cur().property("beside"), "drawn": stage.property("zoom"),
+                                                "caption": stage.property("caption"),
+                                                "room": x_of(icons) - x_of(stage)})
+            if len(sizes) == 1:
+                then()
+                return
+            bridge.setValue("trayicons", "icon-size", sizes[1])
+            later(lambda: tray(sizes[1:]))
 
         win.resize(1700, 900)
         page("dash-to-panel", start_)

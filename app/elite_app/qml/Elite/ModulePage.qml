@@ -37,6 +37,7 @@ Page {
     toolbarModule: mod
 
     twoPane: true
+    asideWants: stage.wants
     aside: Column {
         width: parent.width
         spacing: mp.beside ? Theme.s6 : Theme.s8
@@ -285,6 +286,7 @@ Page {
 
         // ---- preview --------------------------------------------------------------------------
         ModuleStage {
+            id: stage
             width: parent.width
             moduleId: mp.moduleId
             wallpaper: mp.wallpaper

@@ -1,14 +1,16 @@
 import QtQuick
 
 // A module's live preview, if it has one: it follows the settings as they change. With room (beside
-// a page's settings) it is magnified to fill its width, except the previews drawn at real size.
+// a page's settings) it is drawn to fill its width, larger or a little smaller, except the previews at
+// real size.
 Item {
     id: ms
     property string moduleId: ""
     property url wallpaper: ""
     property bool magnify: false
     readonly property bool has: stages[moduleId] !== undefined
-    readonly property real zoom: magnify && loader.item && !loader.item.atRealSize ? Math.max(1, Math.min(1.6, width / 600)) : 1
+    readonly property real zoom: magnify && loader.item && !loader.item.atRealSize ? Math.max(0.8, Math.min(1.6, width / 560)) : 1
+    readonly property real wants: loader.item ? loader.item.wants : 0
     readonly property var stages: ({ "fedora-glass": fg, "dash-to-panel": dtp, "trayicons": tray, "wheelguard": wg,
                                      "just-perfection": jp, "spawn": spawnSt, "clipperino": clip, "soundmix": mix, "deja-window": deja, "extension-list": ext })
     visible: has
