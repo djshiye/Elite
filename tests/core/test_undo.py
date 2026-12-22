@@ -43,7 +43,7 @@ class Base(unittest.TestCase):
                     n: v if whole or v is None else moduleversion.upstream(v)
                     for n, v in ((n, self.packages.get(n)) for n in names)}),
                 ("elite.undo._can_change_packages", lambda: True),
-                ("elite.undo._on_offer", lambda fam, pk: (self.offer, True)),
+                ("elite.undo._on_offer", lambda fam, pk: (self.offer, set(updates.MODULE_PACKAGES))),
                 ("elite.moduleversion.skipped", lambda fam=None: self.skipped)):
             p = mock.patch(target, new)
             p.start()
@@ -323,7 +323,7 @@ class Packages(PackageBase):
     def test_what_the_computer_can_not_list_its_own_history_tells(self):
         self.update("1.4.1")
         for fam in ("arch", "fedora"):
-            with mock.patch("elite.undo._on_offer", lambda fam, pk: ({}, False)):
+            with mock.patch("elite.undo._on_offer", lambda fam, pk: ({}, set())):
                 u = next(u for u in undo.look(REG, family=fam) if u.id == "trayicons")
             self.assertEqual((u.target, u.recent), ("1.4" + FC, True))
 
@@ -394,16 +394,33 @@ class OnOffer(unittest.TestCase):
             def _transaction(self, method, params, timeout, interactive):
                 assert (method, interactive) == ("Resolve", False)
                 return {"packages": [(1, "trayicons;1.4.1-1.fc45;noarch;installed:trayicons"),
+                                     (1, "clipperino;2.0-1.fc45;noarch;installed:@commandline"),
                                      (2, "trayicons;1.4.1-1.fc45;noarch;trayicons"),
                                      (2, "trayicons;1.4-1.fc45;noarch;trayicons"),
                                      (2 | 7 << 16, "trayicons;0:1.3-1.fc45;noarch;trayicons"),
                                      (2, "spawn;7.0-1.fc45;x86_64;fedora")]}      # another program of that name
         self.assertEqual(undo._on_offer("fedora", Kit()),
-                         ({"trayicons": ["1.4.1-1.fc45", "1.4-1.fc45", "1.3-1.fc45"]}, True))
+                         ({"trayicons": ["1.3-1.fc45", "1.4-1.fc45", "1.4.1-1.fc45"]}, {"trayicons"}))
         with mock.patch.object(Kit, "available", return_value=False):
-            self.assertEqual(undo._on_offer("fedora", Kit()), ({}, False))
+            self.assertEqual(undo._on_offer("fedora", Kit()), ({}, set()))
         with mock.patch.object(Kit, "versions", side_effect=updates.UpdateError("x")):
-            self.assertEqual(undo._on_offer("fedora", Kit()), ({}, False))
+            self.assertEqual(undo._on_offer("fedora", Kit()), ({}, set()))
+
+    def test_an_update_packagekit_has_not_noticed_yet(self):
+        """It goes on for a while with the version before as the installed one, and names that one only as such."""
+        class Kit(updates.PackageKit):
+            def _transaction(self, *_args):
+                return {"packages": [(1, "trayicons;1.4-1.fc45;noarch;installed:trayicons"),
+                                     (2, "trayicons;1.3-1.fc45;noarch;trayicons"),
+                                     (2, "trayicons;1.4.1-1.fc45;noarch;trayicons"),
+                                     # The one installed and nothing else: it hasn't read that repository yet.
+                                     (1, "spawn;1.8.3-1.fc45;x86_64;installed:spawn")]}
+        self.assertEqual(Kit().versions(["trayicons", "spawn"]),
+                         {"trayicons": ["1.3-1.fc45", "1.4-1.fc45", "1.4.1-1.fc45"]})
+
+    def test_ubuntu_asks_apt(self):
+        with mock.patch.object(undo._root.Apt, "available", lambda _pm, mid: ["1.4-1"] if mid == "trayicons" else []):
+            self.assertEqual(undo._on_offer("debian", None), ({"trayicons": ["1.4-1"]}, {"trayicons"}))
 
     def test_arch_looks_in_pacmans_cache(self):
         d = fresh_dirs()
@@ -412,11 +429,11 @@ class OnOffer(unittest.TestCase):
                      "bash-5.3-1-x86_64.pkg.tar.zst"):
             (d / name).touch()
         with mock.patch.object(undo, "PACMAN_CACHE", d):
-            offer, everything = undo._on_offer("arch", None)
-        self.assertEqual((sorted(offer["trayicons"]), offer["soundmix"], offer["spawn"], everything),
-                         (["1.4-1", "1.4.1-1"], ["0.1.1-1"], [], False))
+            offer, complete = undo._on_offer("arch", None)
+        self.assertEqual((sorted(offer.pop("trayicons")), offer, complete),
+                         (["1.4-1", "1.4.1-1"], {"soundmix": ["0.1.1-1"]}, set()))
         with mock.patch.object(undo, "PACMAN_CACHE", Path("/nowhere")):
-            self.assertEqual(undo._on_offer("arch", None)[0]["trayicons"], [])
+            self.assertEqual(undo._on_offer("arch", None), ({}, set()))
 
 
 class AsRoot(unittest.TestCase):

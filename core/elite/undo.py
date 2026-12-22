@@ -237,20 +237,22 @@ def _in_pacman_cache(module: str) -> list[str]:
         return []
 
 
-def _on_offer(fam: str, packagekit: PackageKit | None) -> tuple[dict[str, list[str]], bool]:
-    """The versions of each module's package that can be had, and whether that is all there are."""
+def _on_offer(fam: str, packagekit: PackageKit | None) -> tuple[dict[str, list[str]], set[str]]:
+    """The versions of each module's package that can be had, and the modules for which these are all there are.
+    For the others (an index nobody has read yet) only the root step finds out."""
     if fam == "debian":
         pm = _root.Apt()
-        return {mid: pm.available(mid) or [] for mid in MODULE_PACKAGES}, True
+        offer = {mid: found for mid in MODULE_PACKAGES if (found := pm.available(mid))}
+        return offer, set(offer)
     if fam == "fedora":
         pk = packagekit or PackageKit()
         with contextlib.suppress(UpdateError):
             if pk.available():
-                return pk.versions(MODULE_PACKAGES), True
-        return {}, False
-    # pacman's index names only the newest. What it downloaded before is in its cache; the module's
-    # repository has more, which only the root step finds out.
-    return {mid: _in_pacman_cache(mid) for mid in MODULE_PACKAGES}, False
+                offer = pk.versions(MODULE_PACKAGES)
+                return offer, set(offer)
+        return {}, set()
+    # pacman's index names only the newest. What it downloaded before is in its cache; the module's site has more.
+    return {mid: found for mid in MODULE_PACKAGES if (found := _in_pacman_cache(mid))}, set()
 
 
 def _recent(at: str) -> bool:
@@ -266,7 +268,7 @@ def look(reg, *, state_path: Path | None = None, packagekit: PackageKit | None =
     fam = family or _family()
     here, state = _here(reg), State(state_path).load()
     changeable = _can_change_packages()
-    offer, everything = _on_offer(fam, packagekit) if changeable else ({}, True)
+    offer, complete = _on_offer(fam, packagekit) if changeable else ({}, set(MODULE_PACKAGES))
     skipped = _root.skipped(fam)
     out = []
     for m in reg.modules:
@@ -277,7 +279,7 @@ def look(reg, *, state_path: Path | None = None, packagekit: PackageKit | None =
         was = str(before.get("version") or "") if record.get("version") == now["version"] else ""
         u = Undo(m.id, m.name, now["label"], password=m.id in MODULE_PACKAGES)
         if u.password:
-            offered = set(offer.get(m.id, [])) | ({was} if changeable and not everything else set())
+            offered = set(offer.get(m.id, ())) | ({was} if m.id not in complete else set())
             shells = before.get("shells")
             if isinstance(shells, list) and shells and reg.shell_major not in shells:
                 offered.discard(was)                  # made for an older GNOME: this one wouldn't start it

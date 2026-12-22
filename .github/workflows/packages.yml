@@ -97,6 +97,10 @@ jobs:
             dconf procps-ng mesa-dri-drivers mesa-libEGL util-linux shadow-utils
           sh packaging/ci-real-modules.sh rpm
           bash tests/smoke/app-gnome/run.sh
+      # Last: it takes Elite away at the end, to see that nothing stays behind.
+      - name: Undo a module's update
+        if: inputs.install_test
+        run: bash tests/smoke/undo-update/run.sh
       - name: Keep the real-GNOME test's logs when it fails
         if: failure() && inputs.install_test
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -176,6 +180,10 @@ jobs:
             dbus-user-session dconf-service libglib2.0-bin procps libgl1-mesa-dri libegl-mesa0
           sh packaging/ci-real-modules.sh deb
           bash tests/smoke/app-gnome/run.sh
+      # Last: it takes Elite away at the end, to see that nothing stays behind.
+      - name: Undo a module's update
+        if: inputs.install_test
+        run: bash tests/smoke/undo-update/run.sh
       - name: Keep the real-GNOME test's logs when it fails
         if: failure() && inputs.install_test
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -240,6 +248,10 @@ jobs:
           pacman -S --noconfirm --needed gnome-shell python-dbusmock dbus dconf procps-ng mesa
           sh packaging/ci-real-modules.sh arch
           bash tests/smoke/app-gnome/run.sh
+      # Last: it takes Elite away at the end, to see that nothing stays behind.
+      - name: Undo a module's update
+        if: inputs.install_test
+        run: bash tests/smoke/undo-update/run.sh
       - name: Keep the real-GNOME test's logs when it fails
         if: failure() && inputs.install_test
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
