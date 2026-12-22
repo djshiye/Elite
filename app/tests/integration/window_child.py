@@ -480,7 +480,10 @@ def main() -> int:
             out["repairCard"] = [c.property("title") for c in cards_]
             out["primaries"] = [b.property("text") for b in walk(ov) if b.inherits("QQuickAbstractButton")
                                 and b.isVisible() and b.property("kind") == "primary"]
-            press_button("Fix them…", opened, SETTLE * 3)
+            press_button("Fix them…", looked, SETTLE * 3)
+
+        def looked():   # the sheet looks again when it opens, and a busy computer needs a while for that
+            wait_for(lambda: bridge.property("repairPhase") == "", lambda: QTimer.singleShot(SETTLE, opened))
 
         def opened():
             out["repairOpen"] = {"title": shown("Check and repair"), "focus": focus()}
