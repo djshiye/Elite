@@ -407,7 +407,9 @@ class JsonStore(Store):
         self.lock = lock
         self.turns_on = tuple(turns_on)
         self.is_on = lambda: True       # whether the module is on, as the bridge knows it
-        self.applier = Applier(apply, lambda: self._all(self._data), lambda text: self.emit("problem", text))
+        self.applier = Applier(apply, lambda: self._all(self._data) if self.available else None,
+                               lambda text: self.emit("problem", text))
+        self.moved = False              # whether the last write changed something, which the applier now puts on
         self._data = self._read()
         self._monitor = None
         try:
@@ -484,6 +486,7 @@ class JsonStore(Store):
         return self._data.get(name)
 
     def _write(self, mutate):
+        self.moved = False
         if not self.available:
             raise OSError(self.problem_text)
         with _locked(self.path, self.lock):
@@ -495,7 +498,7 @@ class JsonStore(Store):
             self._check_rules(data, {k for k in set(before) | set(data) if before.get(k) != data.get(k)})
             write_json(self.path, data)
         self._data = data
-        self.applier.changed(self._all(before))
+        self.moved = self.applier.changed(self._all(before))
 
     def _check(self, key, value):
         k = self.keys[key]
@@ -604,11 +607,11 @@ class JsonStore(Store):
         return key not in self._data or d is None or self._data[key] == d
 
     # ---- the module's own command, which puts its settings on the desktop (applier.py)
-    def follow(self, is_on, at_rest, note: Path) -> None:
-        """is_on(): whether the module is on now. at_rest(): its command isn't running, nor about to. note: the
-        file that remembers what waits for the module to be on."""
+    def follow(self, is_on, starts, at_rest, note: Path) -> None:
+        """is_on(): whether the module is on now. starts(): its command starts. at_rest(): it isn't running, nor about
+        to. note: the file that remembers what waits for the module to be on."""
         self.is_on = is_on
-        self.applier.follow(self._may_apply, at_rest, note, self.path)
+        self.applier.follow(self._may_apply, starts, at_rest, note, self.path)
 
     def _may_apply(self) -> bool:
         if not self.available:

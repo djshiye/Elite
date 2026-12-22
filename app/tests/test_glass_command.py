@@ -9,8 +9,10 @@ import os
 import time
 
 import pytest
+from gi.repository import Gio
 
 from elite_app.backends.applier import Applier
+from elite_app.backends.store import UnavailableStore
 from elite_app.bridge import setupfile
 
 from ._bridge_fixtures import spin
@@ -63,7 +65,8 @@ class Desktop:
             self.runs += 1
             b._stores[DOTS[0]].set(DOTS[1], 3)
             b._stores[CORNERS[0]].set(CORNERS[1], self.corners)
-            self.shell.on.add(GLASS)
+            if (b._stores[GLASS].stored("targets") or {}).get("glass") is not False:
+                self.shell.on.add(GLASS)
             b.refresh_statuses()
             ended()
         a._start, a._ended = starts, ends
@@ -217,6 +220,13 @@ def test_a_setup_that_only_turns_it_on_has_its_look_worked_out_here(desktop):
     assert d.quiet() == 1 and d.on is True and d.look == (3, 20)
 
 
+def test_the_sheet_names_only_what_is_installed(desktop, monkeypatch):
+    d = desktop()
+    path = d.file(fedora_glass={"on": True, "settings": {"radius": 9}})
+    monkeypatch.setitem(d.b._stores, "spawn", UnavailableStore("Its settings aren't installed yet."))
+    assert d.b.readSetup(path) == "" and d.b.setupPending["glass"] == ["Dash to Panel"]
+
+
 def test_a_part_fedora_glass_leaves_alone_is_loaded_whole(desktop, env):  # noqa: F811
     f = env / "config/liquid-glass/settings.json"
     f.write_text(json.dumps({**json.loads(f.read_text()), "targets": {"dash-to-panel": False}}))
@@ -265,13 +275,37 @@ def test_undo_brings_back_everything_as_it_was(desktop, setup, pressed):
     assert d.quiet() == left and d.look == ((3, 20) if left else (5, 4))
 
 
-def test_undo_is_exact_though_a_change_from_before_the_load_still_has_to_be_put_on(desktop):
+@pytest.mark.parametrize("running", [False, True], ids=["at once", "while the command runs"])
+def test_undo_brings_back_what_was_still_on_its_way_before_the_load(desktop, running):
     d = desktop()
     d.own_look()
-    assert d.b.setValue(GLASS, "radius", 12) == ""
+    assert d.b.setValue(GLASS, "radius", 12) == "" and (not running or spin(lambda: d.applier.running))
+    assert d.b.setValue(*DOTS, 4) == ""
+    before = d.b._setup_now()["modules"][GLASS]
     d.load(fedora_glass={"on": False, "settings": {}}, dash_to_panel={"on": True, "settings": {"dot-size": 2}})
     assert d.b.undoLoadSetup() == ""
-    assert d.quiet() == 1 and d.on is True and d.look == (5, 4) and d.b.values[GLASS]["radius"] == 12
+    assert d.quiet() >= 1 and d.on is True and d.look == (4, 12) and d.b._setup_now()["modules"][GLASS] == before
+
+
+def test_undo_brings_back_what_waited_for_fedora_glass_to_be_turned_on(desktop):
+    d = desktop(on=False)
+    d.own_look()
+    assert d.b.setValue(GLASS, "radius", 12) == ""
+    d.load(fedora_glass=dict(d.b._setup_now()["modules"][GLASS], on=True))
+    assert d.quiet() == 1 and d.look == (3, 12)
+    assert d.b.undoLoadSetup() == "" and d.quiet() == 1 and d.on is False and d.look == (5, 4)
+    assert d.b.setEnabled(GLASS, True) == "" and d.quiet() == 2 and d.look == (3, 12)
+
+
+def test_undo_turns_a_module_back_on_whose_settings_cant_be_read(desktop):
+    d = desktop()
+    path, config = d.file(wheelguard={"on": False, "settings": {}}), d.folder / "config/wheelguard/config.json"
+    config.write_text('{"scroll_speed": 12')
+    assert spin(lambda: not d.b._stores["wheelguard"].available) and d.b.readSetup(path) == d.b.loadSetup() == ""
+    d.quiet()
+    assert "wheelguard" not in d.shell.on and d.b.undoLoadSetup() == ""
+    d.quiet()
+    assert "wheelguard" in d.shell.on and config.read_text() == '{"scroll_speed": 12'
 
 
 @pytest.mark.parametrize("running", [False, True], ids=["at once", "while the command runs"])
@@ -283,6 +317,69 @@ def test_what_you_change_right_after_undo_stays(desktop, running):
     assert d.b.undoLoadSetup() == ""
     assert d.b.setValue(*CORNERS, 6) == d.b.setValue("dash-to-panel", "panel-sizes", 64) == ""
     assert d.quiet() == 2 * running and d.look == (5, 6) and d.b.values["dash-to-panel"]["panel-sizes"] == 64
+
+
+@pytest.mark.parametrize("radius, look", [([12], (3, 12)), ([12, 20], (3, 20)), ([20], (5, 4))],
+                         ids=["changed", "and back", "written as it was"])
+def test_a_change_of_fedora_glass_right_after_undo_counts_after_it(desktop, radius, look):
+    d = desktop()
+    d.own_look()
+    d.load(fedora_glass={"on": True, "settings": {"radius": 9}})
+    assert spin(lambda: d.applier.running) and d.b.undoLoadSetup() == ""
+    assert [d.b.setValue(GLASS, "radius", r) for r in radius] == [""] * len(radius)
+    d.quiet()
+    assert d.look == look
+
+
+def test_a_change_of_fedora_glass_that_is_taken_back_takes_nothing_else_away(desktop):
+    """What waits for its command is only its own to work out again when the command does run."""
+    d = desktop()
+    d.own_look()
+    same = d.b._setup_now()["modules"][GLASS]["settings"]
+    theirs = {"dash_to_panel": {"on": True, "settings": {"dot-size": 2}}}
+    d.load(fedora_glass={"on": False, "settings": same}, **theirs)
+    assert d.quiet() == 0 and d.look[0] == 2 and d.b.undoLoadSetup() == ""
+    assert d.b.setValue(GLASS, "radius", 12) == d.b.setValue(GLASS, "radius", 20) == ""
+    assert d.quiet() == 0 and d.on is True and d.look == (5, 4)
+    d.load(fedora_glass={"on": False, "settings": {**same, "radius": 9}}, **theirs)
+    assert d.b.setEnabled(GLASS, True) == d.b.setEnabled(GLASS, False) == ""
+    assert d.quiet() == 0 and d.on is False and d.look[0] == 2
+
+
+def test_with_its_glass_switched_off_in_its_own_app_its_look_still_counts(desktop, env):  # noqa: F811
+    """Its command leaves it off then, and does the rest."""
+    f = env / "config/liquid-glass/settings.json"
+    f.write_text(json.dumps({**json.loads(f.read_text()), "targets": {"glass": False}}))
+    d = desktop(on=False)
+    assert d.b.setValue(GLASS, "radius", 9) == "" and spin(lambda: d.applier.running)
+    assert d.b.setValue(*DOTS, 5) == d.b.setValue(GLASS, "radius", 12) == ""
+    assert d.quiet() == 2 and d.on is False and d.look == (3, 12)
+    assert d.b.setValue(GLASS, "radius", 9) == "" and spin(lambda: d.applier.running) and d.b.setValue(*DOTS, 5) == ""
+    assert d.quiet() == 3 and d.look == (5, 9)
+
+
+def test_a_change_of_fedora_glass_leaves_the_parts_that_arent_its_own_as_you_want_them(desktop, env):  # noqa: F811
+    f = env / "config/liquid-glass/settings.json"
+    f.write_text(json.dumps({**json.loads(f.read_text()), "targets": {"dash-to-panel": False}}))
+    d = desktop()
+    assert d.b.setValue(GLASS, "radius", 9) == "" and spin(lambda: d.applier.running)
+    d.own_look()
+    assert d.b.setValue(GLASS, "radius", 12) == ""
+    d.quiet()
+    assert d.look == (5, 12)
+
+
+def test_back_to_elites_defaults_right_after_undo_counts_after_it(desktop):
+    d = desktop()
+    default = d.look[0]
+    d.own_look()
+    d.load(fedora_glass={"on": True, "settings": {"radius": 9}})
+    assert spin(lambda: d.applier.running) and d.b.undoLoadSetup() == ""
+    d.b._stores[DOTS[0]].set(DOTS[1], default)                    # as the panel is once that command has ended
+    did = d.b.resetModule(DOTS[0])
+    assert did["error"] == "" and did["saved"][DOTS[1]] == 5
+    d.quiet()
+    assert d.look[0] == default and d.b.restore(DOTS[0], did["saved"]) == "" and d.look[0] == 5
 
 
 @pytest.mark.parametrize("changes", [True, False], ids=["another look", "the same look"])
@@ -298,6 +395,26 @@ def test_a_setup_loaded_right_after_undo_counts_after_it(desktop, changes):
     assert d.look == ((3, 12) if changes else (5, 4)) and d.b.values["dash-to-panel"]["panel-sizes"] == 44
 
 
+@pytest.mark.parametrize("on", [True, False])
+def test_a_setup_loaded_while_the_last_one_still_turns_fedora_glass_on(desktop, on):
+    d = desktop(on=False)
+    d.own_look()
+    glass = d.b._setup_now()["modules"][GLASS]
+    d.load(fedora_glass=dict(glass, on=True))
+    d.load(fedora_glass=dict(glass, on=on), dash_to_panel={"on": True, "settings": {"panel-sizes": 44, "dot-size": 5}})
+    assert d.quiet() == on and d.on is on and d.look == ((3, 20) if on else (5, 4))
+    assert on or (d.b.setEnabled(GLASS, True) == "" and d.quiet() == 0 and d.look == (5, 4))        # not on another day
+
+
+def test_turned_on_by_hand_while_a_setup_still_turns_it_off_it_has_its_look(desktop):
+    d = desktop()
+    assert d.b.setValue(GLASS, "radius", 12) == "" and spin(lambda: d.applier.running)
+    d.load(fedora_glass={"on": False, "settings": {"radius": 9}}, dash_to_panel={"on": True, "settings": {"dot-size": 2}})
+    assert d.b.setEnabled(GLASS, True) == ""
+    d.quiet()
+    assert d.on is True and d.look == (3, 9)
+
+
 def test_what_you_change_while_the_command_runs_stays(desktop):
     """It writes the panel's colours and shapes too, and it ends after you."""
     d = desktop()
@@ -307,11 +424,32 @@ def test_what_you_change_while_the_command_runs_stays(desktop):
     assert d.b.setValue(*DOTS, 4) == d.b.setValue(GLASS, "radius", 20) == "" and d.quiet() == 2 and d.look == (3, 20)
 
 
-def test_when_it_couldnt_be_turned_on_nothing_waits_for_a_later_day(desktop):
+def test_what_you_change_while_it_is_turned_on_stays(desktop):
     d = desktop(on=False)
-    d.shell.fail = True
-    d.load(fedora_glass=dict(d.b._setup_now()["modules"][GLASS], on=True))
-    assert d.quiet() == 0 and d.b.toasts == ["Couldn’t turn Fedora Glass on: The service failed to start."]
+    assert d.b.setValue(GLASS, "radius", 9) == d.b.setEnabled(GLASS, True) == d.b.setValue(*DOTS, 5) == ""
+    assert d.b.setEnabled(GLASS, True) == ""                                         # it is on already: nothing new
+    assert d.quiet() == 1 and d.on is True and d.look == (5, 9)
+
+
+def test_what_you_change_while_it_is_turned_off_stays(desktop):
+    d = desktop()
+    assert d.b.setValue(GLASS, "radius", 9) == "" and spin(lambda: d.applier.running)
+    assert d.b.setEnabled(GLASS, False) == d.b.setValue(*DOTS, 5) == d.b.setValue(GLASS, "radius", 12) == ""
+    assert d.quiet() == 1 and d.on is False and d.look == (5, 9)                     # that change waits
+    assert d.b.setEnabled(GLASS, True) == "" and d.quiet() == 2 and d.look == (3, 12)
+    # On again at once, and nothing of Fedora Glass itself changed meanwhile: they stay too.
+    assert d.b.setValue(GLASS, "radius", 9) == "" and spin(lambda: d.applier.running)
+    assert d.b.setEnabled(GLASS, False) == d.b.setValue(*DOTS, 4) == d.b.setEnabled(GLASS, True) == ""
+    assert d.quiet() == 3 and d.on is True and d.look == (4, 9)
+
+
+@pytest.mark.parametrize("service", [True, False])
+def test_when_it_couldnt_be_turned_on_nothing_waits_for_a_later_day(desktop, service):
+    d = desktop(on=False, service=service)
+    d.shell.fail, said = True, "Couldn’t turn Fedora Glass on: The service failed to start."
+    assert d.b.readSetup(d.file(fedora_glass=dict(d.b._setup_now()["modules"][GLASS], on=True))) == ""
+    assert d.b.loadSetup() == ("" if service else said)
+    assert d.quiet() == 0 and d.b.toasts == ([said] if service else [])
     d.shell.fail = False
     d.own_look()
     assert d.b.setEnabled(GLASS, True) == "" and d.quiet() == 0 and d.look == (5, 4)
@@ -361,6 +499,27 @@ def test_a_restore_point_lets_fedora_glass_work_out_its_colours_again(desktop):
     assert d.b.loadSetup() == "" and d.quiet() == 2 and d.look == (3, 20)
 
 
+def test_a_restore_point_right_after_undo_counts_after_it(desktop):
+    d = desktop()
+    assert d.b.setValue(GLASS, "radius", 12) == "" and d.quiet() == 1 and d.b.saveRestorePoint() == ""
+    d.own_look()
+    d.load(fedora_glass={"on": True, "settings": {"radius": 12, "frost": 0.9}})
+    assert d.quiet() == 2 and d.look == (3, 12) and d.b.undoLoadSetup() == ""
+    assert d.b.useRestorePoint(d.b.restorePoints[0]["name"]) == "" and d.b.setupPending["stay"] == 2
+    assert d.b.loadSetup() == "" and d.quiet() == 3 and d.look == (3, 12)
+
+
+def test_a_restore_points_look_is_put_on_though_turning_fedora_glass_off_then_failed(desktop):
+    d = desktop()
+    d.own_look(1, 9)
+    assert d.b.saveRestorePoint() == ""
+    d.own_look()
+    assert d.b.useRestorePoint(d.b.restorePoints[0]["name"]) == d.b.loadSetup() == ""
+    d.shell.fail = True
+    assert d.b.setEnabled(GLASS, False) == "" and d.quiet() == 1 and d.on is True and d.look == (3, 20)
+    assert d.b.toasts[-1] == "Couldn’t turn Fedora Glass off: The service failed to start."
+
+
 def test_a_restore_point_from_when_it_was_off_brings_back_your_own_colours(desktop):
     d = desktop(on=False)
     d.own_look()
@@ -408,6 +567,19 @@ def test_closing_right_after_a_load_or_a_click_still_does_it(desktop, monkeypatc
     d.open()
     d.b.close()                                                  # with nothing to do it is closed at once
     assert d.quiet() == 0
+
+
+def test_closing_writes_every_colour_down_even_when_the_command_never_ends(desktop, monkeypatch):
+    monkeypatch.setattr("elite_app.bridge.store.CLOSE_LIMIT_S", 1)
+    written = []
+    monkeypatch.setattr(Gio.Settings, "sync", staticmethod(lambda: written.append(d.look)))
+    d = desktop(takes=2)
+    assert d.b.setValue(GLASS, "radius", 9) == "" and spin(lambda: d.applier.running)
+    d.load(fedora_glass={"on": False, "settings": {}}, dash_to_panel={"on": True, "settings": {"dot-size": 2}})
+    assert d.look[0] != 2
+    d.b.close()
+    assert [dots for dots, _corners in written] == [2]            # only then waited for, so that it is on disk
+    assert spin(lambda: not d.applier.running) and d.quiet() == 1
 
 
 def test_closing_doesnt_wait_for_ever(desktop, monkeypatch):

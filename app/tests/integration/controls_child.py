@@ -960,8 +960,16 @@ def main() -> int:
             bridge.setValue("trayicons", "icon-size", sizes[1])
             later(lambda: tray(sizes[1:]))
 
+        def there(was=()):
+            """A new page glides into its place, which takes longer on a busy machine."""
+            at = (*was[-2:], y_of(cur()))
+            if len(at) == 3 and len(set(at)) == 1:
+                start_()
+            else:
+                later(lambda: there(at), 60)
+
         win.resize(1700, 900)
-        page("dash-to-panel", start_)
+        page("dash-to-panel", there)
 
     def place(then):
         seen = out["place"] = {}

@@ -59,7 +59,7 @@ Rectangle {
                                            + (act.visible ? act.width + row.spacing : 0)
             width: Math.min(implicitWidth, Math.max(80, toast.room - 2 * Theme.s4 - others))
             text: toast.said
-            maximumLineCount: 5
+            maximumLineCount: 10
             elide: Text.ElideRight
             anchors.verticalCenter: parent.verticalCenter
         }

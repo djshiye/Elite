@@ -195,7 +195,7 @@ def main() -> int:
         """A note longer than the window is wide, and its action pressed with a real click (click() says when
         that is outside the window)."""
         toast = of_type(card, "Toast", shown_only=False)[0]
-        text = "Fedora Glass, Dash to Panel and 3 more: " + "the setting couldn’t go back to where it was. " * 3
+        text = "Fedora Glass, Dash to Panel and 3 more: " + "the setting couldn’t go back to where it was. " * 8
         toast.setProperty("actionText", "Undo")
         toast.setProperty("text", text)
 

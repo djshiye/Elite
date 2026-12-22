@@ -197,6 +197,7 @@ class Bridge(QObject):
         self._setup_pending: dict | None = None     # a checked setup file, waiting for Load
         self._setup_before: dict | None = None      # the setup as it was before the last load (Undo)
         self._late_look: dict[tuple[str, str], object] = {}      # settings that wait for Fedora Glass's command (_settle)
+        self._overtaken: set[tuple[str, str]] = set()            # those of them that it works out itself, if it runs again
         self._setup_busy = False
         self._findings: list[dict] = []             # what Check and repair found, as elite.repair says it
         self._repair_phase, self._repair_step = "", ""        # "", checking, fixing, done
@@ -226,7 +227,7 @@ class Bridge(QObject):
         """The app ends, its window gone already: what was asked a moment ago is still done. If Fedora Glass's command
         has to run, or a service to start or stop, that takes a second."""
         appliers, late = [s.applier for s in self._stores.values() if isinstance(s, JsonStore)], []
-        limit = GLib.timeout_add_seconds(CLOSE_LIMIT_S, lambda: late.append(True))
+        limit = GLib.timeout_add(CLOSE_LIMIT_S * 1000, lambda: late.append(True))
         while not late:
             for a in appliers:
                 a.hurry()
@@ -236,6 +237,8 @@ class Bridge(QObject):
             GLib.MainContext.default().iteration(True)
         for a in appliers:
             a.finish()
+        self._put_late_look()
+        Gio.Settings.sync()                 # these are written behind our back, and not at all once Elite is gone
 
     # ------------------------------------------------------------------ start-up
     def start(self) -> None:
@@ -269,7 +272,7 @@ class Bridge(QObject):
     def _connect_store(self, mid: str, store) -> None:
         if isinstance(store, JsonStore):
             store.follow(lambda: bool(self._statuses.get(mid, {}).get("on")) and mid not in self._switching,
-                         lambda: self._at_rest(mid), self._state_dir / f"{mid}-waits.json")
+                         self._drop_overtaken, lambda: self._at_rest(mid), self._state_dir / f"{mid}-waits.json")
             store.applier.catch_up()
         if hasattr(store, "connect"):
             store.connect("changed", lambda _s, key, mid=mid: self._on_store_changed(mid, key))
@@ -420,11 +423,14 @@ class Bridge(QObject):
         self._bump()
 
     def _written(self, mid: str, key: str) -> None:
-        """The person changed a setting here: it stays so, whatever Fedora Glass's command or a setup still puts
-        there (_settle)."""
+        """The person changed a setting here. What was done last counts: a colour of Dash to Panel or Spawn stays so,
+        whatever Fedora Glass's command still puts there; after a change of Fedora Glass itself, its look does."""
         self._sync_value(mid, key)
-        if key in setupfile.GLASS_KEYS.get(mid, ()) and (self._late_look or self._command_due(setupfile.GLASS)):
-            self._late_look[mid, key] = self._values[mid][key]
+        if mid == setupfile.GLASS:
+            if self._stores[mid].moved:
+                self._overtake()
+        elif key in setupfile.GLASS_KEYS.get(mid, ()) and self._glass_at_work():
+            self._wait_for_glass({(mid, key): self._values[mid][key]})
 
     def _model(self, mid: str) -> ModuleModel | None:
         return self._models.get(mid)
@@ -638,7 +644,7 @@ class Bridge(QObject):
         model = self._models.get(mid)
         if model is None:
             return []
-        return restorepoints.changed_keys(model, self._values.get(mid, {}))
+        return restorepoints.changed_keys(model, self._values_soon().get(mid, {}))
 
     @Slot(str, result="QVariantMap")
     def resetModule(self, mid):  # noqa: N802
@@ -647,11 +653,9 @@ class Bridge(QObject):
         model = self._model(mid)
         if model is None:
             return {"saved": {}, "error": "That module isn’t installed."}
-        saved, failed = {}, []
         titles = {r["key"]: r.get("title") or r["key"] for r in model.rows}
-        keys = self._changed_keys(mid)
-        for key in keys:
-            saved[key] = self._values.get(mid, {}).get(key)
+        now, keys, failed = self._values_soon().get(mid, {}), self._changed_keys(mid), []
+        saved = {key: now.get(key) for key in keys}
         if isinstance(model.store, JsonStore):
             # One write: the module's program checks some keys against each other (Wheelguard's hold
             # must stay under its lock), and only the whole set of defaults is sure to pass.
@@ -667,7 +671,8 @@ class Bridge(QObject):
                 model.reset(key)
             except Exception as err:  # noqa: BLE001 - the others still reset; the first problem is said
                 failed.append(f"{titles.get(key, key)}: {_sentence(err)}")
-            self._written(mid, key)
+            else:
+                self._written(mid, key)
         return {"saved": saved, "error": failed[0] if failed else ""}
 
     @Slot(str, "QVariantMap", result=str)
@@ -710,6 +715,8 @@ class Bridge(QObject):
         m = self._by_id.get(mid)
         if m is None:
             return "That module isn’t installed."
+        if mid == setupfile.GLASS and on and not self._statuses[mid]["on"]:
+            self._overtake()                # its command puts on what waited for that
         service = any(t.type == "systemd-user" for t in getattr(m, "toggles", ())) and not self._demo
         if service or mid in self._switching or self._command_runs(mid):
             # A background service starts and stops through systemctl, which can take seconds: off the UI
@@ -730,9 +737,16 @@ class Bridge(QObject):
         store = self._stores.get(mid)
         return isinstance(store, JsonStore) and store.applier.running
 
-    def _command_due(self, mid: str) -> bool:
-        store = self._stores.get(mid)
-        return isinstance(store, JsonStore) and store.applier.busy
+    @property
+    def _glass(self):
+        """Runs Fedora Glass's own command (backends/applier.py). None: its settings have no file here."""
+        store = self._stores.get(setupfile.GLASS)
+        return store.applier if isinstance(store, JsonStore) else None
+
+    def _glass_at_work(self) -> bool:
+        """Fedora Glass's command runs, or is about to, or may be once it is turned on or off."""
+        glass = self._glass
+        return setupfile.GLASS in self._switching or (glass is not None and glass.busy)
 
     def _switch(self, mid: str) -> None:
         """Turns a module on or off on a worker thread, one step at a time: it ends up as it was asked for last.
@@ -749,7 +763,7 @@ class Bridge(QObject):
                 return
             del self._switching[mid]
             if isinstance(result, BaseException):
-                if isinstance(store := self._stores.get(mid), JsonStore):
+                if on and isinstance(store := self._stores.get(mid), JsonStore):
                     store.applier.forget_whole()
                 self.message.emit(f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(result)}")
             self._refresh_statuses_now()
@@ -1595,17 +1609,18 @@ class Bridge(QObject):
         """What loading doc would do, module by module, after checking every value. Raises SetupError. kind: a
         "file" (from anywhere), a restore "point" of this computer, or "undo" (this computer a moment ago)."""
         plan_mods, skipped, unknown, cmds, stay, look = [], 0, [], [], {}, {}
-        kept = {} if kind == "undo" else self._glass_after(doc)
+        due = kind == "undo" and doc["due"]         # Fedora Glass's look wasn't on the desktop yet: still its own to do
+        kept = self._glass_after(doc) if kind != "undo" or due else {}
+        now = self._values_soon()
         for mid, m in doc["modules"].items():
             model = self._models.get(mid)
             if model is None:
                 unknown.append(mid)
                 continue
-            name = self._module_name(mid)
-            vals = self._values.get(mid, {})
+            name, vals, settings = self._module_name(mid), now.get(mid, {}), m["settings"]
             keeps = kept.get(mid, frozenset())
             wanted, stays = {}, 0
-            for key, value in m["settings"].items():
+            for key, value in (settings or {}).items():
                 r = model.row(key)
                 if r is None:
                     skipped += 1
@@ -1634,13 +1649,14 @@ class Bridge(QObject):
                                                f"{(model.row(key) or {}).get('title') or key}” has a value Elite can’t "
                                                f"use. {err}") from None
                 screens[key] = raw
-            back = [k for k in self._changed_keys(mid)
-                    if k not in m["settings"] and k not in screens and not setupfile.is_state(mid, k)]
+            # None (undo only): they couldn't be read, so they are left as they are.
+            back = [] if settings is None else [k for k in self._changed_keys(mid) if k not in settings
+                                                and k not in screens and not setupfile.is_state(mid, k)]
             resets = [k for k in back if k not in keeps]
             if stays := stays + len(back) - len(resets):
                 stay[name] = stays
             for key in setupfile.GLASS_KEYS.get(mid, frozenset()) - keeps:
-                if r := model.row(key):
+                if settings is not None and (r := model.row(key)):
                     look[mid, key] = wanted.get(key, r.get("default"))
             screens = {k: raw for k, raw in screens.items() if raw != model.adapters[k].raw()}
             writes = {k: v for k, v in wanted.items() if not restorepoints.same(vals.get(k), v)}
@@ -1661,13 +1677,17 @@ class Bridge(QObject):
         if kind == "file" and setupfile.too_much_to_read(lines):
             raise setupfile.SetupError("That setup can’t be loaded: it adds more commands than Elite can show you first.")
         glass = next((m for m in plan_mods if m["id"] == setupfile.GLASS and (m["changes"] or m["turn"])), None)
-        named = [self._module_name(mid) for mid in kept if mid in doc["modules"] and mid in self._models]
+        named = [self._module_name(mid) for mid in kept
+                 if mid in doc["modules"] and getattr(self._stores.get(mid), "available", False)]
+        if due:
+            look.update(doc["own"])
         return {"doc": doc, "kind": kind, "computer": doc["computer"], "saved": doc["saved"], "elite": doc["elite"],
                 "modules": plan_mods, "skipped": skipped, "unknown": unknown, "commands": lines,
                 # Settings that Fedora Glass writes too. look: what goes there once it is at rest. stay: how many are its
                 # own to work out, and not as in doc now. glass: the modules this is about, when it works them out anew
-                # or they differ. again: its command has to run, though none of its own settings changes.
-                "look": look, "stay": stay, "glass": named if stay or glass else [],
+                # or they differ. again: its command has to run, though none of its own settings changes. due: also
+                # when it is off now, once it is on. off: it works nothing out after this.
+                "look": look, "stay": stay, "glass": named if stay or glass else [], "due": due, "off": not kept,
                 "again": bool(kept) and (bool(glass and glass["turn"] == "on") or (kind == "point" and bool(stay)))}
 
     def _glass_after(self, doc: dict) -> dict[str, frozenset[str]]:
@@ -1722,14 +1742,24 @@ class Bridge(QObject):
         except setupfile.SetupError as err:
             return str(err)
         self._keep_before(self._setup_now())
-        # For Undo, with every screen's own value, which a plain setup file leaves out.
-        before = restorepoints.build(self._snapshot(), reason="asked", versions={}, updates=[], elite="")
+        self._setup_before = self._as_it_is(plan)
         errors = self._apply_plan(plan)
-        self._setup_before = restorepoints.parse(setupfile.dumps(before).encode())
         self._setup_pending = None
         self.setupChanged.emit()
         self._bump()
         return errors[0] if errors else ""
+
+    def _as_it_is(self, plan: dict) -> dict:
+        """This computer now, to go back to from plan: with every screen's own value, which a plain setup file leaves
+        out, and with what is still on its way (due, own: see _plan_setup)."""
+        doc = restorepoints.build(self._snapshot(), reason="asked", versions={}, updates=[], elite="")
+        doc = restorepoints.parse(setupfile.dumps(doc).encode())
+        for m in plan["modules"]:
+            if m["turn"]:       # one whose settings can't be read isn't in there, but it is turned on or off all the same
+                doc["modules"].setdefault(m["id"], {"on": m["turn"] == "off", "settings": None})
+        glass = self._glass
+        return dict(doc, own={of: value for of, value in self._late_look.items() if of not in self._overtaken},
+                    due=glass is not None and (glass.running or glass.waiting))
 
     @Slot(result=str)
     def undoLoadSetup(self):  # noqa: N802
@@ -1751,9 +1781,9 @@ class Bridge(QObject):
         return self._setup_before is not None
 
     def _apply_plan(self, plan: dict) -> list[str]:
-        errors, glass = [], self._stores.get(setupfile.GLASS)
-        if isinstance(glass, JsonStore):
-            glass.applier.forget_whole()            # what an earlier setup asked for
+        errors, glass = [], self._glass
+        if glass is not None and plan["off"]:
+            glass.forget_whole()                    # what an earlier setup asked for
         for m in plan["modules"]:
             mid, model = m["id"], self._models.get(m["id"])
             if model is None:
@@ -1793,20 +1823,38 @@ class Bridge(QObject):
                 err = self.setEnabled(mid, m["turn"] == "on")
                 if err:
                     errors.append(err)
-        if isinstance(glass, JsonStore) and self._statuses[setupfile.GLASS]["on"]:
-            if plan["again"]:
-                glass.applier.put_on()
-            if plan["again"] or any(m["id"] == setupfile.GLASS and m["changes"] for m in plan["modules"]):
-                self._late_look = {}        # what an Undo a moment ago still waits to put back: its command comes after that
-        self._late_look.update(plan["look"])
+        if glass is not None:
+            if plan["due"] or (plan["again"] and self._statuses[setupfile.GLASS]["on"]):
+                glass.put_on()
+            if plan["due"] or plan["again"] or any(m["id"] == setupfile.GLASS and m["changes"] for m in plan["modules"]):
+                self._overtake()
+        self._wait_for_glass(plan["look"])
         return errors + self._settle()
 
+    # ---- what was done last counts, though Fedora Glass's command ends a moment later
+    def _wait_for_glass(self, look: dict) -> None:
+        """Colours and shapes of Dash to Panel and Spawn, asked for while the command may still write its own."""
+        self._late_look.update(look)
+        self._overtaken -= look.keys()
+
+    def _overtake(self) -> None:
+        """Fedora Glass has something new to put on. What was asked for before that is its own to work out again, but
+        only if its command does run: it doesn't when it is turned off first, or its settings go back to what they were."""
+        store = self._stores[setupfile.GLASS]
+        keeps = setupfile.glass_keeps(True, store.stored("targets") if isinstance(store, JsonStore) else None)
+        self._overtaken = {of for of in self._late_look if of[1] in keeps.get(of[0], ())}
+
+    def _drop_overtaken(self) -> None:
+        self._late_look = {of: value for of, value in self._late_look.items() if of not in self._overtaken}
+        self._overtaken = set()
+
     def _settle(self) -> list[str]:
-        """The colours and shapes a setup has for Dash to Panel and Spawn, once Fedora Glass is at rest: before that,
-        its command would write its own over them. Returns what went wrong."""
-        if not self._late_look or setupfile.GLASS in self._switching or self._command_due(setupfile.GLASS):
-            return []
-        look, self._late_look, errors = self._late_look, {}, []
+        """The colours and shapes a person or a setup gave Dash to Panel and Spawn while Fedora Glass's command was at
+        work, once it is at rest: before that, it would write its own over them. Returns what went wrong."""
+        return [] if self._glass_at_work() else self._put_late_look()
+
+    def _put_late_look(self) -> list[str]:
+        look, self._late_look, self._overtaken, errors = self._late_look, {}, set(), []
         for (mid, key), value in look.items():
             model = self._models[mid]
             try:

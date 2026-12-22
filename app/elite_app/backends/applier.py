@@ -27,13 +27,16 @@ class Applier:
     LIMIT_S = 30            # a command that takes longer hangs: what waits for it goes on
 
     def __init__(self, command, settings, problem):
-        """settings(): {setting: value} as they are now. problem(text): the command failed, and why."""
+        """settings(): {setting: value} as they are now, None when they can't be read. problem(text): the command
+        failed, and why."""
         self.command = tuple(command)
         self.may_run = lambda: True         # whether the module is on, so that the command turns nothing on
+        self.starts = lambda: None          # called each time the command starts
         self.at_rest = lambda: None         # called each time nothing runs and nothing is about to
         self._settings, self._problem = settings, problem
         self._waits: dict = {}              # what isn't on the desktop yet: {setting: what it was}
-        self._whole = False                 # the whole look is to be put on, changed or not
+        self._whole = False                 # the whole look is to be put on, changed or not (put_on)
+        self._again = False                 # a setting changed while the command ran
         self._note: Path | None = None      # what waits, on disk
         self._timer = self._limit = 0
         self._proc = None
@@ -46,32 +49,43 @@ class Applier:
     def busy(self) -> bool:
         return self.running or bool(self._timer)
 
-    def follow(self, may_run, at_rest, note: Path, settings_file: Path) -> None:
-        self.may_run, self.at_rest, self._note = may_run, at_rest, note
+    @property
+    def waiting(self) -> bool:
+        """Something isn't on the desktop yet."""
+        return self._whole or self._again or bool(self._left())
+
+    def _left(self) -> dict:
+        """What waits, without the settings that are back to what they were: they have nothing to put on."""
+        now = self._settings() if self._waits else None
+        return self._waits if now is None else {key: was for key, was in self._waits.items() if now.get(key) != was}
+
+    def follow(self, may_run, starts, at_rest, note: Path, settings_file: Path) -> None:
+        self.may_run, self.starts, self.at_rest, self._note = may_run, starts, at_rest, note
         if not self.command:
             return
         try:
-            # Fedora Glass saves its settings each time it puts them on (its app and its command alike). Saved
-            # after the note was written, they are on the desktop already.
-            if note.stat().st_mtime_ns < settings_file.stat().st_mtime_ns:
-                note.unlink()
-            else:
-                self._waits = read_json(note)
+            if note.stat().st_mtime_ns < _put_on_at(settings_file):
+                note.unlink()               # on the desktop already: Fedora Glass's own app did that since
+                return
         except OSError:
-            pass
+            return
+        kept = read_json(note)
+        self._waits = kept["waits"] if isinstance(kept.get("waits"), dict) else {}
+        self._whole, self._again = kept.get("whole") is True, kept.get("again") is True
 
     # ---- what there is to do
-    def changed(self, before: dict) -> None:
-        """Settings were written; before is what they all were."""
+    def changed(self, before: dict) -> bool:
+        """Settings were written; before is what they all were. Returns whether there is anything to put on."""
         if not self.command:
-            return
+            return False
         now = self._settings()
-        for key in before.keys() | now.keys():
-            if before.get(key) != now.get(key):
-                self._waits.setdefault(key, before.get(key))
+        changed = [key for key in before.keys() | now.keys() if before.get(key) != now.get(key)]
+        for key in changed:
+            self._waits.setdefault(key, before.get(key))
         # The command that runs now may have read the settings already, or not yet: after it, all of it once more.
-        self._whole |= self.running
-        self._soon()
+        self._again |= self.running and bool(changed)
+        self._soon()                        # also when nothing changed: the note must be newer than the settings file
+        return bool(changed)
 
     def put_on(self) -> None:
         """The desktop shows another look than the module's own: all of it is put on, once the module is on."""
@@ -80,7 +94,10 @@ class Applier:
             self._soon()
 
     def forget_whole(self) -> None:
+        """What put_on was asked for isn't wanted any more."""
         self._whole = False
+        if not self.busy:
+            self._remember()
 
     def catch_up(self) -> None:
         """The module may have gone on or off."""
@@ -89,7 +106,7 @@ class Applier:
         if self._timer and not self.may_run():      # nothing is about to run any more
             self._stop_timer()
             self._start()
-        elif not self._timer and (self._waits or self._whole) and self.may_run():
+        elif not self._timer and self.waiting and self.may_run():
             self._soon()
 
     def hurry(self) -> None:
@@ -121,14 +138,12 @@ class Applier:
     def _start(self) -> None:
         if self.running:
             return                          # one at a time: _ended starts the next
-        now = self._settings()
-        # A setting that is back to what it was has nothing to put on.
-        self._waits = {key: was for key, was in self._waits.items() if now.get(key) != was}
-        if not (self._waits or self._whole) or not self.may_run():
+        self._waits = self._left()
+        if not self.waiting or not self.may_run():
             self._remember()
             self.at_rest()
             return
-        self._waits, self._whole = {}, False
+        self._waits, self._whole, self._again = {}, False, False
         flags = Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE
         try:
             self._proc = Gio.Subprocess.new(list(self.command), flags)
@@ -139,6 +154,7 @@ class Applier:
             return
         self._limit = GLib.timeout_add_seconds(self.LIMIT_S, self._hangs)
         self._proc.communicate_utf8_async(None, None, self._heard)
+        self.starts()
 
     def _heard(self, proc, res) -> None:
         try:
@@ -167,10 +183,22 @@ class Applier:
         if self._note is None:
             return
         try:
-            if self._waits:
+            if self.waiting:
                 self._note.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                write_json(self._note, self._waits)
+                write_json(self._note, {"waits": self._left(), "whole": self._whole, "again": self._again})
             else:
                 self._note.unlink(missing_ok=True)
         except OSError as err:
             log.warning("couldn't note what waits: %s", err)
+
+
+def _put_on_at(settings_file: Path) -> int:
+    """When Fedora Glass put these settings on last, in nanoseconds. It saves them each time it does, so that is the
+    file's own time. But its app saves a few without putting them on, and keeps the time from before that beside the
+    file (its settings.py, applied_at)."""
+    saved = settings_file.stat().st_mtime_ns
+    beside = read_json(settings_file.with_name("settings.applied.json"))
+    at = beside.get("applied_at")
+    if beside.get("for_mtime_ns") == saved and isinstance(at, (int, float)) and 0 <= at < saved / 1e9:
+        return int(at * 1e9)
+    return saved
