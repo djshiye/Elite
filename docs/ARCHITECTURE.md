@@ -422,13 +422,15 @@ are, and the app keeps a restore point of them first. Elite writes down in its s
 replaced, on this computer.
 
 - *The six packages.* Each module's repository keeps its last three releases, so the system's package manager puts
-  an earlier one back itself. It has to carry the signature that the module's repository demands (on Arch whatever
-  `pacman.conf` says about files from an address). That step runs as root, in `/usr/libexec/elite-module-version`
-  (`core/elite/moduleversion.py`), through pkexec, with a polkit action for each module, so that the password dialog
-  names it. It is told both versions, the one to go back from and the one to go back to, and does nothing if another
-  one is installed by then. First the newer versions are skipped, then the change is made. If it fails, what is
-  skipped is put back as it was. What is installed at the end counts, not the exit status: dnf and apt also end with
-  an error when a removal script of the bad version fails or another package is half installed.
+  an earlier one back itself, or the newest again, by its number. It comes from the module's own repository and has to
+  be signed, also on a system whose settings would let an unsigned one in. That step runs as root, in
+  `/usr/libexec/elite-module-version` (`core/elite/moduleversion.py`), through pkexec, with a polkit action for each
+  module, so that the password dialog names it. It is told both versions, the one to go back from and the one to go
+  back to, and does nothing if another one is installed by then. First the newer versions are skipped, then the change
+  is made. If it fails, what is skipped is put back as it was. What is installed at the end counts, not the exit
+  status: dnf and apt also end with an error when a removal script of the bad version fails or another package is half
+  installed. It works in a process and a session of its own, with none of the caller's environment, limits or signals,
+  so closing the app or Ctrl-Z in a terminal never leaves the package manager half-way with its lock held.
 - *Skipping* is two entries in dnf's `versionlock.toml` (everything after the version you went back to, up to the bad
   one, for whichever Fedora it was built), a pin for each version in `/etc/apt/preferences.d/00-elite-skip.pref`, or,
   on Arch, `IgnorePkg` with a pacman hook that ends it once a newer version is out (pacman can only skip by name; its

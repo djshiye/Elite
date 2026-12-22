@@ -150,6 +150,10 @@ if [ $1 -eq 0 ]; then %{_libexecdir}/elite-module-version forget || : ; fi
 %doc %{_docdir}/%{name}
 
 %changelog
+* Tue Dec 22 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.5.0-1
+- Undo a module's update: Go back on the Updates page or on the module's own page, or elite undo
+- The turned-down version is skipped until a newer one is out, and your settings stay as they are
+- Elite says so when a module stops working after its update, and offers the version you had
 * Tue Dec 22 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.4.0-1
 - Keep your computers the same: change a setting on one and the others follow, through a folder you already sync, also while Elite is closed
 - The first time you choose whose setup they share; what comes in later is said in one line with Undo, and new menu commands wait for your yes
