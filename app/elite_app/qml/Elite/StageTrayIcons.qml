@@ -8,6 +8,7 @@ import "glyphs.js" as Glyphs
 // are their own.
 StageFrame {
     id: st
+    atRealSize: true
     Accessible.name: qsTr("Preview of the tray in your icon order")
     implicitHeight: 168
     readonly property int rev: Store.revision

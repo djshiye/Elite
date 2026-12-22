@@ -9,6 +9,11 @@ Page {
     id: ap
     property string moduleId: "dash-to-panel"
     readonly property var mod: Store.module(moduleId)
+    property url wallpaper: ""
+    property var shownGroups: []             // the groups on screen, for the index
+    twoPane: true
+    function groupTop(i) { return list.groupTop(i) }
+    function focusGroup(i) { list.focusGroup(i) }
     property string filter: ""               // what is typed
     property string shownFilter: ""          // what the rows on screen are for
     title: qsTr("All settings")
@@ -33,6 +38,8 @@ Page {
             if (rows.length) groups.push({ id: "s" + s, title: sec.title, rows: rows })
         }
         list.show(groups)
+        pickedGroup = -1
+        shownGroups = groups.map(function(g) { return { title: g.title, count: g.rows.length } })
         shownFilter = filter
         if (filter !== "") sayCount.restart()
     }
@@ -51,7 +58,8 @@ Page {
         onTriggered: if (ap.countWords !== "") ap.focusHeading.Accessible.announce(ap.countWords)
     }
 
-    SearchField {
+    aside: [
+      SearchField {
         id: filterField
         objectName: "allSettingsFilter"
         onChrome: false
@@ -61,7 +69,21 @@ Page {
         // Tab right after typing: the rows catch up with the filter first, so Tab lands on a row
         // that matches (and a screen reader never reads one that is about to go).
         Keys.onTabPressed: function(e) { if (settle.running) ap.refresh(); e.accepted = false }
-    }
+      },
+      ModuleStage {     // the preview follows any of them, so it stays in view where there is room
+        width: parent.width
+        visible: ap.beside && has
+        moduleId: ap.beside ? ap.moduleId : ""
+        wallpaper: ap.wallpaper
+        magnify: true
+      },
+      PageIndex {
+        visible: ap.beside && ap.longBody && count > 1
+        width: parent.width
+        page: ap
+        groups: ap.shownGroups
+      }
+    ]
 
     Column {   // nothing matches: says so, and the next step (as search does)
         objectName: "allSettingsEmpty"

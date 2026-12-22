@@ -13,6 +13,8 @@ refused:  a Wheelguard value its own program would reject (Direction lock moved 
           says why with a warning sign, and the slider goes back to the stored value.
 richer:   a picture choice clicked and moved with Left, a spot on the screen picker clicked and moved with Up,
           a quick pick and Custom with its stepper, and a part of Just Perfection's preview clicked to hide it.
+panes:    a wide window: the preview stays in view while the settings scroll beside it, the index goes to a group by
+          mouse and keyboard on a module's page and in All settings; then a narrower one, in one column.
 colour:   a colour stored as CSS with an opacity (shown with it, the opacity changed, a swatch picked, a CSS code
           typed) and a plain #rrggbb colour (no opacity, a colour that lets the background through refused)."""
 import json
@@ -746,12 +748,89 @@ def main() -> int:
             later(lambda: (seen.update(afterSecond=stored(mid, k)), then()))
         page(mid, start_)
 
+    # ---- two panes on a wide window ----------------------------------------------------------------
+    def panes(then):
+        seen = out["panes"] = {}
+
+        def cur():
+            return card.property("currentPage")
+
+        def y_of(item):
+            return round(item.mapToScene(QPointF(0, 0)).y())
+
+        def x_of(item):
+            return round(item.mapToScene(QPointF(0, 0)).x())
+
+        def chips():
+            return sorted((c for c in walk(cur()) if c.objectName().startswith("index-")),
+                          key=lambda c: int(c.objectName()[6:]))
+
+        def marked():
+            return [i for i, c in enumerate(chips()) if c.property("here")]
+
+        def heading(title):
+            return next(h for h in of_type(cur(), "Heading") if h.property("text") == title)
+
+        def start_():
+            stage = of_type(cur(), "StageDashToPanel")[0]
+            seen["beside"] = x_of(of_type(cur(), "SettingRow")[0]) >= x_of(stage) + stage.width()
+            seen["marked"] = [marked()]
+            seen["stageY"] = [y_of(stage)]
+            cur().setProperty("contentY", 500)
+            later(lambda: scrolled(stage))
+
+        def scrolled(stage):
+            seen["stageY"].append(y_of(stage))
+            seen["compactTitle"] = cur().property("compactTitle")
+            seen["switchShown"] = y_of(named_in(cur(), "moduleSwitch")[0]) > 0
+            click(win, centre(chips()[2]))
+            later(lambda: picked(stage), 700)
+
+        def picked(stage):
+            seen["stageY"].append(y_of(stage))
+            seen["marked"].append(marked())
+            seen["groupY"] = y_of(heading("Behavior")) - y_of(cur())
+            chips()[2].forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            key(win, Qt.Key.Key_Left)
+            seen["arrow"] = win.activeFocusItem().objectName()
+            key(win, Qt.Key.Key_Space, " ")
+            later(keyed, 700)
+
+        def keyed():
+            it = win.activeFocusItem()
+            while it is not None and not it.metaObject().className().startswith("SettingRow_QML"):
+                it = it.parentItem()
+            seen["focusedRow"] = it.property("spec")["title"] if it is not None else None
+            page("all:dash-to-panel", every)
+
+        def every():
+            seen["allStage"] = len(of_type(cur(), "StageDashToPanel"))
+            seen["tabStops"] = sum(bool(c.property("focusPolicy") & Qt.FocusPolicy.TabFocus) for c in chips())
+            click(win, centre(chips()[-1]))
+            later(jumped, 1200)
+
+        def jumped():
+            seen["allMarked"] = marked() == [len(chips()) - 1]
+            seen["lastGroupY"] = y_of(heading(chips()[-1].property("modelData")["title"])) - y_of(cur())
+            seen["viewHeight"] = round(cur().height())
+            win.resize(1200, 800)
+            page("dash-to-panel", narrow)
+
+        def narrow():
+            stage, row = of_type(cur(), "StageDashToPanel")[0], of_type(cur(), "SettingRow")[0]
+            seen["oneColumn"] = y_of(row) > y_of(stage) + stage.height()
+            seen["narrowIndex"] = len(chips())
+            then()
+
+        win.resize(1700, 900)
+        page("dash-to-panel", start_)
+
     steps += {"richer": [pictures, spot, presets, preview_parts],
               "switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
               "numbers": [stepper, int_slider, double_slider], "slider-keys": [slider_keys],
               "stepsize": [big_step], "text": [text_setting],
               "list": [list_setting], "failed": [failed_switch, failed_text], "refused": [refused_slider],
-              "colour": [css_colour, hex_colour, css_field]}[scenario]
+              "panes": [panes], "colour": [css_colour, hex_colour, css_field]}[scenario]
     QTimer.singleShot(1500, run)          # the pages made ahead of time are on their way by then
     app.exec()
     running.look.close()

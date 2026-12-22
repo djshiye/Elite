@@ -10,6 +10,10 @@ Page {
     property string query: ""                // what is typed (App)
     property string shownQuery: ""           // what the results on screen are for
     readonly property int total: results.total
+    property var shownGroups: []             // the modules with results, for the index
+    twoPane: true
+    function groupTop(i) { return results.groupTop(i) }
+    function focusGroup(i) { results.focusGroup(i) }
     title: qsTr("Search")
     subtitle: total ? Store.plural(qsTr("%n setting(s) for “%1”", "", total), total).arg(shownQuery) : ""
     toolbarTitle: qsTr("Search")
@@ -26,6 +30,8 @@ Page {
             return { id: mid, title: g.module.name, mid: mid,
                      rows: g.hits.map(function(h) { return { mid: mid, key: h.spec.key, spec: h.spec, context: h.section } }) }
         }))
+        pickedGroup = -1
+        shownGroups = found.map(function(g) { return { title: g.module.name, count: g.hits.length, module: g.module } })
         shownQuery = q
         if (q !== "") sayCount.restart()
     }
@@ -38,6 +44,13 @@ Page {
         id: sayCount
         interval: 700
         onTriggered: if (sp.shownQuery !== "") sp.focusHeading.Accessible.announce(sp.countWords)
+    }
+
+    aside: PageIndex {
+        visible: sp.beside && sp.longBody && count > 1
+        width: parent.width
+        page: sp
+        groups: sp.shownGroups
     }
 
     Column {

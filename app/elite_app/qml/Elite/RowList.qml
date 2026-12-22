@@ -37,6 +37,15 @@ Column {
     }
     readonly property real viewHeight: flick ? flick.height : 700
 
+    // ---- for the page's index: where a group starts, and focus on its first row ----
+    function groupTop(i) { var g = groupRep.itemAt(i); return g ? offset + g.y : 0 }
+    function focusGroup(i) {
+        var g = groupRep.itemAt(i), sl = g ? g.slots.itemAt(0) : null
+        if (!sl) return
+        _enterDir = 1
+        sl.forceActiveFocus(Qt.TabFocusReason)
+    }
+
     // ---- making the rows near the view: a screen above and a screen below what is shown ----
     // ---- and letting go of rows far from it: past a screen and a half above or below ----
     // Asked for after layout (a row's place is known only once its card has laid it out), at most

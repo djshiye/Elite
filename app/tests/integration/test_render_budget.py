@@ -29,7 +29,7 @@ MOST_BATCHES = 175
 MOST_PASSES = {"start": 27, "page": 19}
 
 
-def test_every_page_keeps_to_the_render_budget(schemas, tmp_path):  # noqa: F811 - the fixture above
+def _measure(schemas, tmp_path, *args):  # noqa: F811 - the fixture's value
     if shutil.which("xvfb-run") is None:
         if os.environ.get("CI"):            # CI installs it: a missing one must not pass as a skip
             pytest.fail("xvfb-run is missing (package xvfb)")
@@ -38,7 +38,7 @@ def test_every_page_keeps_to_the_render_budget(schemas, tmp_path):  # noqa: F811
     env.update(QT_QPA_PLATFORM="xcb", QSG_RHI_BACKEND="opengl", QSG_RENDERER_DEBUG="render")
     log = tmp_path / "app.log"
     out = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1200x24", "dbus-run-session", "--",
-                          "sh", "-c", 'exec "$0" -I "$1" 2>"$2"', sys.executable, str(CHILD), str(log)],
+                          "sh", "-c", 'exec "$0" -I "$1" "$3" 2>"$2"', sys.executable, str(CHILD), str(log), *args],
                          env=env, capture_output=True, text=True, timeout=180)
     line = next((ln for ln in out.stdout.splitlines() if ln.startswith("RESULT ")), None)
     assert line, f"no result (rc {out.returncode})\n{log.read_text() if log.exists() else ''}\n{out.stderr[-3000:]}"
@@ -47,7 +47,24 @@ def test_every_page_keeps_to_the_render_budget(schemas, tmp_path):  # noqa: F811
     assert r["api"] == "OpenGL", r              # drawn on the GPU path, where batches and effects are real
     assert r["problems"] == [], "\n".join(r["problems"])
     assert _noise(log.read_text()) == []
+    return r
 
+
+def test_scrolling_beside_a_preview_never_draws_the_preview_again(schemas, tmp_path):  # noqa: F811 - the fixture above
+    r = _measure(schemas, tmp_path, "wide")
+    assert set(r["beside"].values()) == {True}, r["beside"]
+    scrolled = {k: p for k, p in r["pages"].items() if k.startswith("scroll:")}
+    assert {"scroll:dash-to-panel", "scroll:fedora-glass", "scroll:all:dash-to-panel"} <= set(scrolled), sorted(scrolled)
+    again = {k: p for k, p in scrolled.items() if p["passes"]}
+    assert again == {}, again                   # its layers are kept: a scrolled frame only moves things
+    opened = {k: p for k, p in r["pages"].items() if k not in scrolled and k not in ("start", "warmup")}
+    over = {k: p for k, p in opened.items() if p["passes"] > MOST_PASSES["page"] or p["pass_frames"] > 2}
+    assert over == {}, over
+    assert r["slow_to_settle"] == [], r["slow_to_settle"]
+
+
+def test_every_page_keeps_to_the_render_budget(schemas, tmp_path):  # noqa: F811 - the fixture above
+    r = _measure(schemas, tmp_path)
     pages = r["pages"]
     assert {"start", "overview", "updates", "fedora-glass", "all:dash-to-panel"} <= set(pages), sorted(pages)
     # The launch, the warm-up, Overview, Updates, each module and its All settings.

@@ -9,6 +9,8 @@ Item {
     id: frame
     property url wallpaper: ""
     property bool showWallpaper: true
+    property bool atRealSize: false       // drawn at the size it has on the desktop: never magnified
+    property real magnified: 1            // how much ModuleStage magnifies it (its words below stay as they are)
     // The caption says what the stage shows, in every state the module can be in: one sentence
     // each, so a module that crashed is never called "off".
     property string moduleId: ""
@@ -31,7 +33,7 @@ Item {
     property alias sceneItem: sceneItem
     property alias wallpaperItem: wp
     implicitHeight: 200
-    height: implicitHeight + (caption !== "" ? captionLabel.implicitHeight + Theme.s2 : 0)
+    height: implicitHeight + (caption !== "" ? (captionLabel.implicitHeight + Theme.s2) / magnified : 0)
     Accessible.role: Accessible.Graphic
     Accessible.name: qsTr("Preview")
     Accessible.description: caption
@@ -40,16 +42,17 @@ Item {
         id: maskShape
         width: frame.width
         height: frame.implicitHeight
-        radius: Theme.radiusCard
+        radius: Theme.radiusCard / frame.magnified
         visible: false
         layer.enabled: true
+        layer.textureSize: Qt.size(width * Theme.dpr * frame.magnified, height * Theme.dpr * frame.magnified)
     }
     Item {
         id: clipLayer
         width: frame.width
         height: frame.implicitHeight
         layer.enabled: true
-        layer.textureSize: Qt.size(width * Theme.dpr, height * Theme.dpr)
+        layer.textureSize: Qt.size(width * Theme.dpr * frame.magnified, height * Theme.dpr * frame.magnified)
         layer.effect: MultiEffect {
             maskEnabled: true
             maskSource: maskShape
@@ -80,15 +83,17 @@ Item {
     Rectangle {
         width: frame.width
         height: frame.implicitHeight
-        radius: Theme.radiusCard
+        radius: Theme.radiusCard / frame.magnified
         color: "transparent"
-        border.width: Theme.hairline
+        border.width: Theme.hairline / frame.magnified
         border.color: Theme.edge
     }
     Label {
         id: captionLabel
-        y: frame.implicitHeight + Theme.s2
-        width: frame.width
+        y: frame.implicitHeight + Theme.s2 / frame.magnified
+        width: frame.width * frame.magnified
+        scale: 1 / frame.magnified
+        transformOrigin: Item.TopLeft
         leftPadding: Theme.s1
         text: frame.caption
         role: "caption"

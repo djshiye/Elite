@@ -3,6 +3,9 @@ import QtQuick.Templates as T
 
 // A scrolling page: a large title that hands over to the toolbar as it scrolls away, content
 // at a comfortable reading width, an overlay scroll bar, and keyboard focus kept in view.
+// A page may name an `aside`: what says where you are (its title, its switch, its preview). On a
+// wide window (twoPane) that stays beside the content and in view while the content scrolls; on a
+// narrower one it leads the page, in one column.
 Flickable {
     id: page
     property string title: ""
@@ -17,13 +20,25 @@ Flickable {
     property string backTo: ""              // sub-page: where the toolbar's back button goes
     property string backLabel: ""
     default property alias content: body.data
+    property alias aside: asideBody.data
+    property bool twoPane: false            // the page wants its title and aside beside its content where there is room
+    readonly property real paneRoom: width - 2 * sidePadding
+    readonly property bool beside: twoPane && paneRoom >= 1080 * Math.max(1, Theme.textScale)
+    readonly property bool longBody: column.y + body.height > height      // the content beside it scrolls: an index helps
+    readonly property real asideWidth: Math.round(Math.min(960, paneRoom * 0.42))
+    readonly property real paneGap: Theme.s10
+    // An aside taller than the view scrolls with the page until its end shows, then stays.
+    readonly property real asideOverflow: Math.max(0, column.y + asideCol.height + Theme.s8 + bottomInset - height)
     readonly property real sidePadding: width < 600 ? Theme.s5 : Theme.s8
     property real maxColumnWidth: Theme.contentMaxWidth     // text and settings read best at this; a page with a picture may ask for more
-    readonly property real columnWidth: Math.min(width - 2 * sidePadding, maxColumnWidth)
+    readonly property real columnWidth: beside ? asideWidth + paneGap + Math.min(paneRoom - asideWidth - paneGap, maxColumnWidth)
+                                               : Math.min(paneRoom, maxColumnWidth)
     readonly property bool scrolled: contentY > 2
     readonly property bool compactTitle: {
         contentY
         if (!titleItem || !titleItem.visible) return true
+        if (beside)     // it stays in view, unless its pane is taller than the view and has scrolled
+            return Math.min(contentY, asideOverflow) > column.y + titleItem.mapToItem(asideCol, 0, titleItem.height).y - 6
         var p = titleItem.mapToItem(contentItem, 0, titleItem.height)
         return contentY > p.y - 6
     }
@@ -56,52 +71,90 @@ Flickable {
     Accessible.role: Accessible.Pane
     Accessible.name: title
 
-    Column {
+    Item {
         id: column
         x: Math.round((page.width - width) / 2)
         y: Theme.s4
         width: page.columnWidth
-        spacing: Theme.s6
+        height: page.beside ? Math.max(asideCol.height, body.height) : body.y + body.height
         Column {
-            id: titleBlock
-            visible: page.largeTitle
-            width: parent.width
-            spacing: Theme.s1
-            Heading {
-                id: heading
-                objectName: "pageHeading"
-                text: page.title
-                role: "large"
+            id: asideCol
+            y: page.beside ? Math.max(0, page.contentY - page.asideOverflow) : 0
+            width: page.beside ? page.asideWidth : parent.width
+            spacing: Theme.s6
+            Column {
+                id: titleBlock
+                visible: page.largeTitle
                 width: parent.width
+                spacing: Theme.s1
+                Heading {
+                    id: heading
+                    objectName: "pageHeading"
+                    text: page.title
+                    role: "large"
+                    width: parent.width
+                }
+                Item {
+                    width: parent.width
+                    height: subLabel.implicitHeight
+                    visible: page.subtitle !== ""
+                    Icon {
+                        id: subIcon
+                        visible: page.subtitleIcon !== ""
+                        name: page.subtitleIcon
+                        size: Theme.bodySize + 2
+                        weight: 2.2
+                        color: page.subtitleColor
+                        y: Math.round((Theme.lineHeight(Theme.bodySize) - height) / 2)
+                    }
+                    Label {
+                        id: subLabel
+                        x: subIcon.visible ? subIcon.width + Theme.s2 : 0
+                        width: parent.width - x
+                        text: page.subtitle
+                        dim: true
+                    }
+                }
             }
-            Item {
+            Column {
+                id: asideBody
+                visible: children.length > 0
                 width: parent.width
-                height: subLabel.implicitHeight
-                visible: page.subtitle !== ""
-                Icon {
-                    id: subIcon
-                    visible: page.subtitleIcon !== ""
-                    name: page.subtitleIcon
-                    size: Theme.bodySize + 2
-                    weight: 2.2
-                    color: page.subtitleColor
-                    y: Math.round((Theme.lineHeight(Theme.bodySize) - height) / 2)
-                }
-                Label {
-                    id: subLabel
-                    x: subIcon.visible ? subIcon.width + Theme.s2 : 0
-                    width: parent.width - x
-                    text: page.subtitle
-                    dim: true
-                }
+                spacing: page.beside ? Theme.s6 : Theme.s8
             }
         }
         Column {
             id: body
-            width: parent.width
+            x: page.beside ? page.asideWidth + page.paneGap : 0
+            y: page.beside || asideCol.height === 0 ? 0 : asideCol.height + (asideBody.visible ? Theme.s8 : Theme.s6)
+            width: parent.width - x
             spacing: Theme.s8
         }
     }
+
+    // ---- the groups on the page, for its index (PageIndex) ----
+    // A page with an index says where each group starts (in the page's content), and gives focus to
+    // a group's first control when the keyboard picked it.
+    function groupTop(i) { return 0 }
+    function focusGroup(i) {}
+    property int pickedGroup: -1            // the one just picked, until the page is scrolled again
+    function goToGroup(i, byKeys) {
+        var to = Math.min(Math.max(0, contentHeight - height), Math.max(0, groupTop(i) - Theme.s4))
+        if (Math.abs(to - contentY) < height) glide(to)
+        else { scrollAnim.stop(); contentY = to }       // far: no rush past everything between
+        pickedGroup = i
+        if (byKeys) focusGroup(i)
+    }
+    function groupAt(count) {
+        if (pickedGroup >= 0 && pickedGroup < count) return pickedGroup
+        // The line that says which group is in view goes down the view as the page scrolls, so the
+        // first group is marked at the start and the last one at the end.
+        var line = contentY + height * Math.min(1, contentY / Math.max(1, contentHeight - height)), at = 0
+        for (var i = 1; i < count; i++) if (groupTop(i) <= line) at = i
+        return at
+    }
+    onMovementStarted: pickedGroup = -1
+    WheelHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; blocking: false; onWheel: function(e) { page.pickedGroup = -1; e.accepted = false } }
 
     T.ScrollBar.vertical: ScrollBar {}
 
@@ -113,12 +166,30 @@ Flickable {
         while (p && p !== page.contentItem) p = p.parent
         if (!p) return
         var top = item.mapToItem(page.contentItem, 0, 0).y
-        var bottom = top + item.height
         var margin = Theme.s6
         var target = contentY
+        if (page.beside && _within(item, asideCol)) {
+            // The aside stays in view by itself; only one taller than the view has parts to scroll to.
+            top -= asideCol.y
+            var seen = Math.min(contentY, asideOverflow)
+            if (top - margin < seen) target = Math.max(0, top - margin)
+            else if (top + item.height + margin > seen + height - bottomInset)
+                target = Math.min(asideOverflow, top + item.height + margin - height + bottomInset)
+            else return
+            glide(target)
+            return
+        }
+        var bottom = top + item.height
         if (top - margin < contentY) target = Math.max(0, top - margin)
         else if (bottom + margin > contentY + height - bottomInset)
             target = Math.min(Math.max(0, contentHeight - height), bottom + margin - height + bottomInset)
+        glide(target)
+    }
+    function _within(item, box) {
+        for (var p = item; p; p = p.parent) if (p === box) return true
+        return false
+    }
+    function glide(target) {
         if (Math.abs(target - contentY) < 1) return
         scrollAnim.stop()
         scrollAnim.to = target

@@ -114,7 +114,7 @@ StageFrame {
         backdrop: st.wallpaperItem
         width: 300
         height: col.height + 16
-        x: st.width - width - 96
+        x: st.width - width - (st.width < 700 ? 24 : 96)
         y: bar.height + 8
         r: 14
         frost: Number(st.g("frost"))

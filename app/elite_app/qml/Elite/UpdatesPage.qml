@@ -27,9 +27,10 @@ Page {
     // States that offer a next step as buttons.
     readonly property bool hasActions: ["ready", "arch-ready", "installed", "failed", "current", "unknown"].indexOf(kind) >= 0
     title: qsTr("Updates")
+    twoPane: true
     signal openWhatsNew(string id, Item from, bool byKeys)     // "": what the waiting update brings
 
-    Card {
+    aside: Card {
         id: hero
         objectName: "updateHero"
         width: parent.width

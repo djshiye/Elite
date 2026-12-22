@@ -721,7 +721,7 @@ Item {
             onOpenTakeover: app.overlay = "takeover"
         }
     }
-    Component { id: allC; AllSettingsPage {} }
+    Component { id: allC; AllSettingsPage { wallpaper: app.wallpaper } }
     Component { id: updatesC; UpdatesPage { onOpenWhatsNew: function(id, from, byKeys) { app.openWhatsNew(id, from, byKeys) } } }
     Component { id: searchC; SearchPage { query: app.searchText } }
 

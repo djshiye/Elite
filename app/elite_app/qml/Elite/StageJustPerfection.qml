@@ -24,7 +24,7 @@ StageFrame {
     readonly property bool darkGlass: Theme.dark
     readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
     readonly property color wash: st.darkGlass ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.55)
-    onText: qsTr("Click a part to hide it, or its outline to bring it back. The settings below do the same, and pointing at a position shows where it goes.")
+    onText: qsTr("Click a part to hide it, or its outline to bring it back. The settings do the same, and pointing at a position shows where it goes.")
     offText: qsTr("Just Perfection is off, so GNOME shows all of these. Settings are kept.")
 
     function toggle(key, title) {
