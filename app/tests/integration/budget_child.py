@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from PySide6.QtCore import QLoggingCategory, QtMsgType, QTimer, qInstallMessageHandler  # noqa: E402
-from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtGui import QCursor, QGuiApplication  # noqa: E402
 
 PASS = re.compile(r'^Renderer::render\(\) \S+\((0x[0-9a-f]+)\)')
 COUNTS = re.compile(r'Opaque: (\d+) nodes in (\d+) batches.*Alpha: (\d+) nodes in (\d+) batches', re.S)
@@ -100,6 +100,9 @@ def main() -> int:
     harden_environment()
     prepare()
     app = QGuiApplication(["elite-app"])
+    # Xvfb's pointer rests in the middle of its screen, which is over the desktop map: a label under it lights up,
+    # in a fade, and does so or not by where the fonts put it. Into the corner with it, away from the window.
+    QCursor.setPos(app.primaryScreen().geometry().bottomRight())
     running = start(["elite-app"], {})
     if running is None:
         print("RESULT " + json.dumps({"error": "the app did not start", "problems": problems}))
