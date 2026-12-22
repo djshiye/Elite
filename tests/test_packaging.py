@@ -228,7 +228,14 @@ class UndoingAModulesUpdate(unittest.TestCase):
         self.assertEqual(stub[0], "#!/usr/bin/python3 -IB")          # nothing of the caller's reaches Python
         self.assertEqual([ln for ln in stub[1:] if ln and not ln.startswith("#")],
                          ["import sys", 'sys.path.insert(0, "/usr/share/elite/lib")',
-                          "from elite.moduleversion import main", "sys.exit(main(sys.argv))"])
+                          "from elite.moduleversion import apart", "sys.exit(apart(sys.argv))"])
+
+    def test_nobody_else_can_change_what_it_loads(self):
+        # Built with a lax umask, the folders in the .deb were writable for everybody, __pycache__ among them.
+        for script in ("install-tree.sh", "deb/build-deb.sh"):
+            lines = [ln.split("#")[0].strip() for ln in (PKG / script).read_text().splitlines()]
+            lines = [ln for ln in lines if ln]
+            self.assertEqual(lines[:2], ["set -eu", "umask 022"], script)
 
     def test_polkit_asks_for_an_administrators_password_every_time(self):
         actions = list(ET.parse(PKG / "io.github.djshiye.Elite.policy").getroot().iter("action"))

@@ -67,9 +67,12 @@ class FakeManager:
         with self._step("install"):
             self.now = self.installs_instead or version
 
-    def upgrade(self, module):
+    def newest(self, module):
+        return max((v for v in self.repo if v not in self.skips), key=mv.order, default="")
+
+    def upgrade(self, module, version):
         with self._step("upgrade"):
-            self.now = max((v for v in self.repo if v not in self.skips), key=mv.order)
+            self.now = self.installs_instead or version
 
     def skip(self, module, versions, back):
         with self._step("skip"):
@@ -130,12 +133,21 @@ class Rules(unittest.TestCase):
         self.assertIn("1.4.2 is installed by now", self.refused("changed", mv.back, "trayicons", NEW, MID).message)
         self.assertEqual((self.pm.now, self.pm.skips), ("1.4.2-1.fc45", []))
 
+    def test_nor_when_it_changes_while_the_repository_is_asked(self):
+        def slow(_module):
+            self.pm.now = "1.4.2-1.fc45"                             # the system's own update is done in the meantime
+            return [OLD, MID, NEW]
+        with mock.patch.object(self.pm, "available", slow):
+            self.refused("changed", mv.back, "trayicons", NEW, MID)
+        self.assertEqual((self.pm.now, self.pm.skips), ("1.4.2-1.fc45", []))
+
     def test_what_it_refuses(self):
         for module in ("elite", "bash", "", "--help", "../trayicons", "dash-to-panel"):
             with self.subTest(module=module):
                 self.refused("refused", mv.back, module, NEW, MID)
                 self.refused("refused", mv.newest, module)
-        for version in ("", "--force", "1.4", f"{MID} bash", f"{MID}\n", "../1.4-1", "/tmp/x-1.rpm", "1:1.4-1", None):
+        for version in ("", "--force", "1.4", "1.٤-1", f"{MID} bash", f"{MID}\n", "../1.4-1", "/tmp/x-1.rpm",
+                        "1:1.4-1", None):
             with self.subTest(version=version):
                 self.refused("refused", mv.back, "trayicons", NEW, version)
                 self.refused("refused", mv.back, "trayicons", version, MID)
@@ -210,9 +222,13 @@ class Rules(unittest.TestCase):
         self.refused("failed", mv.back, "trayicons", NEW, MID)
 
     def test_newest(self):
-        self.back(OLD)
-        self.assertEqual(mv.newest(self.pm, "trayicons"), {"installed": NEW, "skips": []})
-        self.assertEqual(self.pm.skips, [])
+        for lists in (True, False):                                      # (pacman's index knows only the newest)
+            self.pm.lists, self.pm.now = lists, NEW
+            self.back(OLD)
+            self.assertEqual(mv.newest(self.pm, "trayicons"), {"installed": NEW, "skips": []})
+            self.assertEqual(self.pm.skips, [])
+        with mock.patch.object(self.pm, "upgrade", side_effect=AssertionError("nothing to do")):
+            self.assertEqual(mv.newest(self.pm, "trayicons"), {"installed": NEW, "skips": []})
 
     def test_newest_is_all_or_nothing_too(self):
         self.back(MID)
@@ -220,11 +236,32 @@ class Rules(unittest.TestCase):
             self.pm.fail["upgrade"] = mv.Failed(code, "x")
             self.refused(code, mv.newest, "trayicons")
             self.assertEqual(self.pm.skips, [NEW])
-        with mock.patch.object(self.pm, "upgrade", lambda _module: None):     # its index couldn't be read
-            self.refused("download", mv.newest, "trayicons")
-        self.assertEqual(self.pm.skips, [NEW])
         self.pm.fail = {}
+        with mock.patch.object(self.pm, "available", return_value=None), \
+                mock.patch.object(self.pm, "newest", return_value=""):        # its index couldn't be read
+            self.refused("download", mv.newest, "trayicons")
+        self.pm.installs_instead = OLD
+        self.refused("failed", mv.newest, "trayicons")
+        self.assertEqual(self.pm.skips, [NEW])
+        self.pm.installs_instead = ""
         self.assertEqual(mv.newest(self.pm, "trayicons")["installed"], NEW)      # so trying again works
+
+    def test_newest_says_so_when_a_rule_of_the_persons_own_is_in_the_way(self):
+        self.back(MID)
+        self.pm.rule = "You have a version lock of your own for it."
+        self.assertEqual(self.refused("own-rule", mv.newest, "trayicons").message, self.pm.rule)
+        self.assertEqual((self.pm.now, self.pm.skips), (MID, [NEW]))
+
+    def test_newest_when_the_bad_release_was_withdrawn(self):
+        self.back(OLD)
+        self.pm.repo = [OLD, MID]                                        # NEW is gone: the one between is the newest
+        self.assertEqual(mv.newest(self.pm, "trayicons"), {"installed": MID, "skips": []})
+        self.assertEqual((self.pm.now, self.pm.skips), (MID, []))
+        self.pm.repo, self.pm.now = REPO3, NEW
+        self.back(MID)
+        self.pm.repo = [OLD, MID]                                        # nothing newer is left
+        self.assertIn("no newer version", self.refused("missing", mv.newest, "trayicons").message)
+        self.assertEqual((self.pm.now, self.pm.skips), (MID, [NEW]))
 
 
 class Versions(unittest.TestCase):
@@ -318,6 +355,66 @@ class Files(unittest.TestCase):
                 pm.unskip("spawn")
                 self.assertEqual(mv.VERSIONLOCK.read_text().removesuffix("\n"), kept.removesuffix("\n"))
 
+    def test_every_byte_of_ones_own_stays(self):
+        """Line ends of Windows, one of them or all, and a comment above a lock that stands below Elite's."""
+        for own in (self.LOCKS.replace("\n", "\r\n"), self.LOCKS.replace("# mine, keep\n", "# mine, keep\r\n")):
+            mv.VERSIONLOCK.write_bytes(own.encode())
+            mv.Dnf().skip("trayicons", ["1.4.1-1.fc45"], "1.4-1.fc45")
+            self.assertEqual(mv.skipped("fedora"), {"trayicons": ["1.4.1-1.fc45"]})
+            mv.Dnf().unskip("trayicons")
+            self.assertEqual(mv.VERSIONLOCK.read_bytes().decode(), own)
+        mv.VERSIONLOCK.write_text(self.LOCKS)
+        mv.Dnf().skip("trayicons", ["1.4.1-1.fc45"], "1.4-1.fc45")
+        more = '\n\n# never touch this one: the old printer needs it\n[[packages]]\nname = "cups"\n'
+        with mv.VERSIONLOCK.open("a") as fh:
+            fh.write(more)
+        mv.Dnf().unskip("trayicons")
+        self.assertEqual(mv.VERSIONLOCK.read_text(), self.LOCKS + more)
+        for own in (self.CONF.replace("\n", "\r\n"), self.CONF.replace("Color\n", "Color\r\n")):
+            mv.PACMAN_CONF.write_bytes(own.encode())
+            mv.Pacman().skip("trayicons", ["1.4.1-1"], "1.4-1")
+            self.assertEqual(mv.skipped("arch"), {"trayicons": ["1.4.1-1"]})
+            mv.Pacman().unskip("trayicons")
+            self.assertEqual(mv.PACMAN_CONF.read_bytes().decode(), own)
+
+    def test_what_somebody_else_changes_meanwhile_stays_when_it_fails(self):
+        """An undo can wait for minutes, for a site that doesn't answer. `dnf versionlock add` doesn't wait for it."""
+        mine = ('\n[[packages]]\nname = "gimp"\ncomment = "mine"\n[[packages.conditions]]\nkey = "evr"\n'
+                'comparator = "="\nvalue = "3.2-1.fc45"\n')
+        for pm, path, text, add in (
+                (mv.Dnf(), mv.VERSIONLOCK, self.LOCKS, lambda t: t + mine),
+                (mv.Pacman(), mv.PACMAN_CONF, self.CONF, lambda t: t.replace("Color\n", "Color\nIgnorePkg = gimp\n"))):
+            for first in ([], ["1.4.1-1"]):                               # nothing was skipped before, or one was
+                with self.subTest(path=path.name, first=first):
+                    path.write_text(text)
+                    if first:
+                        pm.skip("trayicons", first, "1.4-1")
+                    before = path.read_text()
+                    with self.assertRaises(ZeroDivisionError), mv._or_as_before(pm, "trayicons"):
+                        pm.skip("trayicons", ["1.4-1", "1.4.1-1"], "1.3-1")
+                        path.write_text(add(path.read_text()))
+                        raise ZeroDivisionError
+                    self.assertEqual(sorted(path.read_text().split("\n")), sorted(add(before).split("\n")))
+                    self.assertEqual(mv.skipped(pm.family), {"trayicons": first} if first else {})
+                    self.assertEqual(self.hook.exists(), bool(first) and pm.family == "arch")
+                    self.assertEqual([p.name for p in self.dir.iterdir() if p.name.startswith(".")], [])
+                    if first:
+                        pm.unskip("trayicons")
+
+    def test_a_link_stays_when_it_fails(self):
+        for there in (True, False):                                      # to an empty file, and to none
+            real = self.dir / "real.toml"
+            real.write_text("") if there else real.unlink()
+            mv.VERSIONLOCK.unlink(missing_ok=True)
+            mv.VERSIONLOCK.symlink_to(real)
+            with self.assertRaises(ZeroDivisionError), mv._or_as_before(mv.Dnf(), "trayicons"):
+                mv.Dnf().skip("trayicons", ["1.4.1-1.fc45"], "1.4-1.fc45")
+                self.assertIn("trayicons", real.read_text())
+                raise ZeroDivisionError
+            self.assertTrue(mv.VERSIONLOCK.is_symlink())
+            self.assertEqual(real.read_text() if real.exists() else None, "" if there else None)
+            self.assertEqual([p.name for p in self.dir.iterdir() if p.name.startswith(".")], [])
+
     def test_dnf_a_list_that_is_damaged_or_written_another_way_is_left_alone(self):
         for text in ("not toml [", 'packages = "x"', "packages = [1]",
                      'version = "1.0"\npackages = [{name = "kernel"}]\n'):          # fine for dnf, but not in blocks
@@ -328,6 +425,18 @@ class Files(unittest.TestCase):
                     mv.Dnf().skip("trayicons", ["1.4.1-1.fc45"], "1.4-1.fc45")
                 self.assertIn("versionlock.toml, is damaged", cm.exception.message)
                 self.assertEqual(mv.VERSIONLOCK.read_text(), text)
+
+    def test_what_can_not_take_its_place_is_not_left_there(self):
+        mv.VERSIONLOCK.mkdir()
+        self.assertRaises(OSError, mv._write, mv.VERSIONLOCK, "x")
+        self.assertEqual([p.name for p in self.dir.iterdir()], ["versionlock.toml"])
+
+    def test_a_file_that_can_not_be_read_is_not_an_empty_one(self):
+        mv.VERSIONLOCK.write_text(self.LOCKS)
+        with mock.patch.object(Path, "read_bytes", side_effect=OSError(5, "Input/output error")):
+            self.assertEqual(mv.skipped("fedora"), {})
+            self.assertRaises(OSError, mv.Dnf().skip, "trayicons", ["1.4.1-1.fc45"], "1.4-1.fc45")
+        self.assertEqual(mv.VERSIONLOCK.read_text(), self.LOCKS)
 
     def test_dnf_only_elites_own_entries_count_as_skipped(self):
         def entry(name, comment):
@@ -445,6 +554,19 @@ class Files(unittest.TestCase):
                 self.assertEqual(said, ["trayicons 1.4.2-1 is out: your next pacman -Syu installs it."]
                                  if newest == "1.4.2-1" else [])
 
+    def test_pacman_the_hook_goes_too_when_the_skip_went_another_way(self):
+        """Somebody took over a new pacman.conf, without Elite's two lines."""
+        pm = mv.Pacman()
+        for end in (pm.tidy, mv._forget):
+            mv.PACMAN_CONF.write_text(self.CONF)
+            pm.skip("trayicons", ["1.4.1-1"], "1.4-1")
+            mv.PACMAN_CONF.write_text(self.CONF)
+            self.assertTrue(self.hook.exists())
+            with mock.patch.object(mv, "manager", return_value=pm), \
+                    mock.patch.object(mv, "LOCK", str(self.dir / "lock")):
+                end()
+            self.assertFalse(self.hook.exists())
+
     def test_a_link_stays_a_link(self):
         real = self.dir / "real.conf"
         real.write_text(self.CONF)
@@ -453,6 +575,35 @@ class Files(unittest.TestCase):
         self.assertTrue(mv.PACMAN_CONF.is_symlink())
         self.assertIn("IgnorePkg = trayicons", real.read_text())
         self.assertEqual([p.name for p in self.dir.iterdir() if p.name.startswith(".")], [])
+        # By a relative link to a link, and by a folder that is one.
+        (self.dir / "sub").mkdir()
+        (self.dir / "way").symlink_to("sub")
+        (self.dir / "sub" / "next").symlink_to("../real.conf")
+        self.assertEqual(mv._real(self.dir / "way" / "next"), real.resolve())
+
+    def test_a_link_through_a_folder_that_others_can_change_is_left_alone(self):
+        """They could lead it elsewhere between two looks, and have root write what stands in their file there."""
+        theirs = self.dir / "theirs"
+        theirs.mkdir()
+        (theirs / "versionlock.toml").write_text(self.LOCKS)
+        mv.VERSIONLOCK.symlink_to(theirs / "versionlock.toml")
+        for mode, refused in ((0o777, True), (0o775, True), (0o755, False)):
+            theirs.chmod(mode)
+            with self.subTest(mode=oct(mode)):
+                if not refused:
+                    mv.Dnf().skip("trayicons", ["1.4.1-1.fc45"], "1.4-1.fc45")
+                    continue
+                with self.assertRaises(mv.Failed) as cm:
+                    mv.Dnf().skip("trayicons", ["1.4.1-1.fc45"], "1.4-1.fc45")
+                self.assertEqual(cm.exception.code, "own-rule")
+                self.assertEqual((theirs / "versionlock.toml").read_text(), self.LOCKS)
+        if os.geteuid() == 0:
+            os.chown(theirs, 1000, 1000)
+        with mock.patch.object(mv.os, "geteuid", return_value=0), self.assertRaises(mv.Failed):
+            mv._real(mv.VERSIONLOCK)                                     # somebody else's folder altogether
+        loop = self.dir / "loop"
+        loop.symlink_to("loop")
+        self.assertRaises(OSError, mv._real, loop)
 
 
 class Commands(unittest.TestCase):
@@ -468,7 +619,7 @@ class Commands(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def run_(self, argv, *, timeout=None):
+    def run_(self, argv, *, timeout=None, errors=None):
         self.ran.append(argv)
         return next((a for word, a in self.answers.items() if word in argv), (0, ""))
 
@@ -482,18 +633,25 @@ class Commands(unittest.TestCase):
         pm = mv.Dnf()
         self.assertEqual(pm.available("trayicons"), ["1.4-1.fc45", "1.4.1-1.fc45"])
         pm.install("trayicons", "1.4-1.fc45")
-        pm.upgrade("trayicons")
+        pm.upgrade("trayicons", "1.4.1-1.fc45")
         self.assertEqual([argv[-2:] for argv in self.ran[1:]],
-                         [["downgrade", "trayicons-1.4-1.fc45"], ["upgrade", "trayicons"]])
+                         [["downgrade", "trayicons-1.4-1.fc45"], ["upgrade", "trayicons-1.4.1-1.fc45"]])
         for argv in self.ran:
-            self.assertEqual(argv[:5], ["/usr/bin/dnf5", "-y", "--repo=trayicons",
-                                        "--setopt=trayicons.skip_if_unavailable=False", "--setopt=exit_on_lock=True"])
+            self.assertEqual(argv[:7], ["/usr/bin/dnf5", "-y", "--repo=trayicons",
+                                        "--setopt=trayicons.skip_if_unavailable=False", "--setopt=exit_on_lock=True",
+                                        "--setopt=trayicons.gpgcheck=True", "--setopt=trayicons.repo_gpgcheck=True"])
 
     def test_dnf_a_question_without_an_answer_is_never_gone(self):
         self.answers["repoquery"] = (1, "1.4-1.fc45\nFailed to download metadata (…) for repository trayicons")
         self.assertEqual(self.failed(mv.Dnf().available, "trayicons"), "download")
         self.answers["repoquery"] = (1, "Error parsing versionlock file")
         self.assertEqual(self.failed(mv.Dnf().available, "trayicons"), "failed")
+        for out in ("", "warning: line 1: …\n"):                     # excludepkgs
+            self.answers["repoquery"] = (0, out)
+            with self.assertRaisesRegex(mv.Failed, "A rule of your own"):
+                mv.Dnf().available("trayicons")
+        self.answers["repoquery"] = (0, "warning: line 1: …\n1.4-1.fc45\n")
+        self.assertEqual(mv.Dnf().available("trayicons"), ["1.4-1.fc45"])
 
     def test_dnf_errors_are_noticed(self):
         for out, code in (("Failed to obtain rpm transaction lock. Another transaction is in progress.", "busy"),
@@ -504,17 +662,18 @@ class Commands(unittest.TestCase):
             self.answers = {"downgrade": (1, out), "upgrade": (1, out), "-q": (0, "1.4.1-1.fc45\n")}
             with self.subTest(out=out):
                 self.assertEqual(self.failed(mv.Dnf().install, "trayicons", "1.4-1.fc45"), code)
-                self.assertEqual(self.failed(mv.Dnf().upgrade, "trayicons"), code)
+                self.assertEqual(self.failed(mv.Dnf().upgrade, "trayicons", "1.4.1-1.fc45"), code)
         self.assertNotIn("-e", [arg for argv in self.ran for arg in argv])
 
     def test_dnf_a_replaced_version_that_rpm_could_not_let_go_of(self):
         """Its own removal script failed (%preun), so rpm lists both. The one that was replaced goes."""
-        for what, args, replaced in (("downgrade", ("1.4-1.fc45",), "1.4.1-1.fc45"), ("upgrade", (), "1.4-1.fc45")):
+        for what, version, replaced in (("downgrade", "1.4-1.fc45", "1.4.1-1.fc45"),
+                                        ("upgrade", "1.4.1-1.fc45", "1.4-1.fc45")):
             self.ran.clear()
             self.answers = {what: (1, "scriptlet failed"), "--qf": (0, "1.4-1.fc45\n1.4.1-1.fc45\n")}
             with self.subTest(what=what):
-                change = mv.Dnf().install if args else mv.Dnf().upgrade
-                self.assertEqual(self.failed(change, "trayicons", *args), "failed")
+                change = mv.Dnf().install if what == "downgrade" else mv.Dnf().upgrade
+                self.assertEqual(self.failed(change, "trayicons", version), "failed")
                 self.assertEqual(self.ran[-1], ["/usr/bin/rpm", "-e", "--noscripts", f"trayicons-{replaced}"])
         with self.assertRaises(mv.Failed) as cm:                     # and before anything is changed
             mv.Dnf().installed("trayicons")
@@ -526,23 +685,61 @@ class Commands(unittest.TestCase):
         self.assertEqual(pm.installed("trayicons"), "1.4.1-1")
         self.ran.clear()
         pm.install("trayicons", "1.4-1")
-        pm.upgrade("trayicons")
+        pm.upgrade("trayicons", "1.4.1-1")
+        self.ran = [argv for argv in self.ran if argv[0] == "/usr/bin/apt-get"]
         for argv in self.ran:
-            self.assertTrue({"-y", "--no-remove", "--no-install-recommends", "Dpkg::Options::=--force-confold"}
+            self.assertTrue({"-y", "--no-remove", "--no-install-recommends", "Dpkg::Options::=--force-confold",
+                             "APT::Get::AllowUnauthenticated=false", "Acquire::AllowInsecureRepositories=false"}
                             <= set(argv), argv)
         self.assertEqual([argv[-3:] for argv in self.ran], [["--allow-downgrades", "install", "trayicons=1.4-1"],
-                                                            ["--only-upgrade", "install", "trayicons"]])
+                                                            ["--only-upgrade", "install", "trayicons=1.4.1-1"]])
         for out, code in (("E: Could not get lock /var/lib/dpkg/lock-frontend", "busy"),
                           ("E: Failed to fetch https://…", "download"),
                           ("E: You don't have enough free space in /var/cache/apt/archives/.", "disk"),
+                          ("E: Held packages were changed and -y was used without --allow-change-held-packages.",
+                           "own-rule"),
                           ("E: x", "failed")):
             self.answers = {"install": (100, out)}
             with self.subTest(out=out):
                 self.assertEqual(self.failed(pm.install, "trayicons", "1.4-1"), code)
-                self.assertEqual(self.failed(pm.upgrade, "trayicons"), code)
+                self.assertEqual(self.failed(pm.upgrade, "trayicons", "1.4.1-1"), code)
         for listed in ("deinstall 1.4-1", "installed", ""):
             self.answers = {"-W": (0, listed)}
             self.assertEqual(pm.installed("trayicons"), "")
+
+    def test_apt_looks_again_when_it_has_waited_for_another_one(self):
+        versions = ["installed 1.4-1\n", "installed 1.4.1-1\n"]          # before, and after the other one was done
+        pm = mv.Apt()
+        with mock.patch.object(mv, "_ask", lambda argv: versions.pop(0)):
+            self.answers["install"] = (100, "E: Problem executing scripts DPkg::Pre-Invoke 'test …'")
+            self.assertEqual(self.failed(pm.install, "trayicons", "1.3-1"), "changed")
+        option = next(a for a in self.ran[-1] if a.startswith("DPkg::Pre-Invoke::=")).split("=", 1)[1]
+        for now, ok in (("1.4-1", True), ("1.4.1-1", False), ("", False)):
+            r = subprocess.run(["/bin/sh", "-c", f"ask() {{ echo '{now}'; }}; {option.replace('dpkg-query', 'ask')}"],
+                               check=False)
+            self.assertEqual(r.returncode == 0, ok, now)
+
+    def test_apt_a_full_disk_is_no_bad_connection(self):
+        self.answers["update"] = (100, "E: Write error - write (28: No space left on device)")
+        with mock.patch.object(mv.Apt, "_source", return_value=Path(__file__)):
+            self.assertEqual(self.failed(mv.Apt().refresh, "trayicons"), "disk")
+            self.answers = {"madison": (100, "E: Write error - write (28: No space left on device)")}
+            self.assertEqual(self.failed(mv.Apt().available, "trayicons"), "disk")
+
+    def test_apt_never_trusts_a_source_without_a_signature(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(mv.Apt, "_source", return_value=Path(d) / "trayicons.sources") as source:
+            for line, refused in (("Trusted: yes", True), ("trusted:yes", True), ("Trusted:\n yes", True),
+                                  ("Trusted: 1", True), ("Trusted: no", False), ("# Trusted: yes", False)):
+                source.return_value.write_text(f"Types: deb\nURIs: https://djshiye.github.io/x/\n{line}\nSuites: ./\n")
+                self.ran.clear()
+                with self.subTest(line=line):
+                    if refused:
+                        self.assertEqual(self.failed(mv.Apt().refresh, "trayicons"), "own-rule")
+                        self.assertEqual(self.ran, [])
+                    else:
+                        mv.Apt().refresh("trayicons")
+                        self.assertIn("Acquire::AllowInsecureRepositories=false", self.ran[0])
 
     ADDRESS = "https://djshiye.github.io/trayicons/arch/trayicons-1.4-1-any.pkg.tar.xz"
 
@@ -551,16 +748,20 @@ class Commands(unittest.TestCase):
                         "-Sddp": (0, "trayicons-1.4.1-1-any.pkg.tar.xz\n"), "-Uddp": (0, "trayicons 1.4-1\n")}
         configs = []
 
-        def run(argv, *, timeout=None):
+        def run(argv, *, timeout=None, errors=None):
             if "--config" in argv:
                 path = Path(argv[argv.index("--config") + 1])
                 configs.append((path, path.read_text(), stat.S_IMODE(path.stat().st_mode)))
             return self.run_(argv, timeout=timeout)
         with mock.patch.object(mv, "_run", run):
             mv.Pacman().install("trayicons", "1.4-1")
-        self.assertEqual([(argv[3], argv[-1]) for argv in self.ran[-2:]],
-                         [("-Uddp", self.ADDRESS), ("-U", self.ADDRESS)])
-        self.assertEqual(len(configs), 2)
+            self.assertEqual([(argv[3], argv[-1]) for argv in self.ran[-2:]],
+                             [("-Uddp", self.ADDRESS), ("-U", self.ADDRESS)])
+            # The newest one comes the same way: "pacman -S" would go by the SigLevel of the module's own section.
+            self.answers["-Uddp"] = (0, "trayicons 1.4.1-1\n")
+            mv.Pacman().upgrade("trayicons", "1.4.1-1")
+            self.assertEqual(self.ran[-1][3:], ["-U", "--noconfirm", self.ADDRESS.replace("1.4-1", "1.4.1-1")])
+        self.assertEqual(len(configs), 4)
         for path, text, mode in configs:
             self.assertEqual(text, "Include = /etc/pacman.conf\n[options]\nRemoteFileSigLevel = Required TrustedOnly\n"
                                    "LocalFileSigLevel = Required TrustedOnly\n")
@@ -578,6 +779,11 @@ class Commands(unittest.TestCase):
             with self.subTest(server=server, name=name):
                 self.assertEqual(self.failed(mv.Pacman().address, "trayicons", "1.4-1"), "missing")
 
+    def test_pacman_asks_only_the_modules_own_repository(self):
+        self.answers["-Si"] = (0, "Repository : trayicons\nName : trayicons\nVersion : 1.4.1-1\n")
+        self.assertEqual(mv.Pacman().newest("trayicons"), "1.4.1-1")
+        self.assertEqual(self.ran[-1][-2:], ["-Si", "trayicons/trayicons"])
+
     def test_pacman_another_package_than_the_one_asked_for_is_never_installed(self):
         for answer, code in (((0, "trayicons 9.9-1\n"), "refused"), ((0, "bash 1.4-1\n"), "refused"),
                              ((1, "error: 404 Not Found"), "missing"), ((1, "failed retrieving file"), "download"),
@@ -590,8 +796,8 @@ class Commands(unittest.TestCase):
                 self.assertNotIn("--noconfirm", [arg for argv in self.ran for arg in argv])
         self.answers |= {"-Uddp": (0, "trayicons 1.4-1\n"), "-U": (1, "error: failed to prepare transaction")}
         self.assertEqual(self.failed(mv.Pacman().install, "trayicons", "1.4-1"), "failed")
-        self.answers = {"-S": (1, "error: unable to lock database")}
-        self.assertEqual(self.failed(mv.Pacman().upgrade, "trayicons"), "busy")
+        self.answers["-U"] = (1, "error: unable to lock database")
+        self.assertEqual(self.failed(mv.Pacman().upgrade, "trayicons", "1.4-1"), "busy")
 
 
 class Run(unittest.TestCase):
@@ -615,6 +821,11 @@ class Run(unittest.TestCase):
             self.assertEqual(cm.exception.code, "failed")
         self.assertEqual(mv._ask(["/bin/sh", "-c", "echo x; exit 1"]), "")
 
+    def test_a_warning_is_no_part_of_the_answer(self):
+        argv = ["/bin/sh", "-c", "echo 'warning: directive ‘TotalDownload’ not recognized' >&2; echo trayicons 1.4.1-1"]
+        self.assertEqual(mv._ask(argv), "trayicons 1.4.1-1\n")
+        self.assertIn("TotalDownload", mv._run(argv)[1])                 # but it stays in what a failure is told with
+
     def test_the_callers_limits_do_not_hold(self):
         code = ("import resource, sys; sys.path.insert(0, sys.argv[1]); from elite import moduleversion as mv;"
                 "resource.setrlimit(resource.RLIMIT_FSIZE, (4096, resource.getrlimit(resource.RLIMIT_FSIZE)[1]));"
@@ -624,6 +835,45 @@ class Run(unittest.TestCase):
                              check=True)
         if hard == resource.RLIM_INFINITY:
             self.assertEqual(out.stdout.strip(), str(resource.RLIM_INFINITY))
+
+
+class Apart(unittest.TestCase):
+    """What the caller leaves on the process that becomes the root step."""
+
+    STATE = """
+import os, resource, signal, sys, time
+sys.path.insert(0, sys.argv[1])
+from elite import moduleversion as mv
+signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+signal.signal(signal.SIGTSTP, signal.SIG_IGN)
+signal.pthread_sigmask(signal.SIG_BLOCK, (signal.SIGTERM, signal.SIGCHLD))
+signal.setitimer(signal.ITIMER_REAL, 0.2)
+os.setpriority(os.PRIO_PROCESS, 0, 5)
+def main(argv):
+    time.sleep(0.4)
+    print(os.getsid(0) == os.getpid(), signal.getitimer(signal.ITIMER_REAL),
+          signal.pthread_sigmask(signal.SIG_BLOCK, ()),
+          signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL, signal.getsignal(signal.SIGTSTP) == signal.SIG_DFL)
+    if "die" in argv:
+        os.kill(os.getpid(), signal.SIGKILL)
+    return 3
+def no_fork():
+    raise BlockingIOError(11, "Resource temporarily unavailable")
+mv.main = main
+if "full" in sys.argv:
+    os.fork = no_fork
+sys.exit(mv.apart(sys.argv))
+"""
+
+    def test_nothing_of_it_reaches_the_step(self):
+        for args, code in (((), 3), (("die",), 137), (("full",), 1)):
+            r = subprocess.run([sys.executable, "-c", self.STATE, str(REPO / "core"), *args], capture_output=True,
+                               text=True, timeout=20, check=False)
+            self.assertEqual((r.returncode, r.stderr), (code, ""))
+            if not args:
+                self.assertEqual(r.stdout.strip(), "True (0.0, 0.0) set() True True")
+            if "full" in args:                                           # no process to be had: an answer all the same
+                self.assertEqual(json.loads(r.stdout)["detail"], "[Errno 11] Resource temporarily unavailable")
 
 
 class Main(unittest.TestCase):
@@ -699,6 +949,12 @@ class Main(unittest.TestCase):
             self.assertEqual([c.args[0] for c in pm.unskip.call_args_list], ["spawn", "trayicons"])
             pm.unskip.side_effect = OSError("x")
             self.assertEqual(self.run_main("forget", pm=pm), (0, ""))
+            # A change that hangs, or was stopped, doesn't keep it from that. Without Elite nobody could end the skip.
+            pm.unskip = mock.Mock()
+            with tempfile.NamedTemporaryFile() as held, mock.patch.object(mv, "FORGET_S", 0.1):
+                fcntl.flock(held, fcntl.LOCK_EX)
+                self.assertEqual(self.run_main("forget", pm=pm, lock=held.name), (0, ""))
+            self.assertEqual(pm.unskip.call_count, 2)
 
     def test_two_at_once(self):
         with tempfile.NamedTemporaryFile() as held:

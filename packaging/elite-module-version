@@ -5,6 +5,6 @@
 import sys
 
 sys.path.insert(0, "/usr/share/elite/lib")
-from elite.moduleversion import main
+from elite.moduleversion import apart
 
-sys.exit(main(sys.argv))
+sys.exit(apart(sys.argv))

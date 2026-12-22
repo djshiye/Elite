@@ -24,6 +24,9 @@
 #   /usr/lib/systemd/user/                      the takeover unit, on for every session, and the three that keep
 #                                               your computers the same, at rest until you pick a folder in Elite
 set -eu
+# What it makes is installed as it is here. A step of Elite's runs as root (elite-module-version): nobody else may
+# write to its code, whatever the umask of who builds the package.
+umask 022
 dest="$(realpath -m "$1")"
 shell_major="${2:-$(sh packaging/shell-major.sh)}"
 case "$shell_major" in ''|*[!0-9]*) echo "bad GNOME Shell major: $shell_major" >&2; exit 1 ;; esac

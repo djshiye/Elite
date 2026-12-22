@@ -3,6 +3,7 @@
 # Run from the source folder. Needs dpkg-deb, python3 and glib-compile-schemas. No network.
 # Elite ships no module: the six of Dino's own are packages it depends on (packaging/deb/control.in).
 set -eu
+umask 022        # whose files are writable for whom is part of the package
 out="$(realpath -m "$1")"
 ver="$(sh packaging/version.sh)"
 shell_major="${2:-$(sh packaging/shell-major.sh)}"
