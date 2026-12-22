@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -IB
+# Undo a module's update: the one step of Elite that runs as root, through pkexec and after your password.
+# The app and `elite undo` call it. All of it, and what it refuses, is in elite/moduleversion.py.
+# -I: ignore PYTHONPATH, user site-packages and the current folder. -B: write no .pyc files into /usr.
+import sys
+
+sys.path.insert(0, "/usr/share/elite/lib")
+from elite.moduleversion import apart
+
+sys.exit(apart(sys.argv))

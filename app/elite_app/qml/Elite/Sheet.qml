@@ -42,12 +42,24 @@ T.Popup {
         if (!returnFocus) returnFocus = f
         if (!returnSet) returnByKeys = !!returnFocus && returnFocus.visualFocus === true
         returnSet = false
+        deaf.restart()
     }
+    // The second click of a double click on the button that opened it isn't an answer to what it asks.
+    Timer { id: deaf; interval: 350 }
     onAboutToHide: Store.sheetClosed()
     onClosed: {
         var r = returnFocus, k = returnByKeys
         returnFocus = null
-        Qt.callLater(function() { if (r && r.visible) r.forceActiveFocus(k ? Qt.TabFocusReason : Qt.OtherFocusReason) })
+        Qt.callLater(function() {
+            if (r && r.visible) { r.forceActiveFocus(k ? Qt.TabFocusReason : Qt.OtherFocusReason); return }
+            // It is gone by now. A page that was asked for meanwhile has the focus already; when the sheet did what it was
+            // for, it goes on to the button after it, or to the page's title.
+            var win = sheet.host ? sheet.host.Window.window : null, f = win ? win.activeFocusItem : null
+            if (f && f.visible && f !== win.contentItem) return
+            var to = r ? r.nextItemInFocusChain(true) : null
+            if (to) to.forceActiveFocus(k ? Qt.TabFocusReason : Qt.OtherFocusReason)
+            else if (sheet.host && sheet.host.placeFocus) sheet.host.placeFocus(k)
+        })
     }
     // Focus starts on firstFocus when the sheet names one, else on its first control, and the sheet is named by its title, so a screen
     // reader says "Extensions You Already Had, dialog" and then the control.
@@ -180,6 +192,7 @@ T.Popup {
                 spacing: Theme.s2
             }
         }
+        MouseArea { anchors.fill: parent; visible: deaf.running; acceptedButtons: Qt.AllButtons }
     }
     // Tab never lands on a control hidden past the scrolled body's edge.
     Connections {

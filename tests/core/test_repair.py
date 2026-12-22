@@ -5,7 +5,7 @@ from unittest import mock
 
 from helpers import FakeServices, FakeShell, fresh_dirs, install_extension, load_registry, reset_keys
 
-from elite import repair, setup
+from elite import repair, setup, undo
 from elite.modules import Manager
 from elite.state import State
 
@@ -44,6 +44,13 @@ class Repair(unittest.TestCase):
         self.assertEqual(self.codes(), [])
         report = self.repair()
         self.assertEqual((report.results, report.remaining, report.ok, report.needs_relogin), ([], [], True, False))
+
+    def test_one_that_failed_waits_for_a_login_once_another_version_is_there(self):
+        self.keys.enable("windows@test.example")
+        self.shell.errors_by_uuid["windows@test.example"] = "TypeError: x is undefined"
+        self.assertEqual(self.codes(), ["stopped:windows"])
+        install_extension(self.root, "windows@test.example", "0.9", user=True)
+        self.assertEqual(self.codes(), ["relogin:windows"])
 
     def test_lost_extension_comes_back_and_on(self):
         """The 0.2.0 upgrade: an extensions.gnome.org module Elite had set up is gone from disk."""
@@ -86,6 +93,28 @@ class Repair(unittest.TestCase):
         self.assertEqual(report.remaining, [])
         kept = list((self.root / "data" / "elite" / "backup").glob("*/windows@test.example/extension.js"))
         self.assertEqual(len(kept), 1)
+
+    def test_emptied_files_come_back_from_the_copy_elite_kept(self):
+        """Without a question or a download, and in the version you had: after going back, too."""
+        uuid = "windows@test.example"
+        self.keys.enable(uuid)
+        meta = json.loads((self.ext_dir(uuid) / "metadata.json").read_text())
+        (self.ext_dir(uuid) / "metadata.json").write_text(json.dumps(meta | {"version": 7}))      # the site's number
+        undo.at_login(self.mgr.registry)
+        good = (self.ext_dir(uuid) / "extension.js").read_bytes()
+        self.assertTrue(undo.kept(self.mgr.registry.get("windows")))
+        (self.ext_dir(uuid) / "extension.js").write_text("")
+        (f,) = repair.diagnose(self.mgr)
+        self.assertEqual((f.key, f.detail), ("files-damaged:windows",
+                                             "Puts back the copy Elite kept of it. Your settings stay."))
+        report = self.repair()
+        self.assertTrue(report.ok and report.needs_relogin, report.to_dict())
+        self.assertEqual((self.shell.remote_installs, report.remaining), ([], []))
+        self.assertEqual((self.ext_dir(uuid) / "extension.js").read_bytes(), good)
+        (self.ext_dir(uuid) / "extension.js").write_text("")
+        with mock.patch.object(undo, "_swap", side_effect=undo.UndoError("There’s no space left on your disk.")):
+            (r,) = self.repair().results
+        self.assertEqual((r.ok, r.message), (False, "There’s no space left on your disk."))
 
     def test_emptied_files_stay_found_when_the_install_is_refused_or_offline(self):
         d = self.ext_dir("windows@test.example")
@@ -233,6 +262,35 @@ class Repair(unittest.TestCase):
         report = self.repair()
         self.assertEqual(report.results, [])
         self.assertTrue(report.needs_relogin)
+
+    def test_when_another_version_would_help(self):
+        self.shell.errors_by_uuid["panel@test.example"] = "TypeError: boom"
+        self.shell.out_of_date.add("tray@test.example")
+        ways = {"panel": ("It was updated from 1.4 to 1.4.1. You can go back to the version before.",
+                          "elite undo panel"),
+                "tray": ("You went back from 1.5, so that one is skipped. You can use it again.",
+                         "elite undo --newest tray")}
+        with mock.patch.object(undo, "way_out", lambda _mgr, mid: ways[mid]):
+            found = {f.key: (f.action, f.detail, f.command) for f in repair.diagnose(self.mgr)}
+        what, command = ways["panel"]
+        self.assertEqual(found, {
+            "stopped:panel": (repair.MANUAL, f"{what} If a new login doesn’t help, this does.", command),
+            "out-of-date:tray": (repair.MANUAL, *ways["tray"])})
+
+    def test_arch_never_puts_the_skipped_version_back(self):
+        """`pacman -S` would install the newest one, which is the one you went back from."""
+        from elite import moduleversion
+        address = "https://djshiye.github.io/trayicons/arch/trayicons-1.4-1-any.pkg.tar.xz"
+        with mock.patch.object(repair, "_family", return_value="arch"), \
+                mock.patch.object(repair._m, "package_versions", return_value={"trayicons": "1.4-1"}), \
+                mock.patch.object(moduleversion.Pacman, "address", return_value=address) as asked, \
+                mock.patch.object(moduleversion, "skipped", return_value={"trayicons": ["1.4.1-1"]}) as skipped:
+            self.assertEqual(repair._reinstall("trayicons"), f"sudo pacman -U {address}")
+            asked.assert_called_once_with("trayicons", "1.4-1")
+            asked.side_effect = moduleversion.Failed("missing", "x")
+            self.assertEqual(repair._reinstall("trayicons"), "")
+            skipped.return_value = {}
+            self.assertEqual(repair._reinstall("trayicons"), "sudo pacman -S trayicons")
 
     def test_only_the_asked_findings_are_fixed(self):
         self.services.units["test-mouse.service"]["active"] = False

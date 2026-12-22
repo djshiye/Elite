@@ -33,6 +33,8 @@ PK_FILTER_NONE = 1 << 1
 PK_TRANSACTION_FLAG_ONLY_TRUSTED = 1 << 1
 PK_EXIT_SUCCESS = 1
 PK_EXIT_CANCELLED = 3
+PK_INFO_INSTALLED = 1
+PK_INFO_AVAILABLE = 2
 PK_INFO_BLOCKED = 9      # PK_INFO_ENUM_BLOCKED (11 is UPDATING)
 PK_INFO_MASK = 0xFFFF    # PackageKit 1.2 packs an update's severity into the high bits
 
@@ -287,6 +289,22 @@ class PackageKit:
         if not ids:
             return None
         return any(from_repository(pid) for pid in ids)
+
+    def versions(self, names) -> dict[str, list[str]]:
+        """Every version of each module's package that the module's own repository has and that may be installed.
+        A module is left out when PackageKit knows only the installed one: it may not have read that repository yet."""
+        res = self._transaction("Resolve", GLib.Variant("(tas)", (PK_FILTER_NONE, list(names))), CHECK_TIMEOUT_S, False)
+        found: dict[str, set[str]] = {}
+        listed = set()
+        for info, pid in res["packages"]:
+            name, kind = pid.split(";")[0], info & PK_INFO_MASK
+            # The installed one counts too, wherever it came from: for a while after an update from outside,
+            # PackageKit still has the version before it as that, and names it only once.
+            if kind == PK_INFO_INSTALLED or (kind == PK_INFO_AVAILABLE and _origin(pid) == name):
+                found.setdefault(name, set()).add(_version_from_id(pid).split(":", 1)[-1])
+                if kind == PK_INFO_AVAILABLE:
+                    listed.add(name)
+        return {name: sorted(found[name]) for name in listed}
 
     def update(self, package_ids: list[str]) -> None:
         self._transaction("UpdatePackages", GLib.Variant("(tas)", (PK_TRANSACTION_FLAG_ONLY_TRUSTED, package_ids)),

@@ -11,6 +11,7 @@ Page {
     property url wallpaperBlur: ""
     signal askReset(string mid)
     signal openTakeover()
+    signal openUndo(bool newest, Item from, bool byKeys)
     readonly property int rev: Store.revision
     readonly property var mod: Store.module(moduleId)
     readonly property var st: { rev; return Store.status(moduleId) }
@@ -18,6 +19,7 @@ Page {
     readonly property bool ownCopy: st.ownCopy === true              // the person put their own copy back
     readonly property bool isOn: st.state !== "off" && st.state !== "not-installed"
     readonly property int changedCount: { rev; return Store.changedKeys(moduleId).length }
+    readonly property var undo: Store.undoOf(moduleId)
     readonly property bool tookOver: { rev; for (var i = 0; i < Store.takeover.length; i++) if (Store.takeover[i][0] === moduleId) return true; return false }
     readonly property int restCount: {
         var n = 0
@@ -122,7 +124,9 @@ Page {
             }
             IconButton {
                 iconName: "ellipsis"
-                visible: !!mp.mod.homepage || mp.tookOver      // a menu with nothing in it isn't shown
+                id: moreButton
+                visible: !!mp.mod.homepage || mp.tookOver || mp.undo.canGoBack === true      // a menu with nothing in it isn't shown
+                objectName: "moduleMore"
                 bordered: true
                 text: qsTr("More for %1").arg(mp.mod.name)
                 tip: qsTr("More")
@@ -141,7 +145,7 @@ Page {
                     // Focus goes into the menu as it opens, so a keyboard and a screen reader are in it at once;
                     // closing gives it back to the button.
                     focus: true
-                    onOpened: (pageLink.visible ? pageLink : putBack).forceActiveFocus(Qt.PopupFocusReason)
+                    onOpened: (pageLink.visible ? pageLink : goBack.visible ? goBack : putBack).forceActiveFocus(Qt.PopupFocusReason)
                     background: Rectangle {
                         radius: Theme.radiusCard
                         color: Theme.floating
@@ -155,9 +159,19 @@ Page {
                             width: parent.width
                             title: qsTr("Project page")
                             trailingIcon: "external-link"
-                            last: !mp.tookOver
+                            last: !mp.tookOver && !goBack.visible
                             Accessible.name: qsTr("%1’s project page, opens in your browser").arg(mp.mod.name)
                             onClicked: { moreMenu.close(); Store.openLink(mp.mod.homepage) }
+                        }
+                        ActionRow {
+                            id: goBack
+                            objectName: "menuGoBack"
+                            visible: mp.undo.canGoBack === true
+                            width: parent.width
+                            title: Store.goBackText(mp.moduleId)
+                            trailingIcon: ""
+                            last: !mp.tookOver
+                            onClicked: { var byKeys = visualFocus; moreMenu.close(); mp.openUndo(false, moreButton, byKeys) }
                         }
                         ActionRow {
                             id: putBack
@@ -199,13 +213,47 @@ Page {
             }
         }
         AttentionCard {
+            objectName: "skippingCard"
+            visible: mp.undo.skipping === true
+            tone: "info"
+            iconName: "history"
+            title: mp.undo.skips ? qsTr("Elite skips %1 %2").arg(mp.mod.name).arg(mp.undo.skips) : qsTr("Elite skips the newer %1").arg(mp.mod.name)
+            body: Store.skippingText(mp.moduleId)
+            Button {
+                objectName: "skippingLogOut"
+                visible: Store.waitsForLogin(mp.moduleId) && mp.st.state !== "needs-relogin"
+                kind: "primary"
+                text: qsTr("Log out…")
+                iconName: "log-out"
+                onClicked: Store.logOut()
+            }
+            Button {
+                objectName: "useNewest"
+                busy: Store.undoing(mp.moduleId, true)
+                text: Store.useNewestText(mp.moduleId)
+                Accessible.name: mp.mod.name + ": " + text
+                onClicked: mp.openUndo(true, this, visualFocus)
+            }
+        }
+        AttentionCard {
             id: errorCard
+            objectName: "errorCard"
             visible: mp.st.state === "error"
             module: null
             tone: "danger"
             title: qsTr("%1 stopped working").arg(mp.mod.name)
-            body: qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
+            body: mp.undo.recent ? Store.brokenText(mp.moduleId)
+                                 : qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
             detail: mp.st.detail || ""
+            Button {
+                objectName: "errorGoBack"
+                visible: mp.undo.recent === true
+                kind: "primary"
+                busy: Store.undoing(mp.moduleId, false)
+                text: Store.goBackText(mp.moduleId)
+                Accessible.name: mp.mod.name + ": " + text
+                onClicked: mp.openUndo(false, this, visualFocus)
+            }
             // GNOME never runs a failed extension again in the same session: a new login does.
             Button {
                 objectName: "logOut"
@@ -232,6 +280,7 @@ Page {
             }
         }
         AttentionCard {
+            objectName: "reloginCard"
             visible: mp.st.state === "needs-relogin"
             tone: "warning"
             iconName: "log-out"
@@ -240,10 +289,20 @@ Page {
             Button { text: qsTr("Log out…"); iconName: "log-out"; onClicked: Store.logOut() }
         }
         AttentionCard {
+            objectName: "outdatedCard"
             visible: mp.st.state === "outdated"
             tone: "warning"
             title: qsTr("%1 needs an update").arg(mp.mod.name)
-            body: qsTr("This version doesn’t support GNOME %1 yet. A %2 update brings one that does.").arg(Store.gnomeVersion).arg(mp.mod.name)
+            body: Store.outdatedText(mp.moduleId)
+            Button {
+                objectName: "outdatedGoBack"
+                visible: mp.undo.recent === true
+                kind: "primary"
+                busy: Store.undoing(mp.moduleId, false)
+                text: Store.goBackText(mp.moduleId)
+                Accessible.name: mp.mod.name + ": " + text
+                onClicked: mp.openUndo(false, this, visualFocus)
+            }
             Button { text: qsTr("See updates"); onClicked: mp.navigate("updates") }
         }
         AttentionCard {

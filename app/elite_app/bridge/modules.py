@@ -20,6 +20,7 @@ fallback in one write.
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import math
@@ -61,6 +62,8 @@ MAX_PRESETS = 6
 
 def sentence(err) -> str:
     """An exception as a sentence: GLib errors keep their message, others their text, with a full stop."""
+    if isinstance(err, OSError) and err.errno in (errno.ENOSPC, errno.EDQUOT):
+        return "There’s no space left on your disk."
     text = getattr(err, "message", None) or str(err) or "It stopped with an error."
     text = text.strip()
     text = text[:1].upper() + text[1:]

@@ -15,7 +15,8 @@
 # headless GNOME Shell (tests/smoke/app-gnome), where first-login setup also installs the four
 # third-party extensions from extensions.gnome.org: the window as GNOME sees it, tiling, the window buttons,
 # page changes and their frame times, memory, 200%, the look following GNOME live, one window per
-# desktop. Elite supports GNOME 51 only (GNOME 50 ended 2026-12-19): Fedora 45, Ubuntu 26.10
+# desktop. After that a module's update is undone and had back with the system's own package manager
+# (tests/smoke/undo-update). Elite supports GNOME 51 only (GNOME 50 ended 2026-12-19): Fedora 45, Ubuntu 26.10
 # (served from apt/gnome51/) and Arch. Every package is for the runner's architecture (x86_64),
 # like the module packages it depends on.
 # Called by CI and by Release.
@@ -65,7 +66,9 @@ jobs:
           mkdir -p out && cp /tmp/rpm/RPMS/x86_64/elite-*.rpm out/
           rpm -qlp out/*.rpm | grep -E '90_elite|/usr/bin/elite$'
           # No module in it: its six come as packages of their own, and no standalone package is replaced
-          ! rpm -qlp out/*.rpm | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/'
+          # (/usr/libexec has one program of Elite's own, for undoing a module's update)
+          if rpm -qlp out/*.rpm | grep -vx '/usr/libexec/elite-module-version' \
+            | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/'; then exit 1; fi
           [ -z "$(rpm -qp --obsoletes --conflicts out/*.rpm | grep -v '^$')" ]
           [ "$(rpm -qp --provides out/*.rpm | grep -vc '^\(elite\|application\|metainfo\|config\)')" = 0 ]
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
@@ -95,6 +98,10 @@ jobs:
             dconf procps-ng mesa-dri-drivers mesa-libEGL util-linux shadow-utils
           sh packaging/ci-real-modules.sh rpm
           bash tests/smoke/app-gnome/run.sh
+      # Last: it takes Elite away at the end, to see that nothing stays behind.
+      - name: Undo a module's update
+        if: inputs.install_test
+        run: bash tests/smoke/undo-update/run.sh
       - name: Keep the real-GNOME test's logs when it fails
         if: failure() && inputs.install_test
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -141,7 +148,9 @@ jobs:
           # Each Ubuntu package updates from its own GNOME version's repository.
           dpkg-deb --fsys-tarfile out/*.deb | tar -xO ./usr/share/elite/apt/elite.sources | grep -x "URIs: $REPO"
           # No module in it: its six come as packages of their own, and no standalone package is replaced
-          ! dpkg-deb -c out/*.deb | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/|elite-modules'
+          # (/usr/libexec has one program of Elite's own, for undoing a module's update)
+          if dpkg-deb -c out/*.deb | grep -vE ' \./usr/libexec/(elite-module-version)?$' \
+            | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/|elite-modules'; then exit 1; fi
           [ -z "$(dpkg-deb -f out/*.deb Breaks Replaces Conflicts Provides)" ]
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
             dpkg-deb -f out/*.deb Depends | tr ',' '\n' | sed 's/^ *//' | grep -qx "$m"
@@ -172,6 +181,10 @@ jobs:
             dbus-user-session dconf-service libglib2.0-bin procps libgl1-mesa-dri libegl-mesa0
           sh packaging/ci-real-modules.sh deb
           bash tests/smoke/app-gnome/run.sh
+      # Last: it takes Elite away at the end, to see that nothing stays behind.
+      - name: Undo a module's update
+        if: inputs.install_test
+        run: bash tests/smoke/undo-update/run.sh
       - name: Keep the real-GNOME test's logs when it fails
         if: failure() && inputs.install_test
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -206,9 +219,11 @@ jobs:
           su builder -c "git config --global --add safe.directory '$GITHUB_WORKSPACE' && cd '$GITHUB_WORKSPACE' && sh packaging/arch/build-pkg.sh out"
           bsdtar -tf out/*.pkg.tar.xz | grep -E '90_elite|usr/bin/elite$'
           # No module in it: its six come as packages of their own, and no standalone package is replaced
-          ! bsdtar -tf out/*.pkg.tar.xz | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/'
+          # (/usr/libexec has one program of Elite's own, for undoing a module's update)
+          if bsdtar -tf out/*.pkg.tar.xz | grep -vxE 'usr/libexec/(elite-module-version)?' \
+            | grep -E '/gnome-shell/extensions/|^usr/libexec/|\.gschema\.xml$|^usr/lib/elite/'; then exit 1; fi
           bsdtar -xOf out/*.pkg.tar.xz .PKGINFO > pkginfo
-          ! grep -E '^(conflict|replaces|provides) =' pkginfo
+          if grep -E '^(conflict|replaces|provides) =' pkginfo; then exit 1; fi
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
             grep -qx "depend = $m" pkginfo
           done
@@ -234,6 +249,10 @@ jobs:
           pacman -S --noconfirm --needed gnome-shell python-dbusmock dbus dconf procps-ng mesa
           sh packaging/ci-real-modules.sh arch
           bash tests/smoke/app-gnome/run.sh
+      # Last: it takes Elite away at the end, to see that nothing stays behind.
+      - name: Undo a module's update
+        if: inputs.install_test
+        run: bash tests/smoke/undo-update/run.sh
       - name: Keep the real-GNOME test's logs when it fails
         if: failure() && inputs.install_test
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -255,6 +274,7 @@ jobs:
   # Upgrade from released versions, then log in through GNOME's own session manager, and see that nobody
   # lost an extension or a setting (tests/smoke/upgrade-login). Added after 0.2.0 cost people their
   # taskbar. The Release workflow needs this one, so a build that fails here is never released.
+  # Then, on the same system: a logout (login-logout), and a bad update of Dash to Panel (undo-update).
   upgrade-login:
     needs: [fedora, ubuntu, arch]
     if: inputs.install_test
@@ -291,6 +311,9 @@ jobs:
         run: bash tests/smoke/upgrade-login/run.sh ${{ matrix.kind }} out/elite*
       - name: The login screen, a login and a logout
         run: bash tests/smoke/login-logout/run.sh
+      # with the four extensions as extensions.gnome.org gave them to the person who never had them
+      - name: A bad update of Dash to Panel, undone
+        run: bash tests/smoke/undo-update/gnome.sh /home/plain/.local/share/gnome-shell/extensions
       - name: Keep the logs when it fails
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -300,5 +323,7 @@ jobs:
             /tmp/elite-upgrade/*.log
             /tmp/elite-upgrade/run-*/*.log
             /tmp/elite-login-logout/*.log
+            /tmp/elite-undo-gnome/*.log
+            /tmp/elite-undo-gnome/run/*.log
           retention-days: 7
           if-no-files-found: ignore

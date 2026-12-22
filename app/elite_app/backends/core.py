@@ -9,6 +9,7 @@ only the fallback for running the app without the library.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sys
 import threading
@@ -49,6 +50,10 @@ def import_core():
         import elite.repair  # noqa: F401
     except ImportError:
         pass                    # no Check and repair then
+    try:
+        import elite.undo  # noqa: F401
+    except ImportError:
+        pass                    # a module's update can't be undone then
     try:
         import elite.session  # noqa: F401
     except ImportError:
@@ -92,14 +97,15 @@ def to_status(ms) -> Status:
     st = Status(on=bool(ms.enabled), installed=bool(ms.installed), state=state,
                 # What is installed now (modules update by themselves), not what this Elite was built with.
                 version=_installed_version(ms))
-    if ms.state == "error":
+    if ms.state == "waiting-for-login" or ms.needs_relogin:
+        st.detail = "Log out and back in to finish loading it."
+        # One that runs goes on until then. One that doesn't has another version now, which starts then.
+        st.waits = ms.state == "active"
+        st.state = "on" if st.waits else "needs-relogin"
+    elif ms.state == "error":
         st.detail = ms.error or "It stopped with an error."
     elif ms.state == "out-of-date":
         st.detail = "This version doesn't support your GNOME version yet."
-    elif ms.state == "waiting-for-login" or ms.needs_relogin:
-        st.detail = "Log out and back in to finish loading it."
-        if ms.state == "active":
-            st.state = "on"
     elif ms.state == "not-installed" and getattr(ms, "origin", "") == "third-party":
         st.can_install = True
         st.detail = ("Not installed yet. Elite installs it from extensions.gnome.org at your next login, "
@@ -192,6 +198,36 @@ class CoreShell(GObject.Object):
 
     def repair_report(self) -> str:
         return self.core.repair.text_report(self.manager)
+
+    # -- undoing a module's update (elite.undo) ----------------------------------------------------------
+    # Looking and changing wait on other programs (the package manager, the password dialog): off the UI thread.
+    def undo_list(self, *, quick: bool = False, only: str | None = None) -> list[dict]:
+        """For each installed module (or only that one): the version before, what it was updated from and when, what is
+        skipped. quick: from Elite's own notes, without a question to the package manager."""
+        undo, mgr, here = getattr(self.core, "undo", None), self.manager, None
+        if undo is None:
+            return []
+        with contextlib.suppress(OSError):                  # what can be undone is known without the note
+            here = undo.note(mgr.registry, mgr.state_path)
+        return [u.to_dict() for u in undo.look(mgr.registry, here=here, state_path=mgr.state_path, only=only,
+                                               gnome=undo.running_gnome(mgr), ask=not quick)]
+
+    def undo_apply(self, mid: str, newest: bool, now: str, target: str) -> dict:
+        """The version before (target), or the newest again, if the installed one still is now. Returns {"outcome",
+        "title", "text", "login"}: "done", "declined" (the password dialog was closed) or "changed" (another version is
+        there by now), the last two without having changed anything. Raises elite.undo.UndoError when it didn't work."""
+        undo = self.core.undo
+        try:
+            done = undo.use_newest(self.manager, mid, now=now) if newest else \
+                undo.go_back(self.manager, mid, now=now, target=target)
+        except (undo.Declined, undo.Changed) as err:
+            return {"outcome": "declined" if isinstance(err, undo.Declined) else "changed", "title": "", "text": str(err),
+                    "login": False}
+        return {"outcome": "done", "title": done.title, "text": done.text, "login": done.needs_login}
+
+    def undo_tell(self, mid: str, title: str, text: str) -> None:
+        """How it went, once there is no window to say it in: a notification that opens the module's page."""
+        self.core.undo.tell(mid, title, text)
 
     # -- separate copies Elite took over (elite.takeover) --------------------------------------------------
     def takeover_unseen(self) -> list[dict]:

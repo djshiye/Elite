@@ -138,6 +138,10 @@ Elite and each of its six module packages update with the rest of your system (`
 `sudo apt update && sudo apt upgrade`, `sudo pacman -Syu`), each from its own repository. The Elite
 app can check for updates too.
 
+If a module's update turns out bad, go back to the version you had: on the app's Updates page, under
+**Recently updated**, or with `elite undo <module>`. Your settings stay, and that update is skipped until
+a newer one is out. For the six packages your system asks for your password.
+
 To remove it all: `sh install.sh --remove`, which removes Elite and the module packages it brought.
 By hand, name them too, e.g. `sudo dnf remove elite fedora-glass trayicons soundmix clipperino spawn
 wheelguard` (`apt remove`, `pacman -R` likewise); without them, `elite` alone leaves the six installed.

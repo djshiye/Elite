@@ -71,6 +71,11 @@ QtObject {
     readonly property var sameSetup: EliteBridge.same
     readonly property string followers: sameSetup.mode === "on" ? sameSetup.names : ""
     readonly property var news: EliteBridge.news          // release notes by module id, once asked for
+    // Undoing a module's update (bridge/undoing.py): what can be undone by module id, how the one change goes ("",
+    // working, done, failed), and what came of it: {id, newest, title, text, detail, again, login, note}.
+    readonly property var undos: EliteBridge.undo
+    readonly property string undoPhase: EliteBridge.undoPhase
+    readonly property var undoResult: EliteBridge.undoResult
     // The design draws made-up tiles for a few apps in its renders; the app draws the theme's own
     // icon, or a plain tile when the theme has none.
     readonly property var standIns: ({})
@@ -79,13 +84,14 @@ QtObject {
     // A finished action, for the toast and the screen reader ("Saved …", "Reset …"), with a function that
     // undoes it (it returns why it couldn't, or ""), or null. A JavaScript function, so this stays on the QML side.
     signal note(string text, var undo)
-    // A sentence from the bridge: the result of an action, or a problem from outside. App shows it.
-    signal message(string text)
+    // A sentence from the bridge: the result of an action, or (warning) a problem from outside. App shows it.
+    signal message(string text, bool warning)
     // A change that was refused or failed: the toast shows it with a warning sign, not a check mark.
     signal problem(string text)
     property Connections _bridge: Connections {
         target: EliteBridge
-        function onMessage(text) { store.message(text) }
+        function onMessage(text) { store.message(text, false) }
+        function onProblem(text) { store.message(text, true) }
         function onSameArrived(text, undo) { store.note(text, undo ? function() { store.sameUndo() } : null) }
         function onSameStarted(text, undo) { store.note(text, undo ? function() { store.sameUndoStart() } : null) }
     }
@@ -186,6 +192,10 @@ QtObject {
         return out
     }
     function fetchNews(ids) { EliteBridge.fetchNews(ids); return "" }
+    // now and target: the installed version and the one to go back to, as the question named them. Then the system asks
+    // for the password.
+    function undoUpdate(id, newest, now, target) { EliteBridge.undoUpdate(id, newest, now, target) }
+    function seeUndo(seen) { EliteBridge.seeUndo(seen) }                     // its sheet opened, or closed
     function logOut() { EliteBridge.logOut() }                              // GNOME's own dialog asks first
     function copyText(text) { EliteBridge.copyText(String(text)) }
     function preparePages() { return EliteBridge.preparePages() }
@@ -485,6 +495,47 @@ QtObject {
         var v = installedVersion(m)
         if (!v) return ""
         return v.indexOf("Snapshot") === 0 ? v : qsTr("Version %1").arg(v)
+    }
+    // What can be undone for a module, {} for nothing. Not every version has a number people know: then it goes by words.
+    function undoOf(id) { return undos[id] || ({}) }
+    // Whether this module is being changed now, back or (newest) to the newer one again.
+    function undoing(id, newest) { return undoPhase === "working" && undoResult.id === id && undoResult.newest === newest }
+    function goBackText(id) {
+        var u = undoOf(id)
+        return undoing(id, false) ? qsTr("Going back…")
+             : u.backTo ? qsTr("Go back to %1…").arg(u.backTo) : qsTr("Go back a version…")
+    }
+    function useNewestText(id) {
+        var u = undoOf(id)
+        return undoing(id, true) ? qsTr("Installing…")
+             : u.newer ? qsTr("Use %1…").arg(u.newer)
+             : u.skips ? qsTr("Use %1 again…").arg(u.skips) : qsTr("Use the newer version again…")
+    }
+    // The installed version isn't the one that runs: the next login starts it.
+    function waitsForLogin(id) { var s = status(id); return s.waits === true || s.on && undoOf(id).waits === true || s.state === "needs-relogin" }
+    function startsText(id) {
+        var v = versionText(module(id))
+        return v ? qsTr("%1 starts when you log in.").arg(v) : qsTr("It starts when you log in.")
+    }
+    // On Arch, packages only change together with the rest of the system.
+    function byItself(id) { return distro !== "arch" || !undoOf(id).password }
+    function nextText(id) { return byItself(id) ? qsTr("The next version comes by itself.") : qsTr("The next version comes with your system updates.") }
+    function skippingText(id) {
+        var u = undoOf(id), from = u.skips ? qsTr("You went back from %1.").arg(u.skips) : qsTr("You went back a version.")
+        return from + " " + (waitsForLogin(id) ? startsText(id) : u.newer ? qsTr("Version %1 is out now.").arg(u.newer) : nextText(id))
+    }
+    // A module that fails, or doesn't support the GNOME that runs, since it was updated.
+    function brokenText(id) {
+        var u = undoOf(id)
+        return u.from ? qsTr("It runs into an error. It was updated from %1 %2, so going back may help. GNOME also starts it again when you log in.").arg(u.from).arg(u.when)
+                      : qsTr("It runs into an error. It was updated %1, so going back may help. GNOME also starts it again when you log in.").arg(u.when)
+    }
+    function outdatedText(id) {
+        var u = undoOf(id), m = module(id)
+        if (!u.recent) return qsTr("This version doesn’t support GNOME %1 yet. A %2 update brings one that does.").arg(gnomeVersion).arg(m.name)
+        var it = u.installed ? qsTr("Version %1").arg(u.installed) : qsTr("This version")
+        return (u.from ? qsTr("%1 doesn’t support GNOME %2 yet. It was updated from %3 %4: go back to that one, or wait for the next update.").arg(it).arg(gnomeVersion).arg(u.from).arg(u.when)
+                       : qsTr("%1 doesn’t support GNOME %2 yet. It was updated %3: go back to the version before, or wait for the next update.").arg(it).arg(gnomeVersion).arg(u.when))
     }
     // A numeric control's name with its unit in words, as a screen reader should say it:
     // "Icon size, in pixels". The value itself is read as a bare number.

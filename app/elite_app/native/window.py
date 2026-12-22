@@ -11,7 +11,7 @@ import logging
 import os
 import time
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QTimer
+from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QTimer, Slot
 from PySide6.QtGui import QGuiApplication, QRegion
 
 from .wayland import QtWaylandPrivate
@@ -60,6 +60,27 @@ class DprWatch(QObject):
         if event.type() in (QEvent.Type.DevicePixelRatioChange, QEvent.Type.Expose):
             QTimer.singleShot(0, self.sync)
         return False
+
+
+class FirstFrame(QObject):
+    """Calls then once: when the window's first frame is on the screen, or after a second when it draws none (a window
+    that nobody can see)."""
+
+    def __init__(self, win, then, at_most_ms: int = 1000):
+        super().__init__(win)
+        self._win, self._then = win, then
+        win.frameSwapped.connect(self._drawn)       # the render thread says so, and this runs on the window's
+        self._timer = QTimer(self, singleShot=True, interval=at_most_ms)
+        self._timer.timeout.connect(self._drawn)
+        self._timer.start()
+
+    @Slot()
+    def _drawn(self):
+        then, self._then = self._then, None
+        if then is not None:                        # a second frame may have been under way
+            self._timer.stop()
+            self._win.frameSwapped.disconnect(self._drawn)
+            then()
 
 
 class WindowShell(QObject):

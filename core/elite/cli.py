@@ -48,16 +48,21 @@ def _manager():
     return Manager()
 
 
+def _state(s) -> str:
+    """One that failed waits for a new login as soon as another version of it is installed."""
+    return "waiting-for-login" if s.needs_relogin and s.state in ("error", "out-of-date") else s.state
+
+
 def _state_word(s) -> str:
     if s.state == "unknown":
         return "On" if s.enabled else "Off"
-    return _STATE_WORDS.get(s.state, s.state)
+    return _STATE_WORDS.get(_state(s), s.state)
 
 
 def _mark(s, st: _Style) -> str:
-    if s.state in ("error", "not-installed"):
+    if _state(s) in ("error", "not-installed"):
         return st.red("✕")
-    if s.state == "out-of-date" or s.shadowed or s.clashing:
+    if _state(s) == "out-of-date" or s.shadowed or s.clashing:
         return st.yellow("!")
     if s.enabled:
         return st.green("●")
@@ -254,6 +259,8 @@ def cmd_takeover(args) -> int:
             return EXIT_OK
         report = takeover.take_over(reg, state_path=path)
         back = takeover.bring_back(reg, state_path=path)
+        if args.login:
+            _keep_versions(mgr, "at_login")     # before GNOME Shell puts the updates it downloaded in place
         report.brought_back = back.brought_back
         report.errors += back.errors
     except takeover.TakeoverError as e:
@@ -277,6 +284,21 @@ def cmd_takeover(args) -> int:
         if report.needs_relogin and not args.login:
             print("Log out and back in to finish.")
     return EXIT_OK if (report.ok or args.login) else EXIT_FAIL
+
+
+def _keep_versions(mgr, *steps: str) -> None:
+    """So an update can be undone (undo.py): which version of each module is here ("note"), a copy of those GNOME
+    would throw away ("at_login"), and word of an update that broke one ("notify"). Whatever goes wrong in here,
+    the login goes on."""
+    try:
+        from . import undo
+        for step in steps:
+            if step == "notify":
+                undo.notify(mgr)
+            else:
+                getattr(undo, step)(mgr.registry, mgr.state_path)
+    except Exception as e:  # noqa: BLE001
+        print(f"elite: couldn't note the modules' versions: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def cmd_setup(args) -> int:
@@ -309,6 +331,7 @@ def cmd_setup(args) -> int:
         if not args.undo:
             _announce_takeover()
             _announce_login_glass()
+            _keep_versions(_manager(), "note", "notify")
     return EXIT_OK if report.ok else EXIT_FAIL
 
 
@@ -428,6 +451,50 @@ def cmd_update(args) -> int:
     return EXIT_OK
 
 
+def _undo_lines(u) -> list[str]:
+    """One module's version, and what can be done about it."""
+    head = f"{u.name} {u.installed}".strip()
+    if u.updated_at:
+        head += f", updated from {u.updated_from or 'the version before'}"
+    if u.skipping:
+        head += f", {u.skips or 'a newer version'} is skipped"
+    lines = [head]
+    if u.target:
+        lines.append(f"  elite undo {u.id}: go back to {u.back_to or 'the version before'}")
+    if u.skipping:
+        lines.append(f"  elite undo --newest {u.id}: use {u.newer or u.skips or 'the newest version'}")
+    return lines
+
+
+def cmd_undo(args) -> int:
+    from . import undo
+    from .modules import ModuleError
+    mgr = _manager()
+    module = args.module or args.newest
+    try:
+        if module is None:
+            _keep_versions(mgr, "note")
+            found = undo.look(mgr.registry, state_path=mgr.state_path, gnome=undo.running_gnome(mgr))
+            if args.json:
+                _print_json([u.to_dict() for u in found])
+            else:
+                lines = [line for u in found if u.target or u.skipping for line in _undo_lines(u)]
+                print("\n".join(lines) or "Elite can’t see an earlier version of any module to go back to.")
+            return EXIT_OK
+        done = (undo.use_newest if args.newest else undo.go_back)(mgr, module)
+    except undo.Declined as e:
+        return _fail(args, str(e))
+    except (undo.UndoError, ModuleError) as e:
+        if getattr(e, "detail", "") and not args.json:
+            print(e.detail, file=sys.stderr)
+        return _fail(args, str(e))
+    if args.json:
+        _print_json({"ok": True, "message": str(done), "version": done.version, "needs_login": done.needs_login})
+    else:
+        print(done)
+    return EXIT_OK
+
+
 def cmd_version(args) -> int:
     from .registry import RegistryError, load
     shell_version = None
@@ -528,6 +595,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("update", parents=[common], help="update Elite")
     sp.add_argument("--check", action="store_true", help="only check whether an update is available")
     sp.set_defaults(func=cmd_update)
+    sp = sub.add_parser("undo", parents=[common],
+                        help="undo a module's update: go back to the version before it (without a module: show "
+                             "what can be undone)")
+    g = sp.add_mutually_exclusive_group()
+    g.add_argument("module", nargs="?", help="go back to the earlier version of this module, and skip the newer one")
+    g.add_argument("--newest", metavar="module", help="use the newest version again after going back")
+    sp.set_defaults(func=cmd_undo)
     sp = sub.add_parser("version", parents=[common], help="show versions")
     sp.set_defaults(func=cmd_version)
     return p

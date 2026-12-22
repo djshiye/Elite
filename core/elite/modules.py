@@ -25,6 +25,7 @@ from .shell import (
     ShellError,
     ShellExtensions,
     read_metadata,
+    site_version,
     system_extension_dir,
     user_extension_dir,
     version_label,
@@ -287,8 +288,10 @@ class Manager:
                     st.shadow_path = str(info.get("path") or user_dir)
                     st.own_copy = m.id in own
                 st.can_change = bool(info.get("canChange", True))
-                st.needs_relogin = (st.state == ACTIVE and not st.shadowed and st.loaded_version is not None
-                                    and st.disk_version is not None and st.loaded_version != st.disk_version)
+                # Another version is installed than the one GNOME runs, or couldn't run: a new login starts that one.
+                st.needs_relogin = (st.state in (ACTIVE, ERROR, OUT_OF_DATE) and not st.shadowed
+                                    and st.loaded_version is not None and st.disk_version is not None
+                                    and st.loaded_version != st.disk_version)
             else:
                 st.enabled = self._keys_enabled(uuid)
                 if not st.installed:
@@ -543,6 +546,17 @@ class Manager:
         return res
 
     # -- health -------------------------------------------------------------------------------------------
+    def _broken(self, s: ModuleStatus) -> Issue:
+        from .undo import way_out  # which needs this module
+        how, command = way_out(self, s.id)
+        how = f"{how} Run `{command}`." if how else ""
+        if s.state == ERROR:
+            why = f"{s.name} failed to start{f': {s.error}' if s.error else '.'}"
+            return Issue("error", s.id, "error", f"{why.rstrip('.')}. {how}" if how else why)
+        return Issue("warning", s.id, "out-of-date", f"{s.name} doesn't support this GNOME version yet. " + (
+            how or ("Its author has to release a version for it; GNOME then installs it."
+                    if s.origin == "third-party" else f"A {s.name} update brings one that does.")))
+
     def health(self, statuses: list[ModuleStatus] | None = None) -> list[Issue]:
         up = self._shell_up()
         issues: list[Issue] = []
@@ -592,19 +606,13 @@ class Manager:
                 issues.append(Issue("warning", s.id, "shadowed",
                                     f"A separate copy of {s.name} in your home folder is used instead of Elite's. "
                                     "Elite moves it to its backup folder at your next login."))
-            if s.state == ERROR:
-                why = f": {s.error}" if s.error else "."
-                issues.append(Issue("error", s.id, "error", f"{s.name} failed to start{why}"))
-            elif s.state == OUT_OF_DATE:
-                issues.append(Issue("warning", s.id, "out-of-date",
-                                    f"{s.name} doesn't support this GNOME version yet. "
-                                    + ("Its author has to release a version for it; GNOME then installs it."
-                                       if s.origin == "third-party" else f"A {s.name} update brings one that does.")))
             if s.state == WAITING_FOR_LOGIN:
                 issues.append(Issue("info", s.id, "relogin", f"Log out and back in to start {s.name}."))
             elif s.needs_relogin:
-                issues.append(Issue("info", s.id, "relogin",
-                                    f"{s.name} was updated. Log out and back in to finish."))
+                what = f"{s.name} {s.installed_version}" if s.installed_version else f"Another version of {s.name}"
+                issues.append(Issue("info", s.id, "relogin", f"{what} is installed. Log out and back in to finish."))
+            elif s.state in (ERROR, OUT_OF_DATE):
+                issues.append(self._broken(s))
             for uuid in s.clashing:
                 issues.append(Issue("warning", s.id, "clash",
                                     f"{self._ext_name(uuid, up)} is on and clashes with {s.name}. Turning {s.name} "
@@ -692,17 +700,16 @@ def _release(m, meta: dict) -> str | None:
     name = meta.get("version-name")
     if name:
         return str(name)
-    v = meta.get("version")
-    if isinstance(v, float) and v.is_integer():
-        v = int(v)
-    if isinstance(v, int) and not isinstance(v, bool):
+    v = site_version(meta)
+    if v is not None:
         if m.origin == "own" or _NUMBERED.fullmatch(str(m.version or "")):
             return str(v)
         return None
     return None if m.origin == "third-party" else (m.version or None)
 
 
-_PKG_DBS = ("/var/lib/dpkg/status", "/var/lib/rpm/rpmdb.sqlite", "/var/lib/rpm/Packages", "/var/lib/pacman/local")
+_PKG_DBS = ("/var/lib/dpkg/status", "/usr/lib/sysimage/rpm/rpmdb.sqlite", "/var/lib/rpm/rpmdb.sqlite",
+            "/var/lib/pacman/local")
 _pkg_cache: dict[str, tuple[float, str | None]] = {}
 
 
@@ -729,7 +736,7 @@ def _pacman_versions(names: list[str]) -> dict[str, str]:
                 continue
             fields = {desc[i]: desc[i + 1] for i in range(len(desc) - 1) if desc[i].startswith("%")}
             if fields.get("%NAME%") == name and fields.get("%VERSION%"):
-                out[name] = fields["%VERSION%"].split(":", 1)[-1].rsplit("-", 1)[0]
+                out[name] = fields["%VERSION%"].split(":", 1)[-1]
                 break
     return out
 
@@ -743,8 +750,9 @@ def _run_lines(argv: list[str]) -> list[str]:
     return r.stdout.splitlines()
 
 
-def package_versions(names) -> dict[str, str | None]:
-    """The upstream version of each installed distro package (dpkg, rpm or pacman), None where not installed.
+def package_versions(names, *, whole: bool = False) -> dict[str, str | None]:
+    """The upstream version of each installed distro package (dpkg, rpm or pacman), None where not installed;
+    whole: as the package manager has it, with its release (1.4.1-1.fc45), without an epoch.
     One look for all of them, cached until the package database changes: the app asks at every status
     refresh, and its start-up waits for the first."""
     names = [n for n in dict.fromkeys(names) if _PKG_NAME.fullmatch(n)]
@@ -761,15 +769,15 @@ def package_versions(names) -> dict[str, str | None]:
                                     *todo]):
                 parts = line.split()
                 if len(parts) == 3 and parts[1] == "installed":
-                    found[parts[0]] = parts[2].split(":", 1)[-1].rsplit("-", 1)[0]   # no epoch or revision
+                    found[parts[0]] = parts[2].split(":", 1)[-1]
         if not found and os.access("/usr/bin/rpm", os.X_OK):
-            for line in _run_lines(["/usr/bin/rpm", "-q", "--qf", "%{NAME} %{VERSION}\n", *todo]):
+            for line in _run_lines(["/usr/bin/rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\n", *todo]):
                 parts = line.split()
                 if len(parts) == 2 and parts[0] in todo:
                     found[parts[0]] = parts[1]
         for n in todo:
             _pkg_cache[n] = (stamp, found.get(n))
-    return {n: _pkg_cache[n][1] for n in names}
+    return {n: v if whole or v is None else v.rsplit("-", 1)[0] for n, v in ((n, _pkg_cache[n][1]) for n in names)}
 
 
 def package_version(name: str) -> str | None:

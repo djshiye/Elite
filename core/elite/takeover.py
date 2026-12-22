@@ -262,9 +262,9 @@ def restorable(*, state_path: Path | None = None) -> list[dict]:
 NOTE_PAGES = {"takeover": "takeover", "login-glass": "overview"}
 
 
-def _send_notification(summary: str, body: str, note_id: str = "takeover") -> bool:
+def _send_notification(summary: str, body: str, note_id: str = "takeover", page: str = "") -> bool:
     """A desktop notification from the Elite app. False when nothing could show it. note_id keeps
-    different notes apart (a newer one with the same id replaces the older one).
+    different notes apart (a newer one with the same id replaces the older one); page: what a click opens.
 
     Sent as the app (org.gtk.Notifications, what GApplication uses), so it stays in the notification
     list after this short-lived command ends, shows Elite's name and icon, and, when clicked, starts
@@ -279,7 +279,8 @@ def _send_notification(summary: str, body: str, note_id: str = "takeover") -> bo
     note = {"title": GLib.Variant("s", summary), "body": GLib.Variant("s", body),
             "priority": GLib.Variant("s", "normal"),
             "default-action": GLib.Variant("s", "app.show-page"),
-            "default-action-target": GLib.Variant("v", GLib.Variant("s", NOTE_PAGES.get(note_id, "overview")))}
+            "default-action-target": GLib.Variant("v", GLib.Variant(
+                "s", page or NOTE_PAGES.get(note_id, "overview")))}
     try:
         bus.call_sync("org.gtk.Notifications", "/org/gtk/Notifications", "org.gtk.Notifications",
                       "AddNotification", GLib.Variant("(ssa{sv})", (APP_ID, note_id, note)),
@@ -295,6 +296,15 @@ def _send_notification(summary: str, body: str, note_id: str = "takeover") -> bo
         return True
     except GLib.Error:
         return False
+
+
+def _withdraw_notification(note_id: str) -> None:
+    """Take a note out of GNOME's list (it stays there over logins), when what it says is no longer so."""
+    from gi.repository import Gio, GLib
+    with contextlib.suppress(GLib.Error):
+        Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+            "org.gtk.Notifications", "/org/gtk/Notifications", "org.gtk.Notifications", "RemoveNotification",
+            GLib.Variant("(ss)", (APP_ID, note_id)), None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
 
 
 def notify(reg: _registry.Registry | None = None, *, state_path: Path | None = None, send=None) -> bool:

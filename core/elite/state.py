@@ -1,8 +1,9 @@
 """Elite's small per-user state: ~/.local/state/elite/state.json.
 
 It holds only module ids, Elite versions, timestamps, the extension UUIDs Elite turned off, where
-Elite moved separate copies of its extensions (takeover.py), and whether the person answered the
-reminder about the glass login screen (loginglass.py). Written atomically, mode 0600 in a 0700
+Elite moved separate copies of its extensions (takeover.py), whether the person answered the
+reminder about the glass login screen (loginglass.py), and which version of each module was here
+before its last update (undo.py). Written atomically, mode 0600 in a 0700
 folder, under a lock so the app, `elite setup` and `elite takeover` can't race.
 """
 
@@ -31,7 +32,7 @@ def now_iso() -> str:
 
 def _empty() -> dict:
     return {"state_version": STATE_VERSION, "set_up": {}, "failed": {}, "replaced": {}, "taken_over": {},
-            "own_copy": {}, "login_glass": {}}
+            "own_copy": {}, "login_glass": {}, "versions": {}}
 
 
 class State:
@@ -54,7 +55,7 @@ class State:
             data = _empty()
         if not isinstance(data, dict) or data.get("state_version") != STATE_VERSION:
             data = _empty()
-        for key in ("set_up", "failed", "replaced", "taken_over", "own_copy", "login_glass"):
+        for key in ("set_up", "failed", "replaced", "taken_over", "own_copy", "login_glass", "versions"):
             if not isinstance(data.get(key), dict):
                 data[key] = {}
         self.data = data
@@ -122,6 +123,11 @@ class State:
     def login_glass(self) -> dict:
         """The reminder about the glass login screen after the switch on Arch (loginglass.py)."""
         return self.data["login_glass"]
+
+    @property
+    def versions(self) -> dict:
+        """module id -> the version here now, since when, and the one before it (undo.py)."""
+        return self.data["versions"]
 
     def add_replaced(self, module_id: str, uuid: str) -> None:
         lst = self.replaced.setdefault(module_id, [])

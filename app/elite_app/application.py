@@ -7,8 +7,8 @@ Start-up, in order:
    stop. Notifications and `gapplication` reach the running app the same way.
 3. Start Qt, pin its plugin and QML paths, block network access from QML, register the bridge to
    Elite's core as Elite.Native/EliteBridge and load qml/Window.qml.
-4. Size and show the window (native/window.py), follow GNOME's look live (bridge/system.py), then
-   ask the core for anything slow: the update check, GNOME Shell's version, reminders.
+4. Size and show the window (native/window.py), follow GNOME's look live (bridge/system.py). Once its
+   first frame is there, ask the core for anything slow: the update check, the modules' versions, reminders.
 
 ELITE_DEMO=1 runs the real screens on stand-in data that never touches the desktop.
 """
@@ -195,7 +195,7 @@ def start(argv, opts, gapp=None) -> Running | None:
     from .bridge.store import Bridge
     from .bridge.system import SystemLook
     from .native.a11y import QuietPages
-    from .native.window import WindowShell
+    from .native.window import FirstFrame, WindowShell
     from .security import block_external_urls, harden_engine, harden_library_paths
 
     app = QGuiApplication.instance() or QGuiApplication(argv[:1])
@@ -283,7 +283,7 @@ def start(argv, opts, gapp=None) -> Running | None:
         gapp.on_activate = raise_window
         gapp.on_page = show_page
         gapp.on_quit = app.quit
-    QTimer.singleShot(0, bridge.start)
+    QTimer.singleShot(0, lambda: bridge.start(drawn=lambda then: FirstFrame(win, then)))
     app.setQuitOnLastWindowClosed(True)
     return Running(app=app, engine=engine, factory=factory, win=win, card=card, bridge=bridge, look=look,
                    icons=icon_theme, shell=shell_, show_page=show_page, raise_window=raise_window, quiet=quiet)

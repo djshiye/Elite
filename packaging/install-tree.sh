@@ -19,9 +19,14 @@
 #                                               packages install those; the distro's glib trigger
 #                                               recompiles when either side changes)
 #   /etc/xdg/autostart/                         runs `elite setup` once per user at login
+#   /usr/libexec/elite-module-version           puts another version of a module's package in place, as root and
+#                                               after your password (/usr/share/polkit-1/actions/ has the rule)
 #   /usr/lib/systemd/user/                      the takeover unit, on for every session, and the three that keep
 #                                               your computers the same, at rest until you pick a folder in Elite
 set -eu
+# What it makes is installed as it is here. A step of Elite's runs as root (elite-module-version): nobody else may
+# write to its code, whatever the umask of who builds the package.
+umask 022
 dest="$(realpath -m "$1")"
 shell_major="${2:-$(sh packaging/shell-major.sh)}"
 case "$shell_major" in ''|*[!0-9]*) echo "bad GNOME Shell major: $shell_major" >&2; exit 1 ;; esac
@@ -98,5 +103,10 @@ install -Dm644 packaging/io.github.djshiye.Elite.Setup.desktop \
 
 # 5. The glass login screen, turned on once at the first install (the packages' scripts run it).
 install -Dm755 packaging/login-glass-first-install.sh "$dest/usr/share/elite/login-glass-first-install.sh"
+
+# 6. Undoing a module's update: the one step that runs as root, and polkit's rule for it (your password).
+install -Dm755 packaging/elite-module-version "$dest/usr/libexec/elite-module-version"
+install -Dm644 packaging/io.github.djshiye.Elite.policy \
+    "$dest/usr/share/polkit-1/actions/io.github.djshiye.Elite.policy"
 
 echo "installed Elite for GNOME $shell_major into $dest"

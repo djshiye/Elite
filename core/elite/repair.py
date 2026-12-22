@@ -6,7 +6,7 @@ people, and who can do it:
 * ``fix``: ``repair()`` does it. Nothing here deletes anything: a settings file or autostart entry that is
   replaced stays beside the new one as a backup.
 * ``login``: GNOME does it at the next login (it can't restart a failed extension in the same session).
-* ``manual``: only the package manager, an update or the module's author can.
+* ``manual``: only the package manager, another version (undo.py) or the module's author can.
 
 A module the person turned off is not a problem and is never turned on. GNOME still asks before it
 installs an extension from extensions.gnome.org.
@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import SUPPORTED_SHELLS, __version__, setup, takeover
+from . import SUPPORTED_SHELLS, __version__, moduleversion, setup, takeover, undo
 from . import modules as _m
 from .modules import Manager, ModuleError
 from .services import ServiceError
@@ -35,7 +35,7 @@ from .updates import MODULE_PACKAGES, _family
 FIX, LOGIN, MANUAL = "fix", "login", "manual"
 AUTOSTART = "io.github.djshiye.Elite.Setup.desktop"      # packaging/ installs it in /etc/xdg/autostart
 MAX_SETTINGS_FILE = 4 * 1024 * 1024
-FAILURES = (ModuleError, ShellError, ServiceError, OSError, ValueError, subprocess.SubprocessError)
+FAILURES = (ModuleError, ShellError, ServiceError, undo.UndoError, OSError, ValueError, subprocess.SubprocessError)
 
 
 @dataclass
@@ -147,10 +147,15 @@ def _turn_login_step_on() -> str:
 # -- looking ------------------------------------------------------------------------------------------------
 
 def _reinstall(package: str) -> str:
-    there = _m.package_version(package) is not None
+    fam, there = _family(), _m.package_versions([package], whole=True).get(package)
+    if fam == "arch" and there and package in moduleversion.skipped(fam):
+        try:                                         # its newest version is the one you went back from
+            return f"sudo pacman -U {moduleversion.Pacman().address(package, there)}"
+        except moduleversion.Failed:
+            return ""
     return {"fedora": f"sudo dnf {'reinstall' if there else 'install'} {package}",
             "debian": f"sudo apt install --reinstall {package}",
-            "arch": f"sudo pacman -S {package}"}.get(_family(), "")
+            "arch": f"sudo pacman -S {package}"}.get(fam, "")
 
 
 def _damaged_files(m) -> list:
@@ -184,9 +189,11 @@ def _files_damaged(m, s) -> bool:
     return where is not None and damaged_file(where, uuid) is not None
 
 
-def _broken(m, s) -> Finding:
+def _broken(mgr: Manager, m, s) -> Finding:
     """An extension whose files are there but empty or cut off, as a forced power-off can leave them."""
     title = f"{m.name}’s files are damaged"
+    if undo.kept(m, mgr.state_path):
+        return Finding("files-damaged", title, "Puts back the copy Elite kept of it. Your settings stay.", FIX, m.id)
     if m.from_ego:
         return Finding("files-damaged", title, "Installs a fresh copy from extensions.gnome.org. Your settings stay. "
                        "GNOME asks you to confirm.", FIX, m.id)
@@ -204,7 +211,7 @@ def _broken(m, s) -> Finding:
 def _module_findings(mgr: Manager, m, s, up: bool, pending: set[str]) -> list[Finding]:
     out: list[Finding] = []
     if _files_damaged(m, s):
-        return [_broken(m, s)]                       # it can't run, whatever GNOME says about it
+        return [_broken(mgr, m, s)]                  # it can't run, whatever GNOME says about it
     if s.state == _m.NOT_INSTALLED:
         if m.from_ego:
             out.append(Finding("not-installed", f"{m.name} isn’t installed",
@@ -236,16 +243,20 @@ def _module_findings(mgr: Manager, m, s, up: bool, pending: set[str]) -> list[Fi
         out.append(Finding("clash", f"{other} and {m.name} do the same job",
                            f"Turns {other} off, so only {m.name} runs.", FIX, m.id))
         break                                        # one press turns every one of them off
-    if s.state == _m.ERROR:
-        out.append(Finding("stopped", f"{m.name} stopped working",
-                           "GNOME starts it again when you log in.", LOGIN, m.id))
-    elif s.state == _m.OUT_OF_DATE:
-        how = ("Its author has to release a version for it. GNOME then installs it by itself."
-               if m.origin == "third-party" else f"A {m.name} update brings one that does.")
-        out.append(Finding("out-of-date", f"{m.name} doesn’t support your GNOME version yet", how, MANUAL, m.id))
-    elif s.state == _m.WAITING_FOR_LOGIN or s.needs_relogin:
+    if s.state == _m.WAITING_FOR_LOGIN or s.needs_relogin:
         out.append(Finding("relogin", f"{m.name} is waiting for a new login",
                            "GNOME finishes loading it when you log in.", LOGIN, m.id))
+    elif s.state == _m.ERROR:
+        how, command = undo.way_out(mgr, m.id)
+        out.append(Finding("stopped", f"{m.name} stopped working",
+                           f"{how} If a new login doesn’t help, this does." if how else
+                           "GNOME starts it again when you log in.", MANUAL if how else LOGIN, m.id, command))
+    elif s.state == _m.OUT_OF_DATE:
+        how, command = undo.way_out(mgr, m.id)
+        how = how or ("Its author has to release a version for it. GNOME then installs it by itself."
+                      if m.origin == "third-party" else f"A {m.name} update brings one that does.")
+        out.append(Finding("out-of-date", f"{m.name} doesn’t support your GNOME version yet", how, MANUAL, m.id,
+                           command))
     if s.service_active is False:
         out.append(Finding("service-stopped", f"{m.name}’s background service isn’t running",
                            "Starts it again.", FIX, m.id))
@@ -331,6 +342,9 @@ def _fix(mgr: Manager, f: Finding, run_command) -> Fixed:
         if not m.per_user:
             mgr.remove_user_copy(m.id)
             return Fixed(f, True, f"{m.name} uses Elite’s copy. Yours is in Elite’s backup folder.")
+        if undo.kept(m, mgr.state_path):
+            undo.put_kept_back(m, mgr.state_path)
+            return Fixed(f, True, f"{m.name} is back.")
         kept = _set_aside(m.extension.uuid)
         r = _set_up(mgr, f, run_command)
         if not r.ok:                                 # said no, or offline: as it was, so the check still finds it

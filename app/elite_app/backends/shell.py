@@ -29,6 +29,7 @@ class Status:
     path: str | None = None
     own_copy: bool = False        # the person's own copy runs instead of Elite's, by their choice
     can_install: bool = False     # not installed, and Elite can install it now (from extensions.gnome.org)
+    waits: bool = False           # it runs, but as another version: the installed one starts at the next login
 
 
 class ShellBackend(GObject.Object):

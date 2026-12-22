@@ -32,3 +32,9 @@ post_install() {
 post_upgrade() {
     _elite_module_repos || :
 }
+
+pre_remove() {
+    # Versions of the modules that Elite was told to skip (elite undo) are skipped no longer. Without Elite nobody
+    # could say why a module gets no updates.
+    /usr/libexec/elite-module-version forget || :
+}

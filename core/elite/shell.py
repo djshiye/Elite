@@ -325,11 +325,26 @@ def damaged_file(ext_dir: Path, uuid: str) -> str | None:
     return None
 
 
+# In the metadata of an earlier version Elite put back (undo.py), as GNOME hands it on: its own number, and the
+# one it was put back from. "version" itself then holds the second, so GNOME brings only a newer one than that.
+PUT_BACK, SKIPS = "elite-version", "elite-skips"
+
+
+def site_version(meta: dict) -> int | None:
+    """The number extensions.gnome.org gave this copy of an extension."""
+    v = meta.get(PUT_BACK) or meta.get("version")
+    if isinstance(v, str) and v.isascii() and v.isdigit():
+        return int(v)
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
 def version_label(meta: dict) -> str | None:
     """'version-name' if the extension has one, else its integer 'version'."""
     if meta.get("version-name"):
         return str(meta["version-name"])
-    v = meta.get("version")
+    v = meta.get(PUT_BACK) or meta.get("version")
     if isinstance(v, float) and v.is_integer():
         v = int(v)
     return str(v) if v is not None else None

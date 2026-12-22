@@ -98,9 +98,10 @@ Card {
                 Accessible.name: text
             }
         }
-        Row {
+        Flow {
             id: actionRow
             anchors.left: textCol.left
+            anchors.right: parent.right
             anchors.top: textCol.bottom
             anchors.topMargin: Theme.s3
             spacing: Theme.s2

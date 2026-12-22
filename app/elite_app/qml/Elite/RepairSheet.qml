@@ -8,6 +8,7 @@ Sheet {
     id: sheet
     objectName: "repairSheet"
     maxWidth: 580
+    signal openUndo(string id, bool newest)
     readonly property string phase: Store.repairPhase
     readonly property bool done: phase === "done"
     readonly property var found: Store.findings
@@ -102,8 +103,17 @@ Sheet {
                             text: Theme.tidy(r.modelData.detail)
                             Accessible.ignored: true
                         }
-                        Item { visible: cmd.visible; width: 1; height: Theme.s1 }
-                        CommandBox { id: cmd; visible: !!r.modelData.command; command: r.modelData.command || ""; maxWidth: texts.width }
+                        Item { visible: cmd.visible || other.visible; width: 1; height: Theme.s1 }
+                        CommandBox { id: cmd; visible: !!r.modelData.command && !other.visible; command: r.modelData.command || ""; maxWidth: texts.width }
+                        Button {   // another version is the way out: the app can do that itself
+                            id: other
+                            objectName: "repairUndo-" + r.modelData.module_id
+                            readonly property var u: Store.undoOf(r.modelData.module_id)
+                            visible: /^elite undo /.test(r.modelData.command || "") && (u.recent === true || u.skipping === true)
+                            text: u.skipping ? Store.useNewestText(r.modelData.module_id) : Store.goBackText(r.modelData.module_id)
+                            Accessible.name: r.mod ? r.mod.name + ": " + text : text
+                            onClicked: sheet.openUndo(r.modelData.module_id, u.skipping === true)
+                        }
                     }
                     Item {   // how it went, or that it is being fixed now
                         id: side

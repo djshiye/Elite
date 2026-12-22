@@ -703,6 +703,7 @@ Item {
             onOpenRepair: function(from, byKeys) { app.openSheet("repair", from, byKeys) }
             onOpenSame: function(from, byKeys) { app.openSheet("same", from, byKeys) }
             onOpenWhatsNew: function(from, byKeys) { app.openWhatsNew("", from, byKeys) }
+            onOpenUndo: function(id, from, byKeys) { app.openUndo(id, false, from, byKeys) }
             onLoadSetup: function(from, byKeys) { app.setupFrom = from; app.setupByKeys = byKeys; Store.chooseSetup() }
             onResetSetting: function(mid, key) {
                 var before = Store.value(mid, key), r = Store.row(mid, key)
@@ -718,10 +719,17 @@ Item {
             wallpaperBlur: app.wallpaperBlur
             onAskReset: function(mid) { app.overlay = "reset:" + mid }
             onOpenTakeover: app.overlay = "takeover"
+            onOpenUndo: function(newest, from, byKeys) { app.openUndo(moduleId, newest, from, byKeys) }
         }
     }
     Component { id: allC; AllSettingsPage { wallpaper: app.wallpaper } }
-    Component { id: updatesC; UpdatesPage { onOpenWhatsNew: function(id, from, byKeys) { app.openWhatsNew(id, from, byKeys) } } }
+    Component {
+        id: updatesC
+        UpdatesPage {
+            onOpenWhatsNew: function(id, from, byKeys) { app.openWhatsNew(id, from, byKeys) }
+            onOpenUndo: function(id, newest, from, byKeys) { app.openUndo(id, newest, from, byKeys) }
+        }
+    }
     Component { id: searchC; SearchPage { query: app.searchText } }
 
     // ---- dialogs ----------------------------------------------------------------------------------
@@ -734,19 +742,32 @@ Item {
             if (app.overlay === "takeover") app.overlay = ""
         }
     }
-    ShortcutsSheet {
+    // These two hold long lists that are rarely looked at: made when first opened, not while the window starts.
+    Loader {
         id: shortcuts
-        host: app
-        onClosed: if (app.overlay === "shortcuts") app.overlay = ""
+        active: false
+        sourceComponent: ShortcutsSheet {
+            host: app
+            onClosed: if (app.overlay === "shortcuts") app.overlay = ""
+        }
     }
-    AboutSheet {
+    Loader {
         id: about
-        host: app
-        onClosed: if (app.overlay === "about") app.overlay = ""
+        active: false
+        sourceComponent: AboutSheet {
+            host: app
+            onClosed: if (app.overlay === "about") app.overlay = ""
+        }
     }
+    function made(sheet) { sheet.active = true; return sheet.item }
     RepairSheet {
         id: repair
         host: app
+        onOpenUndo: function(id, newest) {       // the question takes this sheet's place
+            var from = returnFocus, keys = returnByKeys
+            repair.close()
+            app.openUndo(id, newest, from, keys)
+        }
         onClosed: if (app.overlay === "repair") app.overlay = ""
     }
     RestoreSheet {
@@ -771,6 +792,27 @@ Item {
         id: whatsNew
         host: app
         onClosed: if (app.overlay === "whatsnew") app.overlay = ""
+    }
+    UndoSheet {
+        id: undoSheet
+        host: app
+        onClosed: if (app.overlay === "undo") app.overlay = ""
+    }
+    function openUndo(id, newest, from, byKeys) {
+        if (undoSheet.visible) return
+        // One at a time: the sheet of the one at work shows how it goes, anything else waits.
+        var busy = Store.undoPhase === "working" ? Store.undoResult : null
+        if (busy && busy.id !== id) {
+            Store.problem(qsTr("%1 is still being changed. Try again when it’s done.").arg(Store.module(busy.id).name))
+            return
+        }
+        if (Store.updatePhase === "installing") {
+            Store.problem(qsTr("Updates are still being installed. Try again when that’s done."))
+            return
+        }
+        undoSheet.moduleId = id
+        undoSheet.newest = busy ? busy.newest : newest
+        openSheet("undo", from, byKeys)
     }
     // id: one module's newest releases, or "" for what the waiting update brings.
     function openWhatsNew(id, from, byKeys) { pickNews(id); openSheet("whatsnew", from, byKeys) }
@@ -820,8 +862,9 @@ Item {
         openSheet(what, mainMenu, byKeys)
     }
     function openSheet(name, from, byKeys) {
-        var s = name === "takeover" ? takeover : name === "shortcuts" ? shortcuts : name === "about" ? about
-              : name === "repair" ? repair : name === "restore" ? restore : name === "same" ? same : name === "whatsnew" ? whatsNew : null
+        var s = name === "takeover" ? takeover : name === "shortcuts" ? made(shortcuts) : name === "about" ? made(about)
+              : name === "repair" ? repair : name === "restore" ? restore : name === "same" ? same : name === "whatsnew" ? whatsNew
+              : name === "undo" ? undoSheet : null
         if (!s || s.visible) return
         s.returnTo(from, byKeys)
         overlay = ""
@@ -846,7 +889,7 @@ Item {
     Connections {
         target: Store
         function onNote(text, undo) { app.notify(text, undo) }
-        function onMessage(text) { app.tell(text) }              // a sentence from the bridge
+        function onMessage(text, warning) { app.tell(text, warning) }      // a sentence from the bridge
         function onProblem(text) { app.notify(text, null, true) }  // a change refused or failed
     }
     // Short results that need no toast ("Search cleared"): said to the screen reader only.
@@ -854,8 +897,9 @@ Item {
     function say(text) { voice.Accessible.name = text; voice.Accessible.announce(text) }
     // A sentence that comes in while an Undo is offered (a module that took its time to start) goes under it:
     // in its place, it would take the Undo away.
-    function tell(text) {
-        if (!toast.shown || toast.actionText === "") { notify(text, null); return }
+    function tell(text, warning) {
+        if (!toast.shown || toast.actionText === "") { notify(text, null, warning); return }
+        if (warning) toast.warning = true
         toast.text += "\n" + text
         toast.Accessible.announce(text)
     }
@@ -883,11 +927,12 @@ Item {
     }
     function applyOverlay() {
         if (overlay === "takeover") takeover.open()
-        else if (overlay === "shortcuts") shortcuts.open()
-        else if (overlay === "about") about.open()
+        else if (overlay === "shortcuts") made(shortcuts).open()
+        else if (overlay === "about") made(about).open()
         else if (overlay === "repair") repair.open()
         else if (overlay === "restore") restore.open()
         else if (overlay === "same") same.open()
+        else if (overlay === "undo") { if (undoSheet.moduleId) undoSheet.open() }
         else if (overlay === "whatsnew") { if (!whatsNew.ids.length) pickNews(""); whatsNew.open() }
         else if (overlay.indexOf("reset:") === 0) { resetAlert.mid = overlay.substring(6); resetAlert.open() }
     }

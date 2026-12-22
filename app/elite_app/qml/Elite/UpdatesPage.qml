@@ -29,6 +29,11 @@ Page {
     title: qsTr("Updates")
     twoPane: true
     signal openWhatsNew(string id, Item from, bool byKeys)     // "": what the waiting update brings
+    signal openUndo(string id, bool newest, Item from, bool byKeys)
+    // Updated in the last two weeks and can be taken back, or taken back already.
+    readonly property var lately: Store.modules.filter(function(m) { var u = Store.undoOf(m.id); return u.recent || u.skipping })
+                                               .map(function(m) { return m.id })
+    readonly property bool onlySkipped: lately.every(function(id) { return Store.undoOf(id).skipping })
 
     aside: Card {
         id: hero
@@ -217,6 +222,30 @@ Page {
                         iconName: "copy"
                         onClicked: { Store.copyText(Store.updateError || Store.update.message || ""); Store.note(qsTr("Copied the update details"), null) }
                     }
+                }
+            }
+        }
+    }
+
+    Section {
+        objectName: "recentlyUpdated"
+        visible: up.lately.length > 0
+        width: parent.width
+        title: up.onlySkipped ? qsTr("Skipped updates") : qsTr("Recently updated")
+        description: up.onlySkipped ? qsTr("You went back with these. Elite skips the version you didn’t want until a newer one is out.")
+                                    : qsTr("If one doesn’t work as well as before, go back to the version you had. Your settings stay as they are.")
+        Repeater {   // one for each module, so a row that comes or goes leaves the others (and the focus) alone
+            model: Store.modules
+            Loader {
+                id: place
+                required property var modelData
+                active: up.lately.indexOf(modelData.id) >= 0
+                visible: active
+                width: parent.width
+                sourceComponent: UpdateRow {
+                    module: place.modelData
+                    last: up.lately[up.lately.length - 1] === module.id
+                    onPicked: function(newest, from, byKeys) { up.openUndo(module.id, newest, from, byKeys) }
                 }
             }
         }

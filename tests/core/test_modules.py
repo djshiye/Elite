@@ -214,6 +214,19 @@ class Problems(Base):
         msgs = [i.message for i in self.mgr.health() if i.code == "error"]
         self.assertEqual(msgs, ["Test Windows failed to start: TypeError: x is undefined"])
 
+    def test_one_that_failed_waits_for_a_login_once_another_version_is_there(self):
+        from elite import cli
+        self.mgr.enable("windows")
+        self.shell.errors_by_uuid["windows@test.example"] = "TypeError: x is undefined"
+        self.assertFalse(self.status("windows").needs_relogin)
+        install_extension(self.root, "windows@test.example", "0.9")           # an update, or going back (elite.undo)
+        st = self.status("windows")
+        self.assertEqual((st.state, st.needs_relogin), ("error", True))
+        self.assertEqual((st.loaded_version, st.disk_version), ("1.0", "0.9"))
+        self.assertEqual(cli._state_word(st), "On at next login")
+        self.assertEqual([i.message for i in self.mgr.health() if i.module_id == "windows"],
+                         ["Test Windows 0.9 is installed. Log out and back in to finish."])
+
     def test_out_of_date(self):
         self.shell.out_of_date.add("windows@test.example")
         self.assertEqual(self.status("windows").state, "out-of-date")
@@ -251,7 +264,7 @@ class Problems(Base):
         self.assertEqual(st.installed_version, "2.0")
         self.assertNotEqual(st.version, "2.0")
         self.assertEqual(st.to_dict()["installed_version"], "2.0")
-        self.assertIn("Test Windows was updated. Log out and back in to finish.",
+        self.assertIn("Test Windows 2.0 is installed. Log out and back in to finish.",
                       [i.message for i in self.mgr.health()])
 
     def test_clash_reported(self):
