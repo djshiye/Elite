@@ -506,7 +506,7 @@
       "ignore-button": {"title": "Ignore buttons", "subtitle": ""},
       "ignore-menu": {"title": "Menu for the ignore list", "subtitle": ""},
       "remove-button": {"title": "Remove buttons", "subtitle": ""},
-      "extension-appid": {"title": "Extension manager app", "subtitle": "Opened by the extension manager button", "items": "apps"},
+      "extension-appid": {"title": "Extension manager app", "subtitle": "Opened by the extension manager button", "items": "apps", "noneLabel": "GNOME Extensions website"},
       "ignore-list": {"title": "Ignored extensions", "subtitle": "Left out of the menu while Hide ignored extensions is on", "items": "extensions", "addLabel": "Ignore an extension"},
       "button-icon": {"title": "Button on each row", "subtitle": "", "choices": {"0": "Settings", "1": "Remove", "2": "Web page"}}
     }

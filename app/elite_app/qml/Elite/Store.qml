@@ -229,9 +229,16 @@ QtObject {
                 if (installedApps[i].id === key)
                     return { title: installedApps[i].name, module: null, seen: true, art: null,
                              iconName: installedApps[i].icon, caption: "" }
-            return { title: key, module: null, seen: false, art: null, caption: qsTr("Not installed on this computer") }
+            return { title: appWords(key), module: null, seen: false, art: null, caption: qsTr("Not installed on this computer") }
         }
         return { title: key, module: null, seen: true, art: null, caption: "" }
+    }
+    // An app that isn't installed has no name here, only its id: "com.mattjakeman.ExtensionManager.desktop"
+    // reads as "Extension Manager".
+    function appWords(id) {
+        var last = String(id).replace(/\.desktop$/, "").split(".").pop()
+        var words = last.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").trim()
+        return words === "" ? String(id) : words.charAt(0).toUpperCase() + words.slice(1)
     }
     // What can be added to such a list: the ids the computer knows that aren't in it yet.
     function itemChoices(source, exclude) {
@@ -490,6 +497,7 @@ QtObject {
         }
         if (spec.kind === "int") return Math.round(x) + u
         if (spec.kind === "color") return Css.words(x)      // "#5294E2", "White, 10% opaque"
+        if (spec.kind === "string" && spec.items) return x === "" ? spec.noneLabel || qsTr("None") : itemInfo(spec.items, x).title
         return String(x)
     }
     // "<Super><Shift>v" as the keys a person presses: ["Super", "Shift", "V"].
@@ -538,7 +546,7 @@ QtObject {
         if (spec.kind === "strv" && spec.shortcut) return x && x.length ? x.map(accelText).join(", ") : qsTr("None")
         if (spec.kind === "strv") return x && x.length ? plural(qsTr("%n item(s)", "", x.length), x.length) : qsTr("None")
         if (spec.kind === "color") return Css.words(x)
-        if (spec.kind === "string") return x === "" ? qsTr("Empty") : String(x)
+        if (spec.kind === "string" && !spec.items) return x === "" ? qsTr("Empty") : String(x)
         return fmt(spec, x)
     }
     // Every changed setting, for the Overview's list: [{mid, key, spec}], in sidebar order.

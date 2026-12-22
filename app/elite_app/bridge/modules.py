@@ -433,6 +433,8 @@ class ModuleModel:
                 r["ordered"] = layer["ordered"]
             if isinstance(layer.get("addLabel"), str):
                 r["addLabel"] = layer["addLabel"]
+            if isinstance(layer.get("noneLabel"), str) and r["kind"] == "string" and "items" in r:
+                r["noneLabel"] = layer["noneLabel"]     # what an empty value does
             self._control(r, layer)
 
     @staticmethod
@@ -547,7 +549,7 @@ class ModuleModel:
             ordered += auto_group(rest, "Other settings" if curated else "General", taken)
             picked = taken
         for r in ordered:
-            for f in ("title", "subtitle", "addLabel", "group"):
+            for f in ("title", "subtitle", "addLabel", "noneLabel", "group"):
                 if f in r:
                     r[f] = typeset(r[f])
             if "choices" in r:

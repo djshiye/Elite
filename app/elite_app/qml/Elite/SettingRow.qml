@@ -367,8 +367,9 @@ Item {
             readonly property var known: { row.rev; return Store.itemChoices(row.spec.items, []) }
             choices: {
                 var c = known.map(function(k) { return [k, Store.itemInfo(row.spec.items, k).title] })
-                if (row.v && known.indexOf(row.v) < 0)      // set to something not installed: show it as it is
-                    c.unshift([row.v, qsTr("%1 (not installed)").arg(row.v)])
+                if (row.v && known.indexOf(row.v) < 0)      // set to something not installed: say so
+                    c.unshift([row.v, qsTr("%1 (not installed)").arg(row.fmt(row.v))])
+                if (row.spec.noneLabel || !row.v) c.unshift(["", row.fmt("")])      // never an empty box
                 return c
             }
             current: row.v

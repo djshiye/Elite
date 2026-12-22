@@ -502,14 +502,14 @@ def main() -> int:
         page(mid, start_)
 
     # ---- colour ------------------------------------------------------------------------------------
-    def made_row(mid, k):
+    def made_row(mid, k, **more):
         """The setting's row, made in the window the way a page makes it (All settings is the only page with
         these rows, and its rows are made as they scroll into view)."""
         spec = next(r for m in bridge.property("modules") if m["id"] == mid for s in m["sections"] for r in s["rows"]
                     if r["key"] == k)
         comp = QQmlComponent(running.engine)
         comp.setData(LIST_ROW.replace(b"dash-to-panel", mid.encode()), QUrl.fromLocalFile(str(QML_DIR / "RowProbe.qml")))
-        row = comp.createWithInitialProperties({"spec": spec})
+        row = comp.createWithInitialProperties({"spec": {**spec, **more}})
         if row is None:
             raise RuntimeError("; ".join(e.toString() for e in comp.errors()))
         kept.append((comp, row))
@@ -517,6 +517,30 @@ def main() -> int:
         row.setX(100)
         row.setY(150)
         return row
+
+    def app_setting(then):
+        """A text that holds an app: Spawn's button label, with the words Extension List's app setting has."""
+        mid, k = "spawn", "menu-button-text"
+        row = made_row(mid, k, items="apps", noneLabel="The website")
+        box = of_type(row, "DropDown")[0]
+        seen = out["app"] = {"shown": [], "entries": []}
+
+        def step(values):
+            if not values:
+                row.setParentItem(None)
+                row.deleteLater()
+                then()
+                return
+            bridge.setValue(mid, k, values[0])
+            later(lambda: look(values[1:]))
+
+        def look(rest):
+            choices = box.property("choices")
+            choices = choices.toVariant() if hasattr(choices, "toVariant") else choices
+            seen["shown"].append(box.property("displayText"))
+            seen["entries"].append([c[1] for c in choices][:3])
+            step(rest)
+        step(["", "com.example.SomeTool.desktop", "org.gnome.Settings.desktop"])
 
     def well_of(row):
         return of_type(row, "ColorWell")[0]
@@ -887,7 +911,7 @@ def main() -> int:
     steps += {"richer": [pictures, spot, presets, preview_parts],
               "switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
               "numbers": [stepper, int_slider, double_slider], "slider-keys": [slider_keys],
-              "stepsize": [big_step], "text": [text_setting],
+              "stepsize": [big_step], "text": [text_setting, app_setting],
               "list": [list_setting], "failed": [failed_switch, failed_text], "refused": [refused_slider],
               "panes": [panes], "colour": [css_colour, hex_colour, css_field]}[scenario]
     QTimer.singleShot(1500, run)          # the pages made ahead of time are on their way by then

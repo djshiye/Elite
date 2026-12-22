@@ -88,10 +88,15 @@ def test_home_end_and_page_keys_move_a_slider_to_its_ends_and_by_a_tenth(schemas
     assert s["pageDown"][0] == min(hi, lo + 2 * page) - page
 
 
-def test_typed_text_is_stored_when_enter_is_pressed(schemas, tmp_path):  # noqa: F811
-    s = _run(schemas, tmp_path, "text")["text"]
+def test_typed_text_is_stored_and_an_app_is_shown_by_name(schemas, tmp_path):  # noqa: F811
+    r = _run(schemas, tmp_path, "text")
+    s = r["text"]
     assert s["before"] == "Apps" and s["whileTyping"] == "Apps"      # nothing is written while typing
     assert s["stored"] == "Launcher" and s["shown"] == "Launcher" and s["reset"] is True
+    # Never an empty box, and never a file name: with none set it says what happens then.
+    assert r["app"]["shown"] == ["The website", "Some Tool (not installed)", "Settings"]
+    assert [e[:2] for e in r["app"]["entries"]] == [["The website", "Files"], ["The website", "Some Tool (not installed)"],
+                                                    ["The website", "Files"]]
 
 
 def test_a_list_of_text_takes_new_items_and_drops_one_and_never_stores_an_empty_one(schemas, tmp_path):  # noqa: F811
