@@ -89,7 +89,7 @@
       "trans-gradient-top-opacity": {"title": "Gradient top opacity", "subtitle": "", "min": 0, "max": 1, "step": 0.01, "percent": true},
       "trans-gradient-bottom-opacity": {"title": "Gradient bottom opacity", "subtitle": "", "min": 0, "max": 1, "step": 0.01, "percent": true},
       "trans-border-width": {"unit": "px"},
-      "trans-dynamic-anim-time": {"min": 0, "max": 1000, "unit": "ms"},
+      "trans-dynamic-anim-time": {"min": 0, "max": 2000, "unit": "ms"},
       "trans-dynamic-distance": {"min": 0, "max": 200, "unit": "px"},
       "activate-single-window": {"title": "Raise only the last-used window", "subtitle": "Clicking an app with several windows brings one forward, not all"},
       "customize-click": {"title": "Custom click actions", "subtitle": "Choose what clicks and the scroll wheel do on app icons"},

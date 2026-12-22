@@ -79,7 +79,7 @@ jobs:
           else
             echo "core_e2e=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$changed" | grep -qE '^(app/|core/|modules/|vendor/|\.github/workflows/ci\.yml)'; then
+          if echo "$changed" | grep -qE '^(app/|core/|modules/|vendor/|tests/smoke/same-setup/|\.github/workflows/ci\.yml)'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"
@@ -168,6 +168,10 @@ jobs:
       - name: Tests, the app started and every page opened
         working-directory: app
         run: '"$RUNNER_TEMP/qt/bin/python" -m pytest -q -p no:cacheprovider tests'
+      # On the runner itself: a container has no systemd user manager.
+      - name: The same setup on every computer while the app is closed (Elite's systemd units)
+        if: matrix.qt == '6.10'
+        run: PYTHON="$RUNNER_TEMP/qt/bin/python" sh tests/smoke/same-setup/run.sh
 
   # Skipped for draft pull requests: the package builds are the slow part, and a draft is
   # still changing. Marking it ready for review runs them.

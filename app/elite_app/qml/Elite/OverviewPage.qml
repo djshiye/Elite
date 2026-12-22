@@ -32,6 +32,7 @@ Page {
     signal hovered(string id)
     signal openTakeover()
     signal openRepair(Item from, bool byKeys)
+    signal openSame(Item from, bool byKeys)
     signal openWhatsNew(Item from, bool byKeys)
     signal resetSetting(string mid, string key)
     signal loadSetup(Item from, bool byKeys)      // App opens the file chooser, then the sheet
@@ -66,6 +67,9 @@ Page {
         return Store.needsYou().filter(function(id) { return there.indexOf(id) < 0 || Store.status(id).state === "error" })
     }
     readonly property bool noModules: Store.modules.length === 0
+    // The same setup on every computer: only what waits for your answer is said up here.
+    readonly property var held: Store.sameSetup.held.filter(function(h) { return !h.no })
+    readonly property bool showSame: Store.sameSetup.why !== "" || held.length > 0
     readonly property bool showTakeover: { rev; return Store.takeover.length > 0 && !Store.takeoverSeen }
 
     // A card that closes itself (No thanks, Done, Got it): focus goes to the first button of
@@ -88,8 +92,9 @@ Page {
     // urgent one, unless it logs you out. Every other card's main action is a plain filled button,
     // so nothing outranks the card above it.
     function leadsWith(card) {
-        rev; problems.count; ov.noModules; ov.showUpdate; ov.showLoginGlass; ov.showTakeover; ov.showRepair
+        rev; problems.count; ov.noModules; ov.showUpdate; ov.showLoginGlass; ov.showTakeover; ov.showRepair; ov.showSame
         if (ov.noModules || ov.showRepair || problems.count > 0) return false
+        if (ov.showSame) return card === sameCard
         if (card === updateCard) return ov.showUpdate
         if (card === glassCard) return ov.showLoginGlass && !ov.showUpdate
         return false
@@ -203,7 +208,7 @@ Page {
         id: attention
         width: parent.width
         spacing: Theme.s3
-        visible: ov.noModules || ov.showRepair || problems.count > 0 || ov.showUpdate || ov.showLoginGlass || ov.showTakeover
+        visible: ov.noModules || ov.showRepair || problems.count > 0 || ov.showSame || ov.showUpdate || ov.showLoginGlass || ov.showTakeover
         Accessible.role: Accessible.Grouping
         Accessible.name: qsTr("Needs you")
 
@@ -309,6 +314,33 @@ Page {
                     iconName: "log-out"
                     onClicked: Store.logOut()
                 }
+            }
+        }
+
+        // From your other computers: entries that run commands, another setup in the same folder, or this one's gone.
+        AttentionCard {
+            id: sameCard
+            objectName: "sameCard"
+            visible: ov.showSame
+            readonly property string why: Store.sameSetup.why
+            readonly property bool wiped: why === "wiped"
+            readonly property var who: ov.held.length ? ov.held[0] : ({ id: "", name: "", from: "" })
+            module: why === "" ? Store.module(who.id) : null
+            tone: wiped ? "warning" : "info"
+            title: wiped ? qsTr("Your settings here are gone")
+                 : why === "met" ? qsTr("Whose setup should your computers share?")
+                 : ov.held.length === 1 ? qsTr("%1 got new entries on %2").arg(who.name).arg(who.from)
+                 : qsTr("%1 got new entries on your other computers").arg(Store.names(ov.held.map(function(h) { return h.id })))
+            body: Theme.tidy(wiped ? qsTr("They went back to the defaults, and not by anything you did in Elite. Elite can bring them back.")
+                                   : why === "met" ? qsTr("There’s a setup from %1 in the shared folder too. Nothing is shared until you pick one.").arg(Store.sameSetup.names)
+                                   : qsTr("They run commands when you pick them, so Elite asks you before it uses them here."))
+            Button {
+                objectName: "sameReview"
+                kind: ov.leadsWith(sameCard) ? "primary" : "secondary"
+                text: sameCard.wiped ? qsTr("Bring them back…") : sameCard.why === "met" ? qsTr("Choose…") : qsTr("Review…")
+                Accessible.name: sameCard.wiped ? qsTr("Bring your settings back") : sameCard.why === "met" ? qsTr("Choose whose setup your computers share")
+                                                : qsTr("Review the new entries")
+                onClicked: ov.openSame(this, visualFocus)
             }
         }
 
@@ -756,13 +788,15 @@ Page {
         }
     }
 
-    // ---- your setup, to take along ----------------------------------------------------------------
-    // Under the changes (beside the map on a wide window, where the column has room): save them to a
-    // file, or load the file you saved on another computer. The main menu has the same two (Ctrl+S, Ctrl+O).
+    // ---- your setup, on your other computers ------------------------------------------------------
+    // Under the changes (beside the map on a wide window, where the column has room): keep them the same through a
+    // folder you already sync, or save your settings to a file and load it there. The main menu has the same three.
     Card {
         id: carry
         objectName: "setupCard"
         readonly property Item above: ov.welcomeBeside ? welcomeSide : changes
+        readonly property var same: Store.sameSetup
+        readonly property bool on: same.mode === "on" || same.why !== ""
         x: duo.beside ? duo.leftW + Theme.s6 : duo.pair ? duo.width - duo.pairW : 0
         y: duo.pair ? duo.below : above.y + above.height + Theme.s6
         width: duo.beside ? duo.sideW : duo.pair ? duo.pairW : duo.width
@@ -778,36 +812,62 @@ Page {
             Row {
                 spacing: Theme.s2
                 width: parent.width
-                Icon { id: carryIcon; name: "copy"; size: 18; color: Theme.fgDim; anchors.verticalCenter: parent.verticalCenter }
+                Icon {
+                    id: carryIcon
+                    name: !carry.on ? "copy" : carry.same.missing ? "triangle-alert" : "refresh-cw"
+                    size: 18
+                    color: carry.on && carry.same.missing ? Theme.warning : Theme.fgDim
+                    anchors.verticalCenter: parent.verticalCenter
+                }
                 Label {
                     id: carryTitle
-                    text: qsTr("Your setup on other computers")
+                    text: !carry.on ? qsTr("Your setup on other computers")
+                        : carry.same.missing ? qsTr("Elite can’t find the shared folder")
+                        : carry.same.why !== "" ? qsTr("Waiting for your answer")
+                        : Store.followers !== "" ? qsTr("Kept the same as %1").arg(Store.followers)
+                        : carry.same.waiting !== "" ? qsTr("Waiting for %1").arg(carry.same.waiting) : qsTr("Ready for your other computers")
                     strong: true
                     width: parent.width - carryIcon.width - Theme.s2
                     Accessible.role: Accessible.Heading
                 }
             }
             Label {
+                objectName: "setupCardText"
                 width: parent.width
                 dim: true
                 role: "caption"
-                text: Theme.tidy(qsTr("Save your settings to a file, then load it in Elite on your other desktops."))
+                text: Theme.tidy(!carry.on ? qsTr("Keep them all the same through a folder you already sync, or take your settings along in a file.")
+                               : carry.same.missing ? qsTr("It was in %1. Your computers follow each other again as soon as it’s back.").arg(carry.same.place)
+                               : carry.same.why !== "" ? qsTr("Nothing is shared until you have answered the question at the top of this page.")
+                               : carry.same.last.title ? qsTr("Last change: %1, %2.").arg(carry.same.last.title).arg(carry.same.last.when)
+                               : Store.followers !== "" ? qsTr("Change a setting on one and the others follow, through %1.").arg(carry.same.place)
+                               : carry.same.waiting !== "" ? qsTr("Open Elite there and say whose setup your computers share.")
+                               : qsTr("Open Elite there and pick the same folder, in %1.").arg(carry.same.place))
             }
             Item { width: 1; height: Theme.s2 }
             Flow {
                 width: parent.width
                 spacing: Theme.s2
                 Button {
-                    objectName: "overviewSaveSetup"
-                    text: qsTr("Save…")
-                    Accessible.name: qsTr("Save your setup to a file")
-                    onClicked: Store.saveSetup()
+                    objectName: "overviewSame"
+                    text: carry.on ? qsTr("Manage…") : qsTr("Keep them the same…")
+                    Accessible.name: carry.on ? qsTr("Manage what is kept the same") : qsTr("Keep your computers the same")
+                    onClicked: ov.openSame(this, visualFocus)
                 }
-                Button {
-                    objectName: "overviewLoadSetup"
-                    text: qsTr("Load…")
-                    Accessible.name: qsTr("Load a setup from a file")
-                    onClicked: ov.loadSetup(this, visualFocus)
+                Row {                // the two for a file stay side by side
+                    spacing: Theme.s2
+                    Button {
+                        objectName: "overviewSaveSetup"
+                        text: qsTr("Save…")
+                        Accessible.name: qsTr("Save your setup to a file")
+                        onClicked: Store.saveSetup()
+                    }
+                    Button {
+                        objectName: "overviewLoadSetup"
+                        text: qsTr("Load…")
+                        Accessible.name: qsTr("Load a setup from a file")
+                        onClicked: ov.loadSetup(this, visualFocus)
+                    }
                 }
             }
         }

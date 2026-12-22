@@ -61,6 +61,10 @@ class FileChooser:
         self._ask("OpenFile", title, {"accept_label": GLib.Variant("s", "Open"),
                                       "multiple": GLib.Variant("b", False)}, done)
 
+    def folder(self, title: str, done) -> None:
+        """The same dialog, to pick a folder."""
+        self._ask("OpenFile", title, {"accept_label": GLib.Variant("s", "Pick"), "directory": GLib.Variant("b", True)}, done)
+
     def _ask(self, method: str, title: str, opts: dict, done) -> None:
         if self._bus is None:
             done(None, NO_PORTAL)
@@ -95,8 +99,9 @@ class FileChooser:
         sub = self._bus.signal_subscribe(BUS_NAME, REQUEST, "Response", handle, None,
                                          Gio.DBusSignalFlags.NONE,
                                          on_response)
-        opts = dict(opts, handle_token=GLib.Variant("s", token), modal=GLib.Variant("b", True),
-                    filters=GLib.Variant("a(sa(us))", FILTERS))
+        opts = dict(opts, handle_token=GLib.Variant("s", token), modal=GLib.Variant("b", True))
+        if "directory" not in opts:
+            opts["filters"] = GLib.Variant("a(sa(us))", FILTERS)
 
         def on_called(conn, res):
             try:

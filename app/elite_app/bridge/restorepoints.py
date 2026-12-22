@@ -24,7 +24,7 @@ import json
 import logging
 import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import setupfile
@@ -32,9 +32,11 @@ from . import setupfile
 log = logging.getLogger("elite.restore")
 
 KEEP = 10
+KEEP_SAME = 3           # of the points made before other computers' changes came in, one a day at most
+SAME_EVERY = timedelta(days=1)
 FOLDER = "restore-points"
 NAME = re.compile(r"point-\d{8}T\d{6}Z(-\d{1,3})?\.elite")
-REASONS = ("update", "asked", "first")
+REASONS = ("update", "asked", "first", "same")
 MAX_SCREENS_TEXT = 64 * 1024
 
 
@@ -163,7 +165,8 @@ def write(path: Path, doc: dict, mode: int = 0o644) -> None:
 
 
 def save(state_dir: Path, doc: dict, *, now: datetime | None = None) -> str:
-    """Keep doc as the newest point and drop the oldest past KEEP. Returns its file name."""
+    """Keep doc as the newest point and drop the oldest past KEEP, or past KEEP_SAME of the ones made for other
+    computers' changes: those never push out a point from before an update. Returns its file name."""
     d = folder(state_dir)
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
@@ -173,9 +176,17 @@ def save(state_dir: Path, doc: dict, *, now: datetime | None = None) -> str:
         name = f"point-{stamp}-{n}.elite"
     write(d / name, doc, 0o600)
     names = sorted((x for x in os.listdir(d) if NAME.fullmatch(x)), key=_order)
-    for old in names[:-KEEP]:
+    same_ = [x for x in names if (p := _read(d / x)) is not None and p["reason"] == "same"]
+    for old in same_[:-KEEP_SAME] + [x for x in names if x not in same_][:-KEEP]:
         (d / old).unlink(missing_ok=True)
     return name
+
+
+def due_same(state_dir: Path, now: datetime | None = None) -> bool:
+    """Whether to make a point before another computer's changes come in: once a day is enough."""
+    newest = next((d for _, d in points(state_dir) if d["reason"] == "same"), None)
+    made = setupfile.saved_at(newest["saved"]) if newest else None
+    return made is None or not timedelta(0) <= (now or datetime.now(UTC)) - made < SAME_EVERY
 
 
 def moved(before: dict[str, str], after: dict[str, str]) -> list[str]:
@@ -186,7 +197,7 @@ def moved(before: dict[str, str], after: dict[str, str]) -> list[str]:
 def at_login(state_dir: Path, mods: dict[str, dict], versions: dict[str, str], names: dict[str, str], elite: str,
              now: datetime | None = None) -> str:
     """The login step: a point when something was updated since the newest one. Returns the file name, or ""."""
-    have = points(state_dir)
+    have = for_updates(state_dir)
     if not have:
         return save(state_dir, build(mods, reason="first", versions=versions, updates=[], elite=elite, now=now), now=now)
     name, newest = have[0]
@@ -202,6 +213,11 @@ def at_login(state_dir: Path, mods: dict[str, dict], versions: dict[str, str], n
         return ""
     updates = [f"{names.get(mid, mid)} {versions[mid]}" for mid in ids]
     return save(state_dir, build(mods, reason="update", versions=versions, updates=updates, elite=elite, now=now), now=now)
+
+
+def for_updates(state_dir: Path) -> list[tuple[str, dict]]:
+    """points, without those made for other computers' changes: they say nothing of when an update came."""
+    return [(name, d) for name, d in points(state_dir) if d["reason"] != "same"]
 
 
 def _content(doc: dict) -> dict:
@@ -255,31 +271,15 @@ def main(state_dir: Path | None = None) -> int:
     wrong is one line in the log."""
     state_dir = state_dir or default_state_dir()
     try:
-        from ..backends.select import real_backends
-        from ..backends.store import open_store
-        from ..registry import load_presentation
-        from .modules import ModuleModel, load_generated
-        shell, _updater, modules, _problems = real_backends()
-        if (session := getattr(getattr(shell, "core", None), "session", None)) and session.is_login_screen():
+        from .headless import Computer
+        here = Computer()
+        if here.is_login_screen():
             return 0                             # GDM's own session has no settings to keep
-        statuses = {m.id: shell.module_status(m) for m in modules}
-        elite = str(getattr(getattr(shell, "core", None), "__version__", ""))
-        versions = versions_now(modules, statuses, elite)
-        have = points(state_dir)
+        versions, have = here.versions(), for_updates(state_dir)
         if have and have[0][1]["versions"] == versions:
             return 0                             # nothing was updated: the usual login ends here
-        pres, generated = load_presentation(), load_generated()
-        models, values = {}, {}
-        for m in modules:
-            try:
-                p = pres.get(m.id) if isinstance(pres.get(m.id), dict) else {}
-                models[m.id] = ModuleModel(m, open_store(m, getattr(statuses[m.id], "path", None)), p, generated, "")
-                values[m.id] = models[m.id].values()
-            except Exception as err:  # noqa: BLE001 - one module never costs the others their point
-                models.pop(m.id, None)
-                log.warning("settings of %s not kept: %s", m.id, err)
-        mods = capture(models, values, {mid: st.on for mid, st in statuses.items()})
-        name = at_login(state_dir, mods, versions, {"elite": "Elite", **{m.id: m.name for m in modules}}, elite)
+        mods = here.snapshot()
+        name = at_login(state_dir, mods, versions, {"elite": "Elite", **{m.id: m.name for m in here.modules}}, here.elite)
         if name:
             print(f"elite: kept a restore point ({name})")
     except Exception as err:  # noqa: BLE001

@@ -701,6 +701,7 @@ Item {
             onHovered: function(id) { app.hoverModule = id }
             onOpenTakeover: app.overlay = "takeover"
             onOpenRepair: function(from, byKeys) { app.openSheet("repair", from, byKeys) }
+            onOpenSame: function(from, byKeys) { app.openSheet("same", from, byKeys) }
             onOpenWhatsNew: function(from, byKeys) { app.openWhatsNew("", from, byKeys) }
             onLoadSetup: function(from, byKeys) { app.setupFrom = from; app.setupByKeys = byKeys; Store.chooseSetup() }
             onResetSetting: function(mid, key) {
@@ -761,6 +762,11 @@ Item {
         }
         onClosed: if (app.overlay === "restore") app.overlay = ""
     }
+    SameSetupSheet {
+        id: same
+        host: app
+        onClosed: if (app.overlay === "same") app.overlay = ""
+    }
     WhatsNewSheet {
         id: whatsNew
         host: app
@@ -815,7 +821,7 @@ Item {
     }
     function openSheet(name, from, byKeys) {
         var s = name === "takeover" ? takeover : name === "shortcuts" ? shortcuts : name === "about" ? about
-              : name === "repair" ? repair : name === "restore" ? restore : name === "whatsnew" ? whatsNew : null
+              : name === "repair" ? repair : name === "restore" ? restore : name === "same" ? same : name === "whatsnew" ? whatsNew : null
         if (!s || s.visible) return
         s.returnTo(from, byKeys)
         overlay = ""
@@ -831,6 +837,7 @@ Item {
         module: m
         title: m ? qsTr("Reset %1?").arg(m.name) : ""
         body: Store.plural(qsTr("%n setting(s) you changed will go back to Elite’s defaults. You can undo this right after.", "", n), n)
+              + (Store.followers !== "" ? " " + qsTr("The same happens on %1.").arg(Store.followers) : "")
         confirmText: qsTr("Reset")
         onConfirmed: app.resetModule(mid)
         onClosed: if (app.overlay.indexOf("reset:") === 0) app.overlay = ""
@@ -880,6 +887,7 @@ Item {
         else if (overlay === "about") about.open()
         else if (overlay === "repair") repair.open()
         else if (overlay === "restore") restore.open()
+        else if (overlay === "same") same.open()
         else if (overlay === "whatsnew") { if (!whatsNew.ids.length) pickNews(""); whatsNew.open() }
         else if (overlay.indexOf("reset:") === 0) { resetAlert.mid = overlay.substring(6); resetAlert.open() }
     }

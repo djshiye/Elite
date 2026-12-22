@@ -103,6 +103,10 @@ class Store(GObject.Object):
     def is_default(self, key: str) -> bool:
         raise NotImplementedError
 
+    def is_stored(self, key: str) -> bool:
+        """Whether a value was ever written for the key; False where only the default says something."""
+        return True
+
     def changed_keys(self) -> list[str]:
         return [s.key for s in self.specs() if not self.is_default(s.key)]
 
@@ -336,6 +340,9 @@ class GSettingsStore(Store):
             return self.settings.get_value(key).equal(self.defaults[key])
         user = self.settings.get_user_value(key)
         return user is None or user.equal(self.settings.get_default_value(key))
+
+    def is_stored(self, key):
+        return self.settings.get_user_value(key) is not None
 
     def default_text(self, key) -> str:
         return self.default_value(key).print_(False)
@@ -605,6 +612,9 @@ class JsonStore(Store):
     def is_default(self, key):
         d = self.keys[key].default
         return key not in self._data or d is None or self._data[key] == d
+
+    def is_stored(self, key):
+        return key in self._data
 
     # ---- the module's own command, which puts its settings on the desktop (applier.py)
     def follow(self, is_on, starts, at_rest, note: Path) -> None:

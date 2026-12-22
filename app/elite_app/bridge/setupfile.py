@@ -34,9 +34,10 @@ MAX_KEYS = 4000
 NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,127}")
 
 # Keys that hold state or history, not a choice (tools/import-defaults.py drops the same ones from
-# Elite's defaults). They stay on the computer they belong to.
+# Elite's defaults), or that something is paused right now. They stay on the computer they belong to.
 STATE_KEYS = {
     "*": {"prefs-visible-page", "prefs-opened"},
+    "clipperino": {"pause-recording"},
     "deja-window": {"capture-state-request", "known-window-titles", "known-wm-classes", "window-app-states"},
     "spawn": {"known-apps", "new-apps"},
     "trayicons": {"known-icons"},
@@ -87,6 +88,12 @@ FOREIGN = re.compile(r"[^\x00-\x7f]{41,}")
 BLANK = frozenset(map(chr, (0x34f, 0x115f, 0x1160, 0x17b4, 0x17b5, *range(0x180b, 0x1810), 0x2800, 0x3164,
                             *range(0xfe00, 0xfe10), 0xffa0, 0xfffc, 0x1d159, *range(0xe0100, 0xe01f0))))
 HOST = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}", re.IGNORECASE | re.ASCII)
+# A menu kept in two lists, its commands and the names they show under: Dash to Panel shows the menu only
+# while both are the same length, so one is never taken over without the other.
+COMMAND_NAMES = {
+    "dash-to-panel": {"panel-context-menu-titles": "panel-context-menu-commands",
+                      "show-apps-button-context-menu-titles": "show-apps-button-context-menu-commands"},
+}
 
 
 class SetupError(ValueError):
@@ -247,8 +254,12 @@ def command_lines(found: list[tuple[str, str]]) -> list[str]:
     return lines
 
 
-def too_much_to_read(lines: list[str]) -> bool:
-    return len(lines) > MOST_COMMANDS or sum(map(len, lines)) > MOST_TEXT
+def lines_to_read(found: list[tuple[str, str]]) -> list[str] | None:
+    """command_lines, or None when they are more than anyone reads through."""
+    if len(set(found)) > MOST_COMMANDS or sum(len(cmd) for _name, cmd in set(found)) > MOST_TEXT:
+        return None
+    lines = command_lines(found)
+    return lines if sum(map(len, lines)) <= MOST_TEXT else None
 
 
 def in_plain_sight(text: str, limit: int = 0) -> str:

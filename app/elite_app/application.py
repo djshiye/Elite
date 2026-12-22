@@ -103,6 +103,11 @@ def main(argv=None) -> int:
         os.environ["GIO_USE_VFS"] = "local"
         from .bridge.restorepoints import main as keep_restore_point
         return keep_restore_point()
+    if "--same-setup" in argv[1:]:
+        # The same setup as your other computers while the app is closed (elite-same-setup.service): no Qt either.
+        os.environ["GIO_USE_VFS"] = "local"
+        from .bridge.samefolder import main as same_setup
+        return same_setup()
     opts = _options(argv)
     demo = os.environ.get("ELITE_DEMO") == "1"
     if demo:

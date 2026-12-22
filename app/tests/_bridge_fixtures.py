@@ -1,8 +1,12 @@
-"""Helpers the bridge tests share: extension schemas compiled into a temp folder, and GLib's loop."""
+"""Helpers the bridge tests share: extension schemas compiled into a temp folder, GLib's loop, and a computer's home
+folder for the steps systemd runs."""
 
 from __future__ import annotations
 
+import configparser
+import json
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -101,3 +105,108 @@ def reset_schemas(dest: Path) -> None:
         s = Gio.Settings.new_full(schema, None, None)
         for k in schema.list_keys():
             s.reset(k)
+
+
+LAPTOP = "5f0c1a2b3c4d"
+
+
+class Laptop:
+    """Another computer that shares its setup: its file in the synced folder, with one entry for each change. started: when
+    it did, in milliseconds; before every other one if you don't say."""
+
+    def __init__(self, folder: Path, own_id: str = LAPTOP, name: str = "laptop", *, started: int = 1):
+        from elite_app.bridge import samefolder, samesetup
+        self.format, self.folder, self.id, self.name = samesetup, folder, own_id, name
+        self.file, self.entries, self.group = folder / samefolder.file_name(own_id), {}, (started, own_id)
+        if self.file.exists():
+            doc = samesetup.parse(self.file.read_bytes())
+            self.entries, self.group = doc["entries"], doc["group"]
+
+    def says(self, mid: str, key: str, value, *, default: bool = False) -> None:
+        t = max([int(time.time() * 1000), *(e["t"] + 1 for e in self.entries.values())])
+        self.entries[mid, key] = self.format.entry(t, self.id, value, default)
+        self.write()
+
+    def write(self) -> None:
+        doc = self.format.build(self.id, self.entries, group=self.group, computer=self.name, elite="0.4.0", at=int(time.time() * 1000))
+        tmp = self.folder / ".sync.tmp"          # as a sync app does: under another name until it is whole
+        tmp.write_text(json.dumps(doc))
+        tmp.replace(self.file)
+
+    def heard(self) -> dict:
+        """What the other computers told this one: {(module id, key): value}."""
+        docs = [self.format.parse(p.read_bytes()) for p in self.folder.glob("elite-*.json") if p != self.file]
+        return {where: e["v"] for d in docs for where, e in d["entries"].items()}
+
+
+class Home:
+    """A home folder with GNOME's settings in a file, and Just Perfection and Fedora Glass installed: what
+    `elite-app --<option>` sees when systemd runs it."""
+
+    UUID = "just-perfection-desktop@just-perfection"
+    JP = "org/gnome/shell/extensions/just-perfection"
+
+    def __init__(self, path: Path):
+        self.path, self.state = path, path / "state/elite"
+        ext, schemas = path / "data/gnome-shell/extensions" / self.UUID, path / "schemas"
+        (ext / "schemas").mkdir(parents=True)
+        (ext / "metadata.json").write_text(json.dumps({"uuid": self.UUID, "version": 34, "shell-version": ["51"]}))
+        for src in (VENDOR / "just-perfection").rglob("*.gschema.xml"):
+            (ext / "schemas" / src.name).write_bytes(src.read_bytes())
+        schemas.mkdir()
+        for src in (Path(__file__).parent / "fixtures/gnome-schemas").glob("*.xml"):
+            (schemas / src.name).write_bytes(src.read_bytes())
+        keys = "".join(f'<key name="{k}" type="{t}"><default>{d}</default></key>' for k, t, d in (
+            ("enabled-extensions", "as", "[]"), ("disabled-extensions", "as", "[]"), ("disable-user-extensions", "b", "false")))
+        (schemas / "org.gnome.shell.gschema.xml").write_text(
+            f'<schemalist><schema id="org.gnome.shell" path="/org/gnome/shell/">{keys}</schema></schemalist>')
+        for d in (ext / "schemas", schemas):
+            subprocess.run(["glib-compile-schemas", str(d)], check=True, capture_output=True)
+        glass = path / "data/gnome-shell/extensions/liquid-glass@djshiye.github.io"
+        glass.mkdir()
+        (glass / "metadata.json").write_text(json.dumps({"uuid": glass.name, "version": 1, "shell-version": ["51"]}))
+        (path / "data/applications").mkdir()
+        (path / "data/applications/io.github.djshiye.LiquidGlass.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=Fedora Glass\nExec=true\n")
+        self.keyfile = path / "config/glib-2.0/settings/keyfile"
+        self.keyfile.parent.mkdir(parents=True)
+        self.set("org/gnome/shell", "enabled-extensions", f"['{self.UUID}']")
+
+    def _keys(self) -> configparser.ConfigParser:
+        keys = configparser.ConfigParser(interpolation=None)
+        keys.read(self.keyfile)
+        return keys
+
+    def set(self, group: str, key: str, value) -> None:
+        """value: as GLib writes it; None puts the setting back to its default."""
+        keys = self._keys()
+        if not keys.has_section(group):
+            keys.add_section(group)
+        if value is None:
+            keys.remove_option(group, key)
+        else:
+            keys.set(group, key, str(value))
+        with self.keyfile.open("w") as f:
+            keys.write(f, space_around_delimiters=False)
+
+    def get(self, group: str, key: str) -> str | None:
+        return self._keys().get(group, key, fallback=None)
+
+    def write_json(self, name: str, **values) -> None:
+        path = self.path / "config" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(values))
+
+    def read_json(self, name: str) -> dict:
+        return json.loads((self.path / "config" / name).read_text())
+
+    def run(self, option: str, *, bus: str = "unix:path=/nonexistent", **env: str) -> subprocess.CompletedProcess:
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.path), "XDG_STATE_HOME": str(self.path / "state"),
+               "XDG_CONFIG_HOME": str(self.path / "config"), "XDG_DATA_HOME": str(self.path / "data"),
+               "GSETTINGS_BACKEND": "keyfile", "GSETTINGS_SCHEMA_DIR": str(self.path / "schemas"),
+               "DBUS_SESSION_BUS_ADDRESS": bus, **env}
+        code = (f"import sys; sys.path[:0] = [{str(ROOT / 'app')!r}, {str(ROOT / 'core')!r}]\n"
+                "from elite_app.bridge import samefolder\nsamefolder.QUIET_S = 0\n"           # no sync app to wait for
+                f"from elite_app.application import main\nrc = main(['elite-app', {option!r}])\n"
+                "print('qt' if any(m.startswith('PySide6') for m in sys.modules) else 'no qt', rc)")
+        return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=30)
