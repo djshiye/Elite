@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
@@ -441,17 +442,27 @@ def _note_id(module_id: str) -> str:
     return f"undo-{module_id}"
 
 
-def notify(mgr, *, send: Callable[[str, str, str, str], bool] | None = None, **kw) -> list[str]:
+def _started(mgr, module_id: str, until: float):
+    """The module's status once GNOME is through with starting it. It starts extensions and the programs of a
+    login (this one too) side by side."""
+    st = mgr.status(module_id)
+    while st.enabled and st.state in (_m.INACTIVE, _m.STARTING, _m.WAITING_FOR_LOGIN) and time.monotonic() <= until:
+        time.sleep(0.5)
+        st = mgr.status(module_id)
+    return st
+
+
+def notify(mgr, *, send: Callable[[str, str, str, str], bool] | None = None, patience: float = 60, **kw) -> list[str]:
     """Once for each update: a module that doesn't run any more since it came. A click opens the module's
     page in the app, which offers the version before. Returns the modules it told about."""
     if send is None:
         from .takeover import _send_notification as send
-    state, told = State(mgr.state_path).load(), []
+    state, told, until = State(mgr.state_path).load(), [], time.monotonic() + patience
     for m in mgr.registry.modules:
         record, before = _known(state, m.id)
         if not before or not _recent(str(record.get("at"))) or record.get("told"):
             continue
-        st = mgr.status(m.id)
+        st = _started(mgr, m.id, until)
         if st.state not in (_m.ERROR, _m.OUT_OF_DATE) or st.needs_relogin:
             continue                                  # it runs, or the next login starts another version
         u = next(iter(look(mgr.registry, state_path=mgr.state_path, only=m.id, **kw)), None)

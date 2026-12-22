@@ -352,14 +352,33 @@ class Packages(PackageBase):
 class ABadUpdate(PackageBase):
     """At login: a module that stopped working since its update."""
 
-    def tell(self, state="error", answer=True, waits=False):
-        self.said = []
+    def tell(self, *states, answer=True, waits=False, on=True):
+        """What `elite setup` says at a login where GNOME gives these states, one after the other."""
+        self.said, states = [], list(states or ["error"])
 
         def send(*note):
             self.said.append(note)
             return answer
-        with mock.patch.object(self.mgr, "status", lambda mid: mock.Mock(state=state, needs_relogin=waits)):
+        def status(_mid):
+            return mock.Mock(state=states.pop(0) if len(states) > 1 else states[0], needs_relogin=waits, enabled=on)
+
+        def sleep(seconds):
+            self.clock += seconds
+        with mock.patch.object(self.mgr, "status", status), mock.patch("elite.undo.time") as time:
+            time.monotonic, time.sleep = lambda: self.clock, sleep
             return undo.notify(self.mgr, send=send, family="fedora")
+
+    clock = 1000.0
+
+    def test_it_waits_until_gnome_has_started_the_module(self):
+        self.update("1.4.1")
+        self.assertEqual(self.tell("waiting-for-login", "inactive", "starting", "active"), [])
+        self.assertEqual(self.tell("inactive"), [])                       # GNOME never came to it: at the next login
+        self.assertEqual(self.clock, 1000 + 1.5 + 60.5)
+        self.assertEqual(self.tell("inactive", on=False), [])             # turned off: nothing to wait for
+        self.assertEqual(self.tell("unknown"), [])                        # no GNOME here
+        self.assertEqual(self.clock, 1000 + 1.5 + 60.5)
+        self.assertEqual(self.tell("waiting-for-login", "inactive", "starting", "error"), ["trayicons"])
 
     def test_it_is_said_once_for_each_update(self):
         self.assertEqual(self.tell(), [])                                 # no update: nothing to undo
