@@ -12,8 +12,22 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 . /etc/os-release
 case " $ID ${ID_LIKE:-} " in
   *" fedora "*) dnf install -y -q --setopt=install_weak_deps=False PackageKit dbus-daemon createrepo_c rpm-build util-linux shadow-utils ;;
-  *" debian "*) DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends packagekit dbus-daemon ;;
-  *" arch "*) pacman -S --noconfirm --needed dbus pacman-contrib fakeroot ;;
+  *" debian "*)
+    # A module's package sets its repository up at its first install only. Over CI's stand-ins it isn't the first:
+    # this makes up for it. apt then has to read them once, as the system does every day.
+    for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
+      for f in "sources.list.d/$m.sources" "preferences.d/$m.pref"; do
+        [ -e "/etc/apt/$f" ] || install -Dm644 "/usr/share/$m/apt/${f#*/}" "/etc/apt/$f"
+      done
+    done
+    apt-get update -qq
+    # (dbus has the part that starts services: GNOME alone comes with dbus-broker, which leaves that to systemd)
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends packagekit dbus ;;
+  *" arch "*)
+    # Elite's own repository, as install.sh adds it: an Elite from a package file alone looks for no updates.
+    grep -qx '\[elite\]' /etc/pacman.conf ||
+      printf '\n[elite]\nSigLevel = Required DatabaseRequired\nServer = https://djshiye.github.io/Elite/arch\n' >> /etc/pacman.conf
+    pacman -Sy --noconfirm --needed dbus pacman-contrib fakeroot ;;
 esac
 id undotester >/dev/null 2>&1 || useradd -m -s /bin/bash undotester
 
