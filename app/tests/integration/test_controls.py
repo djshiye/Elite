@@ -51,7 +51,7 @@ def test_a_choice_picked_in_a_drop_down_is_stored(schemas, tmp_path):  # noqa: F
 def test_a_module_pages_more_menu_takes_focus_as_it_opens_and_gives_it_back(schemas, tmp_path):  # noqa: F811
     s = _run(schemas, tmp_path, "choices")["moreMenu"]          # review round 11: it opened silently
     assert s["onOpen"]["name"] == "Dash to Panel’s project page, opens in your browser", s
-    assert s["onClose"]["object"] == "More for Dash to Panel", s
+    assert s["onClose"]["name"] == "More for Dash to Panel", s
 
 
 def test_a_stepper_moves_the_stored_number_by_one_with_up_and_with_its_plus_button(schemas, tmp_path):  # noqa: F811
