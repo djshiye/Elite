@@ -1,0 +1,13 @@
+# Elite: the same setup on every computer, while the app is closed (elite-same-setup.service says more). This watches
+# the folder your computers share: a link to it is in Elite's state folder once you picked one, and until then this rests.
+[Unit]
+Description=Elite: watch the folder your computers share
+ConditionPathExists=%S/elite/same-setup.json
+ConditionUser=!@system
+PartOf=graphical-session.target
+
+[Path]
+PathChanged=%S/elite/same-setup
+
+[Install]
+WantedBy=graphical-session.target

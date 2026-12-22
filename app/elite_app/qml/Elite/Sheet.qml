@@ -53,11 +53,12 @@ T.Popup {
     // reader says "Extensions You Already Had, dialog" and then the control.
     property bool autoFocus: true
     property Item firstFocus: null
-    onOpened: if (autoFocus) Qt.callLater(function() {
-        if (sheet.firstFocus && sheet.firstFocus.visible) { sheet.firstFocus.forceActiveFocus(Qt.TabFocusReason); return }
-        var n = sheet.contentItem ? sheet.contentItem.nextItemInFocusChain(true) : null
-        if (n && sheet.contentItem && isInside(n, sheet.contentItem)) n.forceActiveFocus(Qt.TabFocusReason)
-    })
+    onOpened: if (autoFocus) Qt.callLater(focusFirst)
+    function focusFirst() {
+        if (firstFocus && firstFocus.visible) { firstFocus.forceActiveFocus(Qt.TabFocusReason); return }
+        var n = contentItem ? contentItem.nextItemInFocusChain(true) : null
+        if (n && contentItem && isInside(n, contentItem)) n.forceActiveFocus(Qt.TabFocusReason)
+    }
     function isInside(item, scope) { for (var p = item; p; p = p.parent) if (p === scope) return true; return false }
     Component.onCompleted: if (contentItem && contentItem.parent) {
         contentItem.parent.Accessible.name = Qt.binding(function() { return sheet.title })
@@ -157,11 +158,27 @@ T.Popup {
         }
         Item {
             id: foot
+            // The buttons in one row; where that is wider than the sheet (large text), one under the other.
+            readonly property real leftNeeds: needs(footerLeftRow)
+            readonly property real rightNeeds: needs(footerRow)
+            readonly property bool stacked: leftNeeds + rightNeeds + (leftNeeds > 0 && rightNeeds > 0 ? Theme.s4 : 0) > width
+            function shown(row) { return Array.prototype.filter.call(row.children, function(b) { return b.visible }) }
+            function needs(row) { return shown(row).reduce(function(w, b) { return w + (w > 0 ? Theme.s2 : 0) + b.implicitWidth }, 0) }
+            onStackedChanged: [footerLeftRow, footerRow].forEach(function(row) {
+                for (var i = 0; i < row.children.length; i++)
+                    row.children[i].width = stacked ? Qt.binding(function() { return foot.width }) : undefined      // its own again
+            })
             anchors.bottom: parent.bottom
             width: parent.width
-            height: Math.max(footerRow.height, footerLeftRow.height)
-            Row { id: footerLeftRow; anchors.left: parent.left; spacing: Theme.s2 }
-            Row { id: footerRow; anchors.right: parent.right; spacing: Theme.s2 }
+            height: stacked ? footerRow.y + footerRow.height : Math.max(footerRow.height, footerLeftRow.height)
+            Grid { id: footerLeftRow; columns: foot.stacked ? 1 : Math.max(1, foot.shown(this).length); spacing: Theme.s2 }
+            Grid {
+                id: footerRow
+                anchors.right: parent.right
+                y: foot.stacked && footerLeftRow.height > 0 ? footerLeftRow.height + Theme.s2 : 0
+                columns: foot.stacked ? 1 : Math.max(1, foot.shown(this).length)
+                spacing: Theme.s2
+            }
         }
     }
     // Tab never lands on a control hidden past the scrolled body's edge.

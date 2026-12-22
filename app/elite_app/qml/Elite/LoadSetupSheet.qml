@@ -43,18 +43,8 @@ Sheet {
         if (!plan) return ""
         var out = point !== "" ? [subtitle] : [subtitle, qsTr("The file is %1.").arg(plan.path || plan.file)]
         if (hasCommands) out.push(warning)
-        for (var i = 0; i < changed.length; i++) out.push(changed[i].name + ": " + rowLines(changed[i]).join(", ") + ".")
+        for (var i = 0; i < changed.length; i++) out.push(changed[i].name + ": " + Store.changeLines(changed[i]).join(", ") + ".")
         return out.join(" ")
-    }
-    // A module's changes in words: what it sets, what goes back to Elite's defaults, on or off.
-    function rowLines(m) {
-        var out = []
-        if (m.set.length) out.push(qsTr("Sets %1").arg(Store.joinNames(m.set, 3)))
-        if (m.reset.length) out.push(Store.plural(qsTr("Puts %1 back to Elite’s default(s)", "", m.reset.length), m.reset.length)
-                                     .replace("%1", Store.joinNames(m.reset, 3)))
-        if (m.turn === "on") out.push(qsTr("Turns on"))
-        else if (m.turn === "off") out.push(qsTr("Turns off"))
-        return out
     }
 
     TextEdit {   // the file, in full, so you can tell it is the one you meant
@@ -133,66 +123,7 @@ Sheet {
         }
         FocusRing { target: warnBox; shown: warnBox.activeFocus; controlRadius: Theme.radiusControl }
     }
-    Card {
-        visible: sheet.changed.length > 0
-        width: parent.width
-        height: list.height
-        Column {
-            id: list
-            width: parent.width
-            Repeater {
-                model: sheet.changed
-                Item {
-                    id: r
-                    required property var modelData
-                    required property int index
-                    width: list.width
-                    height: Math.max(56, texts.implicitHeight + 2 * Theme.s3)
-                    Accessible.role: Accessible.ListItem
-                    Accessible.name: modelData.name + ". " + what.lines.join(". ")
-                    ModuleIcon {
-                        id: ri
-                        x: Theme.s4
-                        anchors.verticalCenter: parent.verticalCenter
-                        module: Store.module(r.modelData.id)
-                        size: 28
-                    }
-                    Column {
-                        id: texts
-                        anchors.left: ri.right
-                        anchors.leftMargin: Theme.s3
-                        anchors.right: parent.right
-                        anchors.rightMargin: Theme.s4
-                        anchors.verticalCenter: parent.verticalCenter
-                        Label { text: r.modelData.name; width: parent.width }
-                        // What happens to this module, in words: the settings it sets, the ones that go
-                        // back to Elite's defaults (the file doesn't list them), and on or off.
-                        Repeater {
-                            id: what
-                            readonly property var lines: sheet.rowLines(r.modelData)
-                            model: lines
-                            Label {
-                                required property string modelData
-                                width: texts.width
-                                role: "caption"
-                                dim: true
-                                text: modelData
-                                Accessible.ignored: true
-                            }
-                        }
-                    }
-                    Rectangle {
-                        visible: r.index < sheet.changed.length - 1
-                        anchors.bottom: parent.bottom
-                        x: Theme.s4 + 28 + Theme.s3
-                        width: parent.width - x
-                        height: Theme.hairline
-                        color: Theme.divider
-                    }
-                }
-            }
-        }
-    }
+    ChangesCard { modules: sheet.changed }
     Label {
         visible: !sheet.nothing
         width: parent.width
@@ -210,6 +141,7 @@ Sheet {
                                       : qsTr("Fedora Glass works out its colours and shapes for %1 on this computer itself.")).arg(sheet.glass)
             }
             s += " " + (point ? qsTr("Module versions stay as they are. You can undo this right after.") : qsTr("You can undo this right after."))
+            if (Store.followers !== "") s += " " + qsTr("The same happens on %1.").arg(Store.followers)
             var left = sheet.plan.skipped + sheet.plan.unknown
             if (left > 0)
                 s += " " + Store.plural(qsTr("%n setting(s) or module(s) this Elite doesn’t have are left out.", "", left), left)

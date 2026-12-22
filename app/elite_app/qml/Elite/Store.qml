@@ -66,6 +66,10 @@ QtObject {
     readonly property bool repairRelogin: EliteBridge.repairRelogin
     readonly property string repairError: EliteBridge.repairError
     readonly property var restorePoints: EliteBridge.restorePoints
+    // The same setup on every computer, through a folder you already sync: all that the sheet and the Overview show of
+    // it (bridge/samewords.py). followers: the computers that change with this one ("laptop and tv"), or "".
+    readonly property var sameSetup: EliteBridge.same
+    readonly property string followers: sameSetup.mode === "on" ? sameSetup.names : ""
     readonly property var news: EliteBridge.news          // release notes by module id, once asked for
     // The design draws made-up tiles for a few apps in its renders; the app draws the theme's own
     // icon, or a plain tile when the theme has none.
@@ -82,6 +86,8 @@ QtObject {
     property Connections _bridge: Connections {
         target: EliteBridge
         function onMessage(text) { store.message(text) }
+        function onSameArrived(text, undo) { store.note(text, undo ? function() { store.sameUndo() } : null) }
+        function onSameStarted(text, undo) { store.note(text, undo ? function() { store.sameUndoStart() } : null) }
     }
     function _said(err) { if (err) problem(err); return err || "" }
 
@@ -157,6 +163,28 @@ QtObject {
     function refreshRestorePoints() { EliteBridge.refreshRestorePoints(); return "" }
     function saveRestorePoint() { return _said(EliteBridge.saveRestorePoint()) }
     function useRestorePoint(name) { return _said(EliteBridge.useRestorePoint(name)) }   // the setup sheet then says what changes
+    // The same setup on every computer. Each of these answers through `sameSetup`.
+    function sameSuggest() { EliteBridge.sameSuggest() }                    // folders to offer, or the newest state
+    function samePick() { EliteBridge.samePick() }                          // GNOME's file chooser asks for the folder
+    function sameUse(path) { EliteBridge.sameUse(path) }                    // one that was offered
+    function sameStart(keep) { EliteBridge.sameStart(keep) }                // "theirs" or "mine": whose setup they share
+    function sameCancel() { EliteBridge.sameCancel() }
+    function sameUndoStart() { EliteBridge.sameUndoStart() }
+    function sameAnswer(ask, yes) { EliteBridge.sameAnswer(ask, yes) }      // changes with commands in them
+    function sameUndo() { EliteBridge.sameUndo() }                          // the last change that came in
+    function sameModule(mid, same) { EliteBridge.sameModule(mid, same) }
+    function sameForget(id) { EliteBridge.sameForget(id) }
+    function sameStop() { EliteBridge.sameStop() }
+    // What a setup does to one module, in words: what it sets, what goes back to Elite's defaults, on or off.
+    function changeLines(m) {
+        var out = []
+        if (m.set.length) out.push(qsTr("Sets %1").arg(joinNames(m.set, 3)))
+        if (m.reset.length) out.push(plural(qsTr("Puts %1 back to Elite’s default(s)", "", m.reset.length), m.reset.length)
+                                     .replace("%1", joinNames(m.reset, 3)))
+        if (m.turn === "on") out.push(qsTr("Turns on"))
+        else if (m.turn === "off") out.push(qsTr("Turns off"))
+        return out
+    }
     function fetchNews(ids) { EliteBridge.fetchNews(ids); return "" }
     function logOut() { EliteBridge.logOut() }                              // GNOME's own dialog asks first
     function copyText(text) { EliteBridge.copyText(String(text)) }

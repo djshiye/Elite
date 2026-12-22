@@ -21,6 +21,7 @@ fallback in one write.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 from pathlib import Path
@@ -31,6 +32,7 @@ from ..backends.store import COLOR_RE, PREFIX_TITLES, GSettingsStore, JsonStore,
 from ..registry import DATA_DIR
 from . import setupfile, variants
 
+log = logging.getLogger("elite.modules")
 GENERATED = DATA_DIR / "presentation.generated.json"
 _COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _APOS = re.compile(r"(?<=[A-Za-z])'(?=[A-Za-z])|(?<=s)'(?= )")
@@ -55,6 +57,14 @@ SKETCHES = frozenset({
     "tray-plain", "tray-pill",
 })
 MAX_PRESETS = 6
+
+
+def sentence(err) -> str:
+    """An exception as a sentence: GLib errors keep their message, others their text, with a full stop."""
+    text = getattr(err, "message", None) or str(err) or "It stopped with an error."
+    text = text.strip()
+    text = text[:1].upper() + text[1:]
+    return text if text.endswith((".", "!", "?", "…")) else text + "."
 
 
 def typeset(text):
@@ -154,6 +164,11 @@ def _number(value, integral: bool):
 
 
 # ---------------------------------------------------------------- screens
+# Mutter's screens, read only: Dash to Panel keys its per-screen settings by them.
+DISPLAY_BUS = ("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig")
+DISPLAY_STATE = "(ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv})"
+
+
 def screen_ids(logical_monitors) -> list[tuple[str, int, bool]]:
     """The screens GNOME shows now, as (id, index, primary), named as Dash to Panel names them for its
     per-screen settings (panelSettings.js setMonitorsInfo): "<vendor>-<serial>"; the connector when two
@@ -173,6 +188,21 @@ def screen_ids(logical_monitors) -> list[tuple[str, int, bool]]:
         out.append((sid, i, primary))
         taken.add(sid)
     return out
+
+
+def connected_screens(bus) -> list[tuple[str, int, bool]]:
+    """The screens as GNOME knows them now, by one short call on `bus` (a Gio.DBusConnection, or None); []
+    when it can't say."""
+    if bus is None:
+        return []
+    name, path, iface = DISPLAY_BUS
+    try:
+        reply = bus.call_sync(name, path, iface, "GetCurrentState", None, GLib.VariantType.new(DISPLAY_STATE),
+                              Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+    except GLib.Error as err:
+        log.info("no screens from GNOME: %s", err.message)
+        return []
+    return screen_ids(reply.get_child_value(2).unpack())
 
 
 class Screens:
@@ -628,6 +658,16 @@ class ModuleModel:
     def values(self) -> dict:
         return {r["key"]: self.value(r["key"]) for r in self.rows}
 
+    def is_stored(self, key: str) -> bool:
+        """Whether a value was ever written for the setting, by you, Elite or the module itself."""
+        keys = self.adapters[key].sources if key in self.adapters else (key,)
+        return any(self.store.is_stored(k) for k in keys)
+
+    def own_default(self, key: str):
+        """The module's own default, where Elite's may be another one: Elite installs a settings file of its own."""
+        store = self.store
+        return store.all_keys[key].default if isinstance(store, JsonStore) and key in store.all_keys else self._default_of(key)
+
     def _coerce(self, r: dict, value):
         kind = r["kind"]
         if kind == "bool":
@@ -742,6 +782,33 @@ class ModuleModel:
         else:
             for key, v in done:
                 self.store.set(key, v)
+
+    def check_change(self, writes: dict, resets=()) -> None:
+        """Raises ValueError when change(writes, resets) would break a rule between keys that a module's own
+        program checks (Wheelguard's hold under its lock). Writes nothing."""
+        if isinstance(self.store, JsonStore) and (writes or resets):
+            self.store.check_change(list(writes.items()), list(resets))
+
+    def change(self, writes: dict, resets=()) -> list[str]:
+        """Write some settings and put others back to Elite's defaults. Returns a sentence for each problem;
+        the rest still goes in."""
+        errors = []
+
+        def tried(fn, *args):
+            try:
+                fn(*args)
+            except Exception as err:  # noqa: BLE001 - said by the caller, never raised into Qt
+                errors.append(sentence(err))
+        if isinstance(self.store, JsonStore):
+            # One write: each key on its own could break a rule between keys half-way through.
+            if writes or resets:
+                tried(lambda: self.store.change([(k, self._coerce(self.row(k), v)) for k, v in writes.items()], resets))
+            return errors
+        for key in resets:
+            tried(self.reset, key)
+        for key, value in writes.items():
+            tried(self.set, key, value)
+        return errors
 
     def reset_many(self, keys) -> None:
         keys = list(keys)

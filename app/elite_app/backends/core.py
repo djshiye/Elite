@@ -266,7 +266,8 @@ class CoreUpdater(GObject.Object):
                 info, err = fn(), ""
             except Exception as e:  # noqa: BLE001 - any failure is shown, never crashes the window
                 info, err = None, str(e) or "The update stopped with an error."
-            GLib.idle_add(self._done, action, info, err)
+            # Not when idle: the spinner that waits for this leaves a slow computer no idle moment for seconds.
+            GLib.idle_add(self._done, action, info, err, priority=GLib.PRIORITY_DEFAULT)
 
         threading.Thread(target=work, daemon=True).start()
 

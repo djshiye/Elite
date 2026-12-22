@@ -170,6 +170,20 @@ class InstallTreeShipsNoModule(unittest.TestCase):
         self.assertEqual(entry["Exec"], "elite setup")
         self.assertIn(entry.get("X-GNOME-Autostart-Phase", "Application"), ("Application",))
 
+    def test_systemd_keeps_your_computers_the_same_once_you_picked_a_folder(self):
+        units = self.dest / "usr/lib/systemd/user"
+        for kind in ("path", "timer"):
+            link = units / f"graphical-session.target.wants/elite-same-setup.{kind}"
+            self.assertEqual(link.readlink(), Path(f"../elite-same-setup.{kind}"))      # on from the start ...
+        for kind in ("path", "timer", "service"):
+            text = (units / f"elite-same-setup.{kind}").read_text()
+            # ... and at rest until then, and always for the login screen's own user.
+            self.assertIn("\nConditionPathExists=%S/elite/same-setup.json\nConditionUser=!@system\n", text)
+            self.assertEqual("\nPartOf=graphical-session.target\n" in text, kind != "service")
+        # What it runs, and that it can neither gain rights nor reach the network (`text` is the service).
+        self.assertEqual(re.findall(r"^Exec\w+=(.*)$", text, re.M), ["/usr/bin/elite-app --same-setup"])
+        self.assertIn("\nNoNewPrivileges=yes\nRestrictAddressFamilies=AF_UNIX\n", text)
+
     def test_the_registry_still_lists_all_ten_modules(self):
         reg = json.loads((self.dest / "usr/share/elite/registry.json").read_text())
         self.assertEqual(sorted(m["id"] for m in reg["modules"]), sorted(OWN + THIRD_PARTY))

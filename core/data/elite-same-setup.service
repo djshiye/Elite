@@ -1,0 +1,22 @@
+# Elite: the same setup on every computer, while the app is closed. Reads the files your other computers put in the
+# folder you share, takes over what is newer than here, and writes this computer's own file. It does nothing while the
+# app is open (which looks itself) or when you follow no folder.
+[Unit]
+Description=Elite: match this computer with your other ones
+ConditionPathExists=%S/elite/same-setup.json
+ConditionUser=!@system
+# A sync app may bring many files in a short time: always look again.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/elite-app --same-setup
+TimeoutStartSec=120
+Slice=background.slice
+# It reads files that came from elsewhere: no way to more rights, and nothing on the network. It needs none.
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native

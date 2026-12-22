@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 from gi.repository import GLib, GObject
@@ -42,6 +43,22 @@ def prepare():
         (cfg / "liquid-glass/settings.json").write_text(json.dumps({"frost": 0.4, "radius": 20, "tint": "#8fa8c8"}))
         (cfg / "wheelguard").mkdir()
         (cfg / "wheelguard/config.json").write_text(json.dumps({"enabled": True, "lock_ms": 300, "scroll_speed": 120}))
+        _synced_folder(cfg / "home/Nextcloud")
+
+
+def _synced_folder(folder: Path):
+    """The folder the demo offers for the same setup on every computer. ELITE_DEMO_SAME=1: a laptop has its setup in it."""
+    from .bridge import samesetup
+    folder.mkdir(parents=True)
+    if os.environ.get("ELITE_DEMO_SAME") != "1":
+        return
+    laptop, now = "5f0c1a2b3c4d", int(time.time() * 1000)
+    theirs = {("fedora-glass", "frost"): 0.55, ("fedora-glass", "radius"): 24, ("dash-to-panel", "panel-sizes"): 44,
+              ("trayicons", "icon-size"): 22, ("deja-window", samesetup.ON): False}
+    doc = samesetup.build(laptop, {where: samesetup.entry(now - 60_000, laptop, v) for where, v in theirs.items()}, computer="laptop",
+                          at=now - 60_000)
+    (folder / "Elite").mkdir()
+    (folder / f"Elite/elite-{laptop}.json").write_text(json.dumps(doc))
 
 
 def apply_look():

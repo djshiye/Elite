@@ -74,7 +74,7 @@ def test_the_main_menu_lists_its_entries_and_opens_the_sheets_and_updates(schema
     assert r["updatePhaseBefore"] != "checking"
     assert r["updatePhase"] == "checking" and r["pageAfterCheck"] == "updates"
     # No takeover, so no "Extensions you already had".
-    assert r["entries"] == ["menu-about", "menu-load-setup", "menu-repair", "menu-restore", "menu-save-setup",
+    assert r["entries"] == ["menu-about", "menu-load-setup", "menu-repair", "menu-restore", "menu-same", "menu-save-setup",
                             "menu-shortcuts", "menu-updates"]
     assert r["shortcuts"] == {"overlay": "shortcuts", "marker": True}
     assert r["about"] == {"overlay": "about", "marker": True}
@@ -82,7 +82,7 @@ def test_the_main_menu_lists_its_entries_and_opens_the_sheets_and_updates(schema
 
 def test_the_main_menu_offers_the_extensions_elite_took_over_only_when_it_took_some(schemas, tmp_path):  # noqa: F811
     r = _run(schemas, tmp_path, "menu", ELITE_DEMO_TAKEOVER="1")
-    assert r["entries"] == ["menu-about", "menu-load-setup", "menu-repair", "menu-restore", "menu-save-setup",
+    assert r["entries"] == ["menu-about", "menu-load-setup", "menu-repair", "menu-restore", "menu-same", "menu-save-setup",
                             "menu-shortcuts", "menu-takeover", "menu-updates"]
 
 

@@ -111,6 +111,12 @@ with one button. In a terminal, that is `elite repair`.
 in one small file. Open it with **Load a setup…** on your other Fedora, Ubuntu or Arch desktop:
 Elite shows what will change before it changes anything, and Undo puts it all back.
 
+Or keep them all the same from then on. **Keep your computers the same…** asks for a folder you
+already sync, with Nextcloud, Syncthing, Dropbox or anything else. Pick it on each computer, and
+a setting you change on one changes on the others, even while Elite is closed. There is no account
+and no server of Elite's: the folder is yours, and it holds your Elite settings and nothing else.
+New menu commands from another computer wait until you say yes.
+
 ## Already using some of these?
 
 Elite never leaves two copies of the same extension. When you install it, it takes over any

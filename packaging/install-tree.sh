@@ -19,7 +19,8 @@
 #                                               packages install those; the distro's glib trigger
 #                                               recompiles when either side changes)
 #   /etc/xdg/autostart/                         runs `elite setup` once per user at login
-#   /usr/lib/systemd/user/                      the takeover unit, on for every session
+#   /usr/lib/systemd/user/                      the takeover unit, on for every session, and the three that keep
+#                                               your computers the same, at rest until you pick a folder in Elite
 set -eu
 dest="$(realpath -m "$1")"
 shell_major="${2:-$(sh packaging/shell-major.sh)}"
@@ -56,6 +57,16 @@ for unit in data/elite-takeover.service core/data/elite-takeover.service; do
     install -d "$dest/usr/lib/systemd/user/gnome-session-pre.target.wants"
     ln -sf ../elite-takeover.service "$dest/usr/lib/systemd/user/gnome-session-pre.target.wants/elite-takeover.service"
     break
+done
+
+# The same setup on every computer while the app is closed: systemd watches the folder you share. In every session
+# from the start, and at rest until you pick a folder in Elite (each has a condition for that).
+for unit in elite-same-setup.path elite-same-setup.timer elite-same-setup.service; do
+    install -Dm644 "core/data/$unit" "$dest/usr/lib/systemd/user/$unit"
+done
+install -d "$dest/usr/lib/systemd/user/graphical-session.target.wants"
+for unit in elite-same-setup.path elite-same-setup.timer; do
+    ln -sf "../$unit" "$dest/usr/lib/systemd/user/graphical-session.target.wants/$unit"
 done
 
 # 3. Dino's settings as the defaults. Only the six own modules' schemas live in the system folder

@@ -53,6 +53,7 @@ Elite package (rpm / deb / pkg, one signed repository)           ships no module
 ├── command                       /usr/bin/elite
 ├── control app                   (see app/; launched from the app grid)
 ├── takeover unit                 /usr/lib/systemd/user/elite-takeover.service
+├── same-setup units              /usr/lib/systemd/user/elite-same-setup.{path,timer,service} (at rest until a folder is picked)
 └── first-login setup             /etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop → `elite setup`
 
 Six packages of Dino's, each from its own signed repository (package name = module id)
@@ -284,6 +285,39 @@ UI. The app may also show an "Advanced" page generated from the GSettings schema
 **Reset.** `elite reset <id>` resets the module's GSettings keys. Because Dino's settings are the schema
 defaults (section 6), a reset returns to Dino's configuration, not to the upstream author's. With
 `--files`, it also restores `defaults.files` (after asking).
+
+**The same setup on every computer.** Someone with more than one computer can pick a folder that they already
+sync (Nextcloud, Syncthing, Dropbox, a shared drive), and their Elites keep each other the same through it.
+Elite has no server for this and sends nothing itself.
+
+- *One file per computer.* Each writes only `elite-<its id>.json`, so two computers never write the same
+  file, and a sync app never has a conflict to solve. A file holds the settings a setup file holds (never history or
+  the monitor's serial number) and which modules were switched in Elite, each with a time and the id of the
+  computer that set it.
+- *The newest change wins*, per setting, on every computer alike. The time is a logical one: always later than
+  anything seen before, so a wrong clock can't win or lose. A setting put back to its default travels too. A
+  file with times more than a year ahead is left out, and the sheet says whose clock to look at.
+- *On and off travel when you switch a module in Elite*, never because GNOME stopped it. Nothing shows such a switch
+  later, so it is written down at once (`same-setup-turned.json` in `~/.local/state/elite`) and stays there until a look has
+  been saved with it: a full disk, or a folder that doesn't answer while Elite closes, never loses it.
+- *Two setups are never mixed.* Computers that share one are a group, named by when and where it began. One that finds
+  an older group in the folder asks whose setup they share, also when the sync app brought those files only after it
+  had started a group of its own.
+- *What Fedora Glass works out stays on its own computer.* While it is on, the colours and shapes it gives Dash to
+  Panel and Spawn (`GLASS_KEYS` in `setupfile.py`) neither go out nor come in. Switched off, they stay as it left them until
+  someone chooses another one.
+- *What comes in is checked like a setup file someone sent you*: real files only, with a limit for each (512 kB) and
+  for all of them (4 MB), each value against its setting's type, range and choices. Commands this computer doesn't
+  have wait for a yes, which is for those very commands. A value this version doesn't know waits until this computer has
+  a newer Elite. A computer's name is a few plain words, and stands in quotation marks where Elite asks for that yes.
+- *A mishap doesn't travel.* If a module's settings, or most settings, are suddenly back at their defaults, and not
+  through Elite (a new home folder, a reset dconf), nothing is sent until the person says whether that was meant.
+- *While the app is open* it watches the folder itself and says what came in, with Undo. *While it is closed*,
+  systemd does: `elite-same-setup.path` watches the folder (through a link in `~/.local/state/elite`, so the
+  unit is the same for everyone), `elite-same-setup.timer` looks once after login and every half hour (for
+  changes made in a module's own settings window), and both start `elite-app --same-setup`, which has no
+  window, no network and no way to more rights. A lock keeps two looks apart. All three units rest until a folder
+  is picked, and `tests/smoke/same-setup` runs them on a real systemd user manager.
 
 **Health.** `elite status` reports, per module: not installed, active, inactive, error (with GNOME
 Shell's error text), out of date for this GNOME, shadowed by a copy in `~/.local/share/gnome-shell/extensions`

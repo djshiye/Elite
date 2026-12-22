@@ -25,6 +25,14 @@ settings, go back to your Elite setup, and install updates.
   don't come from the file: each computer's Fedora Glass works out its own, from its style and accent, and
   the sheet says so. Undo brings back everything as it was, your own colours too. The setup as it was
   before a load is also kept in `~/.local/state/elite/setups/`.
+- **The same setup on every computer**: *Keep your computers the same…* asks for a folder you
+  already sync. Each computer writes one small file of its own in it and reads the others'; the
+  newest change of each setting wins, whatever their clocks say. The first time, you choose whose
+  setup they share, and the sheet shows what that changes here. What came in is said in one line
+  with Undo, new commands for the menus of Dash to Panel and Spawn wait for your yes, and a computer
+  whose settings are suddenly gone asks before the others follow it. While Fedora Glass is on, each
+  computer works out its own colours for the panel and the menu, as with a setup file. Any module can
+  stay out of it.
 - **Updates**: asks the `elite` command what's new and installs the whole bundle through
   the system's package manager (on Arch it shows the command to run instead).
 
@@ -44,6 +52,7 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | Look of each module (colour, icon, grouping, hidden internal keys) | `elite_app/data/presentation.json` |
 | Setup files | `bridge/setupfile.py` (the format and its checks), GNOME's file chooser through the desktop portal (`native/portal.py`); without a portal, setups are saved to and found in Documents |
 | Restore points | `bridge/restorepoints.py`: a setup file in `~/.local/state/elite/restore-points/` before each update (the ten newest are kept), made by Update now and by `elite-app --restore-point` at login; going back is loading it, with Undo. While Fedora Glass is on it works out its colours and shapes again: the ones in the point may be for the light style, and the desktop dark by now |
+| The same setup on every computer | `bridge/samesetup.py` decides what is newest and what waits for you (no files, no Qt), `bridge/samefolder.py` reads and writes the folder and is the step systemd runs while the app is closed (`elite-app --same-setup`, `elite-same-setup.path` and `.timer`), `bridge/following.py` looks while the app is open; both use `bridge/desk.py` to read and write the settings. A restore point is kept before the first change |
 | Check and repair | `elite.repair` (also `elite repair`): `diagnose()` in the background after the app starts and after GNOME reports a change; nothing is fixed until the button is pressed |
 | What's new | `bridge/whatsnew.py`: release notes from each project's own page on GitHub or GitLab, only when the person opens them, drawn as plain text |
 | Updates | `elite.updates.check()` / `apply()` in the background (PackageKit; on Arch, the pacman command); without the library, `elite update --check --json` (`backends/updates.py`) |

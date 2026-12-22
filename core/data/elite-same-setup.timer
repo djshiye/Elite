@@ -1,0 +1,16 @@
+# Elite: the same setup on every computer, while the app is closed (elite-same-setup.service says more). Soon after
+# login, for what came in while this computer was off, and then every half hour, for what you change in a module's own
+# settings window (no file in the shared folder changes for that). Rests until you pick a folder in Elite.
+[Unit]
+Description=Elite: look at the folder your computers share now and then
+ConditionPathExists=%S/elite/same-setup.json
+ConditionUser=!@system
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=30min
+AccuracySec=1min
+
+[Install]
+WantedBy=graphical-session.target

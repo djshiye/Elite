@@ -114,6 +114,28 @@ def test_set_reset_and_undo(env):
     assert on_disk["lock_ms"] == 450
 
 
+def test_many_changes_draw_the_screens_once(env):
+    b = make(env)
+    keys = [r["key"] for r in b._models["dash-to-panel"].rows if r["kind"] == "bool"
+            and r["key"] not in b._models["dash-to-panel"].adapters][:12]
+    was, drawn = {k: b.values["dash-to-panel"][k] for k in keys}, []
+    b.valuesChanged.connect(lambda: drawn.append("values"))
+    b.revisionChanged.connect(lambda: drawn.append("revision"))
+    for k in keys:
+        assert b.setValue("dash-to-panel", k, not was[k]) == ""
+    assert len(drawn) == 24                                   # one at a time, each shows at once
+    drawn.clear()
+    r = b.resetModule("dash-to-panel")
+    assert drawn == ["values", "revision"] and all(b.values["dash-to-panel"][k] == was[k] for k in keys)
+    drawn.clear()
+    assert b.restore("dash-to-panel", r["saved"]) == ""
+    assert drawn == ["values", "revision"] and all(b.values["dash-to-panel"][k] != was[k] for k in keys)
+    drawn.clear()
+    with b.at_once(), b.at_once():
+        pass
+    assert drawn == []                                        # nothing changed, nothing drawn
+
+
 def test_reset_that_fails_says_why(env, monkeypatch):
     # A JSON module's reset is one write (its program checks keys against each other): it fails whole.
     b = make(env)

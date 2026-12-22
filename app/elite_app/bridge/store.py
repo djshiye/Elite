@@ -24,6 +24,7 @@ import os
 import re
 import stat
 import threading
+import time
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -38,16 +39,16 @@ from .. import __version__ as APP_VERSION
 from ..backends.store import JsonStore, UnavailableStore, open_store
 from ..registry import DATA_DIR, load_presentation
 from . import notices, restorepoints, setupfile, variants, whatsnew
-from .modules import ModuleModel, Screens, load_generated, normalize_version, screen_ids
+from .following import Following
+from .modules import DISPLAY_BUS, DISPLAY_STATE, ModuleModel, Screens, connected_screens, load_generated, normalize_version
+from .modules import screen_ids
+from .modules import sentence as _sentence
 
 log = logging.getLogger("elite.bridge")
 
 ICON_NAME = re.compile(r"^[A-Za-z0-9_.+-]+$")
 MAX_KNOWN_ICONS = 200
 SHELL_BUS = ("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions", "org.gnome.Shell.Extensions")
-# Mutter's screens, read only: Dash to Panel keys its per-screen settings by them.
-DISPLAY_BUS = ("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig")
-DISPLAY_STATE = "(ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv})"
 RELEASES = "https://github.com/djshiye/Elite/releases"
 WEBSITE = "https://github.com/djshiye/Elite"
 ISSUES = "https://github.com/djshiye/Elite/issues"
@@ -62,14 +63,6 @@ HEALTH_AFTER_START_MS = 1200           # once the window and its first pages are
 HEALTH_AFTER_CHANGE_MS = 1500          # GNOME Shell sends a burst of changes: look once it is quiet
 CLOSE_LIMIT_S = 10                     # how long closing waits for what was asked right before it
 STALE_CHECK_US = 3600 * 1_000_000     # an update check older than an hour is made again when Updates opens
-
-
-def _sentence(err) -> str:
-    """An exception as a sentence: GLib errors keep their message, others their text, with a full stop."""
-    text = getattr(err, "message", None) or str(err) or "It stopped with an error."
-    text = text.strip()
-    text = text[:1].upper() + text[1:]
-    return text if text.endswith((".", "!", "?", "…")) else text + "."
 
 
 @functools.cache
@@ -146,13 +139,16 @@ class Bridge(QObject):
     repairChanged = Signal()              # Check and repair: what was found, or how fixing it goes
     restoreChanged = Signal()             # the list of restore points
     newsChanged = Signal()                # a module's release notes arrived, or didn't
+    sameChanged = Signal()                # the same setup on every computer: what the sheet and the Overview say of it
+    sameArrived = Signal(str, bool)       # changes from another computer are here now: a toast; true: with Undo
+    sameStarted = Signal(str, bool)       # this computer follows the folder now; true: with Undo
 
     def __init__(self, modules, shell, updater, problems=(), *, demo: bool = False, gnome_major: str = "",
                  state_dir: Path | None = None, icons=None, bus=None, parent=None):
         super().__init__(parent)
         # The app's own session bus connection (Gio.Application's), or None (tests, demo, no bus).
         self._bus = bus if not demo else None
-        self._screens = Screens(self._read_screens_now())
+        self._screens = Screens(connected_screens(self._bus))
         self._screens_sub = 0
         self._icons = icons               # bridge.icons.IconTheme, or None: no theme icons (tests)
         if icons is not None:
@@ -162,6 +158,7 @@ class Bridge(QObject):
         self.shell, self.updater, self._demo = shell, updater, bool(demo)
         self._problems = [str(p) for p in problems][:10]
         self._revision = 0
+        self._later: set[str] | None = None      # what to tell the screens at the end (at_once)
         self._gnome = gnome_major
         self._distro = os_family()
         self._state_dir = state_dir or restorepoints.default_state_dir()
@@ -180,6 +177,7 @@ class Bridge(QObject):
         self._installing: set[str] = set()     # modules being installed from extensions.gnome.org now
         self._switching: dict[str, bool] = {}  # modules being turned on (True) or off now, as asked last
         self._at_work: set[str] = set()        # those of them a worker thread is at
+        self._theirs: set[str] = set()         # those of them another computer asked for (following.py), not you
         self._takeover_seen = True
         self._put_back: dict[str, bool] = {}
         self._login_glass = None
@@ -207,6 +205,9 @@ class Bridge(QObject):
         self._health_source = 0
         self._restore_points: list[dict] = []
         self._news: dict[str, dict] = {}            # {id: {"state", "error", "releases", "page"}}
+        # The demo has a home folder of its own for this, and never looks in yours.
+        self._same = (Following(self, self._setup_folder() / "state", self._setup_folder() / "home") if self._demo else
+                      Following(self, self._state_dir, Path.home()))
 
         self._refresh_statuses_now()
         self._open_stores()
@@ -226,8 +227,19 @@ class Bridge(QObject):
     def close(self) -> None:
         """The app ends, its window gone already: what was asked a moment ago is still done. If Fedora Glass's command
         has to run, or a service to start or stop, that takes a second."""
+        until = time.monotonic() + CLOSE_LIMIT_S
+        self._finish_work(until)
+        self._same.close()                      # and your other computers hear of it
+        self._finish_work(until)                # what you had just asked for from them
+        for store in self._stores.values():
+            if isinstance(store, JsonStore):
+                store.applier.finish()
+        self._put_late_look()
+        Gio.Settings.sync()                 # these are written behind our back, and not at all once Elite is gone
+
+    def _finish_work(self, until: float) -> None:
         appliers, late = [s.applier for s in self._stores.values() if isinstance(s, JsonStore)], []
-        limit = GLib.timeout_add(CLOSE_LIMIT_S * 1000, lambda: late.append(True))
+        limit = GLib.timeout_add(max(0, round((until - time.monotonic()) * 1000)), lambda: late.append(True))
         while not late:
             for a in appliers:
                 a.hurry()
@@ -235,10 +247,6 @@ class Bridge(QObject):
                 GLib.source_remove(limit)
                 break
             GLib.MainContext.default().iteration(True)
-        for a in appliers:
-            a.finish()
-        self._put_late_look()
-        Gio.Settings.sync()                 # these are written behind our back, and not at all once Elite is gone
 
     # ------------------------------------------------------------------ start-up
     def start(self) -> None:
@@ -249,6 +257,7 @@ class Bridge(QObject):
         self._fetch_shell_info()
         self._check_login_glass()
         self._check_health_soon(HEALTH_AFTER_START_MS)
+        self._same.begin()
         if getattr(self.updater, "available", False):
             self.checkUpdates()
 
@@ -347,24 +356,32 @@ class Bridge(QObject):
                 self._values[mid] = {}
 
     def _bump(self) -> None:
+        if self._later is not None:
+            self._later.add("revision")
+            return
         self._revision += 1
         self.revisionChanged.emit()
+
+    @contextlib.contextmanager
+    def at_once(self):
+        """Many settings change together: the screens follow once, at the end. After every single one, a setup with 40
+        settings in it held the window still for seconds."""
+        if self._later is not None:              # inside another one
+            yield
+            return
+        self._later = set()
+        try:
+            yield
+        finally:
+            later, self._later = self._later, None
+            if "values" in later:
+                self.valuesChanged.emit()
+            if later:
+                self._bump()
 
     # ------------------------------------------------------------------ screens
     # Dash to Panel's per-screen rows show the primary screen's value, so the bridge knows the
     # screens before the first page shows (one short call to Mutter), and again when they change.
-    def _read_screens_now(self) -> list:
-        if self._bus is None:
-            return []
-        name, path, iface = DISPLAY_BUS
-        try:
-            reply = self._bus.call_sync(name, path, iface, "GetCurrentState", None, GLib.VariantType.new(DISPLAY_STATE),
-                                        Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
-        except GLib.Error as err:
-            log.info("no screens from GNOME: %s", err.message)
-            return []
-        return screen_ids(reply.get_child_value(2).unpack())
-
     def _watch_screens(self) -> None:
         if self._bus is None:
             return
@@ -418,7 +435,11 @@ class Bridge(QObject):
         if key in vals and vals[key] == new:
             return
         vals[key] = new
+        self._same.changed()
         self.valueChanged.emit(mid, key)
+        if self._later is not None:
+            self._later.add("values")
+            return
         self.valuesChanged.emit()
         self._bump()
 
@@ -426,6 +447,7 @@ class Bridge(QObject):
         """The person changed a setting here. What was done last counts: a colour of Dash to Panel or Spawn stays so,
         whatever Fedora Glass's command still puts there; after a change of Fedora Glass itself, its look does."""
         self._sync_value(mid, key)
+        self._same.meant(mid, key)
         if mid == setupfile.GLASS:
             if self._stores[mid].moved:
                 self._overtake()
@@ -539,6 +561,7 @@ class Bridge(QObject):
     repairError = Property(str, lambda self: self._repair_error, notify=repairChanged)
     restorePoints = Property("QVariantList", lambda self: self._restore_points, notify=restoreChanged)
     news = Property("QVariantMap", lambda self: self._news, notify=newsChanged)
+    same = Property("QVariantMap", lambda self: self._same.info, notify=sameChanged)
     iconRevision = Property(int, lambda self: self._icons.revision if self._icons is not None else 0,
                             notify=iconsChanged)
 
@@ -581,7 +604,10 @@ class Bridge(QObject):
             if not isinstance(pairs, list) or not pairs or not all(
                     isinstance(p, list) and len(p) == 2 and isinstance(p[0], str) for p in pairs):
                 return "Nothing to save."
-            model.set_many([(k, v) for k, v in pairs])
+            with self.at_once():
+                model.set_many([(k, v) for k, v in pairs])
+                for k, _v in pairs:
+                    self._written(mid, k)
         except variants.ValueMismatch as err:
             return str(err)
         except (ValueError, OSError, GLib.Error, TypeError, OverflowError) as err:
@@ -589,8 +615,6 @@ class Bridge(QObject):
         except Exception as err:  # noqa: BLE001 - a sentence for the page, never an exception into Qt
             log.exception("setting %s failed", mid)
             return _sentence(err)
-        for k, _v in pairs:
-            self._written(mid, k)
         return ""
 
     @Slot(str, "QVariant", result=str)
@@ -603,7 +627,10 @@ class Bridge(QObject):
             keys = from_qml(keys)
             if not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys):
                 return "Nothing to reset."
-            model.reset_many(keys)
+            with self.at_once():
+                model.reset_many(keys)
+                for k in keys:
+                    self._written(mid, k)
         except variants.ValueMismatch as err:
             return str(err)
         except (ValueError, OSError, GLib.Error, KeyError) as err:
@@ -611,8 +638,6 @@ class Bridge(QObject):
         except Exception as err:  # noqa: BLE001
             log.exception("resetting %s failed", mid)
             return _sentence(err)
-        for k in keys:
-            self._written(mid, k)
         return ""
 
     @Slot(str, result=bool)
@@ -653,26 +678,29 @@ class Bridge(QObject):
         model = self._model(mid)
         if model is None:
             return {"saved": {}, "error": "That module isn’t installed."}
+        self._same.meant()
         titles = {r["key"]: r.get("title") or r["key"] for r in model.rows}
         now, keys, failed = self._values_soon().get(mid, {}), self._changed_keys(mid), []
         saved = {key: now.get(key) for key in keys}
         if isinstance(model.store, JsonStore):
             # One write: the module's program checks some keys against each other (Wheelguard's hold
             # must stay under its lock), and only the whole set of defaults is sure to pass.
-            try:
-                model.reset_many(keys)
-            except Exception as err:  # noqa: BLE001 - said on the page, never raised into Qt
-                failed.append(_sentence(err))
-            for key in keys:
-                self._written(mid, key)
+            with self.at_once():
+                try:
+                    model.reset_many(keys)
+                except Exception as err:  # noqa: BLE001 - said on the page, never raised into Qt
+                    failed.append(_sentence(err))
+                for key in keys:
+                    self._written(mid, key)
             return {"saved": saved, "error": failed[0] if failed else ""}
-        for key in keys:
-            try:
-                model.reset(key)
-            except Exception as err:  # noqa: BLE001 - the others still reset; the first problem is said
-                failed.append(f"{titles.get(key, key)}: {_sentence(err)}")
-            else:
-                self._written(mid, key)
+        with self.at_once():
+            for key in keys:
+                try:
+                    model.reset(key)
+                except Exception as err:  # noqa: BLE001 - the others still reset; the first problem is said
+                    failed.append(f"{titles.get(key, key)}: {_sentence(err)}")
+                else:
+                    self._written(mid, key)
         return {"saved": saved, "error": failed[0] if failed else ""}
 
     @Slot(str, "QVariantMap", result=str)
@@ -687,7 +715,8 @@ class Bridge(QObject):
         model = self._model(mid)
         if model is not None and isinstance(model.store, JsonStore) and saved:
             return self.setMany(mid, [[k, v] for k, v in saved.items()])
-        errors = [e for e in (self.setValue(mid, k, v) for k, v in saved.items()) if e]
+        with self.at_once():
+            errors = [e for e in (self.setValue(mid, k, v) for k, v in saved.items()) if e]
         return errors[0] if errors else ""
 
     @Slot(str, str, result=str)
@@ -719,6 +748,7 @@ class Bridge(QObject):
             self._overtake()                # its command puts on what waited for that
         service = any(t.type == "systemd-user" for t in getattr(m, "toggles", ())) and not self._demo
         if service or mid in self._switching or self._command_runs(mid):
+            (self._theirs.add if self._same.own else self._theirs.discard)(mid)
             # A background service starts and stops through systemctl, which can take seconds: off the UI
             # thread. Meanwhile the module shows as asked, and a failure says so and shows it as it is.
             self._switching[mid] = bool(on)
@@ -731,6 +761,8 @@ class Bridge(QObject):
             self._refresh_statuses_now()
             return f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(err)}"
         self._refresh_statuses_now()
+        if not self._same.own:                  # not another computer's change coming in
+            self._same.turned(mid, bool(on))
         return ""
 
     def _command_runs(self, mid: str) -> bool:
@@ -766,6 +798,8 @@ class Bridge(QObject):
                 if on and isinstance(store := self._stores.get(mid), JsonStore):
                     store.applier.forget_whole()
                 self.message.emit(f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(result)}")
+            elif mid not in self._theirs:
+                self._same.turned(mid, on)
             self._refresh_statuses_now()
             self._say_first(self._settle())
         self._in_background(lambda: self.shell.set_module(m, on), done)
@@ -846,11 +880,17 @@ class Bridge(QObject):
         self.checkUpdates()
 
     def _checked_when(self) -> str:
-        """When the last check was, in words: "today at 9:41", "yesterday at 21:05", "on 9 December at 9:41"."""
-        at = self._checked_dt
-        if at is None:
+        """When the last check was, in words."""
+        return self.when(self._checked_dt.to_unix()) if self._checked_dt is not None else ""
+
+    @staticmethod
+    def when(unix: int) -> str:
+        """A moment in words: "today at 9:41", "yesterday at 21:05", "on 9 December at 9:41"."""
+        try:
+            at, now = GLib.DateTime.new_from_unix_local(int(unix)), GLib.DateTime.new_now_local()
+        except (TypeError, ValueError, OverflowError):      # past the last year there is a date for
             return ""
-        now, clock = GLib.DateTime.new_now_local(), self._clock(at)
+        clock = Bridge._clock(at)
 
         def day(dt):
             return dt.get_year(), dt.get_day_of_year()
@@ -1047,7 +1087,8 @@ class Bridge(QObject):
                 result = fn()
             except Exception as err:  # noqa: BLE001 - said in the card, never a crash
                 result = err
-            GLib.idle_add(lambda: done(result) and False)
+            # Not when idle: on a slow computer the spinner that waits for this leaves no idle moment for seconds.
+            GLib.idle_add(lambda: done(result) and False, priority=GLib.PRIORITY_DEFAULT)
         threading.Thread(target=work, daemon=True, name="elite-bridge").start()
 
     def _check_login_glass(self) -> None:
@@ -1319,7 +1360,7 @@ class Bridge(QObject):
                     self._repair_step = title
                     self._repair_note()
                 return False
-            GLib.idle_add(show)
+            GLib.idle_add(show, priority=GLib.PRIORITY_DEFAULT)      # as _in_background does
 
         def done(result):
             self._repair_step, self._health_again = "", False
@@ -1396,7 +1437,8 @@ class Bridge(QObject):
             rest = len(ups) - 2
             return "Before " + (ups[0] if len(ups) == 1 else f"{ups[0]} and {ups[1]}" if rest == 0 else
                                 f"{ups[0]}, {ups[1]} and {rest} more")
-        return {"update": "Before an update", "first": "First restore point"}.get(doc["reason"], "Saved by you")
+        return {"update": "Before an update", "first": "First restore point",
+                "same": "Before your other computers’ changes"}.get(doc["reason"], "Saved by you")
 
     @Slot()
     def refreshRestorePoints(self):  # noqa: N802
@@ -1434,6 +1476,55 @@ class Bridge(QObject):
         self.setupChanged.emit()
         self._bump()
         return ""
+
+    # ------------------------------------------------------------------ the same setup on every computer
+    # Through a folder you already sync (bridge/following.py). Each of these answers through `same`.
+    @Slot()
+    def sameSuggest(self):  # noqa: N802
+        self._same.suggest()
+
+    @Slot()
+    def samePick(self):  # noqa: N802
+        self._same.pick()
+
+    @Slot(str)
+    def sameUse(self, path):  # noqa: N802
+        """One of the folders the sheet offers."""
+        if any(s["path"] == path for s in self._same.info["suggestions"]):
+            self._same.picked(path)
+
+    @Slot(str)
+    def sameStart(self, keep):  # noqa: N802
+        self._same.start("mine" if keep == "mine" else "theirs")
+
+    @Slot()
+    def sameCancel(self):  # noqa: N802
+        self._same.cancel()
+
+    @Slot()
+    def sameUndoStart(self):  # noqa: N802
+        self._same.undo_start()
+
+    @Slot("QVariant", bool)
+    def sameAnswer(self, ask, yes):  # noqa: N802
+        """ask: what the card that was answered has under that name, so that nothing else gets the answer."""
+        self._same.answer(from_qml(ask), yes)
+
+    @Slot()
+    def sameUndo(self):  # noqa: N802
+        self._same.undo()
+
+    @Slot(str, bool)
+    def sameModule(self, mid, same):  # noqa: N802
+        self._same.module(mid, same)
+
+    @Slot(str)
+    def sameForget(self, other):  # noqa: N802
+        self._same.forget(other)
+
+    @Slot()
+    def sameStop(self):  # noqa: N802
+        self._same.stop()
 
     # ------------------------------------------------------------------ what's new
     # Release notes from each project's own page (bridge/whatsnew.py), only when the person opens them.
@@ -1660,21 +1751,20 @@ class Bridge(QObject):
                     look[mid, key] = wanted.get(key, r.get("default"))
             screens = {k: raw for k, raw in screens.items() if raw != model.adapters[k].raw()}
             writes = {k: v for k, v in wanted.items() if not restorepoints.same(vals.get(k), v)}
-            if isinstance(model.store, JsonStore) and (writes or resets):
-                # Rules between keys (Wheelguard's hold under its lock) are checked on the whole result, so a
-                # file the program would refuse changes nothing.
-                try:
-                    model.store.check_change(list(writes.items()), resets)
-                except ValueError as err:
-                    raise setupfile.SetupError(f"That setup can’t be loaded: {name}’s settings don’t fit "
-                                               f"together. {_sentence(err)}") from None
+            try:
+                # Rules between keys are checked on the whole result, so a file the module's own program would
+                # refuse changes nothing.
+                model.check_change(writes, resets)
+            except ValueError as err:
+                raise setupfile.SetupError(f"That setup can’t be loaded: {name}’s settings don’t fit "
+                                           f"together. {_sentence(err)}") from None
             on = m["on"]
             now_on = bool(self._statuses.get(mid, {}).get("on"))
             turn = "" if on is None or on == now_on else ("on" if on else "off")
             plan_mods.append({"id": mid, "name": name, "writes": writes, "resets": resets, "screens": screens,
                               "turn": turn, "changes": len(writes) + len(resets) + len(screens), "settings": len(wanted)})
-        lines = setupfile.command_lines(cmds)
-        if kind == "file" and setupfile.too_much_to_read(lines):
+        lines = setupfile.lines_to_read(cmds) if kind == "file" else setupfile.command_lines(cmds)
+        if lines is None:
             raise setupfile.SetupError("That setup can’t be loaded: it adds more commands than Elite can show you first.")
         glass = next((m for m in plan_mods if m["id"] == setupfile.GLASS and (m["changes"] or m["turn"])), None)
         named = [self._module_name(mid) for mid in kept
@@ -1741,25 +1831,26 @@ class Bridge(QObject):
                         restore=plan.get("restore", ""))
         except setupfile.SetupError as err:
             return str(err)
-        self._keep_before(self._setup_now())
-        self._setup_before = self._as_it_is(plan)
+        self._remember_setup(plan["modules"])
         errors = self._apply_plan(plan)
         self._setup_pending = None
         self.setupChanged.emit()
         self._bump()
         return errors[0] if errors else ""
 
-    def _as_it_is(self, plan: dict) -> dict:
-        """This computer now, to go back to from plan: with every screen's own value, which a plain setup file leaves
-        out, and with what is still on its way (due, own: see _plan_setup)."""
+    def _remember_setup(self, modules=()) -> None:
+        """This computer as it is now, for undoLoadSetup, and in a file in case: with every screen's own value, which a
+        plain setup file leaves out, and with what is still on its way (due, own: see _plan_setup). modules: what is
+        about to be loaded, as in a plan."""
+        self._keep_before(self._setup_now())
         doc = restorepoints.build(self._snapshot(), reason="asked", versions={}, updates=[], elite="")
         doc = restorepoints.parse(setupfile.dumps(doc).encode())
-        for m in plan["modules"]:
+        for m in modules:
             if m["turn"]:       # one whose settings can't be read isn't in there, but it is turned on or off all the same
                 doc["modules"].setdefault(m["id"], {"on": m["turn"] == "off", "settings": None})
         glass = self._glass
-        return dict(doc, own={of: value for of, value in self._late_look.items() if of not in self._overtaken},
-                    due=glass is not None and (glass.running or glass.waiting))
+        self._setup_before = dict(doc, due=glass is not None and (glass.running or glass.waiting),
+                                  own={of: v for of, v in self._late_look.items() if of not in self._overtaken})
 
     @Slot(result=str)
     def undoLoadSetup(self):  # noqa: N802
@@ -1784,45 +1875,27 @@ class Bridge(QObject):
         errors, glass = [], self._glass
         if glass is not None and plan["off"]:
             glass.forget_whole()                    # what an earlier setup asked for
-        for m in plan["modules"]:
-            mid, model = m["id"], self._models.get(m["id"])
-            if model is None:
-                continue
-            late = {key for of, key in plan["look"] if of == mid}
-            m = dict(m, writes={k: v for k, v in m["writes"].items() if k not in late},
-                     resets=[k for k in m["resets"] if k not in late])
-            if isinstance(model.store, JsonStore) and (m["resets"] or m["writes"]):
-                # One write: each key on its own could break a rule between keys half-way through.
-                try:
-                    model.store.change([(k, model._coerce(model.row(k), v)) for k, v in m["writes"].items()],
-                                       m["resets"])
-                except Exception as err:  # noqa: BLE001
-                    errors.append(f"{m['name']}: {_sentence(err)}")
-                for key in [*m["resets"], *m["writes"]]:
+        self._same.meant()
+        with self.at_once():
+            for m in plan["modules"]:
+                mid, model = m["id"], self._models.get(m["id"])
+                if model is None:
+                    continue
+                late = {key for of, key in plan["look"] if of == mid}
+                writes, resets = {k: v for k, v in m["writes"].items() if k not in late}, [k for k in m["resets"] if k not in late]
+                errors += [f"{m['name']}: {err}" for err in model.change(writes, resets)]
+                for key in [*resets, *writes]:
                     self._sync_value(mid, key)
-                m = dict(m, resets=[], writes={})
-            for key in m["resets"]:
-                try:
-                    model.reset(key)
-                except Exception as err:  # noqa: BLE001 - the rest still loads; the first problem is said
-                    errors.append(f"{m['name']}: {_sentence(err)}")
-                self._sync_value(mid, key)
-            for key, value in m["writes"].items():
-                try:
-                    model.set(key, value)
-                except Exception as err:  # noqa: BLE001
-                    errors.append(f"{m['name']}: {_sentence(err)}")
-                self._sync_value(mid, key)
-            for key, raw in m["screens"].items():
-                try:
-                    model.adapters[key].set_raw(raw)
-                except Exception as err:  # noqa: BLE001
-                    errors.append(f"{m['name']}: {_sentence(err)}")
-                self._sync_value(mid, key)
-            if m["turn"]:
-                err = self.setEnabled(mid, m["turn"] == "on")
-                if err:
-                    errors.append(err)
+                for key, raw in m["screens"].items():
+                    try:
+                        model.adapters[key].set_raw(raw)
+                    except Exception as err:  # noqa: BLE001
+                        errors.append(f"{m['name']}: {_sentence(err)}")
+                    self._sync_value(mid, key)
+                if m["turn"]:
+                    err = self.setEnabled(mid, m["turn"] == "on")
+                    if err:
+                        errors.append(err)
         if glass is not None:
             if plan["due"] or (plan["again"] and self._statuses[setupfile.GLASS]["on"]):
                 glass.put_on()
@@ -1843,6 +1916,12 @@ class Bridge(QObject):
         store = self._stores[setupfile.GLASS]
         keeps = setupfile.glass_keeps(True, store.stored("targets") if isinstance(store, JsonStore) else None)
         self._overtaken = {of for of in self._late_look if of[1] in keeps.get(of[0], ())}
+
+    def whole_glass_look(self) -> None:
+        """Fedora Glass was turned on as it is on another computer: its look is worked out for this desktop."""
+        if self._glass is not None:
+            self._glass.put_on()
+            self._overtake()
 
     def _drop_overtaken(self) -> None:
         self._late_look = {of: value for of, value in self._late_look.items() if of not in self._overtaken}
