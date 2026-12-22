@@ -629,6 +629,13 @@ class ABadUpdate(PackageBase):
         self.assertEqual(self.clock, 1000 + 1.5 + 60.5)
         self.assertEqual(self.tell("waiting-for-login", "inactive", "starting", "error"), ["trayicons"])
 
+    def test_a_change_that_outlives_the_window_is_told_under_the_same_name(self):
+        """How it went replaces "Tray Icons stopped working", and a click opens the module's page too."""
+        with mock.patch("elite.takeover._send_notification", return_value=True) as send:
+            self.assertTrue(undo.tell("trayicons", "Tray Icons is back to 1.4", "Log out and back in to finish."))
+        send.assert_called_once_with("Tray Icons is back to 1.4", "Log out and back in to finish.", "undo-trayicons",
+                                     "trayicons")
+
     def test_it_is_said_once_for_each_update(self):
         self.assertEqual(self.tell(), [])                                 # no update: nothing to undo
         self.update("1.4.1")

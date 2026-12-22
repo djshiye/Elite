@@ -69,7 +69,7 @@ class Computer(Home):
         """Click each of these as soon as it is there."""
         for name in names:
             self.until(lambda name=name: self.ask("shows", name))
-            time.sleep(0.25)                         # a sheet that is still coming in moves
+            time.sleep(0.4)                          # a sheet that is still coming in takes no clicks
             self.ask("press", name)
 
     def until(self, ready, seconds: float = 15) -> float:

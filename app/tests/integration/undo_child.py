@@ -181,7 +181,8 @@ def broken(ui, out):
         ("outdatedCard", "outdatedGoBack")
     yield ui.there("goBack-trayicons")
     out["overview"] = ui.texts("problem-trayicons")
-    out["main"] = [n for n in ("goBack-trayicons", "seeUpdates-trayicons", "logOut-trayicons") if ui.find(n) and ui.kind(n) == "primary"]
+    out["main"] = [n for n in ("goBack-trayicons", "seeUpdates-trayicons", "logOut-trayicons")
+                   if ui.find(n) and ui.kind(n) == "primary"]
     ui.press("goBack-trayicons")
     yield ui.open
     out["asks"] = ui.title()

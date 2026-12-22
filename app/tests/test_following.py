@@ -726,7 +726,7 @@ def test_a_problem_is_said_and_the_next_look_works(joined, monkeypatch):
     monkeypatch.setattr(samefolder.Session, "close", full)
     app.setValue("fedora-glass", "frost", 0.25)
     until(app, lambda: app.same["error"] != "")
-    assert "No space left" in app.same["error"]
+    assert app.same["error"] == "There’s no space left on your disk."
     monkeypatch.setattr(samefolder.Session, "close", real)
     app.sameSuggest()
     until(app, lambda: app.same["error"] == "")

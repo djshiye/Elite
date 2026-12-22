@@ -36,6 +36,9 @@ def test_status_mapping():
     assert to_status(_ms(state="out-of-date", needs_relogin=True)).state == "needs-relogin"
     st = to_status(_ms(needs_relogin=True))
     assert st.state == "on" and "Log out" in st.detail
+    # Which of them still runs the version from before: only the one that works.
+    assert st.waits and not to_status(_ms()).waits
+    assert not any(to_status(_ms(state=s, needs_relogin=True)).waits for s in ("error", "out-of-date", "waiting-for-login"))
     assert "Another extension" in to_status(_ms(clashing=["x@y"])).detail
     st = to_status(_ms(installed=False, enabled=False, state="not-installed"))
     assert st.state == "not-installed" and not st.can_install and "Reinstall Elite" in st.detail
