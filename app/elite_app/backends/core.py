@@ -9,6 +9,7 @@ only the fallback for running the app without the library.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sys
 import threading
@@ -99,7 +100,8 @@ def to_status(ms) -> Status:
     if ms.state == "waiting-for-login" or ms.needs_relogin:
         st.detail = "Log out and back in to finish loading it."
         # One that runs goes on until then. One that doesn't has another version now, which starts then.
-        st.state = "on" if ms.state == "active" else "needs-relogin"
+        st.waits = ms.state == "active"
+        st.state = "on" if st.waits else "needs-relogin"
     elif ms.state == "error":
         st.detail = ms.error or "It stopped with an error."
     elif ms.state == "out-of-date":
@@ -198,18 +200,34 @@ class CoreShell(GObject.Object):
         return self.core.repair.text_report(self.manager)
 
     # -- undoing a module's update (elite.undo) ----------------------------------------------------------
-    # All three wait on other programs (the package manager, the password dialog): call them off the UI thread.
-    def undo_list(self) -> list[dict]:
-        """For each installed module: the version before, what it was updated from and when, what is skipped."""
-        undo = getattr(self.core, "undo", None)
+    # Looking and changing wait on other programs (the package manager, the password dialog): off the UI thread.
+    def undo_list(self, *, quick: bool = False, only: str | None = None) -> list[dict]:
+        """For each installed module (or only that one): the version before, what it was updated from and when, what is
+        skipped. quick: from Elite's own notes, without a question to the package manager."""
+        undo, mgr = getattr(self.core, "undo", None), self.manager
         if undo is None:
             return []
-        undo.note(self.manager.registry, self.manager.state_path)
-        return [u.to_dict() for u in undo.look(self.manager.registry, state_path=self.manager.state_path)]
+        with contextlib.suppress(OSError):                  # what can be undone is known without the note
+            undo.note(mgr.registry, mgr.state_path)
+        return [u.to_dict() for u in undo.look(mgr.registry, state_path=mgr.state_path, only=only,
+                                               gnome=undo.running_gnome(mgr), ask=not quick)]
 
-    def undo_apply(self, mid: str, newest: bool) -> str:
-        """The version before (or the newest again); what happened, in words. Raises elite.undo.UndoError."""
-        return (self.core.undo.use_newest if newest else self.core.undo.go_back)(self.manager, mid)
+    def undo_apply(self, mid: str, newest: bool, now: str, target: str) -> dict:
+        """The version before (target), or the newest again, if the installed one still is now. Returns {"outcome",
+        "title", "text", "login"}: "done", "declined" (the password dialog was closed) or "changed" (another version is
+        there by now), the last two without having changed anything. Raises elite.undo.UndoError when it didn't work."""
+        undo = self.core.undo
+        try:
+            done = undo.use_newest(self.manager, mid, now=now) if newest else \
+                undo.go_back(self.manager, mid, now=now, target=target)
+        except (undo.Declined, undo.Changed) as err:
+            return {"outcome": "declined" if isinstance(err, undo.Declined) else "changed", "title": "", "text": str(err),
+                    "login": False}
+        return {"outcome": "done", "title": done.title, "text": done.text, "login": done.needs_login}
+
+    def undo_tell(self, mid: str, title: str, text: str) -> None:
+        """How it went, once there is no window to say it in: a notification that opens the module's page."""
+        self.core.undo.tell(mid, title, text)
 
     # -- separate copies Elite took over (elite.takeover) --------------------------------------------------
     def takeover_unseen(self) -> list[dict]:

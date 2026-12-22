@@ -1,6 +1,7 @@
 """Plays a scenario in the real app in demo mode, for same_child.py and undo_child.py. A scenario is a generator: it does what
-a person would, notes what they would see in `out`, and yields what to wait for before the next step. play() prints one RESULT
-line."""
+a person would, notes what they would see (Ui) and hear (Ui.heard) in `out`, and yields what to wait for before the next step.
+play() prints one RESULT line."""
+import ctypes
 import json
 import sys
 import time
@@ -13,10 +14,25 @@ from PySide6.QtGui import QAccessible, QGuiApplication  # noqa: E402
 
 from elite_app.application import start  # noqa: E402
 from elite_app.demo import prepare  # noqa: E402
+from elite_app.native import a11y  # noqa: E402
 from elite_app.security import harden_environment  # noqa: E402
-from tests.integration.window_child import click, messages, named, of_type, walk, with_text  # noqa: E402
+from tests.integration.window_child import accessible_name, click, messages, named, of_type, walk, with_text  # noqa: E402
 
 WAIT_S = 10
+MESSAGE = 40            # QAccessibleAnnouncementEvent, after the 32 bytes of QAccessibleEvent: a QString (d, text, length)
+announced: list[str] = []
+
+
+def _listen() -> None:
+    """Notes the words of each announcement as it goes out to a screen reader."""
+    forward = a11y.QuietPages._forward
+
+    def noted(self, ev):
+        if ctypes.c_int.from_address(ev + a11y.EVENT_TYPE).value == int(QAccessible.Event.Announcement.value):
+            text, length = a11y._at(ev + MESSAGE), ctypes.c_ssize_t.from_address(ev + MESSAGE + 8).value
+            announced.append(ctypes.string_at(text, 2 * length).decode("utf-16-le").replace("\xa0", " "))
+        forward(self, ev)
+    a11y.QuietPages._forward = noted
 
 
 class Ui:
@@ -65,6 +81,21 @@ class Ui:
                   if it.metaObject().className().startswith(("Label_QML", "QQuickText"))]
         return [t.replace("\xa0", " ") for _, t in sorted(labels, key=lambda x: x[0]) if t]
 
+    def heard(self):
+        """What a screen reader was told of its own accord since the last call."""
+        out = announced[:]
+        announced.clear()
+        return out
+
+    def where(self):
+        """The name of what has the focus, as a screen reader says it."""
+        item = self.win.activeFocusItem()
+        return accessible_name(item) if item else None
+
+    def warns(self):
+        """Whether the line at the bottom has a warning sign, not a check mark."""
+        return next((it.property("warning") for it in of_type(self.win.contentItem(), "Toast")), None)
+
     def toast(self):
         return next((it.property("text") for it in of_type(self.win.contentItem(), "Toast")), "")
 
@@ -79,12 +110,14 @@ class Ui:
 def play(ui_class, scenarios: dict, size: tuple[int, int]) -> int:
     harden_environment()
     prepare()
-    QAccessible.setActive(True)
     app = QGuiApplication(["elite-app"])
+    QAccessible.setActive(True)                     # a screen reader is there (before the app is, this does nothing)
+    _listen()
     running = start(["elite-app"], {})
     if running is None:
         print("RESULT " + json.dumps({"started": False, "messages": messages}))
         return 2
+    running.quiet.prepare()
     running.win.resize(*size)
     out, ui = {"started": True}, ui_class(running)
     steps = scenarios[sys.argv[1]](ui, out)

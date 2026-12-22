@@ -59,6 +59,7 @@ def make(tmp_path, shell=None, updater=None, *, demo_mode=True, problems=()):
                demo=demo_mode, gnome_major="50", state_dir=tmp_path / "state")
     b.toasts = []
     b.message.connect(b.toasts.append)
+    b.problem.connect(b.toasts.append)
     return b
 
 
@@ -68,7 +69,7 @@ def test_shape(env):
     assert [m["id"] for m in b.modules] == ORDER
     assert set(b.statuses) == set(ORDER) == set(b.values)
     assert set(b.statuses["spawn"]) == {"state", "on", "detail", "version", "ownCopy", "installed", "canInstall",
-                                        "installing"}
+                                        "installing", "waits"}
     assert b.statuses["extension-list"]["state"] == "off" and b.statuses["spawn"]["on"] is True
     assert b.values["wheelguard"]["lock_ms"] == 300 and b.values["fedora-glass"]["frost"] == 0.4
     assert b.values["dash-to-panel"]["panel-sizes"] == 48 and b.values["dash-to-panel"]["panel-positions"] == "BOTTOM"
@@ -244,7 +245,7 @@ def test_on_and_off(env):
     assert b.setEnabled("extension-list", True) == ""
     assert b.statuses["extension-list"] == {"state": "on", "on": True, "detail": "", "version": "51",
                                             "ownCopy": False, "installed": True, "canInstall": False,
-                                            "installing": False}
+                                            "installing": False, "waits": False}
     assert b.setEnabled("nope", True) == "That module isn’t installed."
     b = make(env, FailingShell())
     assert b.setEnabled("spawn", False) == "Couldn’t turn Spawn off: The extension isn't installed yet."

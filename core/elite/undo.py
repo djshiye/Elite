@@ -677,6 +677,13 @@ def _note_id(module_id: str) -> str:
     return f"undo-{module_id}"
 
 
+def tell(module_id: str, title: str, text: str) -> bool:
+    """How a change went, when there is no window any more to say it in: a click opens the module's page. False when
+    nothing could show it."""
+    from .takeover import _send_notification
+    return _send_notification(title, text, _note_id(module_id), module_id)
+
+
 def _started(mgr, module_id: str, until: float):
     """The module's status once GNOME is through with starting it. It starts extensions and the programs of a
     login (this one too) side by side."""

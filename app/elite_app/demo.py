@@ -108,7 +108,8 @@ class DemoShell(GObject.Object):
         self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") != "1"
         self._glass_answered = False
         self.versions = {}
-        self._undo_state()
+        self.runs = {}                  # {module id: the version GNOME runs}, of those that were changed
+        self.undo_state = self._undo_state()
 
     def module_status(self, module):
         version = self.versions.setdefault(module.id, module.version)
@@ -121,7 +122,9 @@ class DemoShell(GObject.Object):
         if module.id in self.own:
             return Status(on=on, state="on" if on else "off", version=version, own_copy=True,
                           detail=self.OWN_COPY_TEXT)
-        return Status(on=on, state="on" if on else "off", version=version)
+        waits = on and self.runs.get(module.id, version) != version
+        return Status(on=on, state="on" if on else "off", version=version, waits=waits,
+                      detail=self.STATE_TEXT["needs-relogin"] if waits else "")
 
     def takeover_unseen(self):
         if self._seen:
@@ -228,18 +231,22 @@ class DemoShell(GObject.Object):
             out.append(self._finding("clash", "dash-to-panel", "Ubuntu Dock and Dash to Panel do the same job",
                                      "Turns Ubuntu Dock off, so only Dash to Panel runs."))
         for mid, (state, _detail) in self.states.items():
-            name = self.NAMES.get(mid, mid.replace("-", " ").title())
+            name = self._called(mid)
+            was = self.undo_state.get(mid, ("",))
+            back = f"It was updated from {was[1]}. You can go back to the version before." if was[0] == "updated" else ""
+            command = f"elite undo {mid}" if back else ""
             if state == "not-installed":
                 out.append(self._finding("not-installed", mid, f"{name} isn’t installed",
                                          "Installs it from extensions.gnome.org with your Elite settings. GNOME asks you "
                                          "to confirm."))
             elif state == "error":
                 out.append(self._finding("stopped", mid, f"{name} stopped working",
-                                         "GNOME starts it again when you log in.", "login"))
+                                         f"{back} If a new login doesn’t help, this does." if back else
+                                         "GNOME starts it again when you log in.", "manual" if back else "login", command))
             elif state == "outdated":
                 out.append(self._finding("out-of-date", mid, f"{name} doesn’t support your GNOME version yet",
-                                         "Its author has to release a version for it. GNOME then installs it by itself.",
-                                         "manual"))
+                                         back or "Its author has to release a version for it. GNOME then installs it by "
+                                         "itself.", "manual", command))
         return out
 
     def repair(self, keys, on_step):
@@ -268,51 +275,76 @@ class DemoShell(GObject.Object):
         return "Elite (demo)\n"
 
     # Undoing an update. ELITE_DEMO_UNDO="trayicons=updated:1.4:1.4.1;spawn=skips:1.9.0;clipperino=can:2.0.3": updated
-    # from that version yesterday, went back from it, or can go back to it (and the version it has now).
-    # ELITE_DEMO_UNDO_ANSWER=cancel (the password), busy (the package manager) or nothing (it works).
+    # from that version yesterday, went back from it, or can go back to it. After that the version it has now, for
+    # "skips" the one before that, and one that is newer still (Arch).
+    # ELITE_DEMO_UNDO_ANSWER=cancel (the password), busy (the package manager), changed (1.4.2 came in between, once) or
+    # nothing (it works).
     def _undo_state(self):
-        if "undo_state" not in self.__dict__:
-            self.undo_state = {}
-            for part in filter(None, os.environ.get("ELITE_DEMO_UNDO", "").split(";")):
-                mid, _, rest = part.partition("=")
-                how, other, now = (rest.split(":") + ["", ""])[:3]
-                self.undo_state[mid.strip()] = (how, other)
-                if now:
-                    self.versions[mid.strip()] = now
-        return self.undo_state
+        state = {}
+        for part in filter(None, os.environ.get("ELITE_DEMO_UNDO", "").split(";")):
+            mid, _, rest = part.partition("=")
+            how, other, now, before, newer = (rest.split(":") + [""] * 4)[:5]
+            state[mid.strip()] = (how, other, before, newer)
+            if now:
+                self.versions[mid.strip()] = now
+        return state
 
-    def undo_list(self):
+    def _called(self, mid):
+        return self.NAMES.get(mid) or {"trayicons": "Tray Icons", "soundmix": "SoundMix"}.get(mid, mid.title())
+
+    def undo_list(self, *, quick=False, only=None):
         from datetime import UTC, datetime, timedelta
-        at, out = (datetime.now(UTC) - timedelta(days=1)).isoformat(), []
-        for mid, (how, version) in self._undo_state().items():
-            updated, skips = how == "updated", how == "skips"
-            out.append({"id": mid, "back_to": "" if skips else version, "target": "" if skips else "x",
-                        "updated_from": version if updated else "", "updated_at": at if updated else "",
-                        "recent": updated, "skipping": skips, "skips": version if skips else "",
-                        "password": mid not in self.NAMES})
+
+        from .backends.core import import_core
+        undo, out = import_core().undo, []
+        at = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+        for mid, (how, other, before, newer) in self.undo_state.items():
+            if only not in (None, mid):
+                continue
+            now = self.versions.get(mid) or ""
+            u = undo.Undo(mid, self._called(mid), now=now, installed=now, password=mid not in self.NAMES)
+            if how == "skips":
+                u.skipping, u.skips, u.newer, u.target, u.back_to = True, other, newer, before, before
+            elif how == "updated" or not quick:     # Elite's own notes know nothing of the others
+                u.target, u.back_to = other or "x", other
+            if how == "updated":
+                u.updated_from, u.updated_at, u.recent = other, at, True
+            out.append(u.to_dict())
         return out
 
-    def undo_apply(self, mid, newest):
+    def undo_apply(self, mid, newest, now, target):
         import time
+
+        from .backends.core import import_core
         time.sleep(float(os.environ.get("ELITE_DEMO_INSTALL_S", "1.2")))
-        answer = os.environ.get("ELITE_DEMO_UNDO_ANSWER", "")
-        if answer:
-            from .backends.core import import_core
-            undo = import_core().undo
-            if answer == "cancel":
-                raise undo.Declined("You closed the password dialog, so nothing changed.")
-            raise undo.UndoError("Your system is installing something else right now. Try again when it is done.",
-                                 "error: could not lock database: File exists")
-        name = self.NAMES.get(mid, {"trayicons": "Tray Icons", "soundmix": "SoundMix"}.get(mid, mid.title()))
-        was, now = self.undo_state[mid][1], self.versions.get(mid) or ""
-        self.versions[mid] = was
+        answer, name, have = os.environ.get("ELITE_DEMO_UNDO_ANSWER", ""), self._called(mid), self.versions.get(mid) or ""
+        said = {"outcome": "changed", "title": "", "text": "", "login": False}
+        if answer == "cancel":
+            return dict(said, outcome="declined", text="You closed the password dialog, so nothing changed.")
+        if answer == "busy":
+            raise import_core().undo.UndoError("Your system is installing something else right now. Try again when it is "
+                                               "done.", "error: could not lock database: File exists")
+        if answer == "changed" and have != "1.4.2":
+            self.undo_state[mid], self.versions[mid], have = ("updated", have, "", ""), "1.4.2", "1.4.2"
+        if have != now:
+            return dict(said, text=f"{name} {have} is installed by now, so nothing was changed.")
+        how, other, _before, newer = self.undo_state[mid]
+        to = newer or other if newest else "" if target == "x" else target
+        self.runs.setdefault(mid, have)
+        self.versions[mid] = to
+        self.undo_state[mid] = ("updated", have, "", "") if newest else ("skips", other if how == "skips" else have, "", "")
         if mid in self.states:                      # it failed: the version it has now starts at the next login
             self.states[mid] = ("needs-relogin", "")
-        if newest:
-            self.undo_state[mid] = ("updated", now)
-            return f"{name} {was} is installed again. Log out and back in to finish."
-        self.undo_state[mid] = ("skips", now)
-        return f"{name} is back to {was}. Log out and back in to finish."
+        login = mid in self.on and self.runs[mid] != to
+        return dict(said, outcome="done", login=login,
+                    title=f"{name} {to} is installed{'' if newer else ' again'}" if newest else
+                          f"{name} is back to {to or 'the version before'}",
+                    text="Log out and back in to finish." if login else
+                         "GNOME never stopped running that version, so there is nothing else to do." if mid in self.on else
+                         "It’s turned off, so there is nothing else to do.")
+
+    def undo_tell(self, mid, title, text):
+        pass
 
 
 class DemoUpdater(GObject.Object):

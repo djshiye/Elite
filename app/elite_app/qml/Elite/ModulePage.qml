@@ -19,7 +19,7 @@ Page {
     readonly property bool ownCopy: st.ownCopy === true              // the person put their own copy back
     readonly property bool isOn: st.state !== "off" && st.state !== "not-installed"
     readonly property int changedCount: { rev; return Store.changedKeys(moduleId).length }
-    readonly property var undo: Store.undoOf(moduleId) || ({})
+    readonly property var undo: Store.undoOf(moduleId)
     readonly property bool tookOver: { rev; for (var i = 0; i < Store.takeover.length; i++) if (Store.takeover[i][0] === moduleId) return true; return false }
     readonly property int restCount: {
         var n = 0
@@ -220,7 +220,16 @@ Page {
             title: mp.undo.skips ? qsTr("Elite skips %1 %2").arg(mp.mod.name).arg(mp.undo.skips) : qsTr("Elite skips the newer %1").arg(mp.mod.name)
             body: Store.skippingText(mp.moduleId)
             Button {
+                objectName: "skippingLogOut"
+                visible: Store.waitsForLogin(mp.moduleId) && mp.st.state !== "needs-relogin"
+                kind: "primary"
+                text: qsTr("Log out…")
+                iconName: "log-out"
+                onClicked: Store.logOut()
+            }
+            Button {
                 objectName: "useNewest"
+                busy: Store.undoing(mp.moduleId, true)
                 text: Store.useNewestText(mp.moduleId)
                 Accessible.name: mp.mod.name + ": " + text
                 onClicked: mp.openUndo(true, this, visualFocus)
@@ -240,6 +249,7 @@ Page {
                 objectName: "errorGoBack"
                 visible: mp.undo.recent === true
                 kind: "primary"
+                busy: Store.undoing(mp.moduleId, false)
                 text: Store.goBackText(mp.moduleId)
                 Accessible.name: mp.mod.name + ": " + text
                 onClicked: mp.openUndo(false, this, visualFocus)
@@ -279,11 +289,20 @@ Page {
             Button { text: qsTr("Log out…"); iconName: "log-out"; onClicked: Store.logOut() }
         }
         AttentionCard {
+            objectName: "outdatedCard"
             visible: mp.st.state === "outdated"
             tone: "warning"
             title: qsTr("%1 needs an update").arg(mp.mod.name)
-            body: qsTr("This version doesn’t support GNOME %1 yet. A %2 update brings one that does.").arg(Store.gnomeVersion).arg(mp.mod.name)
-            Button { visible: mp.undo.recent === true; kind: "primary"; text: Store.goBackText(mp.moduleId); onClicked: mp.openUndo(false, this, visualFocus) }
+            body: Store.outdatedText(mp.moduleId)
+            Button {
+                objectName: "outdatedGoBack"
+                visible: mp.undo.recent === true
+                kind: "primary"
+                busy: Store.undoing(mp.moduleId, false)
+                text: Store.goBackText(mp.moduleId)
+                Accessible.name: mp.mod.name + ": " + text
+                onClicked: mp.openUndo(false, this, visualFocus)
+            }
             Button { text: qsTr("See updates"); onClicked: mp.navigate("updates") }
         }
         AttentionCard {

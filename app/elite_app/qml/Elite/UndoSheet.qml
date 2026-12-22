@@ -1,48 +1,60 @@
 import QtQuick
 
-// Going back to the version a module had before its update, or on to the newer one again. It says what will
+// Going back to the version a module had before its update, or on to the newest one again. It says what will
 // happen before anything does; the system then asks for the password (a module that is a package), and the
-// sheet says how it went. Closing the password dialog leads back to the question.
+// sheet says how it went. Closing the password dialog leads back to the question. If something else was
+// installed in between, nothing is done and the question is asked anew.
 Sheet {
     id: sheet
     objectName: "undoSheet"
     property string moduleId: ""
-    property bool newest: false                 // on to the newer version again
+    property bool newest: false                 // on to the newest version again
     maxWidth: 480
-    readonly property var mod: Store.module(moduleId) || ({ name: "" })
-    readonly property string phase: Store.undoResult.id === moduleId ? Store.undoPhase : ""
+    readonly property string name: (Store.module(moduleId) || ({ name: "" })).name
+    readonly property var result: Store.undoResult.id === moduleId ? Store.undoResult : ({ title: "", text: "", note: "", detail: "" })
+    readonly property string phase: result.id ? Store.undoPhase : ""
+    readonly property bool asking: phase === "" || phase === "working"
+    readonly property bool done: phase === "done"
+    readonly property bool failed: phase === "failed"
     // The question as it was asked: once it is answered, the module has another version.
     property var u: ({})
-    property string had: ""
-    readonly property string target: newest ? u.skips || "" : u.backTo || ""
-    title: phase === "done" ? (newest ? (target ? qsTr("%1 %2 is installed again").arg(mod.name).arg(target) : qsTr("%1 is installed again").arg(mod.name))
-                                      : target ? qsTr("%1 is back to %2").arg(mod.name).arg(target) : qsTr("%1 is back to the version before").arg(mod.name))
-         : phase === "failed" ? (newest ? qsTr("%1 couldn’t be updated").arg(mod.name) : qsTr("%1 couldn’t go back").arg(mod.name))
-         : newest ? (target ? qsTr("Use %1 %2 again?").arg(mod.name).arg(target) : qsTr("Use the newer %1 again?").arg(mod.name))
-         : target ? qsTr("Go back to %1 %2?").arg(mod.name).arg(target) : qsTr("Go back to the %1 from before?").arg(mod.name)
-    subtitle: phase === "done" ? qsTr("Log out and back in to finish.")
-            : phase === "failed" ? Store.undoResult.message : ""
-    readonly property var facts: newest
-        ? [["sliders-horizontal", qsTr("Your settings stay as they are.")],
-           ["arrow-down-to-line", qsTr("Updates come by themselves again.")]]
-        : [["sliders-horizontal", qsTr("Your settings stay as they are.")],
-           ["package", had ? qsTr("Elite skips %1. The next version comes by itself.").arg(had)
-                           : qsTr("Elite skips the version you have now. The next one comes by itself.")]]
-    readonly property var steps: facts.concat(u.password ? [["shield", qsTr("Your system asks for your password.")]] : [],
-                                              [["log-out", qsTr("Log out and back in to finish.")]])
-    description: phase === "" || phase === "working" ? steps.map(function(s) { return s[1] }).join(" ") : subtitle
-    firstFocus: phase === "done" ? logOutButton : phase === "failed" ? retryButton : goButton
-    onPhaseChanged: {
-        if (!opened) return
-        if (phase === "done" || phase === "failed") contentItem.Accessible.announce(title + ". " + subtitle)
-        Qt.callLater(function() { if (sheet.opened) sheet.firstFocus.forceActiveFocus(Qt.TabFocusReason) })
-    }
-    onAboutToShow: { u = Store.undoOf(moduleId) || ({}); had = Store.installedVersion(Store.module(moduleId)); Store.seeUndo(true) }
+    readonly property string target: (newest ? u.newer || u.skips : u.backTo) || ""
+    title: !asking ? result.title
+         : !newest ? (target ? qsTr("Go back to %1 %2?").arg(name).arg(target) : qsTr("Go back to the %1 from before?").arg(name))
+         : u.newer ? qsTr("Use %1 %2?").arg(name).arg(target)
+         : target ? qsTr("Use %1 %2 again?").arg(name).arg(target) : qsTr("Use the newer %1 again?").arg(name)
+    subtitle: result.text                       // how it went, or why the question is asked anew
+    readonly property string skips: !u.installed ? (u.skipping ? qsTr("Elite skips the version you have now too.") : qsTr("Elite skips the version you have now."))
+                                  : u.skipping && u.skips ? qsTr("Elite skips %1 and %2.").arg(u.installed).arg(u.skips)
+                                  : qsTr("Elite skips %1.").arg(u.installed)
+    readonly property var steps: [
+        ["sliders-horizontal", qsTr("Your settings stay as they are.")],
+        newest ? ["arrow-down-to-line", Store.byItself(moduleId) ? qsTr("You get the newest version, and updates come by themselves again.")
+                                                                 : qsTr("You get the newest version, and updates come with your system again.")]
+               : ["package", skips + " " + Store.nextText(moduleId)]
+    ].concat(u.password ? [["shield", qsTr("Your system asks for your password.")]] : [],
+             Store.status(moduleId).on ? [["log-out", qsTr("Log out and back in to finish.")]] : [])
+    // Where to find the way back, or on again: only where there is one.
+    readonly property var next: Store.undoOf(moduleId)
+    readonly property string after: !done ? "" : newest ? (next.recent ? qsTr("If it’s no better, you can go back again on the Updates page.") : "")
+        : next.skipping ? qsTr("Elite skips the newer version until the next one is out. Changed your mind? The Updates page brings it back.") : ""
+    description: [subtitle].concat(asking ? steps.map(function(s) { return s[1] }) : [after, result.note]).filter(Boolean).join(" ")
+    firstFocus: asking ? goButton : failed && result.again ? retryButton : done && result.login ? logOutButton : closeButton
+    // Once everything below says it as well.
+    onPhaseChanged: if (opened) Qt.callLater(function() {
+        if (!sheet.opened) return
+        if (sheet.phase === "" && sheet.result.text) sheet.u = Store.undoOf(sheet.moduleId)
+        if (sheet.phase !== "working" && sheet.result.text)
+            sheet.contentItem.Accessible.announce((sheet.asking ? [sheet.subtitle, sheet.title] : [sheet.title + ".", sheet.description]).join(" "))
+        sheet.firstFocus.forceActiveFocus(Qt.TabFocusReason)
+    })
+    onAboutToShow: { u = Store.undoOf(moduleId); Store.seeUndo(true) }
     onClosed: Store.seeUndo(false)
+    function change() { Store.undoUpdate(moduleId, newest, u.now || "", u.target || "") }
 
     Card {
         objectName: "undoFacts"
-        visible: sheet.phase === "" || sheet.phase === "working"
+        visible: sheet.asking
         width: parent.width
         height: list.height + 2 * Theme.s2
         Column {
@@ -77,52 +89,59 @@ Sheet {
 
     Label {
         objectName: "undoNote"
-        visible: sheet.phase === "done"
+        visible: text !== ""
         width: parent.width
         dim: true
-        text: Theme.tidy(sheet.newest ? qsTr("If it’s no better, you can go back again on the Updates page.")
-                                      : qsTr("Elite skips the newer version until the next one is out. Changed your mind? The Updates page brings it back."))
+        text: Theme.tidy(sheet.after)
+    }
+    Label {   // something beside the change that didn't work
+        objectName: "undoTrouble"
+        visible: text !== ""
+        width: parent.width
+        text: Theme.tidy(sheet.result.note)
     }
 
     footerLeft: [
         Button {
             objectName: "undoDetails"
-            visible: sheet.phase === "failed" && !!Store.undoResult.detail
+            visible: sheet.failed && !!sheet.result.detail
             kind: "plain"
             iconName: "copy"
             text: qsTr("Copy details")
-            onClicked: { Store.copyText(Store.undoResult.detail); Store.note(qsTr("Copied the details"), null) }
+            onClicked: { Store.copyText(sheet.result.detail); Store.note(qsTr("Copied the details"), null) }
         }
     ]
     footer: [
         Button {
+            id: closeButton
             objectName: "undoClose"
-            text: sheet.phase === "done" ? qsTr("Later") : sheet.phase === "" ? qsTr("Cancel") : qsTr("Close")
+            kind: sheet.firstFocus === this ? "primary" : "secondary"
+            text: sheet.done ? (sheet.result.login ? qsTr("Later") : qsTr("Done")) : sheet.phase === "" ? qsTr("Cancel") : qsTr("Close")
             onClicked: sheet.close()
         },
         Button {
             id: goButton
             objectName: "undoGo"
-            visible: sheet.phase === "" || sheet.phase === "working"
+            visible: sheet.asking
             kind: "primary"
             busy: sheet.phase === "working"
             text: busy ? (sheet.newest ? qsTr("Installing…") : qsTr("Going back…"))
                 : sheet.target ? (sheet.newest ? qsTr("Use %1").arg(sheet.target) : qsTr("Go back to %1").arg(sheet.target))
                 : sheet.newest ? qsTr("Use it again") : qsTr("Go back")
-            onClicked: if (!busy) Store.undoUpdate(sheet.moduleId, sheet.newest)
+            onClicked: if (!busy) sheet.change()
         },
         Button {
             id: retryButton
             objectName: "undoRetry"
-            visible: sheet.phase === "failed"
+            visible: sheet.failed && sheet.result.again === true
             kind: "primary"
             text: qsTr("Try again")
-            onClicked: Store.undoUpdate(sheet.moduleId, sheet.newest)
+            onClicked: sheet.change()
         },
         Button {
             id: logOutButton
             objectName: "undoLogOut"
-            visible: sheet.phase === "done"
+            visible: sheet.done && sheet.result.login === true
             kind: "primary"
             text: qsTr("Log out…")
             iconName: "log-out"

@@ -755,6 +755,11 @@ Item {
     RepairSheet {
         id: repair
         host: app
+        onOpenUndo: function(id, newest) {       // the question takes this sheet's place
+            var from = returnFocus, keys = returnByKeys
+            repair.close()
+            app.openUndo(id, newest, from, keys)
+        }
         onClosed: if (app.overlay === "repair") app.overlay = ""
     }
     RestoreSheet {
@@ -787,10 +792,14 @@ Item {
     }
     function openUndo(id, newest, from, byKeys) {
         if (undoSheet.visible) return
-        // One at a time: the sheet of the one at work shows how it goes, another one waits.
+        // One at a time: the sheet of the one at work shows how it goes, anything else waits.
         var busy = Store.undoPhase === "working" ? Store.undoResult : null
         if (busy && busy.id !== id) {
-            Store.note(qsTr("%1 is still being changed. Try again when it’s done.").arg(Store.module(busy.id).name), null)
+            Store.problem(qsTr("%1 is still being changed. Try again when it’s done.").arg(Store.module(busy.id).name))
+            return
+        }
+        if (Store.updatePhase === "installing") {
+            Store.problem(qsTr("Updates are still being installed. Try again when that’s done."))
             return
         }
         undoSheet.moduleId = id
@@ -872,7 +881,7 @@ Item {
     Connections {
         target: Store
         function onNote(text, undo) { app.notify(text, undo) }
-        function onMessage(text) { app.tell(text) }              // a sentence from the bridge
+        function onMessage(text, warning) { app.tell(text, warning) }      // a sentence from the bridge
         function onProblem(text) { app.notify(text, null, true) }  // a change refused or failed
     }
     // Short results that need no toast ("Search cleared"): said to the screen reader only.
@@ -880,8 +889,9 @@ Item {
     function say(text) { voice.Accessible.name = text; voice.Accessible.announce(text) }
     // A sentence that comes in while an Undo is offered (a module that took its time to start) goes under it:
     // in its place, it would take the Undo away.
-    function tell(text) {
-        if (!toast.shown || toast.actionText === "") { notify(text, null); return }
+    function tell(text, warning) {
+        if (!toast.shown || toast.actionText === "") { notify(text, null, warning); return }
+        if (warning) toast.warning = true
         toast.text += "\n" + text
         toast.Accessible.announce(text)
     }

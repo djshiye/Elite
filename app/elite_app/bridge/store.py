@@ -20,7 +20,6 @@ import contextlib
 import functools
 import json
 import logging
-import math
 import os
 import re
 import stat
@@ -44,6 +43,7 @@ from .following import Following
 from .modules import DISPLAY_BUS, DISPLAY_STATE, ModuleModel, Screens, connected_screens, load_generated, normalize_version
 from .modules import screen_ids
 from .modules import sentence as _sentence
+from .undoing import Undoing
 
 log = logging.getLogger("elite.bridge")
 
@@ -64,7 +64,6 @@ HEALTH_AFTER_START_MS = 1200           # once the window and its first pages are
 HEALTH_AFTER_CHANGE_MS = 1500          # GNOME Shell sends a burst of changes: look once it is quiet
 CLOSE_LIMIT_S = 10                     # how long closing waits for what was asked right before it
 STALE_CHECK_US = 3600 * 1_000_000     # an update check older than an hour is made again when Updates opens
-UNDO_STALE_S = 60                      # and so is the look at which updates can be undone, after a minute
 
 
 @functools.cache
@@ -136,6 +135,7 @@ class Bridge(QObject):
     welcomeChanged = Signal()
     iconsChanged = Signal()               # the person picked another icon theme
     message = Signal(str)                 # a sentence to show as a toast
+    problem = Signal(str)                 # the same for something that was refused or failed: with a warning sign
     valueChanged = Signal(str, str)       # module id, key
     setupChanged = Signal()               # a setup file was picked, loaded or put away
     repairChanged = Signal()              # Check and repair: what was found, or how fixing it goes
@@ -208,11 +208,7 @@ class Bridge(QObject):
         self._health_source = 0
         self._restore_points: list[dict] = []
         self._news: dict[str, dict] = {}            # {id: {"state", "error", "releases", "page"}}
-        self._undo: dict[str, dict] = {}            # {id: what can be undone}, see _undo_facts
-        self._undo_at = -math.inf
-        self._undo_phase = ""                       # "", working, done, failed
-        self._undo_result = {"id": "", "newest": False, "message": "", "detail": ""}
-        self._undo_unseen = False                   # its sheet was closed meanwhile
+        self._undoing = Undoing(self)
         # The demo has a home folder of its own for this, and never looks in yours.
         self._same = (Following(self, self._setup_folder() / "state", self._setup_folder() / "home") if self._demo else
                       Following(self, self._state_dir, Path.home()))
@@ -244,6 +240,7 @@ class Bridge(QObject):
                 store.applier.finish()
         self._put_late_look()
         Gio.Settings.sync()                 # these are written behind our back, and not at all once Elite is gone
+        self._undoing.finish()              # the package manager, or you at the password dialog, may take minutes
 
     def _finish_work(self, until: float) -> None:
         appliers, late = [s.applier for s in self._stores.values() if isinstance(s, JsonStore)], []
@@ -261,10 +258,10 @@ class Bridge(QObject):
         """After the window is up: the update check, GNOME Shell's version and extensions, the reminder."""
         if self._problems:
             for p in self._problems[:3]:
-                self.message.emit(f"Skipped a module: {p}")
+                self.problem.emit(f"Skipped a module: {p}")
         self._fetch_shell_info()
         self._check_login_glass()
-        self._look_for_undo()
+        self._undoing.begin()
         self._check_health_soon(HEALTH_AFTER_START_MS)
         self._same.begin()
         if getattr(self.updater, "available", False):
@@ -294,7 +291,7 @@ class Bridge(QObject):
             store.applier.catch_up()
         if hasattr(store, "connect"):
             store.connect("changed", lambda _s, key, mid=mid: self._on_store_changed(mid, key))
-            store.connect("problem", lambda _s, msg: self.message.emit(str(msg)))
+            store.connect("problem", lambda _s, msg: self.problem.emit(str(msg)))
             with contextlib.suppress(TypeError):
                 store.connect("availability", lambda s, ok, mid=mid: self._relayout(mid, s, ok))
 
@@ -303,7 +300,7 @@ class Bridge(QObject):
         if self._stores.get(mid) is not store:
             return
         if not available:
-            self.message.emit(store.problem_text)
+            self.problem.emit(store.problem_text)
         self._layout_module(mid, store)
 
     def _reopen_module(self, mid: str) -> None:
@@ -493,7 +490,8 @@ class Bridge(QObject):
             out[m.id] = {"state": st.state, "on": bool(st.on), "detail": st.detail or "",
                          "version": normalize_version(st.version or "", m.version_variants, self._gnome),
                          "ownCopy": bool(getattr(st, "own_copy", False)), "installed": bool(st.installed),
-                         "canInstall": bool(getattr(st, "can_install", False)), "installing": m.id in self._installing}
+                         "canInstall": bool(getattr(st, "can_install", False)), "installing": m.id in self._installing,
+                         "waits": bool(getattr(st, "waits", False))}
         self._status_objs = objs
         # A module installed since its page was made (Install, `elite setup`, GNOME's own installer): its
         # settings weren't there then, so open them now instead of leaving the page empty until a restart.
@@ -568,9 +566,9 @@ class Bridge(QObject):
     repairResults = Property("QVariantList", lambda self: self._repair_results, notify=repairChanged)
     repairRelogin = Property(bool, lambda self: self._repair_relogin, notify=repairChanged)
     repairError = Property(str, lambda self: self._repair_error, notify=repairChanged)
-    undo = Property("QVariantMap", lambda self: self._undo, notify=undoChanged)
-    undoPhase = Property(str, lambda self: self._undo_phase, notify=undoChanged)
-    undoResult = Property("QVariantMap", lambda self: self._undo_result, notify=undoChanged)
+    undo = Property("QVariantMap", lambda self: self._undoing.facts, notify=undoChanged)
+    undoPhase = Property(str, lambda self: self._undoing.phase, notify=undoChanged)
+    undoResult = Property("QVariantMap", lambda self: self._undoing.result, notify=undoChanged)
     restorePoints = Property("QVariantList", lambda self: self._restore_points, notify=restoreChanged)
     news = Property("QVariantMap", lambda self: self._news, notify=newsChanged)
     same = Property("QVariantMap", lambda self: self._same.info, notify=sameChanged)
@@ -809,7 +807,7 @@ class Bridge(QObject):
             if isinstance(result, BaseException):
                 if on and isinstance(store := self._stores.get(mid), JsonStore):
                     store.applier.forget_whole()
-                self.message.emit(f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(result)}")
+                self.problem.emit(f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(result)}")
             elif mid not in self._theirs:
                 self._same.turned(mid, on)
             self._refresh_statuses_now()
@@ -824,7 +822,7 @@ class Bridge(QObject):
 
     def _say_first(self, errors: list[str]) -> None:
         if errors:
-            self.message.emit(errors[0])
+            self.problem.emit(errors[0])
 
     @Slot(str, result=str)
     def installModule(self, mid):  # noqa: N802
@@ -841,7 +839,7 @@ class Bridge(QObject):
         def done(result):
             self._installing.discard(mid)
             if isinstance(result, BaseException):
-                self.message.emit(f"{m.name} wasn’t installed. {_sentence(result)}")
+                self.problem.emit(f"{m.name} wasn’t installed. {_sentence(result)}")
             elif result:
                 self.message.emit(list(result)[-1])
             # Nothing at all after Cancel in GNOME's dialog: the person chose that, and the page still offers Install.
@@ -884,8 +882,7 @@ class Bridge(QObject):
     def checkIfStale(self):  # noqa: N802
         """Updates was opened: check again when the last check is over an hour old (the app may have been
         open for days), as GNOME Software does. A check that is running, or none possible, is left alone."""
-        if time.monotonic() - self._undo_at > UNDO_STALE_S:      # an update from outside, such as dnf upgrade
-            self._look_for_undo()
+        self._undoing.look_if_stale()
         if self._update_phase in ("checking", "installing"):
             return
         at = self._checked_dt
@@ -918,6 +915,10 @@ class Bridge(QObject):
     def installUpdate(self):  # noqa: N802
         # Note: the core's apply() reports no progress, so the page shows an indeterminate bar while it runs.
         if not getattr(self.updater, "available", False) or getattr(self.updater, "busy", False):
+            return
+        if self._undoing.phase == "working":          # both need the package manager
+            self.problem.emit(f"{self._module_name(self._undoing.result['id'])} is still being changed. "
+                              "Try again when it’s done.")
             return
         self._update_phase, self._update_error = "installing", ""
         self.updateChanged.emit()
@@ -974,7 +975,7 @@ class Bridge(QObject):
                 self._update_phase, self._update_error = "failed", str(error)
             else:
                 self._update_phase, self._update_error = "installed", ""
-                self._look_for_undo()
+                self._undoing.look()
                 self.message.emit(self._update.get("message") or
                                   "Elite is updated. Log out and back in to load the new versions.")
         else:
@@ -1048,7 +1049,7 @@ class Bridge(QObject):
         def done(result):
             self._takeover_busy.discard(mid)
             if isinstance(result, BaseException):
-                self.message.emit(_sentence(result))
+                self.problem.emit(_sentence(result))
             else:
                 self.message.emit(done_text(result))
             self._refresh_takeover()
@@ -1401,93 +1402,26 @@ class Bridge(QObject):
         """Versions, states and errors as text on the clipboard, for a bug report."""
         def done(result):
             if isinstance(result, BaseException):
-                self.message.emit(f"Couldn’t make the report: {_sentence(result)}")
+                self.problem.emit(f"Couldn’t make the report: {_sentence(result)}")
                 return
             self.copyText(result)
             self.message.emit("Copied the report. It has versions and errors, not your settings.")
         self._in_background(lambda: self.shell.repair_report(), done)
 
-    # ------------------------------------------------------------------ undoing a module's update
-    # elite.undo does it: the version before back in place, and the newer one skipped until the next is out.
-    def _undo_facts(self, u: dict) -> dict:
-        def named(version):
-            return normalize_version(version) if version else ""
-        return {"backTo": named(u["back_to"]), "canGoBack": bool(u["target"]), "from": named(u["updated_from"]),
-                "when": self._day(u["updated_at"]), "recent": bool(u["recent"]), "skipping": bool(u["skipping"]),
-                "skips": named(u["skips"]), "password": bool(u["password"])}
-
-    @staticmethod
-    def _day(text: str) -> str:
-        """The day of a moment in words: "today", "yesterday", "on 9 December"."""
-        dt = setupfile.saved_at(text or "")
-        return Bridge.when(int(dt.timestamp())).split(" at ")[0] if dt else ""
-
-    def _look_for_undo(self) -> None:
-        fn = getattr(self.shell, "undo_list", None)
-        if fn is None:
-            return
-        self._undo_at = time.monotonic()
-
-        def done(result):
-            if isinstance(result, BaseException):
-                log.warning("couldn't look at the modules' versions: %s", result)
-            elif self._take_undo(result):
-                self._undo_note()
-        self._in_background(fn, done)
-
-    def _take_undo(self, found: list[dict]) -> bool:
-        facts = {u["id"]: self._undo_facts(u) for u in found if u["id"] in self._by_id}
-        changed, self._undo = facts != self._undo, facts
-        return changed
-
+    # ------------------------------------------------------------------ undoing a module's update (undoing.py)
     def _undo_note(self) -> None:
         self.undoChanged.emit()
         self._bump()
 
-    @Slot(str, bool)
-    def undoUpdate(self, mid, newest):  # noqa: N802
-        """The version before the module's last update, or (newest) the one it was put back from again. The system
-        asks for the password where the module is a package."""
-        u = self._undo.get(mid)
-        if u is None or self._undo_phase == "working":
-            return
-        self._undo_phase, self._undo_unseen = "working", False
-        self._undo_result = {"id": mid, "newest": newest, "message": "", "detail": ""}
-        self._undo_note()
-        if not newest:                          # its settings stay; a point costs nothing and is there if they don't
-            self._keep_point("back", [f"{self._module_name(mid)} {u['backTo']}".strip()])
-
-        def work():
-            return self.shell.undo_apply(mid, newest), self.shell.undo_list()
-
-        def done(result):
-            phase, detail = "done", ""
-            if isinstance(result, BaseException):
-                # The password dialog was closed: back to the question, as if nothing had been pressed.
-                phase = "" if type(result).__name__ == "Declined" else "failed"
-                message, detail = _sentence(result), str(getattr(result, "detail", "") or "")
-                self._look_for_undo()           # it may have got half-way
-            else:
-                message = result[0]
-                self._take_undo(result[1])
-            if self._undo_unseen:
-                name, failed = self._module_name(mid), "couldn’t be updated" if newest else "couldn’t go back"
-                self.message.emit(f"{name} {failed}. {message}" if phase == "failed" else message)
-                phase = ""
-            self._undo_phase, self._undo_result = phase, dict(self._undo_result, message=message, detail=detail)
-            self._refresh_statuses_now()
-            self._undo_note()
-        self._in_background(work, done)
+    @Slot(str, bool, str, str)
+    def undoUpdate(self, mid, newest, now, target):  # noqa: N802
+        """The version before the module's last update, or (newest) the newest one again. now and target: the versions
+        the question named, as "undo" gives them. The system asks for the password where the module is a package."""
+        self._undoing.start(mid, newest, now, target)
 
     @Slot(bool)
     def seeUndo(self, seen):  # noqa: N802
-        """The sheet opened (True) or closed. Closing it doesn't stop a package manager at work: how that went is
-        then said in a line."""
-        if self._undo_phase == "working":
-            self._undo_unseen = not seen
-        elif self._undo_phase and not seen:
-            self._undo_phase = ""
-            self._undo_note()
+        self._undoing.see(seen)
 
     # ------------------------------------------------------------------ restore points
     # Your settings as they were before each update (bridge/restorepoints.py). Going back to one is
@@ -1502,19 +1436,36 @@ class Bridge(QObject):
     def _snapshot(self) -> dict:
         return restorepoints.capture(self._models, self._values_soon(), {mid: s["on"] for mid, s in self._statuses.items()})
 
-    def _keep_point(self, reason: str, updates: list[str]) -> str:
-        """Returns "" or why no point was kept (an update goes on without one, and says so)."""
+    def _point(self, reason: str, updates: list[str]):
+        """Everything as it is now: a function that keeps it as a restore point and returns "" or why it couldn't."""
+        unusable = (OSError, ValueError, TypeError, GLib.Error)
+
+        def failed(err) -> str:
+            log.warning("no restore point: %s", err)
+            return f"Elite couldn’t keep a restore point: {_sentence(err)}"
         try:
             elite = self._installed_version()
             doc = restorepoints.build(self._snapshot(), reason=reason, updates=updates, elite=elite,
                                       versions=restorepoints.versions_now(self._mods, self._status_objs, elite, pending=False))
-            restorepoints.save(self._state_dir, doc)
-        except (OSError, ValueError, TypeError, GLib.Error) as err:
-            log.warning("no restore point: %s", err)
-            self.message.emit(f"Elite couldn’t keep a restore point: {_sentence(err)}")
-            return _sentence(err)
-        self.refreshRestorePoints()
-        return ""
+        except unusable as err:
+            why = failed(err)
+            return lambda: why
+
+        def keep() -> str:
+            try:
+                restorepoints.save(self._state_dir, doc)
+            except unusable as err:
+                return failed(err)
+            self.refreshRestorePoints()
+            return ""
+        return keep
+
+    def _keep_point(self, reason: str, updates: list[str]) -> bool:
+        """False when none could be kept (an update goes on without one, and says so)."""
+        why = self._point(reason, updates)()
+        if why:
+            self.problem.emit(why)
+        return not why
 
     @staticmethod
     def _when(text: str) -> str:
@@ -1535,8 +1486,8 @@ class Bridge(QObject):
             return "Before " + (ups[0] if len(ups) == 1 else f"{ups[0]} and {ups[1]}" if rest == 0 else
                                 f"{ups[0]}, {ups[1]} and {rest} more")
         if doc["reason"] == "back" and ups:
-            return f"Before going back to {ups[0]}"
-        return {"update": "Before an update", "first": "First restore point", "back": "Before going back",
+            return f"Before undoing {ups[0]}"
+        return {"update": "Before an update", "first": "First restore point", "back": "Before undoing an update",
                 "same": "Before your other computers’ changes"}.get(doc["reason"], "Saved by you")
 
     @Slot()
@@ -1554,8 +1505,7 @@ class Bridge(QObject):
 
     @Slot(result=str)
     def saveRestorePoint(self):  # noqa: N802
-        err = self._keep_point("asked", [])
-        if not err:
+        if self._keep_point("asked", []):
             self.message.emit("Restore point saved")
         return ""
 
@@ -1715,7 +1665,7 @@ class Bridge(QObject):
 
         def done(path, error):
             if error and error != "no-portal":
-                self.message.emit(error)
+                self.problem.emit(error)
                 return
             if path is None and not error:
                 return                                      # the person cancelled
@@ -1725,7 +1675,7 @@ class Bridge(QObject):
             try:
                 self._write_setup(target, self._setup_now())     # as it is now, not when the chooser opened
             except OSError as err:
-                self.message.emit(f"Couldn’t save your setup: {_sentence(err)}")
+                self.problem.emit(f"Couldn’t save your setup: {_sentence(err)}")
                 return
             where = "" if path else f" in {target.parent.name or target.parent}"
             self.message.emit(f"Your setup is saved as “{target.name}”{where}")
@@ -1744,14 +1694,14 @@ class Bridge(QObject):
         """Ask which setup file to load (GNOME's file chooser); the sheet then says what it changes."""
         def done(path, error):
             if error and error != "no-portal":
-                self.message.emit(error)
+                self.problem.emit(error)
                 return
             if path is None and not error:
                 return
             if path is None:
                 path = self._newest_setup()
                 if path is None:
-                    self.message.emit("Elite couldn’t open the file chooser. Put the setup file in your "
+                    self.problem.emit("Elite couldn’t open the file chooser. Put the setup file in your "
                                       "Documents folder, then try again.")
                     return
             self.readSetup(str(path))
@@ -1782,11 +1732,11 @@ class Bridge(QObject):
             doc = setupfile.parse(data)
             plan = self._plan_setup(doc)
         except setupfile.SetupError as err:
-            self.message.emit(str(err))
+            self.problem.emit(str(err))
             return str(err)
         except OSError as err:
             text = f"Couldn’t read that file: {_sentence(err)}"
-            self.message.emit(text)
+            self.problem.emit(text)
             return text
         plan["file"] = p.name
         plan["path"] = str(p.resolve(strict=False))
@@ -2087,7 +2037,7 @@ class Bridge(QObject):
 
         def failed(err):
             log.warning("log out: %s", err.message)
-            self.message.emit(LOG_OUT_FAILED)
+            self.problem.emit(LOG_OUT_FAILED)
 
         def on_reply(conn, res):
             try:

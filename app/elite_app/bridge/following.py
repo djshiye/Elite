@@ -344,7 +344,7 @@ class Following:
         """Undo for start("theirs"): this computer follows no longer, and its settings go back to what they were."""
         def after():
             if err := self.b.undoLoadSetup():
-                self.b.message.emit(err)
+                self.b.problem.emit(err)
         self.stop(after=after)
 
     def answer(self, asked, yes: bool) -> None:
@@ -401,4 +401,4 @@ class Following:
             self.b.sameArrived.emit(samewords.arrived(self.b, last["changes"], samewords.who(last["from"], session.docs)),
                                     state["last"] is not None)
         for err in result["errors"]:
-            self.b.message.emit(err)
+            self.b.problem.emit(err)
