@@ -19,6 +19,15 @@ Bridge.logOut = lambda _self: asked.append("log out")           # GNOME's dialog
 class Ui(_play.Ui):
     SHEET = "undoSheet"
 
+    def __init__(self, running):
+        super().__init__(running)
+        self.on("fedora")
+
+    def on(self, system):
+        """The words depend on the system, so a scenario says which one it plays, wherever it runs."""
+        self.bridge._distro = system
+        self.bridge.systemChanged.emit()
+
     def phase(self, phase):
         return lambda: self.bridge.undoPhase == phase
 
@@ -351,8 +360,7 @@ def further(ui, out):
 
 def arch(ui, out):
     """On Arch a package comes with the system's updates, and while one is skipped, those after it are too."""
-    ui.bridge._distro = "arch"
-    ui.bridge.systemChanged.emit()
+    ui.on("arch")
     yield from ui.ask("updates", "useNewest-trayicons")
     out["rows"], out["asks"] = ui.rows(), ui.sheet_now()
     ui.escape()
