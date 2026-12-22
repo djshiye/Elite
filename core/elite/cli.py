@@ -451,16 +451,19 @@ def cmd_update(args) -> int:
     return EXIT_OK
 
 
-def _undo_line(u) -> str:
-    """One module's version, and what can be done about it, in a sentence each."""
-    parts = [f"{u.name} {u.installed}".strip()]
+def _undo_lines(u) -> list[str]:
+    """One module's version, and what can be done about it."""
+    head = f"{u.name} {u.installed}".strip()
+    if u.updated_at:
+        head += f", updated from {u.updated_from or 'the version before'}"
     if u.skipping:
-        parts.append(f"you went back from {u.skips or 'a newer version'}: elite undo --newest {u.id}")
-    elif u.updated_at:
-        parts.append(f"updated from {u.updated_from or 'the version before'}")
+        head += f", {u.skips or 'a newer version'} is skipped"
+    lines = [head]
     if u.target:
-        parts.append(f"go back to {u.back_to or 'the version before'}: elite undo {u.id}")
-    return "; ".join(parts)
+        lines.append(f"  elite undo {u.id}: go back to {u.back_to or 'the version before'}")
+    if u.skipping:
+        lines.append(f"  elite undo --newest {u.id}: use {u.newer or u.skips or 'the newest version'}")
+    return lines
 
 
 def cmd_undo(args) -> int:
@@ -471,14 +474,14 @@ def cmd_undo(args) -> int:
     try:
         if module is None:
             _keep_versions(mgr, "note")
-            found = undo.look(mgr.registry, state_path=mgr.state_path)
+            found = undo.look(mgr.registry, state_path=mgr.state_path, gnome=undo.running_gnome(mgr))
             if args.json:
                 _print_json([u.to_dict() for u in found])
             else:
-                lines = [_undo_line(u) for u in found if u.target or u.skipping]
-                print("\n".join(lines) or "There is no earlier version of any module to go back to.")
+                lines = [line for u in found if u.target or u.skipping for line in _undo_lines(u)]
+                print("\n".join(lines) or "Elite can’t see an earlier version of any module to go back to.")
             return EXIT_OK
-        message = (undo.use_newest if args.newest else undo.go_back)(mgr, module)
+        done = (undo.use_newest if args.newest else undo.go_back)(mgr, module)
     except undo.Declined as e:
         return _fail(args, str(e))
     except (undo.UndoError, ModuleError) as e:
@@ -486,9 +489,9 @@ def cmd_undo(args) -> int:
             print(e.detail, file=sys.stderr)
         return _fail(args, str(e))
     if args.json:
-        _print_json({"ok": True, "message": message})
+        _print_json({"ok": True, "message": str(done), "version": done.version, "needs_login": done.needs_login})
     else:
-        print(message)
+        print(done)
     return EXIT_OK
 
 

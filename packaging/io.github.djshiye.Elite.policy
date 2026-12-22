@@ -2,13 +2,14 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <!-- Lets Elite put an earlier version of one of its modules back (or the newest again), after your password.
-     Only this one helper can run, only for the person at the screen, and it asks every time. -->
+     Only this one helper can run, only for the person at the screen, and it asks every time. There is an action for
+     each module, told apart by the helper's first word, so that the question names the module. -->
 <policyconfig>
   <vendor>Elite</vendor>
   <vendor_url>https://github.com/djshiye/Elite</vendor_url>
-  <action id="io.github.djshiye.Elite.module-version">
-    <description>Change the version of one of Elite’s modules</description>
-    <message>Elite needs your password to change the version of a module</message>
+  <action id="io.github.djshiye.Elite.module-version.clipperino">
+    <description>Change the version of Clipperino</description>
+    <message>Elite needs your password to change the version of Clipperino</message>
     <icon_name>io.github.djshiye.Elite</icon_name>
     <defaults>
       <allow_any>no</allow_any>
@@ -16,5 +17,66 @@
       <allow_active>auth_admin</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/elite-module-version</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">clipperino</annotate>
+  </action>
+  <action id="io.github.djshiye.Elite.module-version.fedora-glass">
+    <description>Change the version of Fedora Glass</description>
+    <message>Elite needs your password to change the version of Fedora Glass</message>
+    <icon_name>io.github.djshiye.Elite</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/elite-module-version</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">fedora-glass</annotate>
+  </action>
+  <action id="io.github.djshiye.Elite.module-version.soundmix">
+    <description>Change the version of SoundMix</description>
+    <message>Elite needs your password to change the version of SoundMix</message>
+    <icon_name>io.github.djshiye.Elite</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/elite-module-version</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">soundmix</annotate>
+  </action>
+  <action id="io.github.djshiye.Elite.module-version.spawn">
+    <description>Change the version of Spawn</description>
+    <message>Elite needs your password to change the version of Spawn</message>
+    <icon_name>io.github.djshiye.Elite</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/elite-module-version</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">spawn</annotate>
+  </action>
+  <action id="io.github.djshiye.Elite.module-version.trayicons">
+    <description>Change the version of Tray Icons</description>
+    <message>Elite needs your password to change the version of Tray Icons</message>
+    <icon_name>io.github.djshiye.Elite</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/elite-module-version</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">trayicons</annotate>
+  </action>
+  <action id="io.github.djshiye.Elite.module-version.wheelguard">
+    <description>Change the version of Wheelguard</description>
+    <message>Elite needs your password to change the version of Wheelguard</message>
+    <icon_name>io.github.djshiye.Elite</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/elite-module-version</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">wheelguard</annotate>
   </action>
 </policyconfig>

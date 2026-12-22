@@ -33,12 +33,8 @@ post_upgrade() {
     _elite_module_repos || :
 }
 
-post_remove() {
-    # What `elite undo` wrote while it skipped a version of a module: two lines each in pacman.conf, and the hook
-    # that takes them out. Without Elite nothing would end that.
-    conf=/etc/pacman.conf
-    if grep -q '^# Elite: skips ' "$conf" 2>/dev/null; then
-        sed -i '/^# Elite: skips [a-z-]* [0-9.,-]* until /{N;/\nIgnorePkg = [a-z-]*$/d}' "$conf"
-    fi
-    rm -f /etc/pacman.d/hooks/elite-skip.hook
+pre_remove() {
+    # Versions of the modules that Elite was told to skip (elite undo) are skipped no longer. Without Elite nobody
+    # could say why a module gets no updates.
+    /usr/libexec/elite-module-version forget || :
 }

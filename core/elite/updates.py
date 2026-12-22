@@ -298,9 +298,9 @@ class PackageKit:
         listed = set()
         for info, pid in res["packages"]:
             name, kind = pid.split(";")[0], info & PK_INFO_MASK
-            # The installed one counts too: for a while after an update from outside, PackageKit still has the version
-            # before it as that, and names it only once.
-            if kind in (PK_INFO_INSTALLED, PK_INFO_AVAILABLE) and _origin(pid) == name:
+            # The installed one counts too, wherever it came from: for a while after an update from outside,
+            # PackageKit still has the version before it as that, and names it only once.
+            if kind == PK_INFO_INSTALLED or (kind == PK_INFO_AVAILABLE and _origin(pid) == name):
                 found.setdefault(name, set()).add(_version_from_id(pid).split(":", 1)[-1])
                 if kind == PK_INFO_AVAILABLE:
                     listed.add(name)

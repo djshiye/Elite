@@ -4,9 +4,11 @@
 A module gets its newest release from an earlier one, as an update does. Then the person goes back with `elite undo`:
   * without permission nothing happens; with it, the version before is there within seconds;
   * the system's own updates, and the ones GNOME's software app and Elite's Updates page look for, leave the bad
-    version out, and nothing else on the system changed;
+    version out, and nothing else on the system changed, the person's own rules for updates included;
   * `elite undo --newest` brings it back, and leaves no trace of having skipped it;
   * a release after the bad one comes with the system's next update by itself;
+  * where the package manager ends with an error although it is done, it is done;
+  * the step that runs as root does nothing but that, whatever it is asked;
   * taking Elite away takes away what it told the package manager.
 What the versions are is asked of the package manager and the modules' sites, never of Elite."""
 
@@ -21,6 +23,7 @@ import urllib.request
 from pathlib import Path
 
 USER = sys.argv[1]
+HELPER = "/usr/libexec/elite-module-version"
 RULES = Path("/etc/polkit-1/rules.d/00-elite-undo-test.rules")
 NEXT = Path("/var/tmp/elite-undo-next")             # a stand-in for the site, with a release after the newest one
 SITES = {"soundmix": "SoundMix"}
@@ -62,11 +65,11 @@ def check(name, ok, seen=""):
 
 
 def allow(yes):
-    """The person's password, given or not: a rule for this one action, in place of typing it."""
+    """The person's password, given or not: a rule for these actions, in place of typing it."""
     if yes:
         RULES.parent.mkdir(parents=True, exist_ok=True)
         RULES.write_text('polkit.addRule(function(action, subject) {\n'
-                         '    if (action.id == "io.github.djshiye.Elite.module-version" &&\n'
+                         '    if (action.id.indexOf("io.github.djshiye.Elite.module-version.") == 0 &&\n'
                          f'        subject.user == "{USER}") return polkit.Result.YES;\n'
                          '});\n')
     else:
@@ -105,18 +108,28 @@ class Fedora:
         found = re.search(rf"^ {module} +\S+ +(\S+) +\S+", out, re.M)
         return found.group(1).split(":")[-1] if found else ""
 
-    def traces(self, module):
-        lock = Path("/etc/dnf/versionlock.toml")
-        return [ln for ln in (lock.read_text() if lock.exists() else "").splitlines() if module in ln]
+    RULES = Path("/etc/dnf/versionlock.toml")
+    OWN_RULE = ('# mine\nversion = "1.0"\n\n[[packages]]\nname = "kernel"\ncomment = "until the driver works"\n'
+                '[[packages.conditions]]\nkey = "evr"\ncomparator = "<"\nvalue = "9.0"\n')
 
-    def publish_next(self, module):
-        spec = NEXT / "next.spec"
-        spec.write_text(f"Name: {module}\nVersion: 99.0\nRelease: 1\nSummary: x\nLicense: MIT\nBuildArch: noarch\n"
-                        "%description\nx\n%files\n")
+    def traces(self, module):
+        return [ln for ln in (self.RULES.read_text() if self.RULES.exists() else "").splitlines() if module in ln]
+
+    def publish(self, module, version, release="1"):
+        spec, repo = NEXT / "next.spec", f"/etc/yum.repos.d/{module}.repo"
+        # It brings its repository's file, as every module's package does. Its own removal script fails, as one of a
+        # bad update can: dnf then ends with an error, and has done it all.
+        spec.write_text(f"Name: {module}\nVersion: {version}\nRelease: {release}\nSummary: x\nLicense: MIT\n"
+                        f"BuildArch: noarch\n%description\nx\n%install\ninstall -Dm644 {repo} %{{buildroot}}{repo}\n"
+                        f"%postun\nexit 1\n%files\n%config {repo}\n")
         sh("rpmbuild", "-bb", "--define", f"_topdir {NEXT}/build", "--define", f"_rpmdir {NEXT}/repo", spec)
         sh("createrepo_c", "-q", NEXT / "repo")
         Path("/etc/yum.repos.d/zz-next.repo").write_text(
-            f"[zz-next]\nname=next\nbaseurl=file://{NEXT}/repo\nenabled=1\ngpgcheck=0\nrepo_gpgcheck=0\n")
+            f"[zz-next]\nname=next\nbaseurl=file://{NEXT}/repo\nenabled=1\ngpgcheck=0\nrepo_gpgcheck=0\n"
+            "metadata_expire=1\n")
+
+    def publish_next(self, module):
+        self.publish(module, "99.0")
 
     def system_update(self, module):
         sh("dnf", "-y", "--disablerepo=elite", "upgrade", module)
@@ -150,8 +163,25 @@ class Ubuntu:
         found = re.search(rf"^Inst {module} (?:\[\S+\] )?\((\S+)", out, re.M)
         return found.group(1) if found else ""
 
+    RULES = Path("/etc/apt/preferences")
+    OWN_RULE = "# mine\nPackage: linux-image-generic\nPin: version 7.0*\nPin-Priority: 990\n"
+
     def traces(self, module):
         return [str(p) for p in Path("/etc/apt/preferences.d").glob("*elite*") if module in p.read_text()]
+
+    def half_installed(self, there):
+        """Another package of the system whose script fails: apt then ends whatever it does with an error."""
+        if not there:
+            sh("dpkg", "--purge", "--force-all", "elite-undo-broken")
+            return
+        root = NEXT / "broken"
+        (root / "DEBIAN").mkdir(parents=True)
+        (root / "DEBIAN/control").write_text("Package: elite-undo-broken\nVersion: 1\nArchitecture: all\n"
+                                             "Maintainer: x <x@localhost>\nDescription: x\n")
+        (root / "DEBIAN/postinst").write_text("#!/bin/sh\nexit 1\n")
+        (root / "DEBIAN/postinst").chmod(0o755)
+        sh("dpkg-deb", "-b", root, NEXT / "broken.deb")
+        sh("dpkg", "-i", NEXT / "broken.deb", must=False)
 
     def publish_next(self, module):
         root = NEXT / "root"
@@ -201,6 +231,9 @@ class Arch:
         found = re.search(rf"^{module} (\S+)$", out, re.M)
         return found.group(1) if found else ""
 
+    RULES = Path("/etc/pacman.conf")
+    OWN_RULE = ""                                    # what is in there already
+
     def traces(self, module):
         hooks = Path("/etc/pacman.d/hooks")
         lines = [ln for ln in Path("/etc/pacman.conf").read_text().splitlines()
@@ -243,6 +276,39 @@ def updates_page_offers(module):
     return next((m["available"] for m in json.loads(out).get("modules") or [] if m["id"] == module), "")
 
 
+def settled(ask, expected, at_least=0.0, at_most=45.0):
+    """The answer once it is the expected one. PackageKit needs a few seconds to notice what was done without it, so
+    an answer that is right at once counts only when it still is after at_least seconds."""
+    start = time.monotonic()
+    while True:
+        answer = ask()
+        waited = time.monotonic() - start
+        if (answer == expected and waited >= at_least) or waited > at_most:
+            return answer
+        time.sleep(1)
+
+
+def refuses(pm, module, installed, older):
+    """What only the root step can refuse: this is the same step without the password."""
+    def ask(*args):
+        r = subprocess.run([HELPER, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        answer = json.loads(r.stdout)
+        return answer["code"] if r.returncode == 1 and answer["ok"] is False else "did it"
+    before = pm.all_packages(), pm.traces(module)
+    odd = [("bash", "back", "5.3-1", "5.2-1"), ("bash", "newest"), ("elite", "back", "1.0-1", "0.9-1"), ("--help",), (),
+           (module,), (module, "remove"), (module, "back"), (module, "back", installed), (module, "newest", "--force"),
+           (module, "back", installed, "--force"), (module, "back", installed, "https://example.org/x-1-1.rpm"),
+           (module, "back", installed, "/tmp/x-1-1.rpm"), (module, "back", installed, f"{older} bash"),
+           (module, "back", installed, installed), (module, "back", installed, "99.9-1"),
+           ("back", module, older), ("newest", module), ("tidy", module), ("forget", module)]
+    said = {args: ask(*args) for args in odd}
+    check(f"{len(odd)} odd calls of the root step are refused", set(said.values()) == {"refused"}, said)
+    said = ask(module, "back", older, "0.0.1-1"), ask(module, "back", installed, "0.0.1-1")
+    check("and so are a version that isn't installed any more, and one that never was", said == ("changed", "missing"),
+          said)
+    check("and nothing changed", (pm.all_packages(), pm.traces(module)) == before)
+
+
 def main():
     os_release = dict(ln.split("=", 1) for ln in Path("/etc/os-release").read_text().splitlines() if "=" in ln)
     ids = f"{os_release['ID']} {os_release.get('ID_LIKE', '')}".replace('"', "").split()
@@ -251,6 +317,9 @@ def main():
     sh("rm", "-rf", NEXT)
     NEXT.mkdir(parents=True)
     RULES.unlink(missing_ok=True)
+    if pm.OWN_RULE:
+        pm.RULES.write_text(pm.OWN_RULE)
+    own_rules = pm.RULES.read_text()
 
     module, versions = next((m, v) for m in MODULES if len(v := sorted(set(pm.published(m)), key=number)) > 1)
     before, bad, name = versions[-2], versions[-1], NAMES[module]
@@ -258,6 +327,12 @@ def main():
     if pm.installed(module) != before:
         pm.older(module, before)
     elite("undo")                                    # Elite sees the version there is, as it does at every login
+    if isinstance(pm, Fedora):
+        sh("pkcon", "-p", "refresh", "force")        # as GNOME does every day. The test's account may not: nobody is
+                                                     # logged in here
+    # While nothing is skipped both offer the newest one: else that they don't, later on, would say nothing.
+    offered = (pm.system_update_brings(module), settled(lambda: updates_page_offers(module), upstream(bad)))
+    check("the update is offered, by the system and by Elite", offered == (bad, upstream(bad)), offered)
     pm.update(module)
     assert pm.installed(module) == bad, pm.installed(module)
     packages = pm.all_packages()
@@ -268,6 +343,7 @@ def main():
     code, said, _ = elite("undo", module)
     check("without permission it says so and changes nothing",
           code != 0 and said and pm.installed(module) == bad and not pm.traces(module), (code, said, pm.traces(module)))
+    refuses(pm, module, bad, before)
     allow(True)
     code, said, took = elite("undo", module)
     now = pm.installed(module)
@@ -277,7 +353,7 @@ def main():
     check("nothing else changed on the system", others[0] == others[1], others[0] ^ others[1])
     brings = pm.system_update_brings(module)
     check("the system's updates leave the bad version out", brings == "", brings)
-    brings = updates_page_offers(module)
+    brings = settled(lambda: updates_page_offers(module), "", at_least=12 if isinstance(pm, Fedora) else 0, at_most=20)
     check("and so do GNOME's and Elite's own", brings == "", brings)
     u = undoable(module)
     check("Elite knows what is skipped", (u["skipping"], u["skips"], u["recent"]) == (True, upstream(bad), False), u)
@@ -286,9 +362,14 @@ def main():
     now = pm.installed(module)
     check(f"the newest one is back, in {took:.1f} s", code == 0 and now == bad, (code, said, now))
     check("and nothing is skipped any more", pm.traces(module) == [], pm.traces(module))
+    check("the person's own rules are as they were", pm.RULES.read_text() == own_rules, pm.RULES.read_text())
 
     code, said, _ = elite("undo", module)
     assert code == 0 and pm.installed(module) == before, said
+    if isinstance(pm, Fedora):
+        pm.publish(module, upstream(bad), "1.fc99")
+        brings = pm.system_update_brings(module)
+        check("the bad release built again for the next Fedora is left out too", brings == "", brings)
     pm.publish_next(module)
     pm.system_update(module)
     now = pm.installed(module)
@@ -296,19 +377,33 @@ def main():
     if isinstance(pm, Arch):
         check("(pacman skips by name: Elite ends that by itself, with the first update of anything)",
               (pm.first, pm.then, pm.traces(module)) == ("", "99.0-1", []), (pm.first, pm.then, pm.traces(module)))
+    else:
+        # And that one is bad as well. On Ubuntu another package is broken, on Fedora its own removal script is.
+        if isinstance(pm, Ubuntu):
+            pm.half_installed(True)
+        code, said, _ = elite("undo", module)
+        now, brings = pm.installed(module), pm.system_update_brings(module)
+        # To the version that was here before 99.0, not to the one that was turned down.
+        check("an error of the package manager doesn't hide that it is done",
+              (code, now, brings) == (0, before, "") and f"back to {upstream(before)}" in said,
+              (code, said, now, brings))
+        if isinstance(pm, Ubuntu):
+            pm.half_installed(False)
 
-    # Elite gone while something is skipped. (dnf's own list stays: it names that one version, and newer ones come.)
-    if not isinstance(pm, Fedora):
-        other = next((m for m in MODULES if m != module and len(set(pm.published(m))) > 1), None)
-        if other:
-            newest = sorted(set(pm.published(other)), key=number)
-            pm.older(other, newest[-2])
-            elite("undo")
-            pm.update(other)
-            code, said, _ = elite("undo", other)
-            check(f"{NAMES[other]} went back as well", code == 0 and pm.traces(other) != [], (code, said))
-            pm.remove_elite()
-            check("taking Elite away takes that away too", pm.traces(other) == [], pm.traces(other))
+    # Elite gone while something is skipped.
+    other = next((m for m in MODULES if m != module and len(set(pm.published(m))) > 1), None)
+    if other:
+        newest = sorted(set(pm.published(other)), key=number)
+        pm.older(other, newest[-2])
+        elite("undo")
+        pm.update(other)
+        code, said, _ = elite("undo", other)
+        check(f"{NAMES[other]} went back as well", code == 0 and pm.traces(other) != [], (code, said))
+    pm.remove_elite()
+    left = pm.traces(module) + (pm.traces(other) if other else [])
+    check("taking Elite away takes that away too", left == [], left)
+    if not isinstance(pm, Arch):                     # (its file names the stand-in's repository by now)
+        check("and leaves the person's own rules", pm.RULES.read_text() == own_rules, pm.RULES.read_text())
     allow(False)
     print("all fine" if not failures else f"{len(failures)} failed: {'; '.join(failures)}")
     return 1 if failures else 0

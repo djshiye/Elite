@@ -546,6 +546,17 @@ class Manager:
         return res
 
     # -- health -------------------------------------------------------------------------------------------
+    def _broken(self, s: ModuleStatus) -> Issue:
+        from .undo import way_out  # which needs this module
+        how, command = way_out(self, s.id)
+        how = f"{how} Run `{command}`." if how else ""
+        if s.state == ERROR:
+            why = f"{s.name} failed to start{f': {s.error}' if s.error else '.'}"
+            return Issue("error", s.id, "error", f"{why.rstrip('.')}. {how}" if how else why)
+        return Issue("warning", s.id, "out-of-date", f"{s.name} doesn't support this GNOME version yet. " + (
+            how or ("Its author has to release a version for it; GNOME then installs it."
+                    if s.origin == "third-party" else f"A {s.name} update brings one that does.")))
+
     def health(self, statuses: list[ModuleStatus] | None = None) -> list[Issue]:
         up = self._shell_up()
         issues: list[Issue] = []
@@ -600,14 +611,8 @@ class Manager:
             elif s.needs_relogin:
                 what = f"{s.name} {s.installed_version}" if s.installed_version else f"Another version of {s.name}"
                 issues.append(Issue("info", s.id, "relogin", f"{what} is installed. Log out and back in to finish."))
-            elif s.state == ERROR:
-                why = f": {s.error}" if s.error else "."
-                issues.append(Issue("error", s.id, "error", f"{s.name} failed to start{why}"))
-            elif s.state == OUT_OF_DATE:
-                issues.append(Issue("warning", s.id, "out-of-date",
-                                    f"{s.name} doesn't support this GNOME version yet. "
-                                    + ("Its author has to release a version for it; GNOME then installs it."
-                                       if s.origin == "third-party" else f"A {s.name} update brings one that does.")))
+            elif s.state in (ERROR, OUT_OF_DATE):
+                issues.append(self._broken(s))
             for uuid in s.clashing:
                 issues.append(Issue("warning", s.id, "clash",
                                     f"{self._ext_name(uuid, up)} is on and clashes with {s.name}. Turning {s.name} "

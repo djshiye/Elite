@@ -13,7 +13,6 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "packaging"
@@ -232,12 +231,18 @@ class UndoingAModulesUpdate(unittest.TestCase):
                           "from elite.moduleversion import main", "sys.exit(main(sys.argv))"])
 
     def test_polkit_asks_for_an_administrators_password_every_time(self):
-        root = ET.parse(PKG / "io.github.djshiye.Elite.policy").getroot()
-        self.assertEqual([a.get("id") for a in root.iter("action")], ["io.github.djshiye.Elite.module-version"])
-        self.assertEqual({e.tag: e.text for e in root.find("action/defaults")},
-                         {"allow_any": "no", "allow_inactive": "no", "allow_active": "auth_admin"})
-        self.assertEqual([(a.get("key"), a.text) for a in root.iter("annotate")],
-                         [("org.freedesktop.policykit.exec.path", self.HELPER)])
+        actions = list(ET.parse(PKG / "io.github.djshiye.Elite.policy").getroot().iter("action"))
+        names = {m: json.loads((ROOT / f"modules/{m}/module.json").read_text())["name"] for m in OWN}
+        self.assertEqual([a.get("id") for a in actions],
+                         [f"io.github.djshiye.Elite.module-version.{m}" for m in sorted(names)])
+        for action, module in zip(actions, sorted(names), strict=True):
+            self.assertEqual({e.tag: e.text for e in action.find("defaults")},
+                             {"allow_any": "no", "allow_inactive": "no", "allow_active": "auth_admin"})
+            self.assertEqual({a.get("key").removeprefix("org.freedesktop.policykit.exec."): a.text
+                              for a in action.iter("annotate")}, {"path": self.HELPER, "argv1": module})
+            # The dialog names the module: any program of the person's could bring it up.
+            self.assertEqual(action.findtext("message"),
+                             f"Elite needs your password to change the version of {names[module]}")
 
     def test_the_packages_bring_what_asks_for_the_password(self):
         self.assertRegex((PKG / "elite.spec").read_text(), r"(?m)^Requires: +polkit$")
@@ -267,25 +272,24 @@ class UndoingAModulesUpdate(unittest.TestCase):
                 subprocess.run(["sh", str(script), how], check=True, capture_output=True)
                 self.assertEqual(sorted(p.name for p in prefs.iterdir()), left, how)
 
-    def test_removing_elite_on_arch_ends_the_skipping(self):
+    def test_removing_elite_on_fedora_and_arch_ends_the_skipping(self):
+        """The root step does it itself (`forget`), while it is still there; an update of Elite changes nothing."""
         with tempfile.TemporaryDirectory() as tmp:
-            conf, hook = Path(tmp) / "pacman.conf", Path(tmp) / "hooks/elite-skip.hook"
-            hook.parent.mkdir()
-            sys.path.insert(0, str(ROOT / "core"))
-            self.addCleanup(sys.path.remove, str(ROOT / "core"))
-            from elite import moduleversion as mv
-            text = "[options]\nHoldPkg = pacman\nIgnorePkg = linux trayicons\n# Elite: my own note\n\n[core]\n"
-            conf.write_text(text)
-            with mock.patch.object(mv, "PACMAN_CONF", conf), mock.patch.object(mv, "PACMAN_HOOK", hook):
-                mv.Pacman().skip("trayicons", ["1.4-1", "1.4.1-1"], "1.3-1")
-                mv.Pacman().skip("fedora-glass", ["1.7.20-1"], "1.7.19-1")
-            self.assertEqual(conf.read_text().count("IgnorePkg"), 3)
-            script = (PKG / "arch/elite.install").read_text().replace("/etc/pacman.conf", str(conf))
-            script = script.replace("/etc/pacman.d/hooks/elite-skip.hook", str(hook))
-            subprocess.run(["bash", "-euc", script + "\npost_remove"], check=True, capture_output=True)
-            self.assertEqual((conf.read_text(), hook.exists()), (text, False))
-            subprocess.run(["bash", "-euc", script + "\npost_remove"], check=True, capture_output=True)
-            self.assertEqual(conf.read_text(), text)
+            helper, log = Path(tmp) / "helper", Path(tmp) / "log"
+            helper.write_text(f'#!/bin/sh\necho "$*" >> {log}\nexit 1\n')      # never a reason to stop a removal
+            helper.chmod(0o755)
+            preun = re.search(r"^%preun\n(.*?)^%", (PKG / "elite.spec").read_text(), re.S | re.M).group(1)
+            preun = preun.replace("%{_libexecdir}/elite-module-version", str(helper))
+            install = (PKG / "arch/elite.install").read_text().replace(self.HELPER, str(helper))
+            install = install.replace("/etc/pacman.conf", f"{tmp}/none").replace("/usr/share/elite/", f"{tmp}/none/")
+            for argv, said in ((["sh", "-euc", preun, "preun", "1"], ""),
+                               (["sh", "-euc", preun, "preun", "0"], "forget"),
+                               (["bash", "-euc", install + "\npre_remove 0.5.0-1"], "forget"),
+                               (["bash", "-euc", install + "\npost_upgrade 0.5.0-1 0.4.0-1"], "")):
+                log.write_text("")
+                with self.subTest(argv=argv[-1][-30:], first=argv[0]):
+                    subprocess.run(argv, check=True, capture_output=True)
+                    self.assertEqual(log.read_text().strip(), said)
 
 
 class OverrideReadsOnlyOwnModules(unittest.TestCase):

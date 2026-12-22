@@ -9,11 +9,15 @@ Tray Icons 1.4.1 replaced 1.4, which replaced 1.3. With the real signed packages
 repository, the system's own package manager (dnf, apt or pacman) and its password check (a rule for one test
 account stands for typing the password), `check.py` goes through this:
 
-- Nobody gets anywhere without the password, or with a version, a package or a word that isn't a module's.
+- Nobody gets anywhere without the password, and the step that runs as root refuses a version, a package or a word
+  that isn't a module's.
 - An update, then `elite undo`: the version before is back, and nothing else on the system has changed.
-- System updates, GNOME's Software (through PackageKit) and Elite leave the skipped version out.
-- `elite undo --newest`: the newest version again, and nothing is skipped any more.
-- Back again, then a newer release: it comes with the next system update, and the skipping ends by itself.
+- System updates, GNOME's Software (through PackageKit) and Elite leave the skipped version out. They did offer it
+  before. On Fedora the same release built for the next Fedora is left out too.
+- `elite undo --newest`: the newest version again, nothing is skipped any more, and your own version locks or pins
+  are as they were, to the letter.
+- Back again, then a newer release: it comes with the next system update.
+- That one is bad as well, and dnf or apt ends with an error although everything is done: it counts as done.
 - Removing Elite leaves nothing behind: no pin, no lock, no hook.
 
 ## The four from extensions.gnome.org: `gnome.sh EXTENSIONS`

@@ -140,6 +140,11 @@ fi
 %post
 if [ $1 -eq 1 ]; then : > /run/elite-first-install || : ; fi
 
+%preun
+# Removed, not updated: versions of the modules that Elite was told to skip (elite undo) are skipped no longer.
+# Without Elite nobody could say why a module gets no updates.
+if [ $1 -eq 0 ]; then %{_libexecdir}/elite-module-version forget || : ; fi
+
 %files -f elite.files
 %license %{_licensedir}/%{name}
 %doc %{_docdir}/%{name}

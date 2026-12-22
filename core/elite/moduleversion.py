@@ -1,23 +1,29 @@
 """The one step of Elite that runs as root: another version of one module's package.
 
 `/usr/libexec/elite-module-version`, which the app and `elite undo` run through pkexec (your system
-asks for the password each time):
+asks for the password each time, and names the module):
 
-    back MODULE VERSION    put this earlier version in place of the installed one, and skip the versions
-                           after it, up to the installed one. A newer one than that comes as usual.
-    newest MODULE          stop skipping, and install the newest version.
-    tidy                   Arch only, run by pacman after an upgrade: stop skipping where a newer version
-                           is out. (pacman can only skip a package by name; dnf and apt skip one version.)
+    MODULE back FROM TO    put the earlier version TO in place of FROM, the installed one, and skip the
+                           versions after TO, up to FROM. A newer one than that comes as usual.
+    MODULE newest          stop skipping, and install the newest version.
 
-Both are all or nothing: if a step fails, what is skipped stays as it was. It does little and trusts nobody:
+and for the package manager itself:
 
-* MODULE is one of the six packages below; VERSION has to look like one and be older than what is
-  installed. It takes no option, file name or address from its caller.
+    tidy                   Arch, after an upgrade: stop skipping where a newer version is out. (pacman can
+                           only skip a package by its name; dnf and apt skip versions.)
+    forget                 as Elite is removed: nothing is skipped any more.
+
+Going back and forth is all or nothing: if a step fails, what is skipped stays as it was. What counts is the
+version that is installed at the end, not whether the package manager complained. It does little and trusts nobody:
+
+* MODULE is one of the six packages below. FROM must be what is installed, so what you agreed to is what
+  happens, and TO must be older. It takes no option, file name or address from its caller.
 * The system's own package manager does the work, from the module's own repository, and checks Dino's
   signature as it does for every update. It may not remove any other package.
-* What is skipped is written where the package manager looks for it: dnf's versionlock.toml (by dnf
-  itself), one file of Elite's for apt, or two lines in pacman.conf. The other parts of Elite only read
-  that (`skipped()`), so there is no second list that could disagree.
+* What is skipped is written where the package manager looks for it: entries in dnf's versionlock.toml, one
+  file of Elite's for apt, or two lines in pacman.conf. Rules of your own stay as they are; if one of them
+  gets in the way, nothing happens. The other parts of Elite only read that (`skipped()`), so there is no
+  second list that could disagree.
 
 It needs nothing but Python's standard library, and prints one line of JSON: {"ok", "installed", "skips"}
 or {"ok": false, "code", "message", "detail"}. The codes are in the class Failed.
@@ -26,15 +32,18 @@ or {"ok": false, "code", "message", "detail"}. The codes are in the class Failed
 from __future__ import annotations
 
 import contextlib
+import errno
 import fcntl
 import json
 import os
 import re
+import resource
 import signal
 import subprocess
 import sys
 import tempfile
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 HELPER = "/usr/libexec/elite-module-version"
@@ -44,17 +53,19 @@ _VERSION = re.compile(r"(\d{1,9}(?:\.\d{1,9}){0,5})-(\d{1,9})(?:\.[a-z0-9]{1,16}
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8", "HOME": "/root",
        "DEBIAN_FRONTEND": "noninteractive"}
 QUERY_S = 120                 # a question to the package manager; a change to the system is never cut short
-LOCK = "/run/elite-module-version.lock"
+RUN = "/run"
+LOCK = f"{RUN}/elite-module-version.lock"
 
 VERSIONLOCK = Path("/etc/dnf/versionlock.toml")
 APT_PREF = Path("/etc/apt/preferences.d/00-elite-skip.pref")     # apt goes by the first file that names a version
 PACMAN_CONF = Path("/etc/pacman.conf")
-PACMAN_HOOK = Path("/etc/pacman.d/hooks/elite-skip.hook")
+PACMAN_HOOKS, HOOK_NAME = Path("/etc/pacman.d/hooks"), "elite-skip.hook"
 
 
 class Failed(Exception):
-    """Why it didn't happen. code: "refused" (asked for something it doesn't do), "missing" (that version
-    isn't there any more), "busy" (another install is running), "download" or "failed"."""
+    """Why it didn't happen. code: "refused" (asked for something it doesn't do), "changed" (another version is
+    installed by now), "missing" (that version isn't there any more), "own-rule" (a rule of the person's own is in
+    the way), "busy" (another install is running), "download", "disk" (it is full) or "failed"."""
 
     def __init__(self, code: str, message: str, detail: str = ""):
         super().__init__(message)
@@ -62,6 +73,7 @@ class Failed(Exception):
 
 
 GONE = "That version isn’t there any more."
+FULL = "There’s no space left on your disk."
 
 
 def order(version: str) -> tuple:
@@ -96,15 +108,44 @@ def family(os_release: str = "/etc/os-release") -> str:
 
 # -- what is skipped now (anyone can ask) ---------------------------------------------------------------
 
+_DNF_COMMENT = "Elite: skips "                   # how the comment of Elite's entries in dnf's list begins
 _APT_STANZA = re.compile(r"^Package: (\S+)\nPin: version (\S+)\nPin-Priority: -1$", re.M)
 _ARCH_LINES = re.compile(r"^# Elite: skips (\S+) (\S+) until a newer version is out\.[^\n]*\nIgnorePkg = \1\n", re.M)
 
 
 def _read(path: Path) -> str:
+    """A file that isn't only Elite's: whatever is in it can be written back as it was (_write)."""
     try:
-        return path.read_text(encoding="utf-8", errors="replace")
+        return path.read_text(encoding="utf-8", errors="surrogateescape")
     except OSError:
         return ""
+
+
+def _locks(text: str) -> list[dict]:
+    """The entries of dnf's versionlock.toml. ValueError where dnf couldn't read it either."""
+    packages = tomllib.loads(text).get("packages", [])
+    if not isinstance(packages, list) or not all(isinstance(e, dict) for e in packages):
+        raise ValueError("packages isn't a list of tables")
+    return packages
+
+
+def _blocks(text: str) -> list[str]:
+    """The same text in parts: what comes before the first entry, and each entry with the empty line above it."""
+    parts = [""]
+    for line in text.splitlines(keepends=True):
+        if re.match(r"[ \t]*\[\[[ \t]*packages[ \t]*\]\]", line):
+            apart = parts[-1].endswith("\n\n")
+            parts[-1] = parts[-1][:-1] if apart else parts[-1]
+            parts.append("\n" if apart else "")
+        parts[-1] += line
+    return parts
+
+
+def _skips(entry: dict) -> list[str]:
+    """The versions an entry of dnf's list skips for Elite; [] when it is anybody else's."""
+    comment = entry.get("comment")
+    mine = isinstance(comment, str) and comment.startswith(_DNF_COMMENT)
+    return comment.removeprefix(_DNF_COMMENT).split(",") if mine else []
 
 
 def skipped(fam: str | None = None) -> dict[str, list[str]]:
@@ -112,15 +153,8 @@ def skipped(fam: str | None = None) -> dict[str, list[str]]:
     fam = family() if fam is None else fam
     pairs: list[tuple[str, str]] = []
     if fam == "fedora":
-        try:
-            packages = tomllib.loads(_read(VERSIONLOCK)).get("packages")
-        except tomllib.TOMLDecodeError:
-            packages = None
-        for p in packages if isinstance(packages, list) else ():
-            conditions = p.get("conditions") if isinstance(p, dict) else None
-            for c in conditions if isinstance(conditions, list) else ():
-                if isinstance(c, dict) and c.get("key") == "evr" and c.get("comparator") == "!=":
-                    pairs.append((p.get("name"), str(c.get("value")).split(":", 1)[-1]))
+        with contextlib.suppress(ValueError):
+            pairs = [(e.get("name"), v) for e in _locks(_read(VERSIONLOCK)) for v in _skips(e)]
     elif fam == "debian":
         pairs = _APT_STANZA.findall(_read(APT_PREF))
     elif fam == "arch":
@@ -138,6 +172,8 @@ _BUSY = re.compile(r"Could not get lock|unable to lock database|Failed to obtain
                    r"can't create transaction lock", re.I)
 _DOWNLOAD = re.compile(r"Failed to fetch|Unable to fetch|failed retrieving file|failed to retrieve some files|"
                        r"Failed to download|Curl error|Librepo error|Could not resolve", re.I)
+_FULL = re.compile(r"No space left on device|enough free (?:disk )?space|too full:|more space (?:needed )?on the|"
+                   r"needs an additional .* on the", re.I)
 
 
 def _run(argv: list[str], *, timeout: float | None = None) -> tuple[int, str]:
@@ -158,19 +194,31 @@ def _ask(argv: list[str]) -> str:
     return out if code == 0 else ""
 
 
+def _own_limits() -> None:
+    """The caller's limits would hold for the package manager as well: `ulimit -f` cuts off the files it writes."""
+    for what in (resource.RLIMIT_FSIZE, resource.RLIMIT_CPU, resource.RLIMIT_AS, resource.RLIMIT_DATA):
+        with contextlib.suppress(OSError, ValueError):
+            resource.setrlimit(what, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+    with contextlib.suppress(OSError, ValueError):
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if soft < 1024:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (1024, max(hard, 1024)))
+
+
 def _why(out: str, message: str) -> Failed:
     """A package manager's output as a reason."""
     detail = out.strip()[-4000:]
     if _BUSY.search(out):
         return Failed("busy", "Your system is installing something else right now. Try again when it is done.", detail)
+    if _FULL.search(out):
+        return Failed("disk", FULL, detail)
     if _DOWNLOAD.search(out):
         return Failed("download", "It couldn’t be downloaded. Check your connection and try again.", detail)
     return Failed("failed", message, detail)
 
 
-def _write(path: Path, text: str) -> None:
-    """Replace a small settings file in one step, keeping its mode. A link's target is what changes."""
-    path = Path(os.path.realpath(path))
+def _beside(path: Path, text: str) -> str:
+    """The text in a new file next to path, on the disk and with path's mode, ready to take its place."""
     path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
     try:
         mode = path.stat().st_mode & 0o777
@@ -178,23 +226,29 @@ def _write(path: Path, text: str) -> None:
         mode = 0o644
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as fh:
             fh.write(text)
             fh.flush()
             os.fchmod(fh.fileno(), mode)
             os.fsync(fh.fileno())
-        os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+    return tmp
+
+
+def _write(path: Path, text: str) -> None:
+    """Replace a small settings file in one step, keeping its mode. A link's target is what changes."""
+    path = Path(os.path.realpath(path))
+    os.replace(_beside(path, text), path)
 
 
 class Dnf:
     """Fedora. The module's own repository is the only one asked, so nothing else can come along."""
 
     family = "fedora"
-    DNF = "/usr/bin/dnf5"
+    DNF, RPM = "/usr/bin/dnf5", "/usr/bin/rpm"
 
     @staticmethod
     def files() -> list[Path]:
@@ -202,46 +256,103 @@ class Dnf:
         return [VERSIONLOCK]
 
     def _dnf(self, module: str, *args: str, timeout: float | None = None) -> tuple[int, str]:
-        return _run([self.DNF, "-y", f"--repo={module}", "--setopt=exit_on_lock=True", *args], timeout=timeout)
+        # Its repository's own file tells dnf to go on without it when it can't be reached. That would look as if
+        # the repository had nothing.
+        return _run([self.DNF, "-y", f"--repo={module}", f"--setopt={module}.skip_if_unavailable=False",
+                     "--setopt=exit_on_lock=True", *args], timeout=timeout)
+
+    def _listed(self, module: str) -> list[str]:
+        return _ask([self.RPM, "-q", "--qf", "%{VERSION}-%{RELEASE}\\n", module]).split()
 
     def installed(self, module: str) -> str:
-        return _ask(["/usr/bin/rpm", "-q", "--qf", "%{VERSION}-%{RELEASE}\\n", module]).strip()
+        found = self._listed(module)
+        if len(found) > 1:
+            raise Failed("failed", f"Your system lists two versions of it at once, {' and '.join(found)}. "
+                                   "Take one of them away with rpm first.")
+        return "".join(found)
 
     def refresh(self, module: str) -> None:
-        pass                             # dnf looks for a newer index by itself (every 10 minutes for these)
+        pass                             # dnf fetches a newer index by itself, when the one it has is an hour old
 
     def available(self, module: str) -> list[str] | None:
         code, out = self._dnf(module, "-q", "repoquery", "--available", "--qf", "%{version}-%{release}\\n", module,
                               timeout=QUERY_S)
-        return out.split() if code == 0 else []
+        if code != 0:
+            raise _why(out, "Its repository couldn’t be read.")
+        return out.split()
+
+    def _change(self, module: str, *args: str, message: str) -> None:
+        code, out = self._dnf(module, *args)
+        if code == 0:
+            return
+        # A version whose own removal script fails stays in rpm's list, beside the one that took its place. A bad
+        # update may well bring a bad script: it goes without it.
+        found = sorted((v for v in self._listed(module) if is_version(v)), key=order)
+        if len(found) == 2:
+            replaced = found[1] if args[0] == "downgrade" else found[0]
+            _run([self.RPM, "-e", "--noscripts", f"{module}-{replaced}"])
+        raise _why(out, message)
 
     def install(self, module: str, version: str) -> None:
-        code, out = self._dnf(module, "downgrade", f"{module}-{version}")
-        if code != 0:
-            raise _why(out, "Your package manager couldn’t put it back.")
+        self._change(module, "downgrade", f"{module}-{version}", message="Your package manager couldn’t put it back.")
 
     def upgrade(self, module: str) -> None:
-        code, out = self._dnf(module, "upgrade", module)
-        if code != 0:
-            raise _why(out, "Your package manager couldn’t install it.")
+        self._change(module, "upgrade", module, message="Your package manager couldn’t install it.")
+
+    @staticmethod
+    def _entry(module: str, versions: list[str], comparator: str, version: str) -> str:
+        return (f'\n[[packages]]\nname = "{module}"\ncomment = "{_DNF_COMMENT}{",".join(versions)}"\n'
+                f'[[packages.conditions]]\nkey = "evr"\ncomparator = "{comparator}"\nvalue = "{version}"\n')
+
+    def _rewrite(self, module: str, add: str) -> None:
+        """Elite's entries for the module out of dnf's list and add in. All others stay as they are, to the letter
+        (`dnf versionlock` writes the whole file anew, and in place)."""
+        text = _read(VERSIONLOCK)
+        try:
+            entries = _locks(text)
+            head, *blocks = _blocks(text)
+            if len(blocks) != len(entries):
+                raise ValueError("its entries aren't written as [[packages]]")
+            others = [(block, e) for block, e in zip(blocks, entries, strict=True)
+                      if e.get("name") != module or not _skips(e)]
+            if "version" not in tomllib.loads(text):
+                head = f'{head}version = "1.0"\n'
+            new = "".join([head, *(block for block, _ in others)])
+            if add:
+                new += ("" if new.endswith("\n") else "\n") + add
+            if _locks(new) != [e for _, e in others] + _locks(add):
+                raise ValueError("Elite's entries don't fit in")
+        except ValueError as e:
+            raise Failed("failed", f"dnf’s list of version locks, {VERSIONLOCK}, is damaged.", str(e)) from None
+        if new != text:
+            _write(VERSIONLOCK, new)
 
     def skip(self, module: str, versions: list[str], back: str) -> None:
-        code, out = self._dnf(module, "versionlock", "exclude", *(f"{module}-{v}" for v in versions), timeout=QUERY_S)
-        if code != 0:
-            raise _why(out, "dnf couldn’t note it.")
+        # Everything after the version to go back to, up to the last one turned down, for whichever Fedora it was
+        # built (1.4.1-1.fc45 and .fc46 are the same release). dnf takes what any one of the entries allows.
+        def past(version: str) -> str:
+            m = _VERSION.fullmatch(version)
+            return f"{m.group(1)}-{int(m.group(2)) + 1}"
+        self._rewrite(module, self._entry(module, versions, "<", past(back))
+                      + self._entry(module, versions, ">=", past(versions[-1])))
 
     def unskip(self, module: str) -> None:
-        code, out = self._dnf(module, "versionlock", "delete", module, timeout=QUERY_S)
-        if code != 0:
-            raise _why(out, "dnf couldn’t stop skipping it.")
+        self._rewrite(module, "")
+
+    def in_the_way(self, module: str, skip: set[str]) -> str:
+        """A lock of the person's own for the module: dnf would go by that one as well."""
+        if any(e.get("name") == module and not _skips(e) for e in _locks(_read(VERSIONLOCK))):
+            return ("You have a version lock of your own for it, and Elite leaves that alone. To go back, take it "
+                    f"away first: sudo dnf versionlock delete {module}")
+        return ""
 
 
 class Apt:
     """Ubuntu. A pin file of Elite's own keeps the skipped versions away from apt and everything on top of it."""
 
     family = "debian"
-    HEAD = ("# Written by Elite. You went back from these versions, so apt leaves them out until a newer one is\n"
-            "# out. Elite takes a module out of here when you choose to use its newest version again.\n")
+    HEAD = ("# Written by Elite. You went back from these versions of its modules, so apt leaves them out. Newer ones\n"
+            "# come as usual. Elite takes a module out of here when you choose to use its newest version again.\n")
 
     @staticmethod
     def files() -> list[Path]:
@@ -263,12 +374,21 @@ class Apt:
                   "-o", "Dir::Etc::sourceparts=/dev/null", "-o", "APT::Get::List-Cleanup=0",
                   "-o", "DPkg::Lock::Timeout=60"], timeout=QUERY_S)
 
+    def listed(self, modules) -> dict[str, list[str]]:
+        """The versions of each module that its own repository has: another one may have a package of the same name."""
+        own = {m: re.findall(r"^URIs:[ \t]*(https://\S+)", _read(self._source(m)), re.M) for m in modules}
+        out: dict[str, list[str]] = {}
+        for line in _ask(["/usr/bin/apt-cache", "madison", *modules]).splitlines():
+            row = [part.strip() for part in line.split("|")]
+            if len(row) == 3 and any(row[2].startswith(f"{uri.rstrip('/')} ") for uri in own.get(row[0], ())):
+                out.setdefault(row[0], []).append(row[1])
+        return out
+
     def available(self, module: str) -> list[str] | None:
-        """Only from its own repository: another one may have a package of the same name."""
-        own = re.findall(r"^URIs:[ \t]*(https://\S+)", _read(self._source(module)), re.M)
-        rows = (line.split("|") for line in _ask(["/usr/bin/apt-cache", "madison", module]).splitlines())
-        return [r[1].strip() for r in rows if len(r) == 3 and r[0].strip() == module
-                and any(r[2].strip().startswith(f"{uri.rstrip('/')} ") for uri in own)]
+        found = self.listed([module]).get(module)
+        if not found:
+            raise Failed("download", "Its repository couldn’t be read. Check your connection and try again.")
+        return found
 
     def _get(self, *args: str) -> tuple[int, str]:
         # A settings file of the package that you changed stays as it is, without a question nobody could answer.
@@ -302,6 +422,14 @@ class Apt:
     def unskip(self, module: str) -> None:
         self._rewrite(module, [])
 
+    def in_the_way(self, module: str, skip: set[str]) -> str:
+        """A pin of the person's own that apt goes by before Elite's."""
+        m = re.search(r"^  Candidate: (\S+)$", _ask(["/usr/bin/apt-cache", "policy", module]), re.M)
+        if m and m.group(1) in skip:
+            return (f"A rule of your own in /etc/apt has apt install {upstream(m.group(1))} whatever Elite says. Elite "
+                    "leaves that alone: to go back, take it away first.")
+        return ""
+
 
 class Pacman:
     """Arch. Its index names only the newest version; the two before it stay on the module's site, each with
@@ -310,6 +438,10 @@ class Pacman:
 
     family = "arch"
     PACMAN = "/usr/bin/pacman"
+    # Whatever pacman.conf says about files from an address: a module's package needs a signature from a trusted key,
+    # as its own repository's section demands.
+    SIGNED = (f"Include = {PACMAN_CONF}\n[options]\nRemoteFileSigLevel = Required TrustedOnly\n"
+              "LocalFileSigLevel = Required TrustedOnly\n")
     HOOK = f"""# Written by Elite while it skips a version of a module, and taken away with the last one.
 [Trigger]
 Operation = Install
@@ -324,8 +456,13 @@ Exec = {HELPER} tidy
 """
 
     @staticmethod
-    def files() -> list[Path]:
-        return [PACMAN_HOOK, PACMAN_CONF]
+    def hooks() -> list[Path]:
+        """Elite's hook in each folder pacman looks in, besides the one for packages' own."""
+        dirs = [d for d in _ask(["/usr/bin/pacman-conf", "HookDir"]).splitlines() if d.startswith("/")]
+        return [Path(d) / HOOK_NAME for d in dirs or [PACMAN_HOOKS]]
+
+    def files(self) -> list[Path]:
+        return [*self.hooks(), PACMAN_CONF]
 
     def installed(self, module: str) -> str:
         parts = _ask([self.PACMAN, "-Q", module]).split()
@@ -342,7 +479,7 @@ Exec = {HELPER} tidy
         m = re.search(r"^Repository +: (\S+)$.*?^Version +: (\S+)$", _ask([self.PACMAN, "-Si", module]), re.M | re.S)
         return m.group(2) if m and is_version(m.group(2)) else ""
 
-    def _address(self, module: str, version: str) -> str:
+    def address(self, module: str, version: str) -> str:
         """Where the module's own repository keeps this version: the newest one's file name, with its number."""
         server = _ask(["/usr/bin/pacman-conf", f"--repo={module}", "Server"]).split()
         name = _ask([self.PACMAN, "-Sddp", "--print-format", "%f", module]).split()
@@ -352,16 +489,20 @@ Exec = {HELPER} tidy
         return f"{server[0].rstrip('/')}/{module}-{version}-{tail.group(1)}{tail.group(2)}"
 
     def install(self, module: str, version: str) -> None:
-        address = self._address(module, version)
-        # pacman checks the signature of the file. That it is this package and version is checked here first.
-        code, out = _run([self.PACMAN, "-Uddp", "--print-format", "%n %v", address], timeout=QUERY_S * 5)
-        if code != 0:
-            if "error: 404" in out:
-                raise Failed("missing", GONE, out.strip()[-4000:])
-            raise _why(out, "Your package manager couldn’t put it back.")
-        if f"{module} {version}" not in out.splitlines():
-            raise Failed("refused", "The module’s site gave another package than that one.", out.strip()[-4000:])
-        code, out = _run([self.PACMAN, "-U", "--noconfirm", address])
+        address = self.address(module, version)
+        with tempfile.NamedTemporaryFile("w", prefix="elite-pacman-", suffix=".conf", dir=RUN) as signed:
+            signed.write(self.SIGNED)
+            signed.flush()
+            pacman = [self.PACMAN, "--config", signed.name]
+            # pacman checks the signature of the file. That it is this package and version is checked here first.
+            code, out = _run([*pacman, "-Uddp", "--print-format", "%n %v", address], timeout=QUERY_S * 5)
+            if code != 0:
+                if "error: 404" in out:
+                    raise Failed("missing", GONE, out.strip()[-4000:])
+                raise _why(out, "Your package manager couldn’t put it back.")
+            if f"{module} {version}" not in out.splitlines():
+                raise Failed("refused", "The module’s site gave another package than that one.", out.strip()[-4000:])
+            code, out = _run([*pacman, "-U", "--noconfirm", address])
         if code != 0:
             raise _why(out, "Your package manager couldn’t put it back.")
 
@@ -374,24 +515,26 @@ Exec = {HELPER} tidy
         return _ARCH_LINES.sub(lambda m: "" if m.group(1) == module else m.group(0), text)
 
     def skip(self, module: str, versions: list[str], back: str) -> None:
-        text = self._without(PACMAN_CONF.read_text(encoding="utf-8"), module)
+        text = self._without(_read(PACMAN_CONF), module)
         lines = (f"# Elite: skips {module} {','.join(versions)} until a newer version is out. "
                  f"It takes these two lines away by itself.\nIgnorePkg = {module}\n")
-        text, n = re.subn(r"^\[options\][ \t]*\n", lambda m: m.group(0) + lines, text, count=1, flags=re.M)
+        text, n = re.subn(r"^[ \t]*\[options\][ \t]*\n", lambda m: m.group(0) + lines, text, count=1, flags=re.M)
         if n != 1:
             raise Failed("failed", "pacman.conf has no [options].")
-        PACMAN_HOOK.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-        _write(PACMAN_HOOK, self.HOOK)          # first: a skip never stays without what ends it
+        _write(self.hooks()[0], self.HOOK)      # first: a skip never stays without what ends it
         _write(PACMAN_CONF, text)
 
     def unskip(self, module: str) -> None:
-        old = PACMAN_CONF.read_text(encoding="utf-8")
+        old = _read(PACMAN_CONF)
         text = self._without(old, module)
         if text != old:
             _write(PACMAN_CONF, text)
         if not skipped("arch"):
-            with contextlib.suppress(FileNotFoundError):
-                PACMAN_HOOK.unlink()
+            for hook in self.hooks():
+                hook.unlink(missing_ok=True)
+
+    def in_the_way(self, module: str, skip: set[str]) -> str:
+        return ""                        # nothing makes pacman upgrade a package that it is told to leave out
 
     def tidy(self) -> list[str]:
         out = []
@@ -424,50 +567,73 @@ def _module(module: str) -> str:
 
 @contextlib.contextmanager
 def _or_as_before(pm):
-    """What is skipped goes back to how it was if anything in here fails."""
+    """What is skipped goes back to how it was if anything in here fails. The copies for that are made first: a full
+    disk is one of the things that can go wrong."""
     before = {path: _read(path) for path in pm.files()}
+    spare: dict[Path, str] = {}
     try:
+        for path, text in before.items():
+            if text:
+                spare[path] = _beside(Path(os.path.realpath(path)), text)
         yield
     except BaseException:
         for path, text in before.items():
-            if text != _read(path):
-                if text:
-                    _write(path, text)
-                else:
-                    path.unlink(missing_ok=True)
+            if text == _read(path):
+                continue
+            if text:
+                os.replace(spare.pop(path), os.path.realpath(path))
+            else:
+                path.unlink(missing_ok=True)
         raise
+    finally:
+        for tmp in spare.values():
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
 
 
-def back(pm, module: str, version: str) -> dict:
-    """An earlier version in place of the installed one, which is skipped from now on."""
+def _until(pm, module: str, change: Callable[[], None], there: Callable[[str], bool]) -> str:
+    """The version that is installed after the change. A package manager also ends with an error when all is done: a
+    script of the replaced version failed, or another package of the system is broken. So what is installed counts."""
+    try:
+        change()
+    except Failed:
+        now = pm.installed(module)
+        if is_version(now) and there(now):
+            return now
+        raise
+    return pm.installed(module)
+
+
+def back(pm, module: str, was: str, version: str) -> dict:
+    """An earlier version in place of the installed one (was), which is skipped from now on."""
     _module(module)
-    if not is_version(version):
+    if not is_version(version) or not is_version(was):
         raise Failed("refused", "That isn’t a version.")
     pm.refresh(module)
     installed = pm.installed(module)
     if not is_version(installed):
         raise Failed("refused", "That module isn’t installed as a package.")
-    before = skipped(pm.family).get(module, [])
-    if order(version) > order(installed) or (version == installed and not before):
+    if installed != was:
+        raise Failed("changed", f"{upstream(installed)} is installed by now.", f"expected {was}, found {installed}")
+    if order(version) >= order(installed):
         raise Failed("refused", "That version isn’t older than the one you have.")
     listed = pm.available(module)
-    if version != installed and listed is not None and version not in listed:
+    if listed is not None and version not in listed:
         raise Failed("missing", GONE)
-    # Everything after it, up to the newest one that was turned down: that one, or one skipped already.
-    last = max([order(installed), *map(order, before)])
-    skip = {v for v in (listed or []) if is_version(v) and order(version) < order(v) <= last}
-    skip |= {v for v in [installed, *before] if order(v) > order(version)}
+    # Everything after it, up to the newest one that was turned down: this one, or one skipped already.
+    before = skipped(pm.family).get(module, [])
+    last = max(order(v) for v in [installed, *before])
+    skip = {v for v in [installed, *before, *(listed or [])] if is_version(v) and order(version) < order(v) <= last}
     with _or_as_before(pm):
         pm.skip(module, sorted(skip, key=order), version)
-        # dnf only leaves out versions its repository still has: one that is gone can't come back anyway.
-        if missing := {v for v in skip if listed is None or v in listed} - set(skipped(pm.family).get(module, [])):
+        if missing := skip - set(skipped(pm.family).get(module, [])):
             raise Failed("failed", "Your package manager wouldn’t skip the newer version.",
                          "not skipped: " + ", ".join(sorted(missing)))
-        if version != installed:
-            pm.install(module, version)
-            now = pm.installed(module)
-            if now != version:
-                raise Failed("failed", "Your package manager didn’t put it back.", f"asked for {version}, found {now}")
+        if rule := pm.in_the_way(module, skip):
+            raise Failed("own-rule", rule)
+        now = _until(pm, module, lambda: pm.install(module, version), lambda now: now == version)
+        if now != version:
+            raise Failed("failed", "Your package manager didn’t put it back.", f"asked for {version}, found {now}")
     return {"installed": version, "skips": sorted(skip, key=order)}
 
 
@@ -477,13 +643,15 @@ def newest(pm, module: str) -> dict:
     if not is_version(pm.installed(module)):
         raise Failed("refused", "That module isn’t installed as a package.")
     before = skipped(pm.family).get(module, [])
+
+    def there(now: str) -> bool:
+        return bool(before) and is_version(now) and order(now) >= order(before[-1])
     pm.refresh(module)
     with _or_as_before(pm):
         if before:
             pm.unskip(module)
-        pm.upgrade(module)
-        now = pm.installed(module)
-        if before and order(now) < order(before[-1]):      # nothing to install: its site didn't answer, or took it back
+        now = _until(pm, module, lambda: pm.upgrade(module), there)
+        if before and not there(now):                # nothing to install: its site didn't answer, or took it back
             raise Failed("download", "The newer version couldn’t be found. Check your connection and try again.",
                          f"still on {now}")
     return {"installed": now, "skips": []}
@@ -501,34 +669,45 @@ def _alone():
         os.close(fd)
 
 
+def _for_the_package_manager(what: str) -> int:
+    """tidy and forget: inside a package manager's own run (or Elite's), so never a reason to stop or complain."""
+    with contextlib.suppress(Failed, OSError, ValueError), _alone():
+        pm = manager()
+        if what == "forget":
+            for module in skipped(pm.family):
+                pm.unskip(module)
+        elif isinstance(pm, Pacman):
+            for line in pm.tidy():
+                print(line)
+    return 0
+
+
 def main(argv: list[str]) -> int:
     args = argv[1:]
     if os.geteuid() != 0:
         print("This runs as root, through Elite: see `elite undo --help`.", file=sys.stderr)
         return 2
     os.umask(0o022)
+    _own_limits()
     # Closing the app or the terminal doesn't stop a package manager half-way. (Not SIG_IGN: it would inherit that.)
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda *_: None)
-    tidy = args == ["tidy"]
+    if args in (["tidy"], ["forget"]):
+        return _for_the_package_manager(args[0])
     try:
         pm = manager()
         with _alone():
-            if tidy:
-                for line in pm.tidy() if isinstance(pm, Pacman) else ():
-                    print(line)
-                return 0
-            if len(args) == 3 and args[0] == "back":
-                out = back(pm, args[1], args[2])
-            elif len(args) == 2 and args[0] == "newest":
-                out = newest(pm, args[1])
+            if len(args) == 4 and args[1] == "back":
+                out = back(pm, args[0], args[2], args[3])
+            elif len(args) == 2 and args[1] == "newest":
+                out = newest(pm, args[0])
             else:
-                raise Failed("refused", "usage: elite-module-version back MODULE VERSION | newest MODULE")
+                raise Failed("refused", "usage: elite-module-version MODULE back FROM TO | MODULE newest")
     except (Failed, OSError, ValueError) as e:
-        if tidy:                         # inside pacman's own run, or Elite's: never a reason to complain there
-            return 0
-        f = e if isinstance(e, Failed) else Failed("failed", "Something went wrong while changing the version.", str(e))
-        print(json.dumps({"ok": False, "code": f.code, "message": f.message, "detail": f.detail}, ensure_ascii=False))
+        f = e if isinstance(e, Failed) else \
+            Failed("disk", FULL, str(e)) if isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT) else \
+            Failed("failed", "Something went wrong while changing the version.", str(e))
+        print(json.dumps({"ok": False, "code": f.code, "message": f.message, "detail": f.detail}))
         return 1
-    print(json.dumps({"ok": True, **out}, ensure_ascii=False))
+    print(json.dumps({"ok": True, **out}))
     return 0

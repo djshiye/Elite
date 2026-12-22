@@ -33,7 +33,8 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
         # (the second: our pin as Elite 0.1.4 and older wrote it)
         rm -f "$pref"
     fi
-    # Versions of the modules that Elite was told to skip (elite undo): without Elite nothing would end that.
+    # Versions of the modules that Elite was told to skip (elite undo) are skipped no longer. Without Elite nobody
+    # could say why a module gets no updates.
     rm -f /etc/apt/preferences.d/00-elite-skip.pref
 fi
 
