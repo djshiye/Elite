@@ -25,7 +25,7 @@ def run(schemas, tmp_path):  # noqa: F811 - the fixture's value
 
 def test_the_updates_page_lists_what_was_updated_and_can_go_back(run):
     assert run("mouse")["rows"][1:] == ["Tray Icons 1.4.1", "Go back to 1.4…", "Updated from 1.4 yesterday",
-                                        "Extension List 51", "Go back to the version before…", "Updated yesterday"]
+                                        "Extension List 51", "Go back a version…", "Updated yesterday"]
 
 
 def test_it_says_what_will_happen_before_anything_does(run):

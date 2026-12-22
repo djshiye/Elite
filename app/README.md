@@ -34,7 +34,8 @@ settings, go back to your Elite setup, and install updates.
   computer works out its own colours for the panel and the menu, as with a setup file. Any module can
   stay out of it.
 - **Updates**: asks the `elite` command what's new and installs the whole bundle through
-  the system's package manager (on Arch it shows the command to run instead).
+  the system's package manager (on Arch it shows the command to run instead). A module that was
+  updated in the last two weeks can go back to the version it had; a module's own page offers it any time.
 
 Changes apply at once, as in GNOME Settings. Changes made elsewhere (a module's own
 settings window, `gsettings`, the module's app) show up here right away too.
@@ -56,6 +57,7 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | Check and repair | `elite.repair` (also `elite repair`): `diagnose()` in the background after the app starts and after GNOME reports a change; nothing is fixed until the button is pressed |
 | What's new | `bridge/whatsnew.py`: release notes from each project's own page on GitHub or GitLab, only when the person opens them, drawn as plain text |
 | Updates | `elite.updates.check()` / `apply()` in the background (PackageKit; on Arch, the pacman command); without the library, `elite update --check --json` (`backends/updates.py`) |
+| Undoing a module's update | `elite.undo` (also `elite undo`) does it. `bridge/undoing.py` keeps what can be undone and how the change under way goes: the question names both versions, and the core does exactly that, or nothing if another one is installed by then, and the app asks anew. Closing the window doesn't stop a change; a notification then says how it went |
 | Screens | Qt Quick (`elite_app/qml/`), drawn by the app itself to follow GNOME's look: dark or light style, accent colour, text size, reduced motion, high contrast, button layout, and Fedora Glass's own colours and corner radius when it is on (`bridge/system.py`) |
 | Bridge from Python to the screens | `bridge/store.py` (one object, `Elite.Native/EliteBridge`), with the settings rows in `bridge/modules.py` and wording from `data/presentation.json` over `data/presentation.generated.json` (made by `tools/presentation_pass.py` from the extensions' own sources) |
 | Window | a frameless card with its own shadow; on Wayland the window geometry is set to the card, so GNOME tiles and snaps the card itself (`native/`) |

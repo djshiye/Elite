@@ -503,7 +503,7 @@ QtObject {
     function goBackText(id) {
         var u = undoOf(id)
         return undoing(id, false) ? qsTr("Going back…")
-             : u.backTo ? qsTr("Go back to %1…").arg(u.backTo) : qsTr("Go back to the version before…")
+             : u.backTo ? qsTr("Go back to %1…").arg(u.backTo) : qsTr("Go back a version…")
     }
     function useNewestText(id) {
         var u = undoOf(id)
