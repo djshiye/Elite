@@ -669,17 +669,18 @@ class ModuleModel:
             return variants.from_text(t, value if isinstance(value, str) else "")
         raise variants.ValueMismatch("This setting can’t be changed here.")
 
-    def check(self, key: str, value) -> None:
+    def check(self, key: str, value, own: bool = False) -> None:
         """Raises ValueMismatch when set(key, value) would refuse the value; writes nothing. A setup
-        file is checked whole this way before any of it is written."""
+        file is checked whole this way before any of it is written. own: the value was this computer's own
+        already, so a menu only its program can read is left to it."""
         try:
-            self._check(key, value)
+            self._check(key, value, own)
         except variants.ValueMismatch:
             raise
         except Exception as err:  # noqa: BLE001 - a number with 400 digits, half a character: no way to use it
             raise variants.ValueMismatch("Elite can’t use that value.") from err
 
-    def _check(self, key: str, value) -> None:
+    def _check(self, key: str, value, own: bool) -> None:
         r = self.row(key)
         if r is None:
             raise variants.ValueMismatch("That setting isn’t here.")
@@ -692,7 +693,7 @@ class ModuleModel:
                 raise variants.ValueMismatch("That value is out of range." if ad.kind == "int" else "Not one of the choices.")
             return
         self._coerce(r, value)
-        if r["kind"] == "string" and key in setupfile.COMMAND_KEYS.get(self.module.id, ()):
+        if not own and r["kind"] == "string" and key in setupfile.COMMAND_KEYS.get(self.module.id, ()):
             try:
                 setupfile.menu_entries(value)
             except ValueError as err:

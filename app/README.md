@@ -16,13 +16,15 @@ settings, go back to your Elite setup, and install updates.
 - **Your setup in a file**: *Save your setup…* in the main menu writes every setting you
   changed in Elite, and which modules are on, to one small `.elite` file. *Load a setup…* on
   another computer (Fedora, Ubuntu or Arch) shows what the file will change, module by module,
-  and makes that Elite match it; Undo puts everything back. GNOME's own file chooser picks the
+  and makes that Elite match it; Undo puts it back. GNOME's own file chooser picks the
   file. The file is checked whole before anything is written (each value against its setting's
-  type, range and choices), commands it would add to Dash to Panel's or Spawn's menus are shown first,
-  whole and with nothing hidden in them, and settings that hold history (apps seen, window titles, the
-  monitor's serial number) never go into a file. Nor do the colours and corners Fedora Glass gives Dash
-  to Panel and Spawn while it is on: each computer's Fedora Glass works out its own, from its style and
-  accent. The setup as it was before a load is also kept in `~/.local/state/elite/setups/`.
+  type, range and choices). Commands it would add to Dash to Panel's or Spawn's menus are listed first,
+  each one whole and with what is invisible in it written out; a file that adds more than fit in such a
+  list isn't loaded. Settings that hold history (apps seen, window titles, the monitor's serial number)
+  never go into a file. While Fedora Glass is on, the colours and shapes it gives Dash to Panel and Spawn
+  stay as they are: each computer's Fedora Glass works out its own, from its style and accent, and the
+  sheet says how many the file has otherwise. The setup as it was before a load is also kept in
+  `~/.local/state/elite/setups/`.
 - **Updates**: asks the `elite` command what's new and installs the whole bundle through
   the system's package manager (on Arch it shows the command to run instead).
 
@@ -37,7 +39,7 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | Which modules exist | the harness's manifests: `/usr/share/elite/registry.json`, or `modules/<id>/module.json` in a checkout (see `elite_app/registry.py`) |
 | On and off | GNOME Shell's own `org.gnome.Shell.Extensions` D-Bus service, falling back to the `enabled-extensions` / `disabled-extensions` keys; user services with `systemctl --user` (`backends/shell.py`) |
 | Extension settings | the extension's GSettings schema, read live, so every key keeps its real type, range and choices. Elite's defaults are schema overrides, so "changed" means "has a user value" and Reset brings back the Elite default (`backends/store.py`) |
-| Fedora Glass and Wheelguard settings | their JSON config files, written atomically, keeping keys the app doesn't know, under Fedora Glass's own lock; Fedora Glass is re-applied after a change while it is on, and when it's turned on (its own command turns it on, so a change made while it is off waits) |
+| Fedora Glass and Wheelguard settings | their JSON config files, written atomically, keeping keys the app doesn't know, under Fedora Glass's own lock; Fedora Glass is re-applied after a change while it is on. Its own command turns it on, so a change made while it is off waits (noted in `~/.local/state/elite/`) and is applied once it is on |
 | Look of each module (colour, icon, grouping, hidden internal keys) | `elite_app/data/presentation.json` |
 | Setup files | `bridge/setupfile.py` (the format and its checks), GNOME's file chooser through the desktop portal (`native/portal.py`); without a portal, setups are saved to and found in Documents |
 | Restore points | `bridge/restorepoints.py`: a setup file in `~/.local/state/elite/restore-points/` before each update (the ten newest are kept), made by Update now and by `elite-app --restore-point` at login; going back is loading it, with Undo |

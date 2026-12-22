@@ -304,6 +304,7 @@ def _run(gapp, argv, opts) -> int:
     if running is None:
         return 2
     rc = running.app.exec()
+    running.bridge.close()
     # App.qml starts nothing new once the app is quitting (pages.closing), so this only finishes what was
     # already being made. Once more after the closes below, in case one of them started something.
     finish_incubation(running.engine)

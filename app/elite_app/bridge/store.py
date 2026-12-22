@@ -194,6 +194,7 @@ class Bridge(QObject):
         self._chooser = None              # native.portal.FileChooser, made on first use
         self._setup_pending: dict | None = None     # a checked setup file, waiting for Load
         self._setup_before: dict | None = None      # the setup as it was before the last load (Undo)
+        self._undo_waits = False                    # Undo was pressed while a module still turns on or off
         self._setup_busy = False
         self._findings: list[dict] = []             # what Check and repair found, as elite.repair says it
         self._repair_phase, self._repair_step = "", ""        # "", checking, fixing, done
@@ -218,6 +219,12 @@ class Bridge(QObject):
             updater.connect("finished", self._on_update_finished)
         self._refresh_takeover()
         self._refresh_known_icons()
+
+    def close(self) -> None:
+        """The app is closing: a change made a moment ago still reaches the desktop."""
+        for store in self._stores.values():
+            if isinstance(store, JsonStore):
+                store.finish()
 
     # ------------------------------------------------------------------ start-up
     def start(self) -> None:
@@ -250,7 +257,9 @@ class Bridge(QObject):
 
     def _connect_store(self, mid: str, store) -> None:
         if isinstance(store, JsonStore):
-            store.is_on = lambda: bool(self._statuses.get(mid, {}).get("on"))
+            store.follow(lambda: bool(self._statuses.get(mid, {}).get("on")) and mid not in self._switching,
+                         self._state_dir / f"{mid}-waits.json")
+            store.catch_up()
         if hasattr(store, "connect"):
             store.connect("changed", lambda _s, key, mid=mid: self._on_store_changed(mid, key))
             store.connect("problem", lambda _s, msg: self.message.emit(str(msg)))
@@ -446,6 +455,9 @@ class Bridge(QObject):
             self._bump()
             if self._checked_health:
                 self._check_health_soon(HEALTH_AFTER_CHANGE_MS)
+        for store in self._stores.values():
+            if isinstance(store, JsonStore):
+                store.catch_up()
 
     # ------------------------------------------------------------------ properties
     def _get_revision(self):
@@ -684,7 +696,7 @@ class Bridge(QObject):
             # A background service starts and stops through systemctl, which can take seconds: off the UI
             # thread. Meanwhile the module shows as asked, and a failure says so and shows it as it is.
             if mid in self._switching:
-                return f"{m.name} is still turning {'on' if self._switching[mid] else 'off'}. Try again in a moment."
+                return self._still_switching(mid)
             self._switching[mid] = bool(on)
             self._refresh_statuses_now()
 
@@ -693,8 +705,10 @@ class Bridge(QObject):
                 if isinstance(result, BaseException):
                     self.message.emit(f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(result)}")
                 self._refresh_statuses_now()
-                if on and not isinstance(result, BaseException):
-                    self._turned_on(mid)
+                if self._undo_waits and not self._switching:
+                    self._undo_waits = False
+                    if err := self.undoLoadSetup():
+                        self.message.emit(err)
             self._in_background(lambda: self.shell.set_module(m, bool(on)), done)
             return ""
         try:
@@ -703,14 +717,10 @@ class Bridge(QObject):
             self._refresh_statuses_now()
             return f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(err)}"
         self._refresh_statuses_now()
-        if on:
-            self._turned_on(mid)
         return ""
 
-    def _turned_on(self, mid: str) -> None:
-        store = self._stores.get(mid)
-        if isinstance(store, JsonStore):
-            store.turned_on()
+    def _still_switching(self, mid: str) -> str:
+        return f"{self._module_name(mid)} is still turning {'on' if self._switching[mid] else 'off'}. Try again in a moment."
 
     @Slot(str, result=str)
     def installModule(self, mid):  # noqa: N802
@@ -1308,7 +1318,10 @@ class Bridge(QObject):
         dt = setupfile.saved_at(text)
         if dt is None:
             return ""
-        local = GLib.DateTime.new_from_unix_local(int(dt.timestamp()))
+        try:
+            local = GLib.DateTime.new_from_unix_local(int(dt.timestamp()))
+        except (TypeError, ValueError, OverflowError):      # past the last year there is a date for
+            return ""
         return f"{local.format('%-d %B %Y')} at {Bridge._clock(local)}"
 
     @staticmethod
@@ -1348,7 +1361,7 @@ class Bridge(QObject):
             self.refreshRestorePoints()
             return "That restore point isn’t there any more."
         try:
-            plan = self._plan_setup(doc)
+            plan = self._plan_setup(doc, own=True)
         except setupfile.SetupError as err:
             return str(err)
         plan["file"], plan["path"], plan["restore"] = name, "", self._point_title(doc)
@@ -1411,22 +1424,14 @@ class Bridge(QObject):
     # which modules are on (bridge/setupfile.py). GNOME's own file chooser picks the file (through
     # the desktop portal); a file is checked whole before any of it is written, the sheet says what
     # it will change, and the setup as it was is kept for Undo (and on disk, in case).
-    def _glass_keeps(self, on=None) -> dict:
-        """What Fedora Glass keeps in other modules (setupfile.GLASS_KEYS): now, or were it on or off."""
-        store = self._stores.get(setupfile.GLASS)
-        if on is None:
-            on = self._statuses.get(setupfile.GLASS, {}).get("on")
-        return setupfile.glass_keeps(bool(on), store.stored("targets") if isinstance(store, JsonStore) else None)
-
     def _setup_now(self) -> dict:
-        mods, kept = {}, self._glass_keeps()
+        mods = {}
         for m in self._mods:
             # One that isn't installed is left out: "no changed settings" would reset it where the file is loaded.
             if m.id not in self._models or not getattr(self._stores.get(m.id), "available", True):
                 continue
             vals = self._values.get(m.id, {})
-            settings = {k: vals.get(k) for k in self._changed_keys(m.id)
-                        if not setupfile.is_state(m.id, k) and k not in kept.get(m.id, ())}
+            settings = {k: vals.get(k) for k in self._changed_keys(m.id) if not setupfile.is_state(m.id, k)}
             mods[m.id] = {"on": bool(self._statuses.get(m.id, {}).get("on")), "settings": settings}
         return setupfile.build(mods, computer=GLib.get_host_name() or "", elite=self._installed_version())
 
@@ -1534,12 +1539,15 @@ class Bridge(QObject):
         self._bump()
         return ""
 
-    def _plan_setup(self, doc: dict) -> dict:
-        """What loading doc would do, module by module, after checking every value. Raises SetupError."""
-        plan_mods, skipped, unknown, cmds = [], 0, [], []
-        # With Fedora Glass on after loading, its colours in other modules are its own to work out here.
+    def _plan_setup(self, doc: dict, own: bool = False) -> dict:
+        """What loading doc would do, module by module, after checking every value. Raises SetupError.
+        own: doc is this computer's own setup as it was (Undo, a restore point), and all of it goes back."""
+        plan_mods, skipped, unknown, cmds, stay = [], 0, [], [], {}
+        # What Fedora Glass works out for this computer isn't another one's to set, if it is on after loading.
         glass = doc["modules"].get(setupfile.GLASS) if setupfile.GLASS in self._models else None
-        kept = self._glass_keeps(glass["on"] if glass else None)
+        on = glass["on"] if glass and glass["on"] is not None else self._statuses.get(setupfile.GLASS, {}).get("on")
+        store = self._stores.get(setupfile.GLASS)
+        kept = {} if own else setupfile.glass_keeps(bool(on), store.stored("targets") if isinstance(store, JsonStore) else None)
         for mid, m in doc["modules"].items():
             model = self._models.get(mid)
             if model is None:
@@ -1547,17 +1555,19 @@ class Bridge(QObject):
                 continue
             name = self._module_name(mid)
             vals = self._values.get(mid, {})
-            wanted = {}
+            keeps = kept.get(mid, frozenset())
+            wanted, stays = {}, 0
             for key, value in m["settings"].items():
                 r = model.row(key)
                 if r is None:
                     skipped += 1
                     continue
-                if key in kept.get(mid, ()):
+                if key in keeps:
+                    stays += not restorepoints.same(vals.get(key), value)
                     continue
                 try:
                     if not restorepoints.same(vals.get(key), value):        # the same as here changes nothing
-                        model.check(key, value)
+                        model.check(key, value, own)
                 except variants.ValueMismatch as err:
                     raise setupfile.SetupError(
                         f"That setup can’t be loaded: {name}’s “{r.get('title') or key}” has a value Elite can’t use. {err}") from None
@@ -1576,9 +1586,11 @@ class Bridge(QObject):
                                                f"{(model.row(key) or {}).get('title') or key}” has a value Elite can’t "
                                                f"use. {err}") from None
                 screens[key] = raw
-            resets = [k for k in self._changed_keys(mid)
-                      if k not in wanted and k not in screens and not setupfile.is_state(mid, k)
-                      and k not in kept.get(mid, ())]
+            back = [k for k in self._changed_keys(mid)
+                    if k not in m["settings"] and k not in screens and not setupfile.is_state(mid, k)]
+            resets = [k for k in back if k not in keeps]
+            if stays := stays + len(back) - len(resets):
+                stay[name] = stays
             screens = {k: raw for k, raw in screens.items() if raw != model.adapters[k].raw()}
             writes = {k: v for k, v in wanted.items() if not restorepoints.same(vals.get(k), v)}
             if isinstance(model.store, JsonStore) and (writes or resets):
@@ -1594,9 +1606,11 @@ class Bridge(QObject):
             turn = "" if on is None or on == now_on else ("on" if on else "off")
             plan_mods.append({"id": mid, "name": name, "writes": writes, "resets": resets, "screens": screens,
                               "turn": turn, "changes": len(writes) + len(resets) + len(screens), "settings": len(wanted)})
-        lines, more = setupfile.command_lines(cmds)
+        lines = setupfile.command_lines(cmds)
+        if not own and setupfile.too_much_to_read(lines):
+            raise setupfile.SetupError("That setup can’t be loaded: it adds more commands than Elite can show you first.")
         return {"doc": doc, "computer": doc["computer"], "saved": doc["saved"], "elite": doc["elite"], "modules": plan_mods,
-                "skipped": skipped, "unknown": unknown, "commands": lines, "moreCommands": more}
+                "skipped": skipped, "unknown": unknown, "commands": lines, "stay": stay, "own": own}
 
     def _setup_summary(self):
         plan = self._setup_pending
@@ -1617,7 +1631,7 @@ class Bridge(QObject):
                 "computer": plan["computer"], "when": when, "elite": plan["elite"],
                 "modules": mods, "changes": changes, "turns": sum(1 for m in mods if m["turn"]),
                 "skipped": plan["skipped"], "unknown": len(plan["unknown"]), "commands": plan["commands"],
-                "moreCommands": plan["moreCommands"]}
+                "stay": sum(plan["stay"].values()), "stayIn": list(plan["stay"])}
 
     @Slot()
     def cancelSetup(self):  # noqa: N802
@@ -1632,9 +1646,11 @@ class Bridge(QObject):
         plan = self._setup_pending
         if plan is None:
             return "Pick a setup file first."
+        if self._switching:                     # it couldn't be turned on or off now: nothing is loaded by halves
+            return self._still_switching(next(iter(self._switching)))
         try:
             # Planned again: a setting may have changed since the file was read.
-            plan = dict(self._plan_setup(plan["doc"]), file=plan.get("file"), path=plan.get("path"),
+            plan = dict(self._plan_setup(plan["doc"], plan["own"]), file=plan.get("file"), path=plan.get("path"),
                         restore=plan.get("restore", ""))
         except setupfile.SetupError as err:
             return str(err)
@@ -1654,8 +1670,11 @@ class Bridge(QObject):
         doc = self._setup_before
         if doc is None:
             return "There’s nothing to undo."
+        if self._switching:                     # what the load turned on or off is still at it: all of it after that
+            self._undo_waits = True
+            return ""
         try:
-            plan = self._plan_setup(doc)
+            plan = self._plan_setup(doc, own=True)
         except setupfile.SetupError as err:
             return str(err)
         self._setup_before = None
@@ -1698,6 +1717,8 @@ class Bridge(QObject):
                     errors.append(f"{m['name']}: {_sentence(err)}")
                 self._sync_value(mid, key)
             if m["turn"]:
+                if mid == setupfile.GLASS and m["turn"] == "on" and not plan["own"] and isinstance(model.store, JsonStore):
+                    model.store.put_on_when_on()        # its colours for this computer aren't in the file
                 err = self.setEnabled(mid, m["turn"] == "on")
                 if err:
                     errors.append(err)

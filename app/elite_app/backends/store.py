@@ -19,6 +19,7 @@ import contextlib
 import dataclasses
 import fcntl
 import json
+import logging
 import math
 import os
 import re
@@ -28,6 +29,7 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib, GObject
 
+log = logging.getLogger("elite.settings")
 COLOR_RE = re.compile(r"^(#[0-9A-Fa-f]{3,8}|rgba?\([^)]*\))$")
 INT_TYPES = {"y": (0, 255), "n": (-2**15, 2**15 - 1), "q": (0, 2**16 - 1), "i": (-2**31, 2**31 - 1),
              "u": (0, 2**32 - 1), "x": (-2**53, 2**53), "t": (0, 2**53), "h": (-2**31, 2**31 - 1)}
@@ -388,6 +390,24 @@ def _read_json(path: Path) -> dict:
         return {}
 
 
+def _write_json(path: Path, data: dict) -> None:
+    """Written whole or not at all; a new file is for this person only."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, sort_keys=True)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        if path.exists():
+            os.chmod(tmp, path.stat().st_mode & 0o777)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
 def config_path(path: str) -> Path:
     """``~/.config/x`` honours $XDG_CONFIG_HOME, as the module apps themselves do."""
     if path.startswith("~/.config/") and os.environ.get("XDG_CONFIG_HOME"):
@@ -416,6 +436,8 @@ class JsonStore(Store):
         self.apply = tuple(apply)
         self.turns_on = tuple(turns_on)
         self.is_on = lambda: True       # whether the module is on, as the bridge knows it
+        self._waits: dict = {}          # what isn't on the desktop yet: {setting: what it was before}
+        self._note: Path | None = None  # and where that is kept while the module is off
         self._apply_source = 0
         self._data = self._read()
         self._monitor = None
@@ -502,22 +524,9 @@ class JsonStore(Store):
             before = dict(data)
             mutate(data)
             self._check_rules(data, {k for k in set(before) | set(data) if before.get(k) != data.get(k)})
-            fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self.path.name}.", suffix=".tmp")
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2, sort_keys=True)
-                    f.write("\n")
-                    f.flush()
-                    os.fsync(f.fileno())
-                if self.path.exists():
-                    os.chmod(tmp, self.path.stat().st_mode & 0o777)
-                os.replace(tmp, self.path)
-            except BaseException:
-                with contextlib.suppress(OSError):
-                    os.unlink(tmp)
-                raise
+            _write_json(self.path, data)
         self._data = data
-        self._schedule_apply()
+        self._to_put_on(before)
 
     def _check(self, key, value):
         k = self.keys[key]
@@ -625,9 +634,20 @@ class JsonStore(Store):
         d = self.keys[key].default
         return key not in self._data or d is None or self._data[key] == d
 
+    # ---- the module's own command, which puts its settings on the desktop
+    # Fedora Glass's (`fedora-glass apply`) turns Fedora Glass on, which nobody asks for by changing a setting of
+    # a module that is off. There a change waits, in a note on disk too, and is put on once the module is on.
+    # Turning it on with nothing waiting runs nothing: the command also writes over colours and margins the
+    # person may have given Dash to Panel or Spawn since.
+    WHOLE = ""                          # in _waits: all of it, whatever its settings were
+
+    def follow(self, is_on, note: Path) -> None:
+        """is_on() says whether the module is on now; note is the file that remembers what waits for that."""
+        if self.turns_on:
+            self.is_on, self._note, self._waits = is_on, note, _read_json(note)
+
     def _applies(self) -> bool:
-        """Whether the module's own command may run now. Fedora Glass's turns Fedora Glass on, which nobody asks for
-        by changing a setting of a module that is off: there the change waits in the file until it's turned on."""
+        """Whether the module's own command may run now."""
         if not self.turns_on or self.is_on():
             return True
         switch = self._data
@@ -635,10 +655,42 @@ class JsonStore(Store):
             switch = switch.get(name) if isinstance(switch, dict) else None
         return switch is False          # off by its own settings: the command leaves it so, and does the rest
 
-    def turned_on(self) -> None:
-        """The module was off and is on now: what was changed meanwhile is put on."""
-        if self.turns_on:
+    def _to_put_on(self, before: dict) -> None:
+        if self.apply and self.turns_on:
+            for k in set(before) | set(self._data):
+                if before.get(k) != self._data.get(k):
+                    self._waits.setdefault(k, before.get(k))
+        self._schedule_apply()
+
+    def put_on_when_on(self) -> None:
+        """The module is about to be turned on, and what the desktop shows isn't its look yet."""
+        if self.apply and self.turns_on:
+            self._waits[self.WHOLE] = None
+            self._remember()
+
+    def catch_up(self) -> None:
+        """Puts on what waited, once the module is on. Called whenever a module may have gone on or off."""
+        if self._waits and not self._apply_source and self._applies():
             self._schedule_apply()
+
+    def _remember(self) -> None:
+        """Keeps what waits on disk: Elite may be closed before the module is turned on."""
+        if self._note is None:
+            return
+        try:
+            if self._waits:
+                self._note.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                _write_json(self._note, self._waits)
+            else:
+                self._note.unlink(missing_ok=True)
+        except OSError as err:
+            log.warning("couldn't note what waits for %s: %s", self.path.parent.name, err)
+
+    def finish(self) -> None:
+        """Elite is closing: a change made a moment ago still reaches the desktop."""
+        if self._apply_source:
+            GLib.source_remove(self._apply_source)
+            self._run_apply(closing=True)
 
     def _schedule_apply(self):
         if not self.apply:
@@ -647,13 +699,22 @@ class JsonStore(Store):
             GLib.source_remove(self._apply_source)
         self._apply_source = GLib.timeout_add(700, self._run_apply)
 
-    def _run_apply(self):
+    def _run_apply(self, closing: bool = False):
         self._apply_source = 0
-        if not self._applies():
-            return GLib.SOURCE_REMOVE
+        if self.turns_on:
+            # A setting that is back to what it was has nothing to put on.
+            waits = {k: was for k, was in self._waits.items() if k == self.WHOLE or self._data.get(k) != was}
+            now = self._applies()
+            self._waits = {} if now else waits
+            self._remember()
+            if not (now and waits):
+                return GLib.SOURCE_REMOVE
+        # Closing, nobody is left to read what it says: writing that into a closed pipe would stop it half way.
+        errors = Gio.SubprocessFlags.STDERR_SILENCE if closing else Gio.SubprocessFlags.STDERR_PIPE
         try:
-            proc = Gio.Subprocess.new(list(self.apply), Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE)
-            proc.communicate_utf8_async(None, None, self._apply_done)
+            proc = Gio.Subprocess.new(list(self.apply), Gio.SubprocessFlags.STDOUT_SILENCE | errors)
+            if not closing:
+                proc.communicate_utf8_async(None, None, self._apply_done)
         except GLib.Error as err:
             self.emit("problem", f"Couldn't apply the change: {err.message}")
         return GLib.SOURCE_REMOVE

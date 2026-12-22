@@ -7,7 +7,8 @@ Elite matches. The file is small JSON:
      "modules": {"fedora-glass": {"on": true, "settings": {"frost": 0.4}}, ...}}
 
 Only settings that differ from Elite's defaults are written, so loading a file means: every module
-in it goes back to Elite's defaults, then gets the file's settings and its on or off. Modules the
+in it goes back to Elite's defaults, then gets the file's settings and its on or off. Only what Fedora
+Glass works out by itself on each computer (GLASS_KEYS) stays as it is while it is on. Modules the
 file doesn't name are left alone, and so is any setting this Elite doesn't show (an older or newer
 Elite, or an unknown module): those are counted and said, never guessed at.
 
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from datetime import datetime, UTC
 
 FORMAT = 1
@@ -69,15 +71,22 @@ GLASS_KEYS = {
 # Settings whose entries can run a command line when picked: Dash to Panel's menus, and Spawn's
 # lists (an entry that isn't an app, a path, a link or one of Spawn's own runs as a command; Spawn's
 # own settings backup treats the same four keys this way). A loaded file that adds such entries
-# says so in the sheet, with the commands, before anything is written.
+# says so in the sheet, with every command, before anything is written.
 COMMAND_KEYS = {
     "dash-to-panel": ("context-menu-entries", "panel-context-menu-commands", "show-apps-button-context-menu-commands"),
     "spawn": ("pinned-apps", "directory-shortcuts", "application-shortcuts", "context-menu-items"),
 }
 DESKTOP_ID = re.compile(r"^[A-Za-z0-9_.+-]+\.desktop$")
-SHOWN, SHOWN_CHARS = 40, 2000              # how many commands a sheet lists, and how much of each
+# What a sheet can list for someone to read: a file that adds more commands than this isn't loaded.
+MOST_COMMANDS, MOST_TEXT = 200, 20_000
 GAP = re.compile(r" {4,}")
-BLANK = "\u115f\u1160\u2800\u3164\uffa0"    # draw nothing, though Unicode calls them letters and signs
+FOREIGN = re.compile(r"[^\x00-\x7f]{41,}")
+# Characters that draw nothing, though Python calls them printable: fillers, the marks that only pick a letter's
+# shape (Unicode's Default_Ignorable_Code_Point), the empty braille cell, a note without a head, and the one Qt
+# keeps for a picture in the text.
+BLANK = frozenset(map(chr, (0x34f, 0x115f, 0x1160, 0x17b4, 0x17b5, *range(0x180b, 0x1810), 0x2800, 0x3164,
+                            *range(0xfe00, 0xfe10), 0xffa0, 0xfffc, 0x1d159, *range(0xe0100, 0xe01f0))))
+HOST = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}", re.IGNORECASE | re.ASCII)
 
 
 class SetupError(ValueError):
@@ -147,7 +156,9 @@ def parse(data: bytes) -> dict:
             if not isinstance(key, str) or not NAME.match(key):
                 raise SetupError("That setup file is damaged: a setting in it has no proper name.")
         out[mid] = {"on": on, "settings": {k: v for k, v in settings.items() if not is_state(mid, k)}}
-    return {"saved": _text(doc.get("saved"), 40), "computer": _text(doc.get("computer"), 64),
+    computer = _text(doc.get("computer"), 64)
+    # Only what can be a computer's name: a sentence there would read as Elite's own words.
+    return {"saved": _text(doc.get("saved"), 40), "computer": computer if HOST.fullmatch(computer) else "",
             "elite": _text(doc.get("elite"), 32), "modules": out}
 
 
@@ -225,24 +236,37 @@ def new_commands(mid: str, key: str, value, current) -> list[tuple[str, str]]:
     return [c for c in commands(mid, key, value) if c not in have]
 
 
-def command_lines(found: list[tuple[str, str]]) -> tuple[list[str], int]:
-    """Commands as a sheet shows them, each once, and how many more there are than fit there. The name comes
-    with it: that is what you'd click, so a harmless name over a harmful command is plain to see."""
-    found = list(dict.fromkeys(found))
+def command_lines(found: list[tuple[str, str]]) -> list[str]:
+    """Commands as a sheet lists them: each once, and whole. The name comes with it: that is what you'd click, so
+    a harmless name over a harmful command is plain to see."""
     lines = []
-    for name, cmd in found[:SHOWN]:
-        name, cmd = in_plain_sight(name, 60), in_plain_sight(cmd, SHOWN_CHARS)
+    for name, cmd in dict.fromkeys(found):
+        name = in_plain_sight(name.replace("“", '"').replace("”", '"'), 60)
+        cmd = in_plain_sight(cmd)
         lines.append(f"“{name}” runs {cmd}" if name and name != cmd else cmd)
-    return lines, max(0, len(found) - SHOWN)
+    return lines
 
 
-def in_plain_sight(text: str, limit: int) -> str:
-    """text on one line with nothing hidden in it: characters that draw nothing (a line break, a character
-    that turns the text around) are written out, a long gap is counted, and so is what is over the limit."""
-    out = "".join(c if c.isprintable() and c not in BLANK else c.encode("unicode_escape").decode("ascii") for c in text.strip())
-    out = GAP.sub(lambda m: f" [{len(m[0])} spaces] ", out)
-    over = len(out) - limit
-    return out if over <= 0 else f"{out[:limit]} … [{over:,} more character{'s' if over > 1 else ''}]"
+def too_much_to_read(lines: list[str]) -> bool:
+    return len(lines) > MOST_COMMANDS or sum(map(len, lines)) > MOST_TEXT
+
+
+def in_plain_sight(text: str, limit: int = 0) -> str:
+    """text on one line with nothing hidden in it: characters that draw nothing (a line break, a character that
+    turns the text around, a filler) are written out, and so are marks piled on one letter and a long row of
+    letters that aren't ASCII, which a font may not have. A long gap is counted, and what is over limit too."""
+    out, marks = [], 0
+    for c in text.strip():
+        marks = marks + 1 if unicodedata.category(c) in ("Mn", "Me") else 0
+        out.append(c if c.isprintable() and c not in BLANK and marks < 4 else _spelled(c))
+    line = FOREIGN.sub(lambda m: "".join(map(_spelled, m[0])), "".join(out))
+    line = GAP.sub(lambda m: f" [{len(m[0])} spaces] ", line)
+    over = len(line) - limit if limit else 0
+    return line if over <= 0 else f"{line[:limit]} … [{over:,} more character{'s' if over > 1 else ''}]"
+
+
+def _spelled(c: str) -> str:
+    return c.encode("unicode_escape").decode("ascii")
 
 
 def file_name(computer: str, day: datetime | None = None) -> str:

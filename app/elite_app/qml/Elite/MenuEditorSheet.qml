@@ -85,7 +85,7 @@ Sheet {
         var mid = moduleId, k = spec.key, t = spec.title, before = copy(start)
         var err = Store.setValue(mid, k, Menus.clean(work))
         if (err) { saveError = err; return }      // shown in place; the sheet stays open with the entries as typed
-        Store.note(qsTr("Saved %1").arg(t), function() { Store.setValue(mid, k, before) })
+        Store.note(qsTr("Saved %1").arg(t), function() { return Store.setValue(mid, k, before) })
         close()
     }
     onWorkChanged: saveError = ""

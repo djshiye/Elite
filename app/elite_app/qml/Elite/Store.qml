@@ -72,8 +72,8 @@ QtObject {
     readonly property var standIns: ({})
 
     // ---- said in words ---------------------------------------------------------------------------
-    // A finished action, for the toast and the screen reader ("Saved …", "Reset …"), with a function
-    // that undoes it, or null. Undo is a JavaScript function, so this stays on the QML side.
+    // A finished action, for the toast and the screen reader ("Saved …", "Reset …"), with a function that
+    // undoes it (it returns why it couldn't, or ""), or null. A JavaScript function, so this stays on the QML side.
     signal note(string text, var undo)
     // A sentence from the bridge: the result of an action, or a problem from outside. App shows it.
     signal message(string text)

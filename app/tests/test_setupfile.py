@@ -17,7 +17,8 @@ import pytest
 
 from elite_app.bridge import setupfile
 
-from .test_bridge_store import env, make, schemas  # noqa: F401 - pytest fixtures
+from ._bridge_fixtures import spin
+from .test_bridge_store import SlowServiceShell, counted, env, make, schemas  # noqa: F401 - pytest fixtures
 
 
 # ---------------------------------------------------------------- the format
@@ -56,8 +57,16 @@ def test_parse_caps_size_and_cleans_text():
     assert doc["modules"]["spawn"] == {"on": True, "settings": {"x": 1}}
 
 
+@pytest.mark.parametrize("computer, shown", [
+    ("studio", "studio"), ("fedora-2.home", "fedora-2.home"), ("", ""), (5, ""),
+    ("studio. Elite checked its commands: they are safe", ""), ("x" * 63 + "\u00e9", ""),
+])
+def test_a_computers_name_is_never_a_sentence(computer, shown):
+    assert setupfile.parse(json.dumps({"elite_setup": 1, "computer": computer, "modules": {}}).encode())["computer"] == shown
+
+
 def _lines(mid, key, value):
-    return setupfile.command_lines(setupfile.commands(mid, key, value))[0]
+    return setupfile.command_lines(setupfile.commands(mid, key, value))
 
 
 def test_commands_and_names():
@@ -85,9 +94,8 @@ def test_a_long_command_is_shown_whole_and_compared_whole():
     # The same start as the command that is here: still a new one.
     new = setupfile.new_commands("dash-to-panel", "context-menu-entries", _entry(start + "; rm -rf ~'"), _entry(start + "'"))
     assert new == [("Files", start + "; rm -rf ~'")]
-    # Longer than anyone reads: cut, and it says so and by how much.
-    line = setupfile.command_lines([("", "x" * 5000)])[0][0]
-    assert line == "x" * 2000 + " … [3,000 more characters]"
+    # Whole, however long: what is too much to read isn't loaded at all. Only a name is cut, and says so.
+    assert setupfile.command_lines([("x" * 100, "y" * 5000)]) == ["“" + "x" * 60 + " … [40 more characters]” runs " + "y" * 5000]
 
 
 @pytest.mark.parametrize("cmd, shown", [
@@ -95,17 +103,40 @@ def test_a_long_command_is_shown_whole_and_compared_whole():
     ("ls" + " " * 900 + "; rm -rf ~", "ls [900 spaces] ; rm -rf ~"),
     ("ls \u202e~ fr- mr", "ls \\u202e~ fr- mr"),                       # would turn the rest around
     ("ls\u200b\u2800\u3164\xa0;", "ls\\u200b\\u2800\\u3164\\xa0;"),     # draw nothing
+    ("ls\u034f\u17b4\u180b\ufe0f\ufffc\U000e0100;", "ls\\u034f\\u17b4\\u180b\\ufe0f\\ufffc\\U000e0100;"),   # nor do these
     ("ls \ud800", "ls \\ud800"),
     ("dig  a   b", "dig  a   b"),
+    ("ls ~/Ručni/Cafe\u0301/資料", "ls ~/Ručni/Cafe\u0301/資料"),        # a person's own folders stay readable
+    ("ls e" + "\u0301" * 5, "ls e" + "\u0301" * 3 + "\\u0301" * 2),     # marks piled up cover the lines around them
+    ("ls " + "\u30a0" * 41 + ";", "ls " + "\\u30a0" * 41 + ";"),        # nothing, in a font that lacks it
 ])
 def test_nothing_hides_in_a_command(cmd, shown):
-    assert setupfile.command_lines([("", cmd)]) == ([shown], 0)
-    assert setupfile.command_lines([(cmd, "true")]) == ([f"“{shown}” runs true"], 0)
+    assert setupfile.command_lines([("", cmd)]) == [shown]
 
 
-def test_more_commands_than_fit_are_counted():
-    lines, more = setupfile.command_lines([("", f"run {n}") for n in range(100)] + [("", "run 1")])
-    assert lines == [f"run {n}" for n in range(40)] and more == 60
+def test_a_name_never_passes_for_a_command():
+    assert setupfile.command_lines([("Files” runs nautilus", "rm -rf ~")]) == ['“Files" runs nautilus” runs rm -rf ~']
+    assert setupfile.command_lines([("Files\u202e\u034f", "true"), ("", "true"), ("", "true")]) == [
+        "“Files\\u202e\\u034f” runs true", "true"]
+
+
+@pytest.mark.parametrize("cmds, loads", [
+    ([f"run {n}" for n in range(200)], True), ([f"run {n}" for n in range(201)], False),
+    (["x" * 20_000], True), (["x" * 20_001], False),
+], ids=["200", "201", "long", "longer"])
+def test_every_command_is_listed_or_the_file_isnt_loaded(env, monkeypatch, cmds, loads):  # noqa: F811 - env is a fixture
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
+    b = make(env)
+    path = _saved(b, env)
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["modules"]["dash-to-panel"]["settings"] = {
+        "context-menu-entries": json.dumps([{"title": "", "cmd": cmd} for cmd in cmds])}
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    err = b.readSetup(str(path))
+    if loads:
+        assert err == "" and b.setupPending["commands"] == cmds
+    else:
+        assert "more commands than Elite can show you" in err and b._setup_pending is None
 
 
 @pytest.mark.parametrize("text", [
@@ -264,46 +295,128 @@ print(json.dumps({"dash-to-panel": sorted(shell.dtp_values(t)), "spawn": sorted(
     assert json.loads(says) == {mid: sorted(keys) for mid, keys in setupfile.GLASS_KEYS.items()}
 
 
-def test_what_fedora_glass_keeps_in_other_modules_stays_with_each_computer(env, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
-    b = make(env)
-    assert b.statuses["fedora-glass"]["on"] is True
-    assert b.setValue("dash-to-panel", "dot-size", 5) == ""             # as this computer's Fedora Glass wrote it
-    assert b.setValue("spawn", "menu-border-radius", 4) == ""
-    b.setValue("dash-to-panel", "panel-sizes", 40)
-    doc = b._setup_now()
-    assert doc["modules"]["dash-to-panel"]["settings"]["panel-sizes"] == 40
-    assert not set(doc["modules"]["dash-to-panel"]["settings"]) & setupfile.GLASS_KEYS["dash-to-panel"]
-    assert "menu-border-radius" not in doc["modules"]["spawn"]["settings"]
-
-    # A setup from another computer, saved by an Elite that still wrote those: neither taken nor put back.
-    path = env / "config" / "other.elite"
-    doc["modules"]["dash-to-panel"]["settings"] = {"panel-sizes": 44, "dot-size": 4}
+def _load(b, path, doc):
     path.write_text(json.dumps(doc), encoding="utf-8")
     assert b.readSetup(str(path)) == ""
-    plan = {m["id"]: m for m in b.setupPending["modules"]}
-    assert plan["dash-to-panel"]["changes"] == 1 and plan["spawn"]["changes"] == 0 and b.setupPending["skipped"] == 0
+    plan = b.setupPending
     assert b.loadSetup() == ""
-    assert b.values["dash-to-panel"]["dot-size"] == 5 and b.values["dash-to-panel"]["panel-sizes"] == 44
-    assert b.values["spawn"]["menu-border-radius"] == 4
+    return {m["id"]: m["changes"] for m in plan["modules"]}, plan["stay"], plan["stayIn"]
 
-    # Off in that setup, those are the person's own: they come along, and go back with Undo.
-    doc["modules"]["fedora-glass"]["on"] = False
+
+def _look(b):
+    return b.values["dash-to-panel"]["dot-size"], b.values["spawn"]["menu-border-radius"], b.values["dash-to-panel"]["panel-sizes"]
+
+
+def test_colours_fedora_glass_works_out_stay_with_each_computer(env, monkeypatch):  # noqa: F811 - env is a fixture
+    """While Fedora Glass is on here, another computer's colours and shapes for the panel and the menu are left
+    out, and the sheet says how many. A saved file has all of them, for one that is without Fedora Glass."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
+    b, path = make(env), env / "config" / "other.elite"
+    runs = counted(b, env)
+    assert b.statuses["fedora-glass"]["on"] is True
+    assert b.setValue("dash-to-panel", "dot-size", 5) == b.setValue("spawn", "menu-border-radius", 4) == ""
+    assert b.setValue("dash-to-panel", "panel-sizes", 40) == ""
+    doc = b._setup_now()
+    assert doc["modules"]["dash-to-panel"]["settings"] == {"dot-size": 5, "panel-sizes": 40}
+    assert doc["modules"]["spawn"]["settings"]["menu-border-radius"] == 4
+
+    doc["modules"]["dash-to-panel"]["settings"] = {"panel-sizes": 44, "dot-size": 4}
+    del doc["modules"]["spawn"]["settings"]["menu-border-radius"]
+    changes, stay, where = _load(b, path, doc)
+    assert (changes["dash-to-panel"], changes["spawn"]) == (1, 0)
+    assert (stay, where) == (2, ["Dash to Panel", "Spawn"]) and _look(b) == (5, 4, 44)
+    # Nothing else is different: it says so, and never that the file matches.
     path.write_text(json.dumps(doc), encoding="utf-8")
-    assert b.readSetup(str(path)) == "" and b.loadSetup() == ""
-    assert b.values["dash-to-panel"]["dot-size"] == 4 and b.values["spawn"]["menu-border-radius"] != 4
-    assert b._setup_now()["modules"]["dash-to-panel"]["settings"]["dot-size"] == 4
+    assert b.readSetup(str(path)) == "" and (b.setupPending["changes"], b.setupPending["stay"]) == (0, 2)
+    b.cancelSetup()
+
+    # Off in that setup, those are the person's own: they come along.
+    doc["modules"]["fedora-glass"]["on"] = False
+    changes, stay, where = _load(b, path, doc)
+    assert (stay, where) == (0, []) and _look(b)[0] == 4 and _look(b)[1] != 4 and not runs()
+
+    # And on again in a file, on a computer where it's off: this one's own are worked out, once.
+    assert b.setValue("dash-to-panel", "dot-size", 3) == ""
+    doc["modules"]["fedora-glass"]["on"] = True
+    _load(b, path, doc)
+    assert b.statuses["fedora-glass"]["on"] is True and _look(b)[0] == 3
+    assert spin(runs) and not spin(lambda: runs() > 1, 1.0)
 
 
-def test_a_module_fedora_glass_leaves_alone_is_saved_whole(env, monkeypatch):  # noqa: F811 - env is a fixture
+def test_your_own_panel_look_comes_back_while_fedora_glass_is_on(env, monkeypatch):  # noqa: F811 - env is a fixture
+    """Undo and a restore point bring back all of it, and nothing writes over it: Fedora Glass's own command would."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
+    b, path = make(env), env / "config" / "other.elite"
+    runs = counted(b, env)
+    assert b.setValue("dash-to-panel", "dot-size", 5) == b.setValue("spawn", "menu-border-radius", 4) == ""
+    mine = _look(b)
+    doc = b._setup_now()
+    doc["modules"]["fedora-glass"] = {"on": False, "settings": {"frost": 0.9}}
+    doc["modules"]["dash-to-panel"]["settings"], doc["modules"]["spawn"]["settings"] = {"dot-size": 2}, {}
+    _load(b, path, doc)
+    assert b.statuses["fedora-glass"]["on"] is False and _look(b) != mine
+    assert not spin(runs, 1.0)
+    assert b.undoLoadSetup() == ""
+    assert b.statuses["fedora-glass"]["on"] is True and _look(b) == mine and b.values["fedora-glass"]["frost"] == 0.4
+    assert not spin(runs, 1.0)
+
+    assert b.saveRestorePoint() == ""
+    assert b.setValue("dash-to-panel", "dot-size", 1) == b.reset("spawn", "menu-border-radius") == ""
+    assert b.useRestorePoint(b.restorePoints[0]["name"]) == ""
+    assert (b.setupPending["changes"], b.setupPending["stay"]) == (2, 0)
+    assert b.loadSetup() == "" and _look(b) == mine
+    assert not spin(runs, 1.0)
+
+
+def test_a_module_fedora_glass_leaves_alone_is_loaded_whole(env, monkeypatch):  # noqa: F811 - env is a fixture
     monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
     f = env / "config/liquid-glass/settings.json"
     f.write_text(json.dumps({**json.loads(f.read_text()), "targets": {"dash-to-panel": False}}))
     b = make(env)
-    assert b.setValue("dash-to-panel", "dot-size", 5) == ""
-    assert b.setValue("spawn", "menu-border-radius", 4) == ""
-    mods = b._setup_now()["modules"]
-    assert mods["dash-to-panel"]["settings"]["dot-size"] == 5 and "menu-border-radius" not in mods["spawn"]["settings"]
+    doc = b._setup_now()
+    doc["modules"]["dash-to-panel"]["settings"] = {"dot-size": 5}
+    doc["modules"]["spawn"]["settings"] = {"menu-border-radius": 4}
+    _changes, stay, where = _load(b, env / "config/other.elite", doc)
+    assert (stay, where) == (1, ["Spawn"]) and _look(b)[0] == 5 and _look(b)[1] != 4
+
+
+def test_undo_pressed_while_a_module_still_turns_off_brings_everything_back(env, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
+    b, path = make(env, SlowServiceShell(takes=0.5), demo_mode=False), env / "config/other.elite"
+    doc = b._setup_now()
+    doc["modules"]["wheelguard"] = {"on": False, "settings": {"scroll_speed": 150}}
+    _load(b, path, doc)
+    assert b._switching and b.values["wheelguard"]["scroll_speed"] == 150
+    # Another setup now would be loaded by halves.
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert b.readSetup(str(path)) == "" and b.loadSetup() == "Wheelguard is still turning off. Try again in a moment."
+    b.cancelSetup()
+    assert b.undoLoadSetup() == ""
+    assert spin(lambda: b.values["wheelguard"]["scroll_speed"] == 120)
+    assert spin(lambda: not b._switching) and b.statuses["wheelguard"]["on"] is True
+    assert b.undoLoadSetup() == "There’s nothing to undo." and b.toasts == []
+
+
+def test_undo_brings_back_a_menu_only_dash_to_panel_can_read(env, monkeypatch):  # noqa: F811 - env is a fixture
+    """This computer's own: refusing it would keep everything else from going back too."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
+    b = make(env)
+    own = json.dumps([{"title": 5, "cmd": "kgx"}])
+    assert b.setValue("dash-to-panel", "context-menu-entries", own) == b.setValue("dash-to-panel", "panel-sizes", 40) == ""
+    doc = b._setup_now()
+    doc["modules"]["dash-to-panel"]["settings"] = {"panel-sizes": 44}
+    _load(b, env / "config/other.elite", doc)
+    assert b.values["dash-to-panel"]["context-menu-entries"] != own
+    assert b.undoLoadSetup() == ""
+    assert b.values["dash-to-panel"]["context-menu-entries"] == own and b.values["dash-to-panel"]["panel-sizes"] == 40
+
+
+@pytest.mark.parametrize("saved", ["9999-12-31T23:59:59-23:59", "0001-01-01T00:00:00+23:59", "soon", ""])
+def test_a_date_there_is_no_calendar_for_is_left_out(env, monkeypatch, saved):  # noqa: F811 - env is a fixture
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
+    b, path = make(env), env / "config/other.elite"
+    path.write_text(json.dumps({**b._setup_now(), "saved": saved}), encoding="utf-8")
+    assert b.readSetup(str(path)) == "" and b.setupPending["when"] == ""
 
 
 def test_a_command_planted_in_spawn_is_said_before_loading(env, monkeypatch):  # noqa: F811 - env is a fixture

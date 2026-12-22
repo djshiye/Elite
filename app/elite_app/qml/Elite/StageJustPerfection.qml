@@ -31,7 +31,7 @@ StageFrame {
         var was = !!v(key)
         if (Store.setValue(mid, key, !was) !== "") return
         Store.note(was ? qsTr("%1 hidden").arg(title) : qsTr("%1 shown").arg(title),
-                   function() { Store.setValue(mid, key, was) })
+                   function() { return Store.setValue(mid, key, was) })
     }
 
     // One part of the desktop that Just Perfection can hide: solid while shown, a faint outline

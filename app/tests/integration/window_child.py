@@ -401,6 +401,7 @@ def main() -> int:
                 then()
                 return
             click(win, button)
+            click(win, button)                       # a double click: the second comes while the sheet closes
             QTimer.singleShot(SETTLE * 3, loaded)
 
         def loaded():
@@ -408,6 +409,11 @@ def main() -> int:
                              "extensionList": bridge.property("statuses")["extension-list"]["on"],
                              "toasts": toasts(),
                              "sheetGone": not with_text(win.contentItem(), "Load this setup?")}
+            bridge.message.emit("Wheelguard is on.")             # a module that took its time to start says so
+            QTimer.singleShot(SETTLE, late)
+
+        def late():
+            out["loaded"]["late"] = toasts()
             undo = [b for b in with_text(win.contentItem(), "Undo") if b.isVisible()]
             if not undo:
                 then()
@@ -431,6 +437,7 @@ def main() -> int:
         doc["modules"]["spawn"]["settings"]["application-shortcuts"] = list(now) + [
             {"id": "sh -c 'touch /tmp/x <b>this</b>' <!-- and this", "name": "Files"}] + [
             {"id": f"true {n}", "name": "True"} for n in range(45)]
+        doc["modules"]["dash-to-panel"]["settings"]["dot-size"] = 4      # Fedora Glass is on: its to work out here
         path.write_text(json.dumps(doc), encoding="utf-8")
         then()
 
@@ -453,7 +460,9 @@ def main() -> int:
             out["commands"] = {"focus": f.objectName() if f else None, "focusName": accessible_name(f) if f else None,
                                "warningShown": bool(warn and warn.isVisible()),
                                "description": iface.text(QAccessible.Text.Description) if iface else None,
-                               "button": [button.property("text"), button.property("kind")] if button else None}
+                               "button": [button.property("text"), button.property("kind")] if button else None,
+                               "stays": [it.property("text") for it in walk(win.contentItem()) if it.isVisible()
+                                         and "Fedora Glass sets those itself" in str(it.property("text") or "")]}
             key(win, Qt.Key.Key_Escape)
             QTimer.singleShot(SETTLE * 2, lambda: (out.__setitem__("frostAfterCancel",
                                                                    bridge.property("values")["fedora-glass"]["frost"]), then()))
@@ -542,7 +551,9 @@ def main() -> int:
 
         def done():
             out["restore"].update(frost=bridge.property("values")["fedora-glass"]["frost"], toasts=toasts())
-            then()
+            bridge._setup_before = None                    # what Undo would bring back is gone
+            click(win, next(b for b in with_text(win.contentItem(), "Undo") if b.isVisible()))
+            QTimer.singleShot(SETTLE, lambda: (out["restore"].__setitem__("undoSays", toasts()), then()))
         open_menu(pick)
 
     if scenario == "improvements":

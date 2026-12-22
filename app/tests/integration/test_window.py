@@ -95,7 +95,9 @@ def test_a_setup_saved_from_the_menu_loads_back_through_its_sheet_and_undo_bring
     assert sheet["focus"] == "Cancel"                     # the safe button first
     loaded = r["loaded"]
     assert loaded["frost"] == r["frostBefore"] and loaded["extensionList"] is False and loaded["sheetGone"]
-    assert "Setup loaded: 1 setting changed, Extension List turned off" in loaded["toasts"], loaded["toasts"]
+    assert loaded["toasts"] == ["Setup loaded: 1 setting changed, Extension List turned off"]
+    # What a module says once it has started goes under it: Undo, pressed next, is still there.
+    assert loaded["late"] == ["Setup loaded: 1 setting changed, Extension List turned off\nWheelguard is on."]
     assert r["undone"] == {"frost": 0.9, "extensionList": True}
     assert r["messages"] == []
 
@@ -114,6 +116,7 @@ def test_repair_whats_new_and_restore_points_work_with_real_clicks_and_keep_the_
     assert back["asks"] == {"frost": 0.9, "focus": "Cancel"}                  # nothing yet, and the safe button first
     assert back["frost"] == r["frostBefore"]
     assert any(t.startswith("Went back: ") for t in back["toasts"]), back["toasts"]
+    assert back["undoSays"] == ["There’s nothing to undo."]       # an Undo that can't says why, and stays to be read
 
 
 def test_a_window_narrower_than_720_slides_the_sidebar_away_and_a_button_brings_it_back(schemas, tmp_path):  # noqa: F811
@@ -248,8 +251,9 @@ def test_a_setup_that_adds_commands_says_so_first_to_eyes_and_screen_readers(sch
     line = "“Files” runs sh -c 'touch /tmp/x <b>this</b>' <!-- and this"        # as it is, never as markup
     assert c["warningShown"] and c["focus"] == "setupCommandsWarning" and line in c["focusName"]
     assert line in c["description"] and "The file is " in c["description"]
-    # More than fit are counted, never left out in silence; and a list longer than the sheet opens at its top.
-    assert "“True” runs true 38; 6 more commands that don’t fit here." in c["focusName"] and "true 39" not in c["focusName"]
-    assert r["scrolls"] == [0, True]
+    # Every one of them, in a list that opens at its top and scrolls.
+    assert all(f"“True” runs true {n}" in c["focusName"] for n in range(45)) and r["scrolls"] == [0, True]
+    # And what the file can't set here: Fedora Glass is on, and works out this computer's own.
+    assert len(c["stays"]) == 1 and "except 1 colour or shape of Dash to Panel: Fedora Glass sets those itself" in c["stays"][0]
     assert c["button"] == ["Load, with commands", "secondary"]
     assert r["messages"] == []

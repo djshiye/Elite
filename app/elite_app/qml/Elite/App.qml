@@ -640,10 +640,9 @@ Item {
             property var saved: ({})
             property string mid: ""
             property var undo: null
+            property string first: ""        // what it says about the action that can be undone
             onAction: {
-                var err = ""
-                if (undo) undo()
-                else err = Store.restore(mid, saved)
+                var err = undo ? undo() : Store.restore(mid, saved)
                 undo = null
                 if (err) return               // Store said why in this toast, with a warning sign
                 text = ""
@@ -708,7 +707,7 @@ Item {
             onResetSetting: function(mid, key) {
                 var before = Store.value(mid, key), r = Store.row(mid, key)
                 if (Store.reset(mid, key)) return     // Store said why
-                Store.note(qsTr("Reset %1").arg(r ? r.title : key), function() { Store.setValue(mid, key, before) })
+                Store.note(qsTr("Reset %1").arg(r ? r.title : key), function() { return Store.setValue(mid, key, before) })
             }
         }
     }
@@ -784,7 +783,7 @@ Item {
             if (error) return                       // Store said why
             app.notify(restored ? (summary ? qsTr("Went back: %1").arg(summary) : qsTr("Went back"))
                                 : summary ? qsTr("Setup loaded: %1").arg(summary) : qsTr("Setup loaded"),
-                       function() { Store.undoLoadSetup() })
+                       function() { return Store.undoLoadSetup() })
         }
     }
     Connections {
@@ -840,12 +839,19 @@ Item {
     Connections {
         target: Store
         function onNote(text, undo) { app.notify(text, undo) }
-        function onMessage(text) { app.notify(text, null) }     // a sentence from the bridge
+        function onMessage(text) { app.tell(text) }              // a sentence from the bridge
         function onProblem(text) { app.notify(text, null, true) }  // a change refused or failed
     }
     // Short results that need no toast ("Search cleared"): said to the screen reader only.
     Item { id: voice; Accessible.role: Accessible.StatusBar; Accessible.name: "" }
     function say(text) { voice.Accessible.name = text; voice.Accessible.announce(text) }
+    // A sentence that comes in while an Undo is offered (a module that took its time to start) goes under it:
+    // in its place, it would take the Undo away.
+    function tell(text) {
+        if (!toast.shown || toast.actionText === "") { notify(text, null); return }
+        toast.text = toast.first + "\n" + text
+        toast.Accessible.announce(text)
+    }
     function notify(text, undo, warning) {
         toast.warning = !!warning
         toast.undo = undo || null
@@ -853,7 +859,7 @@ Item {
         toast.mid = ""
         toast.actionText = undo ? qsTr("Undo") : ""
         toast.text = ""
-        toast.text = text
+        toast.text = toast.first = text
         toast.Accessible.announce(text)
     }
     function resetModule(mid) {
@@ -864,7 +870,7 @@ Item {
         toast.undo = null
         toast.warning = !!r.error
         // A setting that couldn't go back is said, never covered by "back to defaults".
-        toast.text = r.error ? qsTr("Not all of %1 went back to Elite’s defaults. %2").arg(name).arg(r.error)
+        toast.text = toast.first = r.error ? qsTr("Not all of %1 went back to Elite’s defaults. %2").arg(name).arg(r.error)
                              : qsTr("%1 is back to Elite’s defaults").arg(name)
         toast.Accessible.announce(toast.text)
     }

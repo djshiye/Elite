@@ -173,23 +173,43 @@ def test_a_file_already_breaking_a_rule_never_blocks_an_unrelated_setting(tmp_pa
 
 def test_a_setting_of_a_module_that_is_off_never_turns_it_on(tmp_path):
     """Fedora Glass's own command turns Fedora Glass on: it runs after a change only while the module is on, and
-    for what changed meanwhile when it's turned on."""
-    ran = tmp_path / "ran"
-    f = tmp_path / "settings.json"
-    s = JsonStore(str(f), KEYS, apply=("touch", str(ran)), turns_on=("targets", "glass"))
-    s.is_on = lambda: False
+    for what changed meanwhile once it is."""
+    ran, f, note, on = tmp_path / "ran", tmp_path / "settings.json", tmp_path / "state/waits.json", [False]
+
+    def store():
+        s = JsonStore(str(f), KEYS, apply=("touch", str(ran)), turns_on=("targets", "glass"))
+        s.follow(lambda: on[0], note)
+        return s
+    s = store()
     s.set("frost", 0.3)
     assert not spin(ran.exists, 1.0) and json.loads(f.read_text())["frost"] == 0.3
-    s.is_on = lambda: True
-    s.turned_on()
-    assert spin(ran.exists)
+    s.catch_up()
+    assert not spin(ran.exists, 1.0) and json.loads(note.read_text()) == {"frost": None}
+    on[0] = True
+    s = store()                                      # another Elite, started later
+    s.catch_up()
+    assert spin(ran.exists) and not note.exists()
     ran.unlink()
+    s.catch_up()
+    assert not spin(ran.exists, 1.0)                 # nothing waits
     s.set("frost", 0.4)
     assert spin(ran.exists)
     # Off, because its own settings leave that part out: the command doesn't turn it on, and does the rest.
     ran.unlink()
     f.write_text(json.dumps({"frost": 0.4, "targets": {"glass": False}}))
-    s = JsonStore(str(f), KEYS, apply=("touch", str(ran)), turns_on=("targets", "glass"))
-    s.is_on = lambda: False
+    on[0] = False
+    s = store()
     s.set("frost", 0.5)
     assert spin(ran.exists)
+
+
+def test_closing_lets_the_command_end_without_anyone_to_read_what_it_says(tmp_path):
+    """Its last words into a closed pipe would stop it half way."""
+    f, ran = tmp_path / "settings.json", tmp_path / "ran"
+    s = JsonStore(str(f), KEYS, apply=("sh", "-c", f"sleep 0.3; echo oh dear >&2 && touch '{ran}'"))
+    s.set("frost", 0.3)
+    said = []
+    s.connect("problem", lambda _s, text: said.append(text))
+    s.finish()
+    assert spin(ran.exists) and said == []
+    s.finish()                                       # nothing left to do

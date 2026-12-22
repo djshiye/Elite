@@ -171,7 +171,7 @@ Item {
                 onClicked: {
                     var before = row.v, mid = row.moduleId, k = row.spec.key, byKeys = visualFocus, had = activeFocus
                     if (Store.reset(mid, k)) return     // Store said why
-                    Store.note(qsTr("Reset %1").arg(row.spec.title), function() { Store.setValue(mid, k, before) })
+                    Store.note(qsTr("Reset %1").arg(row.spec.title), function() { return Store.setValue(mid, k, before) })
                     if (had) Qt.callLater(row.focusControl, byKeys)
                 }
             }
