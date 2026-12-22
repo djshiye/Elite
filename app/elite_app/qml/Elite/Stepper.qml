@@ -46,6 +46,7 @@ T.SpinBox {
         id: valueText
         Accessible.ignored: true
         text: control.textFromValue(control.value)
+        textFormat: Text.PlainText
         font.family: control.font.family
         font.pixelSize: control.font.pixelSize
         font.features: { "tnum": 1 }

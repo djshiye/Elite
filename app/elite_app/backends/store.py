@@ -22,11 +22,13 @@ import json
 import math
 import os
 import re
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
 from gi.repository import Gio, GLib, GObject
+
+from .applier import Applier
+from .files import read_json, write_json
 
 COLOR_RE = re.compile(r"^(#[0-9A-Fa-f]{3,8}|rgba?\([^)]*\))$")
 INT_TYPES = {"y": (0, 255), "n": (-2**15, 2**15 - 1), "q": (0, 2**16 - 1), "i": (-2**31, 2**31 - 1),
@@ -378,16 +380,6 @@ def _locked(path: Path, enabled: bool):
         os.close(fd)
 
 
-def _read_json(path: Path) -> dict:
-    try:
-        if path.stat().st_size > 4 * 1024 * 1024:
-            return {}
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
 def config_path(path: str) -> Path:
     """``~/.config/x`` honours $XDG_CONFIG_HOME, as the module apps themselves do."""
     if path.startswith("~/.config/") and os.environ.get("XDG_CONFIG_HOME"):
@@ -399,7 +391,7 @@ class JsonStore(Store):
     MAX_BYTES = 4 * 1024 * 1024
 
     def __init__(self, path: str, keys, lock=False, apply=(), hidden=frozenset(), defaults_file: str | None = None,
-                 rules=()):
+                 rules=(), turns_on=()):
         super().__init__()
         self.path = config_path(path)
         self.keys = {k.key: k for k in keys if k.key not in hidden}
@@ -408,13 +400,16 @@ class JsonStore(Store):
         # Elite's defaults for an app module are the settings file it installs (Dino's own setup);
         # the defaults in presentation.json only stand in for keys that file doesn't have.
         if defaults_file:
-            shipped = _read_json(Path(defaults_file))
+            shipped = read_json(Path(defaults_file))
             for name, k in list(self.keys.items()):
                 if name in shipped:
                     self.keys[name] = dataclasses.replace(k, default=shipped[name])
         self.lock = lock
-        self.apply = tuple(apply)
-        self._apply_source = 0
+        self.turns_on = tuple(turns_on)
+        self.is_on = lambda: True       # whether the module is on, as the bridge knows it
+        self.applier = Applier(apply, lambda: self._all(self._data) if self.available else None,
+                               lambda text: self.emit("problem", text))
+        self.moved = False              # whether the last write changed something, which the applier now puts on
         self._data = self._read()
         self._monitor = None
         try:
@@ -447,7 +442,7 @@ class JsonStore(Store):
             else:
                 self.available, self.problem_text = True, ""
             return {}
-        except (OSError, ValueError) as err:
+        except (OSError, ValueError, RecursionError) as err:
             self.available = False
             self.problem_text = f"Elite can't read {self.path.name}: {err}. Open the module's own app to repair it."
             return {}
@@ -486,7 +481,12 @@ class JsonStore(Store):
         v = self._data.get(key)
         return self.keys[key].default if v is None else v
 
+    def stored(self, name: str):
+        """What the settings file holds under a name Elite shows no setting for."""
+        return self._data.get(name)
+
     def _write(self, mutate):
+        self.moved = False
         if not self.available:
             raise OSError(self.problem_text)
         with _locked(self.path, self.lock):
@@ -496,22 +496,9 @@ class JsonStore(Store):
             before = dict(data)
             mutate(data)
             self._check_rules(data, {k for k in set(before) | set(data) if before.get(k) != data.get(k)})
-            fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self.path.name}.", suffix=".tmp")
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2, sort_keys=True)
-                    f.write("\n")
-                    f.flush()
-                    os.fsync(f.fileno())
-                if self.path.exists():
-                    os.chmod(tmp, self.path.stat().st_mode & 0o777)
-                os.replace(tmp, self.path)
-            except BaseException:
-                with contextlib.suppress(OSError):
-                    os.unlink(tmp)
-                raise
+            write_json(self.path, data)
         self._data = data
-        self._schedule_apply()
+        self.moved = self.applier.changed(self._all(before))
 
     def _check(self, key, value):
         k = self.keys[key]
@@ -619,31 +606,25 @@ class JsonStore(Store):
         d = self.keys[key].default
         return key not in self._data or d is None or self._data[key] == d
 
-    def _schedule_apply(self):
-        if not self.apply:
-            return
-        if self._apply_source:
-            GLib.source_remove(self._apply_source)
-        self._apply_source = GLib.timeout_add(700, self._run_apply)
+    # ---- the module's own command, which puts its settings on the desktop (applier.py)
+    def follow(self, is_on, starts, at_rest, note: Path) -> None:
+        """is_on(): whether the module is on now. starts(): its command starts. at_rest(): it isn't running, nor about
+        to. note: the file that remembers what waits for the module to be on."""
+        self.is_on = is_on
+        self.applier.follow(self._may_apply, starts, at_rest, note, self.path)
 
-    def _run_apply(self):
-        self._apply_source = 0
-        try:
-            proc = Gio.Subprocess.new(list(self.apply), Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE)
-            proc.communicate_utf8_async(None, None, self._apply_done)
-        except GLib.Error as err:
-            self.emit("problem", f"Couldn't apply the change: {err.message}")
-        return GLib.SOURCE_REMOVE
+    def _may_apply(self) -> bool:
+        if not self.available:
+            return False                # the command would put its own defaults on, and save them
+        if not self.turns_on or self.is_on():
+            return True
+        switch = self._data
+        for name in self.turns_on:
+            switch = switch.get(name) if isinstance(switch, dict) else None
+        return switch is False          # off by its own settings: the command leaves it so, and does the rest
 
-    def _apply_done(self, proc, res):
-        try:
-            _ok, _out, err = proc.communicate_utf8_finish(res)
-        except GLib.Error as e:
-            self.emit("problem", f"Couldn't apply the change: {e.message}")
-            return
-        if proc.get_exit_status() != 0:
-            line = (err or "").strip().splitlines()[-1:] or ["it stopped with an error"]
-            self.emit("problem", f"Couldn't apply the change: {line[0][:200]}")
+    def _all(self, data: dict) -> dict:
+        return {key: self._value(data, key) for key in {*data, *self.all_keys}}
 
 
 def open_store(module, shell_path: str | None = None) -> Store:
@@ -655,5 +636,5 @@ def open_store(module, shell_path: str | None = None) -> Store:
         apply = () if os.environ.get("ELITE_DEMO") == "1" else s.apply  # demo: never touch the desktop
         rel = s.path[len("~/.config/"):] if s.path.startswith("~/.config/") else None
         shipped = next((src for src, dest in module.default_files if dest == rel), None)
-        return JsonStore(s.path, s.keys, s.lock, apply, s.hidden, shipped, s.rules)
+        return JsonStore(s.path, s.keys, s.lock, apply, s.hidden, shipped, s.rules, s.turns_on)
     return UnavailableStore("")

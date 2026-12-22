@@ -21,7 +21,7 @@ import QtQuick
 // show(groups) sets the list: [{ id, title, mid, rows: [{ mid, key, spec, context }] }].
 Column {
     id: list
-    property Flickable flick: null          // the page that scrolls
+    property Page flick: null               // the page that scrolls
     property bool moduleGroups: false       // search: a group per module, with its icon and count
     readonly property int total: _total
     readonly property int groupCount: groups.count
@@ -36,6 +36,17 @@ Column {
         return y
     }
     readonly property real viewHeight: flick ? flick.height : 700
+
+    // ---- for the page's index: where a group starts, and focus on its first row ----
+    function groupTop(i) { var g = groupRep.itemAt(i); return g ? offset + g.y : 0 }
+    function focusGroup(i) {
+        var g = groupRep.itemAt(i), sl = g ? g.slots.itemAt(0) : null
+        if (sl) focusSlot(sl)
+    }
+    function focusSlot(sl) {                // the row's first control, made if it isn't yet
+        _enterDir = 1
+        sl.forceActiveFocus(Qt.TabFocusReason)
+    }
 
     // ---- making the rows near the view: a screen above and a screen below what is shown ----
     // ---- and letting go of rows far from it: past a screen and a half above or below ----
@@ -215,14 +226,17 @@ Column {
 
     // ---- data ----
     ListModel { id: groups }
-    property var specs: ({})                // "module:key" -> its row from the module data (kept, never replaced)
+    // "module:key" -> its row from the module data. Kept, also when the row leaves the list: Qt before 6.11.2
+    // mixes up what an object holds once many of its keys were deleted and added again (a filter typed and
+    // cleared), and a row then has no setting, or another one's.
+    property var specs: ({})
     property var heights: ({})              // rows already made: their height, by "module:key|context|width|text size"
 
     property var groupRows: ({})            // group id -> the rows its card shows (each card reads its own)
     function show(next) {
         holdAll = false
         var hadFocus = focusPos
-        var total = 0, uids = {}, gids = {}, pos = 0
+        var total = 0, uids = {}, cards = {}, pos = 0
         for (var g = 0; g < next.length; g++) {
             var src = next[g].rows, rows = []
             for (var r = 0; r < src.length; r++) {
@@ -232,11 +246,11 @@ Column {
                 rows.push({ uid: uid, mid: x.mid, context: x.context || "", pos: ++pos,
                             last: r === src.length - 1, est: estimate(x) })
             }
-            groupRows[next[g].id] = rows
-            gids[next[g].id] = true
+            cards[next[g].id] = rows
             total += rows.length
         }
         _total = total
+        groupRows = cards
         for (var f = 0; f < made.length; f++)                                      // see finishMaking()
             if (made[f] && made[f].parent && !uids[made[f].uid]) made[f].finish()
         made = made.filter(function(m) { return m && m.parent && uids[m.uid] })   // rows leaving go with their slots
@@ -248,8 +262,6 @@ Column {
             var item = groupRep.itemAt(i)
             if (item) item.fill()
         }
-        for (var u in specs) if (!uids[u]) delete specs[u]
-        for (var d in groupRows) if (!gids[d]) delete groupRows[d]
         requestScan()
         if (hadFocus > 0 && focusPos === 0) _refocus(hadFocus)
     }
@@ -304,7 +316,7 @@ Column {
     // screen down: the view moves with it instead.
     function keepPlace(slotTop, delta) {
         if (!flick || Math.abs(delta) < 0.5) return
-        if (slotTop + offset < flick.contentY - 0.5) flick.contentY += delta
+        if (slotTop + offset < flick.contentY - 0.5) flick.follow(delta)
     }
 
     Repeater {

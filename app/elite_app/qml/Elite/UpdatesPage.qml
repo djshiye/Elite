@@ -27,9 +27,10 @@ Page {
     // States that offer a next step as buttons.
     readonly property bool hasActions: ["ready", "arch-ready", "installed", "failed", "current", "unknown"].indexOf(kind) >= 0
     title: qsTr("Updates")
+    twoPane: true
     signal openWhatsNew(string id, Item from, bool byKeys)     // "": what the waiting update brings
 
-    Card {
+    aside: Card {
         id: hero
         objectName: "updateHero"
         width: parent.width
@@ -135,6 +136,7 @@ Page {
                     x: Theme.s3; y: Theme.s3
                     width: parent.width - 2 * Theme.s3
                     text: up.kind === "failed" ? Store.updateError : up.u.message
+                    textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     font.family: "monospace"
                     font.pixelSize: Theme.captionSize

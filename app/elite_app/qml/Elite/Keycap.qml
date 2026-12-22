@@ -24,6 +24,7 @@ Rectangle {
         id: label
         anchors.centerIn: parent
         text: cap.text
+        textFormat: Text.PlainText
         font.family: Theme.fontFamily
         font.pixelSize: Theme.captionSize
         font.weight: Theme.semibold

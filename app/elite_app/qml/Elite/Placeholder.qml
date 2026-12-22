@@ -12,6 +12,7 @@ Text {
     width: field.width - field.leftPadding - field.rightPadding
     height: field.height - field.topPadding - field.bottomPadding
     text: hint
+    textFormat: Text.PlainText
     font.family: field.font.family
     font.pixelSize: field.font.pixelSize
     color: field.placeholderTextColor

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import http.server
 import logging
+import re
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -73,6 +75,29 @@ def test_import_paths_are_pinned(app, tmp_path, monkeypatch):
     c = _component(engine, "import QtQuick\nItem { property bool ok: true }\n", tmp_path)
     assert c.create().property("ok") is True          # Qt's own modules still load
     assert factory is not None
+
+
+def test_words_from_elsewhere_are_never_read_as_markup():
+    """An app, an extension or a command from a setup file can be named anything. Qt's Text reads tags in it (one
+    could hide the rest of a command, or load a picture) unless it is told not to: each says so."""
+    def blocks(src):
+        for m in re.finditer(r"(?<![\w.])Text \{", src):
+            depth, quoted, i = 1, False, m.end()
+            while depth:
+                c = src[i]
+                if c == "\\":
+                    i += 1
+                elif c == '"':
+                    quoted = not quoted
+                elif not quoted:
+                    depth += {"{": 1, "}": -1}.get(c, 0)
+                i += 1
+            yield src.count("\n", 0, m.start()) + 1, src[m.end():i - 1]
+    own_words = re.compile(r'(?:^|[\s;])text: *(?:qsTr\()?"(?:[^"\\]|\\.)*"\)? *(?:;|\n|$)')
+    files = sorted((Path(__file__).resolve().parents[1] / "elite_app/qml").rglob("*.qml"))
+    found = [(p.name, line) for p in files for line, body in blocks(p.read_text(encoding="utf-8"))
+             if re.search(r"(?:^|[\s;])text:", body) and not own_words.search(body) and "textFormat: Text.PlainText" not in body]
+    assert found == []
 
 
 def test_library_paths_are_qts_own(app):

@@ -7,7 +7,8 @@ Elite matches. The file is small JSON:
      "modules": {"fedora-glass": {"on": true, "settings": {"frost": 0.4}}, ...}}
 
 Only settings that differ from Elite's defaults are written, so loading a file means: every module
-in it goes back to Elite's defaults, then gets the file's settings and its on or off. Modules the
+in it goes back to Elite's defaults, then gets the file's settings and its on or off. Only what Fedora
+Glass works out by itself on each computer (GLASS_KEYS) stays as it is while it is on. Modules the
 file doesn't name are left alone, and so is any setting this Elite doesn't show (an older or newer
 Elite, or an unknown module): those are counted and said, never guessed at.
 
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from datetime import datetime, UTC
 
 FORMAT = 1
@@ -29,7 +31,7 @@ SUFFIX = ".elite"
 MAX_BYTES = 2 * 1024 * 1024
 MAX_MODULES = 64
 MAX_KEYS = 4000
-NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,127}$")
+NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,127}")
 
 # Keys that hold state or history, not a choice (tools/import-defaults.py drops the same ones from
 # Elite's defaults). They stay on the computer they belong to.
@@ -42,15 +44,49 @@ STATE_KEYS = {
     "just-perfection": {"support-notifier-showed-version"},
 }
 
+# Settings of other modules that Fedora Glass writes while it is on, worked out from its own look and from this
+# computer's style, accent and wallpaper (dtp_values and arcmenu_values in its render/shell.py). They belong to
+# that look on this computer: another one's Fedora Glass works out its own.
+GLASS = "fedora-glass"
+GLASS_KEYS = {
+    "dash-to-panel": frozenset({
+        "trans-use-custom-bg", "trans-bg-color", "trans-use-custom-opacity", "trans-panel-opacity",
+        "trans-use-dynamic-opacity", "preview-use-custom-opacity", "preview-custom-opacity", "trans-use-custom-gradient",
+        "trans-use-border", "trans-border-width", "trans-border-use-custom-color", "trans-border-custom-color",
+        "global-border-radius", "panel-top-bottom-margins", "panel-side-margins", "panel-top-bottom-padding",
+        "panel-side-padding", "highlight-appicon-hover-background-color", "highlight-appicon-pressed-background-color",
+        "highlight-appicon-hover-border-radius", "focus-highlight-color", "focus-highlight-opacity", "dot-style-focused",
+        "dot-style-unfocused", "dot-size", "dot-color-override", "dot-color-1", "dot-color-2", "dot-color-3",
+        "dot-color-4", "dot-color-unfocused-different", "dot-color-unfocused-1", "dot-color-unfocused-2",
+        "dot-color-unfocused-3", "dot-color-unfocused-4", "desktop-line-use-custom-color", "desktop-line-custom-color"}),
+    "spawn": frozenset({
+        "override-menu-theme", "menu-background-color", "menu-foreground-color", "menu-border-color", "menu-border-width",
+        "menu-border-radius", "menu-separator-color", "menu-item-hover-bg-color", "menu-item-hover-fg-color",
+        "menu-item-active-bg-color", "menu-item-active-fg-color", "search-entry-border-radius", "menu-button-fg-color",
+        "menu-button-bg-color", "menu-button-hover-bg-color", "menu-button-hover-fg-color", "menu-button-active-bg-color",
+        "menu-button-active-fg-color", "menu-button-border-radius", "menu-button-border-width",
+        "menu-button-border-color"}),
+}
+
 # Settings whose entries can run a command line when picked: Dash to Panel's menus, and Spawn's
 # lists (an entry that isn't an app, a path, a link or one of Spawn's own runs as a command; Spawn's
 # own settings backup treats the same four keys this way). A loaded file that adds such entries
-# says so in the sheet, with the commands, before anything is written.
+# says so in the sheet, with every command, before anything is written.
 COMMAND_KEYS = {
     "dash-to-panel": ("context-menu-entries", "panel-context-menu-commands", "show-apps-button-context-menu-commands"),
     "spawn": ("pinned-apps", "directory-shortcuts", "application-shortcuts", "context-menu-items"),
 }
-DESKTOP_ID = re.compile(r"^[A-Za-z0-9_.+-]+\.desktop$")
+DESKTOP_ID = re.compile(r"[A-Za-z0-9_.+-]+\.desktop")
+# What a sheet can list for someone to read: a file that adds more commands than this isn't loaded.
+MOST_COMMANDS, MOST_TEXT = 200, 20_000
+GAP = re.compile(r" {4,}")
+FOREIGN = re.compile(r"[^\x00-\x7f]{41,}")
+# Characters that draw nothing, though Python calls them printable: fillers, the marks that only pick a letter's
+# shape (Unicode's Default_Ignorable_Code_Point), the empty braille cell, a note without a head, and the one Qt
+# keeps for a picture in the text.
+BLANK = frozenset(map(chr, (0x34f, 0x115f, 0x1160, 0x17b4, 0x17b5, *range(0x180b, 0x1810), 0x2800, 0x3164,
+                            *range(0xfe00, 0xfe10), 0xffa0, 0xfffc, 0x1d159, *range(0xe0100, 0xe01f0))))
+HOST = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}", re.IGNORECASE | re.ASCII)
 
 
 class SetupError(ValueError):
@@ -59,6 +95,13 @@ class SetupError(ValueError):
 
 def is_state(mid: str, key: str) -> bool:
     return key in STATE_KEYS["*"] or key in STATE_KEYS.get(mid, ())
+
+
+def glass_keeps(on: bool, parts) -> dict[str, frozenset[str]]:
+    """The settings of each other module that Fedora Glass keeps while it is on. parts: its own switches, by
+    module: one it leaves alone ("dash-to-panel": false) is the person's, like any other setting."""
+    parts = parts if isinstance(parts, dict) else {}
+    return {mid: keys for mid, keys in GLASS_KEYS.items() if on and parts.get(mid) is not False}
 
 
 def build(modules: dict[str, dict], *, saved: datetime | None = None, computer: str = "", elite: str = "") -> dict:
@@ -84,7 +127,7 @@ def parse(data: bytes) -> dict:
         raise SetupError("That file is too big to be an Elite setup.")
     try:
         doc = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (ValueError, RecursionError):
         raise SetupError("That file isn’t an Elite setup.") from None
     if not isinstance(doc, dict) or "elite_setup" not in doc:
         raise SetupError("That file isn’t an Elite setup.")
@@ -98,7 +141,7 @@ def parse(data: bytes) -> dict:
         raise SetupError("That setup file is damaged: it has no list of modules.")
     out, total = {}, 0
     for mid, m in mods.items():
-        if not isinstance(mid, str) or not NAME.match(mid) or not isinstance(m, dict):
+        if not isinstance(mid, str) or not NAME.fullmatch(mid) or not isinstance(m, dict):
             raise SetupError("That setup file is damaged: a module in it has no proper name.")
         on = m.get("on")
         if on is not None and not isinstance(on, bool):
@@ -110,10 +153,12 @@ def parse(data: bytes) -> dict:
         if total > MAX_KEYS:
             raise SetupError("That setup has more settings than Elite has.")
         for key in settings:
-            if not isinstance(key, str) or not NAME.match(key):
+            if not isinstance(key, str) or not NAME.fullmatch(key):
                 raise SetupError("That setup file is damaged: a setting in it has no proper name.")
         out[mid] = {"on": on, "settings": {k: v for k, v in settings.items() if not is_state(mid, k)}}
-    return {"saved": _text(doc.get("saved"), 40), "computer": _text(doc.get("computer"), 64),
+    computer = _text(doc.get("computer"), 64)
+    # Only what can be a computer's name: a sentence there would read as Elite's own words.
+    return {"saved": _text(doc.get("saved"), 40), "computer": computer if HOST.fullmatch(computer) else "",
             "elite": _text(doc.get("elite"), 32), "modules": out}
 
 
@@ -142,45 +187,86 @@ def spawn_runs(entry, in_pinned: bool) -> bool:
     if eid.startswith(("Spawn_", "ArcMenu_")):
         return False
     if eid.endswith(".desktop"):
-        return in_pinned and not DESKTOP_ID.match(eid)
+        return in_pinned and not DESKTOP_ID.fullmatch(eid)
     if eid.startswith("/") or "://" in eid:
         return False
-    return not DESKTOP_ID.match(eid)
+    return not DESKTOP_ID.fullmatch(eid)
 
 
-def _line(name, cmd: str) -> str:
-    """A command as the sheet shows it, with the name its entry shows under: the name is what you'd
-    click, so a harmless name over a harmful command is plain to see."""
-    cmd = cmd.strip()[:160]
-    name = "".join(ch for ch in name if ch.isprintable()).strip()[:60] if isinstance(name, str) else ""
-    return f"“{name}” runs {cmd}" if name and name != cmd else cmd
+def menu_entries(text: str) -> list[dict]:
+    """Dash to Panel's own right-click entries, from the text it keeps them in. Raises ValueError for text
+    it can't use, or that reads differently here than there: nobody could be shown what that would run."""
+    def refuse(name):
+        raise ValueError(f"{name} isn't JSON")
+    try:
+        entries = json.loads(text, parse_constant=refuse)
+    except RecursionError as err:
+        raise ValueError("nested too deep") from err
+    if not isinstance(entries, list) or not all(
+            isinstance(e, dict) and isinstance(e.get("cmd"), str) and isinstance(e.get("title", ""), str) for e in entries):
+        raise ValueError("not a list of entries")
+    return entries
 
 
-def commands(mid: str, key: str, value) -> list[str]:
-    """The commands a command setting's value holds (Dash to Panel's menus, Spawn's lists), each with
-    the name it shows under, for the sheet to show."""
+def commands(mid: str, key: str, value) -> list[tuple[str, str]]:
+    """The commands a command setting's value holds (Dash to Panel's menus, Spawn's lists), whole and as
+    they are, each with the name it shows under ("" for none)."""
     if key not in COMMAND_KEYS.get(mid, ()):
         return []
     if mid == "spawn":
         entries = value if isinstance(value, list) else []
-        return [_line(e.get("name"), e["id"]) for e in entries if spawn_runs(e, key == "pinned-apps")]
+        return [(_name(e.get("name")), e["id"]) for e in entries if spawn_runs(e, key == "pinned-apps")]
     if isinstance(value, list):
-        return [_line("", c) for c in value if isinstance(c, str) and c.strip()]
-    if isinstance(value, str):
-        try:
-            entries = json.loads(value)
-        except ValueError:
-            return []
-        if isinstance(entries, list):
-            return [_line(e.get("title"), str(e.get("cmd", ""))) for e in entries
-                    if isinstance(e, dict) and str(e.get("cmd", "")).strip()]
-    return []
+        return [("", c) for c in value if isinstance(c, str) and c.strip()]
+    if not isinstance(value, str):
+        return []
+    try:
+        return [(_name(e.get("title")), e["cmd"]) for e in menu_entries(value) if e["cmd"].strip()]
+    except ValueError:
+        return [("", value)] if value.strip() else []       # never passed over: shown as it is
 
 
-def new_commands(mid: str, key: str, value, current) -> list[str]:
+def _name(v) -> str:
+    return v if isinstance(v, str) else ""
+
+
+def new_commands(mid: str, key: str, value, current) -> list[tuple[str, str]]:
     """The commands value would add that the setting doesn't hold now."""
     have = set(commands(mid, key, current))
     return [c for c in commands(mid, key, value) if c not in have]
+
+
+def command_lines(found: list[tuple[str, str]]) -> list[str]:
+    """Commands as a sheet lists them: each once, and whole. The name comes with it: that is what you'd click, so
+    a harmless name over a harmful command is plain to see."""
+    lines = []
+    for name, cmd in dict.fromkeys(found):
+        name = in_plain_sight(name.replace("“", '"').replace("”", '"'), 60)
+        cmd = in_plain_sight(cmd)
+        lines.append(f"“{name}” runs {cmd}" if name and name != cmd else cmd)
+    return lines
+
+
+def too_much_to_read(lines: list[str]) -> bool:
+    return len(lines) > MOST_COMMANDS or sum(map(len, lines)) > MOST_TEXT
+
+
+def in_plain_sight(text: str, limit: int = 0) -> str:
+    """text on one line with nothing hidden in it: characters that draw nothing (a line break, a character that
+    turns the text around, a filler) are written out, and so are marks piled on one letter and a long row of
+    letters that aren't ASCII, which a font may not have. A long gap is counted, and what is over limit too."""
+    out, marks = [], 0
+    for c in text.strip():
+        marks = marks + 1 if unicodedata.category(c) in ("Mn", "Me") else 0
+        out.append(c if c.isprintable() and c not in BLANK and marks < 4 else _spelled(c))
+    line = FOREIGN.sub(lambda m: "".join(map(_spelled, m[0])), "".join(out))
+    line = GAP.sub(lambda m: f" [{len(m[0])} spaces] ", line)
+    over = len(line) - limit if limit else 0
+    return line if over <= 0 else f"{line[:limit]} … [{over:,} more character{'s' if over > 1 else ''}]"
+
+
+def _spelled(c: str) -> str:
+    return c.encode("unicode_escape").decode("ascii")
 
 
 def file_name(computer: str, day: datetime | None = None) -> str:

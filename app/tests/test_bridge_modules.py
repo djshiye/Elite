@@ -33,6 +33,7 @@ TEST_SCHEMA = """<?xml version="1.0" encoding="UTF-8"?>
     <key name="speed" type="d"><range min="0" max="1"/><default>0.5</default><summary>Speed</summary></key>
     <key name="side" enum="org.example.elite-bridge.side"><default>'RIGHT'</default><summary>Side</summary></key>
     <key name="apps" type="as"><default>[]</default><summary>Apps</summary></key>
+    <key name="helper" type="s"><default>''</default><summary>Helper app</summary></key>
     <key name="accels" type="as"><default>['&lt;Super&gt;v']</default><summary>Shortcut</summary></key>
     <key name="map" type="a{si}"><default>{}</default><summary>Map</summary></key>
     <key name="pair" type="(bs)"><default>(false, '#ffffff')</default><summary>Pair</summary></key>
@@ -55,7 +56,8 @@ PRES = {"accent": "#112233", "group": "Panel", "tile": ["#112233", "#445566"], "
             "count": {"title": "Count", "unit": "<b>"},           # a unit that isn't one: ignored
             "side": {"choices": {"LEFT": "Left edge"}},
             "apps": {"items": "apps", "ordered": True, "addLabel": "Add an app"},
-            "show-name": {"items": "apps"},                       # items only on lists
+            "show-name": {"items": "apps", "noneLabel": "None"},  # items only on lists and texts
+            "helper": {"items": "apps", "noneLabel": "The app's website"},
             "ghost": {"title": "Not in the schema"},
         }}
 
@@ -111,7 +113,9 @@ def test_layers_in_order(test_module):
     assert rows["partial"]["choices"] == [[0, "Off"], [2, "All"], [1, "1"]]  # the default joins the list
     assert rows["side"]["choices"] == [["LEFT", "Left edge"], ["RIGHT", "Right side"]]
     assert rows["apps"]["items"] == "apps" and rows["apps"]["ordered"] is True
-    assert rows["apps"]["addLabel"] == "Add an app" and "items" not in rows["show-name"]
+    assert rows["apps"]["addLabel"] == "Add an app"
+    assert "items" not in rows["show-name"] and "noneLabel" not in rows["show-name"]
+    assert rows["helper"]["items"] == "apps" and rows["helper"]["noneLabel"] == "The app’s website"
     assert rows["speed"]["percent"] is True and rows["accels"]["shortcut"] is True
     assert rows["show-name"]["title"] == "Don’t show the app’s name"
     assert rows["map"]["kind"] == "variant" and rows["map"]["type"] == "a{si}" and rows["map"]["default"] == {}
@@ -138,7 +142,7 @@ def test_sections_and_card(test_module):
                       "problem", "curated"}
     assert (q["id"], q["group"], q["version"], q["tile"]) == ("bridge-test", "Panel", "12", ["#112233", "#445566"])
     assert q["credit"] == "By Ada Lovelace and contributors" and q["summary"] == "It’s a test module"
-    assert q["settingCount"] == q["allCount"] == 12 and q["curated"] is True and q["available"] is True
+    assert q["settingCount"] == q["allCount"] == 13 and q["curated"] is True and q["available"] is True
 
 
 def test_values_and_writes(test_module):

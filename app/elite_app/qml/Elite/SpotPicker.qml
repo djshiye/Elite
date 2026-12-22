@@ -127,6 +127,7 @@ T.Control {
                                 rightPadding: 10
                                 contentItem: Text {
                                     text: spotTip.text
+                                    textFormat: Text.PlainText
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.captionSize
                                     color: Theme.fg
@@ -183,6 +184,7 @@ T.Control {
                                 x: Theme.s2 + 18
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: chip.text
+                                textFormat: Text.PlainText
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.bodySize
                                 font.weight: chip.sel ? Theme.semibold : Theme.regular

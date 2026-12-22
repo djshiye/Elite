@@ -641,9 +641,7 @@ Item {
             property string mid: ""
             property var undo: null
             onAction: {
-                var err = ""
-                if (undo) undo()
-                else err = Store.restore(mid, saved)
+                var err = undo ? undo() : Store.restore(mid, saved)
                 undo = null
                 if (err) return               // Store said why in this toast, with a warning sign
                 text = ""
@@ -708,7 +706,7 @@ Item {
             onResetSetting: function(mid, key) {
                 var before = Store.value(mid, key), r = Store.row(mid, key)
                 if (Store.reset(mid, key)) return     // Store said why
-                Store.note(qsTr("Reset %1").arg(r ? r.title : key), function() { Store.setValue(mid, key, before) })
+                Store.note(qsTr("Reset %1").arg(r ? r.title : key), function() { return Store.setValue(mid, key, before) })
             }
         }
     }
@@ -721,7 +719,7 @@ Item {
             onOpenTakeover: app.overlay = "takeover"
         }
     }
-    Component { id: allC; AllSettingsPage {} }
+    Component { id: allC; AllSettingsPage { wallpaper: app.wallpaper } }
     Component { id: updatesC; UpdatesPage { onOpenWhatsNew: function(id, from, byKeys) { app.openWhatsNew(id, from, byKeys) } } }
     Component { id: searchC; SearchPage { query: app.searchText } }
 
@@ -781,10 +779,11 @@ Item {
         id: loadSetup
         host: app
         onLoaded: function(error, summary) {
-            if (error) return                       // Store said why
-            app.notify(restored ? (summary ? qsTr("Went back: %1").arg(summary) : qsTr("Went back"))
-                                : summary ? qsTr("Setup loaded: %1").arg(summary) : qsTr("Setup loaded"),
-                       function() { Store.undoLoadSetup() })
+            if (error && !Store.loadCanBeUndone()) return           // nothing was changed, and Store said why
+            app.notify(error ? qsTr("Not everything could be set. %1").arg(error)
+                       : restored ? (summary ? qsTr("Went back: %1").arg(summary) : qsTr("Went back"))
+                       : summary ? qsTr("Setup loaded: %1").arg(summary) : qsTr("Setup loaded"),
+                       function() { return Store.undoLoadSetup() }, error !== "")
         }
     }
     Connections {
@@ -840,12 +839,19 @@ Item {
     Connections {
         target: Store
         function onNote(text, undo) { app.notify(text, undo) }
-        function onMessage(text) { app.notify(text, null) }     // a sentence from the bridge
+        function onMessage(text) { app.tell(text) }              // a sentence from the bridge
         function onProblem(text) { app.notify(text, null, true) }  // a change refused or failed
     }
     // Short results that need no toast ("Search cleared"): said to the screen reader only.
     Item { id: voice; Accessible.role: Accessible.StatusBar; Accessible.name: "" }
     function say(text) { voice.Accessible.name = text; voice.Accessible.announce(text) }
+    // A sentence that comes in while an Undo is offered (a module that took its time to start) goes under it:
+    // in its place, it would take the Undo away.
+    function tell(text) {
+        if (!toast.shown || toast.actionText === "") { notify(text, null); return }
+        toast.text += "\n" + text
+        toast.Accessible.announce(text)
+    }
     function notify(text, undo, warning) {
         toast.warning = !!warning
         toast.undo = undo || null

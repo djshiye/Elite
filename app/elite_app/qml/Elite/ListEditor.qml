@@ -507,6 +507,7 @@ Column {
                                 width: parent.width - x - miCaption.width - Theme.s2
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: mi.inf.title
+                                textFormat: Text.PlainText
                                 elide: Text.ElideRight
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.bodySize
@@ -517,6 +518,7 @@ Column {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: mi.inf.caption
+                                textFormat: Text.PlainText
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.captionSize
                                 color: Theme.fgDim

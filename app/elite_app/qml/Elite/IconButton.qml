@@ -54,6 +54,7 @@ T.Button {
         rightPadding: 10
         contentItem: Text {
             text: tt.text
+            textFormat: Text.PlainText
             font.family: Theme.fontFamily
             font.pixelSize: Theme.captionSize
             color: Theme.fg

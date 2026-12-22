@@ -24,14 +24,14 @@ StageFrame {
     readonly property bool darkGlass: Theme.dark
     readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
     readonly property color wash: st.darkGlass ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.55)
-    onText: qsTr("Click a part to hide it, or its outline to bring it back. The settings below do the same, and pointing at a position shows where it goes.")
+    onText: qsTr("Click a part to hide it, or its outline to bring it back. The settings do the same, and pointing at a position shows where it goes.")
     offText: qsTr("Just Perfection is off, so GNOME shows all of these. Settings are kept.")
 
     function toggle(key, title) {
         var was = !!v(key)
         if (Store.setValue(mid, key, !was) !== "") return
         Store.note(was ? qsTr("%1 hidden").arg(title) : qsTr("%1 shown").arg(title),
-                   function() { Store.setValue(mid, key, was) })
+                   function() { return Store.setValue(mid, key, was) })
     }
 
     // One part of the desktop that Just Perfection can hide: solid while shown, a faint outline
@@ -80,12 +80,13 @@ StageFrame {
                 text: part.shown ? qsTr("Hide %1").arg(part.title.toLowerCase()) : qsTr("Show %1").arg(part.title.toLowerCase())
                 implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
                 implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding)
-                x: (part.width - implicitWidth) / 2
-                y: part.mapToItem(part.stage, 0, 0).y > 40 ? -implicitHeight - 6 : part.height + 6
+                readonly property real by: part.stage.magnified     // the part is drawn this much larger, a tooltip never is
+                x: (part.width - implicitWidth / by) / 2
+                y: part.mapToItem(part.stage, 0, 0).y > 40 ? -(implicitHeight + 6) / by : part.height + 6 / by
                 padding: 6
                 leftPadding: 10
                 rightPadding: 10
-                contentItem: Text { text: tip.text; font.family: Theme.fontFamily; font.pixelSize: Theme.captionSize; color: Theme.fg }
+                contentItem: Text { text: tip.text; textFormat: Text.PlainText; font.family: Theme.fontFamily; font.pixelSize: Theme.captionSize; color: Theme.fg }
                 background: Rectangle { radius: Theme.radiusControl; color: Theme.floating; border.width: Theme.hairline; border.color: Theme.glassEdge }
             }
         }

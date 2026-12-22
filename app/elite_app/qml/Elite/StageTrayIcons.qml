@@ -2,16 +2,23 @@ import QtQuick
 import QtQuick.Shapes
 import "glyphs.js" as Glyphs
 
-// Tray Icons preview: the end of the panel at 1.5x, with the icons of the apps running now (Tray Icons'
+// Tray Icons preview: the end of the panel, at up to 1.5x, with the icons of the apps running now (Tray Icons'
 // known-icons list) in your icon order, at the icon size, spacing, style and opacity on this page.
 // App icons are stand-ins for the apps' own; module icons (Wheelguard, Clipperino, Extension List)
 // are their own.
 StageFrame {
     id: st
+    atRealSize: true
     Accessible.name: qsTr("Preview of the tray in your icon order")
     implicitHeight: 168
     readonly property int rev: Store.revision
-    readonly property real zoom: 1.5
+    // The largest of these that shows every icon: a busy tray, big icons or a narrow window take a smaller one.
+    readonly property real natural: order.length * (Number(v("icon-size")) + 2 * Number(v("icon-spacing")))
+                                    + (drawer.length > 0 ? Number(v("icon-size")) * 0.8 + Number(v("icon-spacing")) : 0)
+                                    + 56 + 3 * 25.4
+    readonly property real zoom: [1.5, 1.25].find(function(z) { return natural * z + 16 + 10 + 12 <= width }) || 1
+    readonly property string sizeText: zoom === 1 ? qsTr("Preview at real size, in your icon order.")
+                                                  : qsTr("Preview at %1x, in your icon order.").arg(zoom)
     function v(k) { rev; return Store.value("trayicons", k) }
     function g(k) { rev; return Store.value("fedora-glass", k) }
     moduleId: "trayicons"
@@ -49,9 +56,9 @@ StageFrame {
         }
         return n
     }
-    onText: standIns === 0 ? qsTr("Preview at 1.5x, in your icon order.")
-          : standIns === order.length ? qsTr("Preview at 1.5x, in your icon order. Your icon theme has none of these apps’ icons, so stand-ins show.")
-          : qsTr("Preview at 1.5x, in your icon order. Icons your theme doesn’t have show as stand-ins.")
+    onText: standIns === 0 ? sizeText
+          : standIns === order.length ? sizeText + " " + qsTr("Your icon theme has none of these apps’ icons, so stand-ins show.")
+          : sizeText + " " + qsTr("Icons your theme doesn’t have show as stand-ins.")
     offText: qsTr("Tray Icons is off, so apps’ status icons don’t show in the panel.")
 
     Glass {
@@ -78,7 +85,7 @@ StageFrame {
             anchors.rightMargin: 16
             height: parent.height
             Text {
-                width: 84
+                width: 56 * st.zoom
                 height: parent.height
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -93,7 +100,7 @@ StageFrame {
                 model: ["wifi", "volume-2", "battery-full"]
                 Item {
                     required property string modelData
-                    width: 38; height: sys.height
+                    width: Math.round(25.4 * st.zoom); height: sys.height
                     Icon { anchors.centerIn: parent; name: modelData; size: 16 * st.zoom; color: "#e6f4f5f9"; weight: 2 }
                 }
             }
@@ -112,6 +119,7 @@ StageFrame {
         }
         Row {
             id: tray
+            objectName: "trayPreviewIcons"
             visible: st.on
             anchors.right: sys.left
             anchors.rightMargin: 10

@@ -72,8 +72,8 @@ QtObject {
     readonly property var standIns: ({})
 
     // ---- said in words ---------------------------------------------------------------------------
-    // A finished action, for the toast and the screen reader ("Saved …", "Reset …"), with a function
-    // that undoes it, or null. Undo is a JavaScript function, so this stays on the QML side.
+    // A finished action, for the toast and the screen reader ("Saved …", "Reset …"), with a function that
+    // undoes it (it returns why it couldn't, or ""), or null. A JavaScript function, so this stays on the QML side.
     signal note(string text, var undo)
     // A sentence from the bridge: the result of an action, or a problem from outside. App shows it.
     signal message(string text)
@@ -149,6 +149,7 @@ QtObject {
     function cancelSetup() { EliteBridge.cancelSetup(); return "" }
     function loadSetup() { return _said(EliteBridge.loadSetup()) }
     function undoLoadSetup() { return _said(EliteBridge.undoLoadSetup()) }
+    function loadCanBeUndone() { return EliteBridge.loadCanBeUndone() }
     function checkHealth() { EliteBridge.checkHealth(); return "" }
     function repairAll() { EliteBridge.repairAll(); return "" }
     function closeRepair() { EliteBridge.closeRepair(); return "" }
@@ -229,9 +230,21 @@ QtObject {
                 if (installedApps[i].id === key)
                     return { title: installedApps[i].name, module: null, seen: true, art: null,
                              iconName: installedApps[i].icon, caption: "" }
-            return { title: key, module: null, seen: false, art: null, caption: qsTr("Not installed on this computer") }
+            return { title: appWords(key), module: null, seen: false, art: null,
+                     caption: qsTr("Not installed on this computer") + " · " + key.replace(/\.desktop$/, "") }
         }
         return { title: key, module: null, seen: true, art: null, caption: "" }
+    }
+    // An app that isn't installed has no name here, only its id: "com.mattjakeman.ExtensionManager.desktop"
+    // reads as "Extension Manager", and one whose last word says little takes the word before it too:
+    // "com.spotify.Client" as "Spotify Client".
+    function appWords(id) {
+        var parts = String(id).replace(/\.desktop$/, "").split("."), last = parts.pop()
+        if (/^(app|application|browser|client|desktop|gui|launcher|main|player|ui)$/i.test(last) && parts.length > 1)
+            last = parts.pop() + " " + last
+        return last.replace(/([a-z\d]{2})([A-Z][a-z])/g, "$1 $2").split(/[-_ ]+/).filter(Boolean).map(function(w) {
+            return /[A-Z]/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)
+        }).join(" ") || String(id)
     }
     // What can be added to such a list: the ids the computer knows that aren't in it yet.
     function itemChoices(source, exclude) {
@@ -490,6 +503,7 @@ QtObject {
         }
         if (spec.kind === "int") return Math.round(x) + u
         if (spec.kind === "color") return Css.words(x)      // "#5294E2", "White, 10% opaque"
+        if (spec.kind === "string" && spec.items) return x === "" ? spec.noneLabel || qsTr("None") : itemInfo(spec.items, x).title
         return String(x)
     }
     // "<Super><Shift>v" as the keys a person presses: ["Super", "Shift", "V"].
@@ -538,7 +552,7 @@ QtObject {
         if (spec.kind === "strv" && spec.shortcut) return x && x.length ? x.map(accelText).join(", ") : qsTr("None")
         if (spec.kind === "strv") return x && x.length ? plural(qsTr("%n item(s)", "", x.length), x.length) : qsTr("None")
         if (spec.kind === "color") return Css.words(x)
-        if (spec.kind === "string") return x === "" ? qsTr("Empty") : String(x)
+        if (spec.kind === "string" && !spec.items) return x === "" ? qsTr("Empty") : String(x)
         return fmt(spec, x)
     }
     // Every changed setting, for the Overview's list: [{mid, key, spec}], in sidebar order.

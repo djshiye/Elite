@@ -93,6 +93,7 @@ StageFrame {
             width: parent.width - x - (en.pinned ? 64 : 14)
             anchors.verticalCenter: parent.verticalCenter
             text: en.text
+            textFormat: Text.PlainText
             elide: Text.ElideRight
             color: en.stage.ink
             font.family: en.picture ? Theme.fontFamily : Theme.monoFamily
@@ -114,7 +115,7 @@ StageFrame {
         backdrop: st.wallpaperItem
         width: 300
         height: col.height + 16
-        x: st.width - width - 96
+        x: st.width - width - (st.width < 700 ? 24 : 96)
         y: bar.height + 8
         r: 14
         frost: Number(st.g("frost"))
@@ -152,6 +153,7 @@ StageFrame {
             Text {
                 x: 12; width: parent.width - 24; topPadding: 6
                 text: st.kept
+                textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: Theme.alpha(st.ink, 0.7)
                 font.family: Theme.fontFamily
@@ -185,6 +187,7 @@ StageFrame {
         }
         Text {
             text: st.keys.length > 0 ? qsTr("opens your history") : qsTr("No shortcut: open it from the panel")
+            textFormat: Text.PlainText
             color: st.ink
             opacity: 1
             font.family: Theme.fontFamily
@@ -196,6 +199,7 @@ StageFrame {
             wrapMode: Text.Wrap
             text: st.pastes ? qsTr("Picking an entry pastes it into the app you were using.")
                             : qsTr("Picking an entry copies it, ready to paste.")
+            textFormat: Text.PlainText
             color: st.ink
             opacity: 1
             font.family: Theme.fontFamily

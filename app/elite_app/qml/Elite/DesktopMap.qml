@@ -1003,6 +1003,7 @@ FocusScope {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         text: map.geo.vertical ? "14\n32" : "14:32"
+                        textFormat: Text.PlainText
                         lineHeight: 0.9
                         color: map.panelInk
                         font.family: Theme.fontFamily
@@ -1158,6 +1159,7 @@ FocusScope {
                         x: !chip.modelData.icon ? 9 : chip.modelData.group ? groupIcons.x + groupIcons.width + 6 : chipIcon.x + chipIcon.width + 5
                         anchors.verticalCenter: parent.verticalCenter
                         text: chip.modelData.text
+                        textFormat: Text.PlainText
                         color: chip.modelData.st === "off" ? Theme.fgDim : map.chipInk
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.captionSize

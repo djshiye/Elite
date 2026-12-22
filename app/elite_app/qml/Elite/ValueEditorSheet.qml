@@ -80,11 +80,11 @@ Sheet {
         if (plain) {
             var before = Store.value(mid, k)
             err = Store.setValue(mid, k, atDefault ? spec["default"] : GV.toPlain(type, check.value))
-            undo = function() { Store.setValue(mid, k, before) }
+            undo = function() { return Store.setValue(mid, k, before) }
         } else {
             var beforeText = Store.variantText(mid, k)
             err = Store.setVariantText(mid, k, result)
-            undo = function() { Store.setVariantText(mid, k, beforeText) }
+            undo = function() { return Store.setVariantText(mid, k, beforeText) }
         }
         if (err) {          // shown in place (Store says it); the sheet stays open with the value as typed
             saveError = err

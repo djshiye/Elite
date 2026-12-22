@@ -26,8 +26,9 @@ Item {
     // The control's own size, never the size it was stretched to (that would feed back into "stacked").
     readonly property real controlW: controlLoader.item ? controlLoader.item.implicitWidth : 0
     readonly property real controlH: controlLoader.item ? controlLoader.item.implicitHeight : 0
-    readonly property bool stacked: controlW + resetSlot.width + textMin + 2 * Theme.s4 + gap > width
-                                    || kind === "strv"
+    // The reset arrow isn't counted (the text gives it room): a row must not change its shape, and move the
+    // control under the pointer, because its value just changed.
+    readonly property bool stacked: controlW + textMin + 2 * Theme.s4 + gap > width || kind === "strv"
     width: parent ? parent.width : 400
     implicitHeight: stacked
         ? textCol.implicitHeight + Theme.s2 + controlH + 2 * Theme.s3 + 4
@@ -123,6 +124,7 @@ Item {
                     rightPadding: 10
                     contentItem: Text {
                         text: keyTip.text
+                        textFormat: Text.PlainText
                         font.family: Theme.monoFamily
                         font.pixelSize: Theme.captionSize
                         color: Theme.fg
@@ -169,7 +171,7 @@ Item {
                 onClicked: {
                     var before = row.v, mid = row.moduleId, k = row.spec.key, byKeys = visualFocus, had = activeFocus
                     if (Store.reset(mid, k)) return     // Store said why
-                    Store.note(qsTr("Reset %1").arg(row.spec.title), function() { Store.setValue(mid, k, before) })
+                    Store.note(qsTr("Reset %1").arg(row.spec.title), function() { return Store.setValue(mid, k, before) })
                     if (had) Qt.callLater(row.focusControl, byKeys)
                 }
             }
@@ -245,6 +247,7 @@ Item {
             current: row.v
             accessibleName: row.spec.title
             listPlace: row.note
+            atEnd: !row.stacked
             onPicked: function(value) { row.write(value, dd, "current", function() { return row.v }) }
         }
     }
@@ -366,13 +369,15 @@ Item {
             readonly property var known: { row.rev; return Store.itemChoices(row.spec.items, []) }
             choices: {
                 var c = known.map(function(k) { return [k, Store.itemInfo(row.spec.items, k).title] })
-                if (row.v && known.indexOf(row.v) < 0)      // set to something not installed: show it as it is
-                    c.unshift([row.v, qsTr("%1 (not installed)").arg(row.v)])
+                if (row.v && known.indexOf(row.v) < 0)      // set to something not installed: say so
+                    c.unshift([row.v, qsTr("%1 (not installed)").arg(row.fmt(row.v))])
+                if (row.spec.noneLabel || !row.v) c.unshift(["", row.fmt("")])      // never an empty box
                 return c
             }
             current: row.v
             accessibleName: row.spec.title
             listPlace: row.note
+            atEnd: !row.stacked
             onPicked: function(value) { row.write(value, pk, "current", function() { return row.v }) }
         }
     }

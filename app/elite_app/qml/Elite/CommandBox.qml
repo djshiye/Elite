@@ -37,6 +37,7 @@ Rectangle {
         anchors.rightMargin: Theme.s2
         anchors.verticalCenter: parent.verticalCenter
         text: box.command
+        textFormat: Text.PlainText
         font.family: Theme.monoFamily
         font.pixelSize: Theme.bodySize
         color: Theme.fg

@@ -29,7 +29,7 @@ from gi.repository import Gio, GLib
 
 from ..backends.store import COLOR_RE, PREFIX_TITLES, GSettingsStore, JsonStore, KeySpec, humanize
 from ..registry import DATA_DIR
-from . import variants
+from . import setupfile, variants
 
 GENERATED = DATA_DIR / "presentation.generated.json"
 _COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -131,6 +131,14 @@ def _plain(v):
     if isinstance(v, tuple):
         return [_plain(x) for x in v]
     return v
+
+
+def _storable(text: str) -> bool:
+    """Whether settings can keep this text: no zero character, and no half of a character (JSON can hold one)."""
+    try:
+        return b"\x00" not in text.encode()
+    except UnicodeEncodeError:
+        return False
 
 
 def _number(value, integral: bool):
@@ -433,6 +441,8 @@ class ModuleModel:
                 r["ordered"] = layer["ordered"]
             if isinstance(layer.get("addLabel"), str):
                 r["addLabel"] = layer["addLabel"]
+            if isinstance(layer.get("noneLabel"), str) and r["kind"] == "string" and "items" in r:
+                r["noneLabel"] = layer["noneLabel"]     # what an empty value does
             self._control(r, layer)
 
     @staticmethod
@@ -547,7 +557,7 @@ class ModuleModel:
             ordered += auto_group(rest, "Other settings" if curated else "General", taken)
             picked = taken
         for r in ordered:
-            for f in ("title", "subtitle", "addLabel", "group"):
+            for f in ("title", "subtitle", "addLabel", "noneLabel", "group"):
                 if f in r:
                     r[f] = typeset(r[f])
             if "choices" in r:
@@ -639,7 +649,7 @@ class ModuleModel:
         if kind in ("string", "color"):
             if not isinstance(value, str):
                 raise variants.ValueMismatch("Expected text.")
-            if len(value) > MAX_TEXT or "\x00" in value:
+            if len(value) > MAX_TEXT or not _storable(value):
                 raise variants.ValueMismatch("That text can’t be saved here.")
             if kind == "color" and value and not COLOR_RE.match(value.strip()):
                 raise variants.ValueMismatch("That isn’t a colour.")
@@ -647,8 +657,10 @@ class ModuleModel:
         if kind == "strv":
             if not isinstance(value, (list, tuple)) or not all(isinstance(x, str) for x in value):
                 raise variants.ValueMismatch("Expected a list of text.")
-            if len(value) > MAX_STRV or any(len(x) > 4096 or "\x00" in x for x in value):
+            if len(value) > MAX_STRV or any(len(x) > 4096 for x in value):
                 raise variants.ValueMismatch("That list is too long.")
+            if not all(map(_storable, value)):
+                raise variants.ValueMismatch("That text can’t be saved here.")
             return list(value)
         if kind == "variant":
             t = r.get("type", "")
@@ -657,9 +669,18 @@ class ModuleModel:
             return variants.from_text(t, value if isinstance(value, str) else "")
         raise variants.ValueMismatch("This setting can’t be changed here.")
 
-    def check(self, key: str, value) -> None:
+    def check(self, key: str, value, own: bool = False) -> None:
         """Raises ValueMismatch when set(key, value) would refuse the value; writes nothing. A setup
-        file is checked whole this way before any of it is written."""
+        file is checked whole this way before any of it is written. own: the value was this computer's own
+        already, so a menu only its program can read is left to it."""
+        try:
+            self._check(key, value, own)
+        except variants.ValueMismatch:
+            raise
+        except Exception as err:  # noqa: BLE001 - a number with 400 digits, half a character: no way to use it
+            raise variants.ValueMismatch("Elite can’t use that value.") from err
+
+    def _check(self, key: str, value, own: bool) -> None:
         r = self.row(key)
         if r is None:
             raise variants.ValueMismatch("That setting isn’t here.")
@@ -672,6 +693,11 @@ class ModuleModel:
                 raise variants.ValueMismatch("That value is out of range." if ad.kind == "int" else "Not one of the choices.")
             return
         self._coerce(r, value)
+        if not own and r["kind"] == "string" and key in setupfile.COMMAND_KEYS.get(self.module.id, ()):
+            try:
+                setupfile.menu_entries(value)
+            except ValueError as err:
+                raise variants.ValueMismatch("It isn’t a list of menu entries.") from err
 
     def set(self, key: str, value) -> None:
         r = self.row(key)

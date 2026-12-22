@@ -230,15 +230,15 @@ def test_on_and_off(env):
 
 class SlowServiceShell(demo.DemoShell):
     """systemctl taking its time, then failing to start Wheelguard's service."""
-    def __init__(self, fail=False):
+    def __init__(self, fail=False, takes=0.2):
         super().__init__()
-        self.fail, self.threads = fail, []
+        self.fail, self.takes, self.threads = fail, takes, []
 
     def set_module(self, module, on):
         import threading
         import time
         self.threads.append(threading.current_thread().name)
-        time.sleep(0.2)
+        time.sleep(self.takes)
         if self.fail:
             raise RuntimeError("the service failed to start")
         super().set_module(module, on)

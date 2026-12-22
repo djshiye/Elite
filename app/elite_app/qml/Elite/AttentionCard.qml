@@ -87,6 +87,7 @@ Card {
             Text {
                 visible: card.detail !== "" && card.detailShown
                 text: card.detail
+                textFormat: Text.PlainText
                 width: parent.width
                 topPadding: 4
                 wrapMode: Text.WrapAnywhere

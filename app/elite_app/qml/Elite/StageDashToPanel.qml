@@ -6,6 +6,8 @@ import "glyphs.js" as Glyphs
 // dots and colour, in glass when Fedora Glass is on. The middle of the panel is left out.
 StageFrame {
     id: st
+    atRealSize: true
+    wants: 760          // all its apps and its tray at 48 px. Fixed: the page must not move as its settings change
     Accessible.name: qsTr("Preview of the panel at its real size")
     implicitHeight: 176
     readonly property int rev: Store.revision

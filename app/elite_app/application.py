@@ -299,11 +299,27 @@ def finish_incubation(engine, budget_ms: int = 5000) -> int:
     return ctrl.incubatingObjectCount()
 
 
+def _give_up_name(gapp) -> None:
+    """Closing can take a second (Bridge.close), and the window is gone by then: opening Elite again starts a new
+    one instead of calling on this one."""
+    from gi.repository import Gio, GLib
+    bus = gapp.get_dbus_connection() if gapp is not None else None
+    if bus is None:
+        return
+    try:
+        bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReleaseName",
+                      GLib.Variant("(s)", (gapp.get_application_id(),)), None, Gio.DBusCallFlags.NONE, 1000, None)
+    except GLib.Error as err:
+        log.info("kept the name on the bus: %s", err)
+
+
 def _run(gapp, argv, opts) -> int:
     running = start(argv, opts, gapp)
     if running is None:
         return 2
     rc = running.app.exec()
+    _give_up_name(gapp)
+    running.bridge.close()
     # App.qml starts nothing new once the app is quitting (pages.closing), so this only finishes what was
     # already being made. Once more after the closes below, in case one of them started something.
     finish_incubation(running.engine)

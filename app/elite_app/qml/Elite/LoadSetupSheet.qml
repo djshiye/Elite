@@ -8,7 +8,7 @@ Sheet {
     objectName: "load-setup-sheet"
     readonly property var plan: Store.setupPending
     readonly property var changed: plan ? plan.modules.filter(function(m) { return m.changes > 0 || m.turn !== "" }) : []
-    readonly property bool nothing: plan !== null && changed.length === 0
+    readonly property bool nothing: plan !== null && changed.length === 0 && !(point !== "" && stay > 0)
     property bool loading: false
     // One of Elite's own restore points on this computer, not a file: its name ("Before Spawn 1.9.0").
     readonly property string point: plan ? plan.restore : ""
@@ -26,8 +26,14 @@ Sheet {
         if (off.length) parts.push(qsTr("%1 turned off").arg(Store.joinNames(off, 2)))
         return parts.join(", ")
     }
+    // The modules whose colours and shapes won't be the setup's, because Fedora Glass works them out itself.
+    readonly property string glass: plan ? Store.joinNames(plan.glass, 2) : ""
+    // How many of those differ from the setup now, and the same in words.
+    readonly property int stay: plan ? plan.stay : 0
+    readonly property string stays: stay > 0
+        ? Store.plural(qsTr("%n colour(s) or shape(s) of %1", "", stay), stay).arg(Store.joinNames(plan.stayIn, 2)) : ""
     title: point !== "" ? (nothing ? qsTr("Nothing has changed since") : qsTr("Go back to these settings?"))
-         : nothing ? qsTr("This setup matches yours") : qsTr("Load this setup?")
+         : nothing ? (stay > 0 ? qsTr("Nothing to change here") : qsTr("This setup matches yours")) : qsTr("Load this setup?")
     subtitle: !plan ? "" : Theme.tidy(
         point !== "" ? qsTr("%1, on %2.").arg(point).arg(plan.when) :
         plan.computer && plan.when ? qsTr("Saved on %1 on %2.").arg(plan.computer).arg(plan.when)
@@ -72,11 +78,13 @@ Sheet {
         visible: sheet.nothing
         width: parent.width
         text: Theme.tidy(sheet.point !== "" ? qsTr("Your settings are the same as they were then, and the same modules are on.")
-                                        : qsTr("Every setting in it is already the same here, and the same modules are on. Loading it would change nothing."))
+                         : sheet.stay > 0 ? qsTr("The only difference is %1, and Fedora Glass sets those itself on this computer. Loading it would change nothing.").arg(sheet.stays)
+                                          : qsTr("Every setting in it is already the same here, and the same modules are on. Loading it would change nothing."))
     }
     // Menu entries that would run commands (Dash to Panel's menus, Spawn's lists), each with the name
-    // it shows under: said first and plainly, before anything is written. It takes focus first when
-    // the sheet opens, so a screen reader reads it before any button.
+    // it shows under: said first and plainly, before anything is written, every one whole and with nothing
+    // hidden (setupfile.command_lines; a file with more than can be read here isn't loaded). It takes focus
+    // first when the sheet opens, so a screen reader reads it before any button.
     readonly property bool hasCommands: !!plan && plan.commands.length > 0
     readonly property string warning: !hasCommands ? "" : qsTr("It adds menu entries that run commands when you pick them: %1. Load a setup only if you know where it came from.")
                                                          .arg(plan.commands.join("; "))
@@ -108,6 +116,7 @@ Sheet {
                     required property string modelData
                     width: warnCol.width
                     text: modelData
+                    textFormat: Text.PlainText       // a command from a file: never markup, which could hide part of it
                     wrapMode: Text.WrapAnywhere
                     font.family: Theme.monoFamily
                     font.pixelSize: Theme.captionSize
@@ -191,8 +200,16 @@ Sheet {
         dim: true
         text: {
             if (!sheet.plan) return ""
-            var s = sheet.point !== "" ? qsTr("Your settings go back to how they were. Module versions stay as they are. You can undo this right after.")
-                    : qsTr("Each module in the setup ends up exactly as it was on the computer it came from. You can undo this right after.")
+            var point = sheet.point !== "", s = ""
+            if (sheet.changed.length === 0)
+                s = qsTr("The only difference is %1. Fedora Glass works those out again, to fit how your desktop looks now.").arg(sheet.stays)
+            else {
+                s = point ? qsTr("Your settings go back to how they were.") : qsTr("Each module in the setup ends up as it was on the computer it came from.")
+                if (sheet.glass !== "")
+                    s += " " + (point ? qsTr("Fedora Glass works out its colours and shapes for %1 again, to fit how your desktop looks now.")
+                                      : qsTr("Fedora Glass works out its colours and shapes for %1 on this computer itself.")).arg(sheet.glass)
+            }
+            s += " " + (point ? qsTr("Module versions stay as they are. You can undo this right after.") : qsTr("You can undo this right after."))
             var left = sheet.plan.skipped + sheet.plan.unknown
             if (left > 0)
                 s += " " + Store.plural(qsTr("%n setting(s) or module(s) this Elite doesn’t have are left out.", "", left), left)
@@ -215,7 +232,7 @@ Sheet {
                                     : sheet.point !== "" ? qsTr("Go back") : qsTr("Load setup")
             busy: sheet.loading
             onClicked: {
-                if (sheet.loading) return
+                if (sheet.loading || !sheet.plan) return      // loaded already: a double click's second one
                 sheet.loading = true
                 var said = sheet.summary()
                 sheet.restored = sheet.point !== ""
