@@ -742,16 +742,24 @@ Item {
             if (app.overlay === "takeover") app.overlay = ""
         }
     }
-    ShortcutsSheet {
+    // These two hold long lists that are rarely looked at: made when first opened, not while the window starts.
+    Loader {
         id: shortcuts
-        host: app
-        onClosed: if (app.overlay === "shortcuts") app.overlay = ""
+        active: false
+        sourceComponent: ShortcutsSheet {
+            host: app
+            onClosed: if (app.overlay === "shortcuts") app.overlay = ""
+        }
     }
-    AboutSheet {
+    Loader {
         id: about
-        host: app
-        onClosed: if (app.overlay === "about") app.overlay = ""
+        active: false
+        sourceComponent: AboutSheet {
+            host: app
+            onClosed: if (app.overlay === "about") app.overlay = ""
+        }
     }
+    function made(sheet) { sheet.active = true; return sheet.item }
     RepairSheet {
         id: repair
         host: app
@@ -854,7 +862,7 @@ Item {
         openSheet(what, mainMenu, byKeys)
     }
     function openSheet(name, from, byKeys) {
-        var s = name === "takeover" ? takeover : name === "shortcuts" ? shortcuts : name === "about" ? about
+        var s = name === "takeover" ? takeover : name === "shortcuts" ? made(shortcuts) : name === "about" ? made(about)
               : name === "repair" ? repair : name === "restore" ? restore : name === "same" ? same : name === "whatsnew" ? whatsNew
               : name === "undo" ? undoSheet : null
         if (!s || s.visible) return
@@ -919,8 +927,8 @@ Item {
     }
     function applyOverlay() {
         if (overlay === "takeover") takeover.open()
-        else if (overlay === "shortcuts") shortcuts.open()
-        else if (overlay === "about") about.open()
+        else if (overlay === "shortcuts") made(shortcuts).open()
+        else if (overlay === "about") made(about).open()
         else if (overlay === "repair") repair.open()
         else if (overlay === "restore") restore.open()
         else if (overlay === "same") same.open()

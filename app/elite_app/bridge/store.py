@@ -254,16 +254,20 @@ class Bridge(QObject):
             GLib.MainContext.default().iteration(True)
 
     # ------------------------------------------------------------------ start-up
-    def start(self) -> None:
-        """After the window is up: the update check, GNOME Shell's version and extensions, the reminder."""
+    def start(self, drawn=lambda then: then()) -> None:
+        """After the window is up: GNOME Shell's version and extensions, the reminder, the update check. drawn(then)
+        calls then once the window's first frame is there: whatever asks other programs would hold that up."""
         if self._problems:
             for p in self._problems[:3]:
                 self.problem.emit(f"Skipped a module: {p}")
         self._fetch_shell_info()
-        self._check_login_glass()
-        self._undoing.begin()
         self._check_health_soon(HEALTH_AFTER_START_MS)
         self._same.begin()
+        drawn(self._ask_others)
+
+    def _ask_others(self) -> None:
+        self._check_login_glass()
+        self._undoing.begin()
         if getattr(self.updater, "available", False):
             self.checkUpdates()
 

@@ -77,6 +77,20 @@ def test_what_can_be_undone(updated):
     assert b.undoPhase == ""
 
 
+def test_other_programs_are_asked_once_the_window_is_drawn(updated):
+    """Before that they, and what their answers change, would hold its first frame up."""
+    class Shell(Slow):
+        def login_glass_pending(self):
+            self.asked.append("the glass login screen")
+
+    b, frames = make(updated, Shell()), []
+    b.start(drawn=frames.append)
+    assert not spin(until=lambda: b.shell.looks or b.shell.asked or b.updatePhase != "idle", timeout=0.3)
+    frames[0]()
+    assert b.updatePhase == "checking"
+    assert spin(until=lambda: b.shell.looks == [{"quick": True}, {}] and b.shell.asked and b.undo)
+
+
 def test_what_elite_wrote_down_itself_is_offered_before_the_package_manager_has_answered(updated):
     class Shell(Slow):
         def undo_list(self, *, quick=False, only=None):
