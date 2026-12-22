@@ -136,6 +136,7 @@ Page {
                     x: Theme.s3; y: Theme.s3
                     width: parent.width - 2 * Theme.s3
                     text: up.kind === "failed" ? Store.updateError : up.u.message
+                    textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     font.family: "monospace"
                     font.pixelSize: Theme.captionSize

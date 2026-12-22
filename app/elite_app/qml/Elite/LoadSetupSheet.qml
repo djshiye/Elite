@@ -75,11 +75,14 @@ Sheet {
                                         : qsTr("Every setting in it is already the same here, and the same modules are on. Loading it would change nothing."))
     }
     // Menu entries that would run commands (Dash to Panel's menus, Spawn's lists), each with the name
-    // it shows under: said first and plainly, before anything is written. It takes focus first when
-    // the sheet opens, so a screen reader reads it before any button.
+    // it shows under: said first and plainly, before anything is written, whole and with nothing hidden
+    // (setupfile.command_lines). It takes focus first when the sheet opens, so a screen reader reads it
+    // before any button.
     readonly property bool hasCommands: !!plan && plan.commands.length > 0
+    readonly property string moreCommands: hasCommands && plan.moreCommands > 0
+        ? Store.plural(qsTr("%n more command(s) that don’t fit here", "", plan.moreCommands), plan.moreCommands) : ""
     readonly property string warning: !hasCommands ? "" : qsTr("It adds menu entries that run commands when you pick them: %1. Load a setup only if you know where it came from.")
-                                                         .arg(plan.commands.join("; "))
+                                                         .arg(plan.commands.concat(moreCommands || []).join("; "))
     FocusScope {
         id: warnBox
         objectName: "setupCommandsWarning"
@@ -108,12 +111,19 @@ Sheet {
                     required property string modelData
                     width: warnCol.width
                     text: modelData
+                    textFormat: Text.PlainText       // a command from a file: never markup, which could hide part of it
                     wrapMode: Text.WrapAnywhere
                     font.family: Theme.monoFamily
                     font.pixelSize: Theme.captionSize
                     color: Theme.fg
                     Accessible.ignored: true
                 }
+            }
+            Label {
+                visible: text !== ""
+                width: parent.width
+                text: sheet.moreCommands
+                Accessible.ignored: true
             }
             Label {
                 width: parent.width

@@ -7,6 +7,7 @@ from gi.repository import GLib
 from elite_app.backends.store import GSettingsStore, JsonStore, find_schema, humanize
 from elite_app.registry import JsonKey
 
+from ._bridge_fixtures import spin
 
 @pytest.fixture
 def gstore(schema_dir):
@@ -168,3 +169,27 @@ def test_a_file_already_breaking_a_rule_never_blocks_an_unrelated_setting(tmp_pa
     with pytest.raises(ValueError, match="colour"):
         s.set("tint", "red; x")
     s.set("tint", "rgba(1, 2, 3, 0.5)")
+
+
+def test_a_setting_of_a_module_that_is_off_never_turns_it_on(tmp_path):
+    """Fedora Glass's own command turns Fedora Glass on: it runs after a change only while the module is on, and
+    for what changed meanwhile when it's turned on."""
+    ran = tmp_path / "ran"
+    f = tmp_path / "settings.json"
+    s = JsonStore(str(f), KEYS, apply=("touch", str(ran)), turns_on=("targets", "glass"))
+    s.is_on = lambda: False
+    s.set("frost", 0.3)
+    assert not spin(ran.exists, 1.0) and json.loads(f.read_text())["frost"] == 0.3
+    s.is_on = lambda: True
+    s.turned_on()
+    assert spin(ran.exists)
+    ran.unlink()
+    s.set("frost", 0.4)
+    assert spin(ran.exists)
+    # Off, because its own settings leave that part out: the command doesn't turn it on, and does the rest.
+    ran.unlink()
+    f.write_text(json.dumps({"frost": 0.4, "targets": {"glass": False}}))
+    s = JsonStore(str(f), KEYS, apply=("touch", str(ran)), turns_on=("targets", "glass"))
+    s.is_on = lambda: False
+    s.set("frost", 0.5)
+    assert spin(ran.exists)

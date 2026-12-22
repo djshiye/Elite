@@ -91,6 +91,7 @@ StageFrame {
         Text {
             x: 46; y: 4
             text: vr.playing ? vr.name : qsTr("%1 · paused").arg(vr.name)
+            textFormat: Text.PlainText
             color: vr.stage.ink
             font.family: Theme.fontFamily
             font.pixelSize: 11
@@ -99,6 +100,7 @@ StageFrame {
         Text {
             anchors.right: parent.right; anchors.rightMargin: 12; y: 4
             text: Math.round(vr.vol * 100) + "%"
+            textFormat: Text.PlainText
             color: Theme.alpha(vr.stage.ink, 0.75)
             font.family: Theme.fontFamily
             font.pixelSize: 11

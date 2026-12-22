@@ -262,6 +262,44 @@ def test_a_service_starts_off_the_ui_thread_and_shows_as_asked_meanwhile(env):
     assert b.toasts == ["Couldn’t turn Wheelguard off: The service failed to start."]
 
 
+def test_fedora_glass_stays_off_while_its_settings_change(env):
+    """Its own command (fedora-glass apply) turns it on: no setting changed, reset or loaded here may do that."""
+    ran = env / "ran"
+    b = make(env)
+    b._stores["fedora-glass"].apply = ("touch", str(ran))            # the demo runs no command at all
+    assert b.setEnabled("fedora-glass", False) == "" and b.statuses["fedora-glass"]["on"] is False
+    assert b.setValue("fedora-glass", "frost", 0.9) == ""
+    assert b.resetModule("fedora-glass")["error"] == ""
+    assert not spin(ran.exists, 1.0)
+    # Changed while it's on, then turned off before the command ran: the same.
+    assert b.setEnabled("fedora-glass", True) == "" and spin(ran.exists)
+    ran.unlink()
+    assert b.setValue("fedora-glass", "frost", 0.2) == "" and b.setEnabled("fedora-glass", False) == ""
+    assert not spin(ran.exists, 1.0)
+    # Turned on: what changed meanwhile is put on, without another change.
+    assert b.setEnabled("fedora-glass", True) == "" and spin(ran.exists)
+
+
+def test_a_look_is_put_on_once_the_service_started_and_not_when_it_failed_to(env):
+    ran = env / "ran"
+    shell = SlowServiceShell()
+    b = make(env, shell, demo_mode=False)
+    store = b._stores["wheelguard"]                                  # the fixtures' module with a service
+    store.apply, store.turns_on = ("touch", str(ran)), ("glass",)
+
+    def turn(on):
+        assert b.setEnabled("wheelguard", on) == ""
+        assert spin(lambda: "wheelguard" not in b._switching, timeout=3)
+    turn(False)
+    turn(True)
+    assert spin(ran.exists)
+    ran.unlink()
+    turn(False)
+    shell.fail = True
+    turn(True)
+    assert not spin(ran.exists, 1.0) and b.toasts == ["Couldn’t turn Wheelguard on: The service failed to start."]
+
+
 def test_install_runs_off_the_ui_thread_and_says_how_it_went(env, monkeypatch):
     monkeypatch.setenv("ELITE_DEMO_STATES", "deja-window=not-installed")
     monkeypatch.setenv("ELITE_DEMO_INSTALL_S", "0.1")

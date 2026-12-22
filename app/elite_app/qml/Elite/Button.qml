@@ -62,6 +62,7 @@ T.Button {
             }
             Text {
                 text: control.text
+                textFormat: Text.PlainText
                 font: control.font
                 color: control.labelColor
                 anchors.verticalCenter: parent.verticalCenter

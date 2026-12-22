@@ -99,6 +99,7 @@ T.Button {
             spacing: Theme.s2
             Text {
                 text: control.codeText
+                textFormat: Text.PlainText
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.bodySize
                 font.features: { "tnum": 1 }

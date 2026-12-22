@@ -87,6 +87,7 @@ T.Control {
                             y: sketch.y + sketch.height + Theme.s1
                             width: card.width - 2 * Theme.s1
                             text: card.text
+                            textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
                             elide: Text.ElideRight

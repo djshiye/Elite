@@ -52,6 +52,7 @@ T.ComboBox {
 
     contentItem: Text {
         text: control.displayText
+        textFormat: Text.PlainText
         font: control.font
         color: control.enabled ? Theme.fg : Theme.fgDisabled
         verticalAlignment: Text.AlignVCenter
@@ -95,6 +96,7 @@ T.ComboBox {
             }
             Text {
                 text: item.text
+                textFormat: Text.PlainText
                 width: item.width - x - Theme.s3
                 elide: Text.ElideRight
                 font.family: Theme.fontFamily

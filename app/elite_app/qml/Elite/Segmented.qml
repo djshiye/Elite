@@ -111,6 +111,7 @@ T.Control {
                 contentItem: Text {
                     id: segLabel
                     text: seg.text
+                    textFormat: Text.PlainText
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.bodySize
                     font.weight: seg.sel ? Theme.semibold : Theme.regular

@@ -186,6 +186,24 @@ def main() -> int:
         click(win, buttons[0])
         QTimer.singleShot(SETTLE * 3, lambda: (out.__setitem__("narrowOpened", sidebar_state()), then()))
 
+    def long_note(then):
+        """A note longer than the window is wide, and its action pressed with a real click (click() says when
+        that is outside the window)."""
+        toast = of_type(card, "Toast", shown_only=False)[0]
+        text = "Fedora Glass, Dash to Panel and 3 more: " + "the setting couldn’t go back to where it was. " * 3
+        toast.setProperty("actionText", "Undo")
+        toast.setProperty("text", text)
+
+        def look():
+            left = toast.mapToScene(QPointF(0, 0)).x()
+            words = named(toast, "toastText")[0]
+            out["note"] = {"left": left, "right": left + toast.width(), "bottom": toast.mapToScene(QPointF(0, toast.height())).y(),
+                           "whole": words.property("text") == text and not words.property("truncated")}
+            click(win, named(toast, "toastAction")[0])
+            QTimer.singleShot(SETTLE, lambda: (out["note"].__setitem__("pressed", toast.property("text") != text),
+                                               toast.setProperty("text", ""), then()))
+        QTimer.singleShot(SETTLE * 3, look)
+
     def wide(then):
         win.resize(1400, 900)
         QTimer.singleShot(SETTLE * 3, lambda: (out.__setitem__("wide", sidebar_state()),
@@ -410,7 +428,9 @@ def main() -> int:
         path = sorted(folder.glob("*.elite"))[0]
         doc = json.loads(path.read_text(encoding="utf-8"))
         now = bridge.property("values")["spawn"]["application-shortcuts"]
-        doc["modules"]["spawn"]["settings"]["application-shortcuts"] = list(now) + [{"id": "sh -c 'touch /tmp/x'", "name": "Files"}]
+        doc["modules"]["spawn"]["settings"]["application-shortcuts"] = list(now) + [
+            {"id": "sh -c 'touch /tmp/x <b>this</b>' <!-- and this", "name": "Files"}] + [
+            {"id": f"true {n}", "name": "True"} for n in range(45)]
         path.write_text(json.dumps(doc), encoding="utf-8")
         then()
 
@@ -426,6 +446,10 @@ def main() -> int:
             dialog = [it for it in walk(win.contentItem()) if accessible_name(it) == "Load this setup?"
                       and QAccessible.queryAccessibleInterface(it).role() == QAccessible.Role.Dialog]
             iface = QAccessible.queryAccessibleInterface(dialog[0]) if dialog else None
+            body = warn.parentItem() if warn else None
+            while body is not None and body.property("contentY") is None:
+                body = body.parentItem()
+            out["scrolls"] = [body.property("contentY"), body.property("contentHeight") > body.height()] if body else None
             out["commands"] = {"focus": f.objectName() if f else None, "focusName": accessible_name(f) if f else None,
                                "warningShown": bool(warn and warn.isVisible()),
                                "description": iface.text(QAccessible.Text.Description) if iface else None,
@@ -539,7 +563,7 @@ def main() -> int:
                                                 or it.property("text") == "Keyboard shortcuts"]),
                   sheet_from_menu("menu-about", "about", lambda root: named(root, "aboutDeveloper"))]
     elif scenario == "compact":
-        steps += [narrow, bring_back, wide]
+        steps += [narrow, long_note, bring_back, wide]
     elif scenario == "dtp-preview":
         steps += [dtp_preview]
     elif scenario == "marks":

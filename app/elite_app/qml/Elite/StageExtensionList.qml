@@ -86,7 +86,7 @@ StageFrame {
                            name: "check"; size: 13; color: st.ink }
                     Text {
                         x: 38; width: parent.width - 80; anchors.verticalCenter: parent.verticalCenter
-                        text: entry.modelData.name; elide: Text.ElideRight
+                        text: entry.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight
                         color: entry.modelData.ignored ? Theme.alpha(st.ink, 0.6) : st.ink
                         font.family: Theme.fontFamily; font.pixelSize: 13
                     }

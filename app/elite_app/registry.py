@@ -104,6 +104,7 @@ class SettingsSpec:
     path: str = ""
     lock: bool = False
     apply: tuple[str, ...] = ()
+    turns_on: tuple[str, ...] = ()        # json: apply turns the module on, unless the file has False there
     keys: tuple[JsonKey, ...] = ()
     hidden: frozenset[str] = frozenset()
     groups: tuple[tuple[str, tuple[str, ...]], ...] = ()
@@ -218,12 +219,15 @@ def _json_settings(d: dict, where: str, hidden, groups) -> SettingsSpec:
     apply = d.get("apply") or []
     if not isinstance(apply, list) or not all(isinstance(a, str) and a for a in apply):
         raise ManifestError(f"{where}: \"apply\" must be a list of words (no shell)")
+    turns_on = d.get("apply_turns_on") or []
+    if not isinstance(turns_on, list) or not all(isinstance(a, str) and a for a in turns_on):
+        raise ManifestError(f"{where}: \"apply_turns_on\" must be the names that lead to a switch in the settings file")
     keys = tuple(_json_key(k, where) for k in d.get("keys", []))
     rules = d.get("rules") or []
     if not isinstance(rules, list):
         raise ManifestError(f"{where}: \"rules\" must be a list")
     names = {k.key for k in keys}
-    return SettingsSpec("json", path=path, lock=bool(d.get("lock", False)), apply=tuple(apply),
+    return SettingsSpec("json", path=path, lock=bool(d.get("lock", False)), apply=tuple(apply), turns_on=tuple(turns_on),
                         keys=keys, hidden=hidden, groups=groups,
                         rules=tuple(_json_rule(r, where, names) for r in rules))
 

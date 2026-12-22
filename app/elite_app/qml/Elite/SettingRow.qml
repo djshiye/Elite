@@ -124,6 +124,7 @@ Item {
                     rightPadding: 10
                     contentItem: Text {
                         text: keyTip.text
+                        textFormat: Text.PlainText
                         font.family: Theme.monoFamily
                         font.pixelSize: Theme.captionSize
                         color: Theme.fg

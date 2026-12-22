@@ -121,6 +121,9 @@ def test_a_window_narrower_than_720_slides_the_sidebar_away_and_a_button_brings_
     assert r["start"]["compact"] is False and r["start"]["shown"] is True
     narrow = r["narrow"]
     assert narrow["compact"] is True and narrow["shown"] is False         # slid out of the window
+    assert r.get("error") is None, r["error"]                             # a long note's button, pressed there
+    note = r["note"]
+    assert note["whole"] and note["pressed"] and note["left"] >= 0 and note["right"] <= 600 and note["bottom"] <= 900, note
     assert r["showButtons"] == 1
     assert r["narrowOpened"]["shown"] is True and r["narrowOpened"]["left"] >= 0
     wide = r["wide"]
@@ -242,8 +245,11 @@ def test_the_takeover_cards_review_button_opens_the_takeover_sheet(schemas, tmp_
 def test_a_setup_that_adds_commands_says_so_first_to_eyes_and_screen_readers(schemas, tmp_path):  # noqa: F811
     r = _run(schemas, tmp_path, "setup-commands")
     c = r["commands"]
-    line = "“Files” runs sh -c 'touch /tmp/x'"
+    line = "“Files” runs sh -c 'touch /tmp/x <b>this</b>' <!-- and this"        # as it is, never as markup
     assert c["warningShown"] and c["focus"] == "setupCommandsWarning" and line in c["focusName"]
     assert line in c["description"] and "The file is " in c["description"]
+    # More than fit are counted, never left out in silence; and a list longer than the sheet opens at its top.
+    assert "“True” runs true 38; 6 more commands that don’t fit here." in c["focusName"] and "true 39" not in c["focusName"]
+    assert r["scrolls"] == [0, True]
     assert c["button"] == ["Load, with commands", "secondary"]
     assert r["messages"] == []

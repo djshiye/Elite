@@ -86,7 +86,7 @@ StageFrame {
                 padding: 6
                 leftPadding: 10
                 rightPadding: 10
-                contentItem: Text { text: tip.text; font.family: Theme.fontFamily; font.pixelSize: Theme.captionSize; color: Theme.fg }
+                contentItem: Text { text: tip.text; textFormat: Text.PlainText; font.family: Theme.fontFamily; font.pixelSize: Theme.captionSize; color: Theme.fg }
                 background: Rectangle { radius: Theme.radiusControl; color: Theme.floating; border.width: Theme.hairline; border.color: Theme.glassEdge }
             }
         }

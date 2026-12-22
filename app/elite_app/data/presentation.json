@@ -15,6 +15,7 @@
       "path": "~/.config/liquid-glass/settings.json",
       "lock": true,
       "apply": ["fedora-glass", "apply"],
+      "apply_turns_on": ["targets", "glass"],
       "keys": [
         {"group": "Look", "key": "scheme", "type": "choice", "title": "Style", "subtitle": "Follow GNOME, or stay dark or light", "default": "auto", "choices": [["auto", "Follow system"], ["dark", "Dark"], ["light", "Light"]]},
         {"group": "Look", "key": "frost", "type": "double", "title": "Frost", "subtitle": "Clear liquid glass at the left, frosted at the right", "default": 0.45, "min": 0, "max": 1, "step": 0.01},

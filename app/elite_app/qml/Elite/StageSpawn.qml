@@ -82,6 +82,7 @@ StageFrame {
                 visible: st.look === "Text" || st.look === "Icon_Text" || st.look === "Text_Icon"
                 anchors.verticalCenter: parent.verticalCenter
                 text: st.label
+                textFormat: Text.PlainText
                 color: st.ink
                 font.family: Theme.fontFamily
                 font.pixelSize: 11

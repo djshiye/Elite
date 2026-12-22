@@ -176,6 +176,7 @@ IconButton {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - (hint.visible ? hint.width + Theme.s4 : 0)
                 text: mi.text
+                textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.bodySize
@@ -187,6 +188,7 @@ IconButton {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: mi.keys
+                textFormat: Text.PlainText
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.captionSize
                 color: Theme.fgDim

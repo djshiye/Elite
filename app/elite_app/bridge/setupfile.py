@@ -42,6 +42,30 @@ STATE_KEYS = {
     "just-perfection": {"support-notifier-showed-version"},
 }
 
+# Settings of other modules that Fedora Glass writes while it is on, worked out from its own look and from this
+# computer's style, accent and wallpaper (dtp_values and arcmenu_values in its render/shell.py). They belong to
+# that look on this computer: another one's Fedora Glass works out its own.
+GLASS = "fedora-glass"
+GLASS_KEYS = {
+    "dash-to-panel": frozenset({
+        "trans-use-custom-bg", "trans-bg-color", "trans-use-custom-opacity", "trans-panel-opacity",
+        "trans-use-dynamic-opacity", "preview-use-custom-opacity", "preview-custom-opacity", "trans-use-custom-gradient",
+        "trans-use-border", "trans-border-width", "trans-border-use-custom-color", "trans-border-custom-color",
+        "global-border-radius", "panel-top-bottom-margins", "panel-side-margins", "panel-top-bottom-padding",
+        "panel-side-padding", "highlight-appicon-hover-background-color", "highlight-appicon-pressed-background-color",
+        "highlight-appicon-hover-border-radius", "focus-highlight-color", "focus-highlight-opacity", "dot-style-focused",
+        "dot-style-unfocused", "dot-size", "dot-color-override", "dot-color-1", "dot-color-2", "dot-color-3",
+        "dot-color-4", "dot-color-unfocused-different", "dot-color-unfocused-1", "dot-color-unfocused-2",
+        "dot-color-unfocused-3", "dot-color-unfocused-4", "desktop-line-use-custom-color", "desktop-line-custom-color"}),
+    "spawn": frozenset({
+        "override-menu-theme", "menu-background-color", "menu-foreground-color", "menu-border-color", "menu-border-width",
+        "menu-border-radius", "menu-separator-color", "menu-item-hover-bg-color", "menu-item-hover-fg-color",
+        "menu-item-active-bg-color", "menu-item-active-fg-color", "search-entry-border-radius", "menu-button-fg-color",
+        "menu-button-bg-color", "menu-button-hover-bg-color", "menu-button-hover-fg-color", "menu-button-active-bg-color",
+        "menu-button-active-fg-color", "menu-button-border-radius", "menu-button-border-width",
+        "menu-button-border-color"}),
+}
+
 # Settings whose entries can run a command line when picked: Dash to Panel's menus, and Spawn's
 # lists (an entry that isn't an app, a path, a link or one of Spawn's own runs as a command; Spawn's
 # own settings backup treats the same four keys this way). A loaded file that adds such entries
@@ -51,6 +75,9 @@ COMMAND_KEYS = {
     "spawn": ("pinned-apps", "directory-shortcuts", "application-shortcuts", "context-menu-items"),
 }
 DESKTOP_ID = re.compile(r"^[A-Za-z0-9_.+-]+\.desktop$")
+SHOWN, SHOWN_CHARS = 40, 2000              # how many commands a sheet lists, and how much of each
+GAP = re.compile(r" {4,}")
+BLANK = "\u115f\u1160\u2800\u3164\uffa0"    # draw nothing, though Unicode calls them letters and signs
 
 
 class SetupError(ValueError):
@@ -59,6 +86,13 @@ class SetupError(ValueError):
 
 def is_state(mid: str, key: str) -> bool:
     return key in STATE_KEYS["*"] or key in STATE_KEYS.get(mid, ())
+
+
+def glass_keeps(on: bool, parts) -> dict[str, frozenset[str]]:
+    """The settings of each other module that Fedora Glass keeps while it is on. parts: its own switches, by
+    module: one it leaves alone ("dash-to-panel": false) is the person's, like any other setting."""
+    parts = parts if isinstance(parts, dict) else {}
+    return {mid: keys for mid, keys in GLASS_KEYS.items() if on and parts.get(mid) is not False}
 
 
 def build(modules: dict[str, dict], *, saved: datetime | None = None, computer: str = "", elite: str = "") -> dict:
@@ -84,7 +118,7 @@ def parse(data: bytes) -> dict:
         raise SetupError("That file is too big to be an Elite setup.")
     try:
         doc = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (ValueError, RecursionError):
         raise SetupError("That file isn’t an Elite setup.") from None
     if not isinstance(doc, dict) or "elite_setup" not in doc:
         raise SetupError("That file isn’t an Elite setup.")
@@ -148,39 +182,67 @@ def spawn_runs(entry, in_pinned: bool) -> bool:
     return not DESKTOP_ID.match(eid)
 
 
-def _line(name, cmd: str) -> str:
-    """A command as the sheet shows it, with the name its entry shows under: the name is what you'd
-    click, so a harmless name over a harmful command is plain to see."""
-    cmd = cmd.strip()[:160]
-    name = "".join(ch for ch in name if ch.isprintable()).strip()[:60] if isinstance(name, str) else ""
-    return f"“{name}” runs {cmd}" if name and name != cmd else cmd
+def menu_entries(text: str) -> list[dict]:
+    """Dash to Panel's own right-click entries, from the text it keeps them in. Raises ValueError for text
+    it can't use, or that reads differently here than there: nobody could be shown what that would run."""
+    def refuse(name):
+        raise ValueError(f"{name} isn't JSON")
+    try:
+        entries = json.loads(text, parse_constant=refuse)
+    except RecursionError as err:
+        raise ValueError("nested too deep") from err
+    if not isinstance(entries, list) or not all(
+            isinstance(e, dict) and isinstance(e.get("cmd"), str) and isinstance(e.get("title", ""), str) for e in entries):
+        raise ValueError("not a list of entries")
+    return entries
 
 
-def commands(mid: str, key: str, value) -> list[str]:
-    """The commands a command setting's value holds (Dash to Panel's menus, Spawn's lists), each with
-    the name it shows under, for the sheet to show."""
+def commands(mid: str, key: str, value) -> list[tuple[str, str]]:
+    """The commands a command setting's value holds (Dash to Panel's menus, Spawn's lists), whole and as
+    they are, each with the name it shows under ("" for none)."""
     if key not in COMMAND_KEYS.get(mid, ()):
         return []
     if mid == "spawn":
         entries = value if isinstance(value, list) else []
-        return [_line(e.get("name"), e["id"]) for e in entries if spawn_runs(e, key == "pinned-apps")]
+        return [(_name(e.get("name")), e["id"]) for e in entries if spawn_runs(e, key == "pinned-apps")]
     if isinstance(value, list):
-        return [_line("", c) for c in value if isinstance(c, str) and c.strip()]
-    if isinstance(value, str):
-        try:
-            entries = json.loads(value)
-        except ValueError:
-            return []
-        if isinstance(entries, list):
-            return [_line(e.get("title"), str(e.get("cmd", ""))) for e in entries
-                    if isinstance(e, dict) and str(e.get("cmd", "")).strip()]
-    return []
+        return [("", c) for c in value if isinstance(c, str) and c.strip()]
+    if not isinstance(value, str):
+        return []
+    try:
+        return [(_name(e.get("title")), e["cmd"]) for e in menu_entries(value) if e["cmd"].strip()]
+    except ValueError:
+        return [("", value)] if value.strip() else []       # never passed over: shown as it is
 
 
-def new_commands(mid: str, key: str, value, current) -> list[str]:
+def _name(v) -> str:
+    return v if isinstance(v, str) else ""
+
+
+def new_commands(mid: str, key: str, value, current) -> list[tuple[str, str]]:
     """The commands value would add that the setting doesn't hold now."""
     have = set(commands(mid, key, current))
     return [c for c in commands(mid, key, value) if c not in have]
+
+
+def command_lines(found: list[tuple[str, str]]) -> tuple[list[str], int]:
+    """Commands as a sheet shows them, each once, and how many more there are than fit there. The name comes
+    with it: that is what you'd click, so a harmless name over a harmful command is plain to see."""
+    found = list(dict.fromkeys(found))
+    lines = []
+    for name, cmd in found[:SHOWN]:
+        name, cmd = in_plain_sight(name, 60), in_plain_sight(cmd, SHOWN_CHARS)
+        lines.append(f"“{name}” runs {cmd}" if name and name != cmd else cmd)
+    return lines, max(0, len(found) - SHOWN)
+
+
+def in_plain_sight(text: str, limit: int) -> str:
+    """text on one line with nothing hidden in it: characters that draw nothing (a line break, a character
+    that turns the text around) are written out, a long gap is counted, and so is what is over the limit."""
+    out = "".join(c if c.isprintable() and c not in BLANK else c.encode("unicode_escape").decode("ascii") for c in text.strip())
+    out = GAP.sub(lambda m: f" [{len(m[0])} spaces] ", out)
+    over = len(out) - limit
+    return out if over <= 0 else f"{out[:limit]} … [{over:,} more character{'s' if over > 1 else ''}]"
 
 
 def file_name(computer: str, day: datetime | None = None) -> str:

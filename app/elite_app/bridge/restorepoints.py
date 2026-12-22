@@ -50,7 +50,10 @@ def folder(state_dir: Path) -> Path:
 # ---------------------------------------------------------------- what is changed
 def same(a, b) -> bool:
     if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool):
-        return abs(a - b) < 1e-9
+        try:
+            return abs(a - b) < 1e-9
+        except OverflowError:       # a number no setting can hold
+            return False
     return a == b
 
 

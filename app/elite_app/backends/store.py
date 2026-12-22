@@ -399,7 +399,7 @@ class JsonStore(Store):
     MAX_BYTES = 4 * 1024 * 1024
 
     def __init__(self, path: str, keys, lock=False, apply=(), hidden=frozenset(), defaults_file: str | None = None,
-                 rules=()):
+                 rules=(), turns_on=()):
         super().__init__()
         self.path = config_path(path)
         self.keys = {k.key: k for k in keys if k.key not in hidden}
@@ -414,6 +414,8 @@ class JsonStore(Store):
                     self.keys[name] = dataclasses.replace(k, default=shipped[name])
         self.lock = lock
         self.apply = tuple(apply)
+        self.turns_on = tuple(turns_on)
+        self.is_on = lambda: True       # whether the module is on, as the bridge knows it
         self._apply_source = 0
         self._data = self._read()
         self._monitor = None
@@ -485,6 +487,10 @@ class JsonStore(Store):
     def get(self, key):
         v = self._data.get(key)
         return self.keys[key].default if v is None else v
+
+    def stored(self, name: str):
+        """What the settings file holds under a name Elite shows no setting for."""
+        return self._data.get(name)
 
     def _write(self, mutate):
         if not self.available:
@@ -619,6 +625,21 @@ class JsonStore(Store):
         d = self.keys[key].default
         return key not in self._data or d is None or self._data[key] == d
 
+    def _applies(self) -> bool:
+        """Whether the module's own command may run now. Fedora Glass's turns Fedora Glass on, which nobody asks for
+        by changing a setting of a module that is off: there the change waits in the file until it's turned on."""
+        if not self.turns_on or self.is_on():
+            return True
+        switch = self._data
+        for name in self.turns_on:
+            switch = switch.get(name) if isinstance(switch, dict) else None
+        return switch is False          # off by its own settings: the command leaves it so, and does the rest
+
+    def turned_on(self) -> None:
+        """The module was off and is on now: what was changed meanwhile is put on."""
+        if self.turns_on:
+            self._schedule_apply()
+
     def _schedule_apply(self):
         if not self.apply:
             return
@@ -628,6 +649,8 @@ class JsonStore(Store):
 
     def _run_apply(self):
         self._apply_source = 0
+        if not self._applies():
+            return GLib.SOURCE_REMOVE
         try:
             proc = Gio.Subprocess.new(list(self.apply), Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE)
             proc.communicate_utf8_async(None, None, self._apply_done)
@@ -655,5 +678,5 @@ def open_store(module, shell_path: str | None = None) -> Store:
         apply = () if os.environ.get("ELITE_DEMO") == "1" else s.apply  # demo: never touch the desktop
         rel = s.path[len("~/.config/"):] if s.path.startswith("~/.config/") else None
         shipped = next((src for src, dest in module.default_files if dest == rel), None)
-        return JsonStore(s.path, s.keys, s.lock, apply, s.hidden, shipped, s.rules)
+        return JsonStore(s.path, s.keys, s.lock, apply, s.hidden, shipped, s.rules, s.turns_on)
     return UnavailableStore("")

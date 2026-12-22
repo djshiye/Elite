@@ -76,6 +76,7 @@ T.TextField {
         id: unitLabel
         visible: control.unit !== "" && control.text !== ""
         text: control.unit
+        textFormat: Text.PlainText
         anchors.right: parent.right
         anchors.rightMargin: Theme.s3
         anchors.verticalCenter: parent.verticalCenter

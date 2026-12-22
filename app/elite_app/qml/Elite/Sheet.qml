@@ -174,8 +174,11 @@ T.Popup {
         if (!f || !isInside(f, bodyCol) || bodyFlick.contentHeight <= bodyFlick.height) return
         var p = f.mapToItem(bodyCol, 0, 0)
         var top = p.y - Theme.s3 + Theme.s1, bottom = p.y + f.height + Theme.s3 + Theme.s1
-        if (top < bodyFlick.contentY) bodyFlick.contentY = Math.max(0, top)
-        else if (bottom > bodyFlick.contentY + bodyFlick.height)
+        // One taller than the body (a long list of commands) is read from its top.
+        var tall = bottom - top > bodyFlick.height
+        if (top < bodyFlick.contentY || tall && top > bodyFlick.contentY + bodyFlick.height / 2)
+            bodyFlick.contentY = Math.max(0, Math.min(bodyFlick.contentHeight - bodyFlick.height, top))
+        else if (!tall && bottom > bodyFlick.contentY + bodyFlick.height)
             bodyFlick.contentY = Math.min(bodyFlick.contentHeight - bodyFlick.height, bottom - bodyFlick.height)
     }
 }
