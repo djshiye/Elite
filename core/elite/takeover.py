@@ -298,6 +298,15 @@ def _send_notification(summary: str, body: str, note_id: str = "takeover", page:
         return False
 
 
+def _withdraw_notification(note_id: str) -> None:
+    """Take a note out of GNOME's list (it stays there over logins), when what it says is no longer so."""
+    from gi.repository import Gio, GLib
+    with contextlib.suppress(GLib.Error):
+        Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+            "org.gtk.Notifications", "/org/gtk/Notifications", "org.gtk.Notifications", "RemoveNotification",
+            GLib.Variant("(ss)", (APP_ID, note_id)), None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
+
+
 def notify(reg: _registry.Registry | None = None, *, state_path: Path | None = None, send=None) -> bool:
     """Tell the person once, at login, that Elite took over copies they had (run by `elite setup`).
 

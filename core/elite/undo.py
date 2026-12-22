@@ -31,6 +31,7 @@ from pathlib import Path
 
 from . import modules as _m
 from . import moduleversion as _root
+from .defaults import Dconf, dconf_text
 from .shell import (
     PUT_BACK,
     SKIPS,
@@ -42,7 +43,7 @@ from .shell import (
     user_extension_dir,
 )
 from .state import State, now_iso
-from .takeover import TakeoverError, _move
+from .takeover import TakeoverError, _move, _withdraw_notification
 from .updates import MODULE_PACKAGES, PackageKit, UpdateError, _family
 
 PKEXEC = "/usr/bin/pkexec"
@@ -121,14 +122,18 @@ def _known(state: State, module_id: str) -> tuple[dict, dict]:
 
 def note(reg, state_path: Path | None = None, *, packages: bool = True) -> dict[str, dict]:
     """Write down each module's version, with the one it replaced. Returns the versions."""
-    here = _here(reg, packages=packages)
+    here, outdated = _here(reg, packages=packages), []
     state = State(state_path).load()
     if any(_known(state, mid)[0].get("version") != now["version"] for mid, now in here.items()):
         with State.locked(state_path) as st:
             for mid, now in here.items():
                 was, _ = _known(st, mid)
                 if was.get("version") != now["version"]:
+                    if was.get("told"):
+                        outdated.append(mid)
                     st.versions[mid] = {**now, "at": now_iso(), "before": {k: was.get(k) for k in now}} if was else now
+    for mid in outdated:
+        _withdraw_notification(_note_id(mid))         # it was about the version that is gone (notify())
     return here
 
 
@@ -192,6 +197,14 @@ def _keep(m, version: str, before: str) -> None:
     for n in _numbers(uuid):
         if n not in needed and len(_numbers(uuid)) > 2:
             shutil.rmtree(root / str(n), ignore_errors=True)
+
+
+def _announced(m, number: int) -> None:
+    """Dash to Panel says "You are now running version N" when the number in its metadata isn't the one it ran last.
+    In a copy that was put back that number isn't its own, so it counts as said."""
+    if m.id == "dash-to-panel":
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            Dconf.load("/org/gnome/shell/extensions/dash-to-panel/", dconf_text({"extension-version": str(number)}))
 
 
 def _swap(m, src: Path, change: Callable[[dict], None] | None = None) -> None:
@@ -393,6 +406,7 @@ def go_back(mgr, module_id: str, *, as_root=_as_root, **kw) -> str:
             if u.back_to and not new.get("version-name"):
                 new["version-name"] = u.back_to       # what GNOME's Extensions app shows
         _swap(m, copies(uuid) / u.target, change)
+        _announced(m, turned_down)
     note(mgr.registry, mgr.state_path)
     back = f"{m.name} is back to {u.back_to}." if u.back_to else f"The version of {m.name} from before is back."
     return f"{back} Log out and back in to finish."
@@ -423,6 +437,10 @@ def use_newest(mgr, module_id: str, *, as_root=_as_root, **kw) -> str:
 
 # -- at login: an update that broke a module ------------------------------------------------------------
 
+def _note_id(module_id: str) -> str:
+    return f"undo-{module_id}"
+
+
 def notify(mgr, *, send: Callable[[str, str, str, str], bool] | None = None, **kw) -> list[str]:
     """Once for each update: a module that doesn't run any more since it came. A click opens the module's
     page in the app, which offers the version before. Returns the modules it told about."""
@@ -440,7 +458,7 @@ def notify(mgr, *, send: Callable[[str, str, str, str], bool] | None = None, **k
         if u is None or not u.recent:
             continue
         what = f"It was updated from {u.updated_from} to {u.installed}." if u.updated_from else "It was just updated."
-        if send(f"{m.name} stopped working", f"{what} Click to go back to the version you had.", f"undo-{m.id}", m.id):
+        if send(f"{m.name} stopped working", f"{what} Click to go back to the version you had.", _note_id(m.id), m.id):
             told.append(m.id)
     if told:
         with State.locked(mgr.state_path) as st:

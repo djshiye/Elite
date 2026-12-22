@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # A login, in GNOME's own order: what elite-takeover.service runs, GNOME Shell, then GNOME's session
 # manager, which alone decides whether Elite's autostart entry runs. Nothing here calls `elite setup`.
+# Then check.py looks around, or the script that ELITE_LOGIN_CHECK names.
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_ID=c1
 dbus-update-activation-environment XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
 # systemd's "-" in front of a command (its failure is ignored) isn't part of the command.
@@ -24,7 +25,7 @@ SESSION_PID=$!
 sleep 2
 gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager \
   --method org.gnome.SessionManager.Initialized >/dev/null
-/usr/bin/python3 -I "$(dirname "$0")/check.py" "$1"
+/usr/bin/python3 -I "${ELITE_LOGIN_CHECK:-$(dirname "$0")/check.py}" "$1"
 RC=$?
 kill $SESSION_PID $SHELL_PID 2>/dev/null
 for _ in $(seq 1 40); do kill -0 $SHELL_PID 2>/dev/null || break; sleep 0.25; done

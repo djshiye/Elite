@@ -38,12 +38,16 @@ class Base(unittest.TestCase):
         self.packages: dict[str, str] = {}
         self.offer: dict[str, list[str]] = {}
         self.skipped: dict[str, list[str]] = {}
+        self.dconf: list[tuple[str, str]] = []
+        self.withdrawn: list[str] = []
         for target, new in (
                 ("elite.modules.package_versions", lambda names, whole=False: {
                     n: v if whole or v is None else moduleversion.upstream(v)
                     for n, v in ((n, self.packages.get(n)) for n in names)}),
                 ("elite.undo._can_change_packages", lambda: True),
                 ("elite.undo._on_offer", lambda fam, pk: (self.offer, set(updates.MODULE_PACKAGES))),
+                ("elite.undo.Dconf.load", lambda path, body: self.dconf.append((path, body))),
+                ("elite.undo._withdraw_notification", self.withdrawn.append),
                 ("elite.moduleversion.skipped", lambda fam=None: self.skipped)):
             p = mock.patch(target, new)
             p.start()
@@ -114,6 +118,8 @@ class HomeFolder(Base):
         self.assertEqual((meta["version"], meta["version-name"], meta["elite-version"], meta["elite-skips"]),
                          (73, "72", "72", "73"))
         self.assertEqual(self.mgr.status("dash-to-panel").release, "72")
+        # Else it would say "You are now running version 73" at the next login.
+        self.assertEqual(self.dconf, [("/org/gnome/shell/extensions/dash-to-panel/", "[/]\nextension-version=73\n")])
         u = self.look("dash-to-panel")
         self.assertEqual((u.installed, u.skipping, u.skips, u.recent, u.target), ("72", True, "73", False, ""))
         self.log_in()
@@ -364,10 +370,20 @@ class ABadUpdate(PackageBase):
         self.assertEqual(self.tell(), ["trayicons"])
         self.assertEqual(self.said, [("Tray Icons stopped working", "It was updated from 1.4 to 1.4.1. Click to go "
                                       "back to the version you had.", "undo-trayicons", "trayicons")])
-        self.assertEqual((self.tell(), self.said), ([], []))
+        self.assertEqual((self.tell(), self.said, self.withdrawn), ([], [], []))
         self.offer["trayicons"].append("1.4.2" + FC)
         self.update("1.4.2")
+        self.assertEqual(self.withdrawn, ["undo-trayicons"])              # GNOME keeps a note over logins
         self.assertEqual(self.tell("out-of-date"), ["trayicons"])
+
+    def test_the_note_goes_away_once_you_went_back(self):
+        self.update("1.4.1")
+        self.tell()
+
+        def as_root(*_args):
+            self.packages["trayicons"] = "1.4" + FC
+        undo.go_back(self.mgr, "trayicons", as_root=as_root, family="fedora")
+        self.assertEqual(self.withdrawn, ["undo-trayicons"])
 
     def test_not_when_the_version_before_is_gone_or_long_ago(self):
         self.update("1.4.1")
