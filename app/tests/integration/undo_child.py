@@ -10,7 +10,7 @@ from PySide6.QtGui import QGuiApplication  # noqa: E402
 
 from elite_app.bridge.store import Bridge  # noqa: E402
 from tests.integration import _play  # noqa: E402
-from tests.integration.window_child import key  # noqa: E402
+from tests.integration.window_child import accessible_name, key  # noqa: E402
 
 asked: list[str] = []
 Bridge.logOut = lambda _self: asked.append("log out")           # GNOME's dialog
@@ -76,7 +76,14 @@ def mouse(ui, out):
     """Back to the version before, and on to the newer one again."""
     yield from ui.ask("updates", "goBack-trayicons")
     out["rows"] = ui.rows()
+    out["names"] = [accessible_name(ui.find(n)) for n in ("goBack-trayicons", "goBack-extension-list")]
     out["question"] = ui.sheet_now()
+    # A look that finds something else while it is open: the question stays the one that is being read.
+    facts = ui.bridge.undo
+    ui.bridge._undoing._take({**facts, "trayicons": {**facts["trayicons"], "backTo": "1.3", "target": "1.3"}})
+    yield lambda: ui.bridge.undo["trayicons"]["backTo"] == "1.3"
+    out["still"] = [ui.title(), ui.said(), ui.find("undoGo").property("text")]
+    ui.bridge._undoing._take(facts)
     ui.press("undoGo")
     yield ui.phase("working")
     out["working"] = ui.sheet_now()
@@ -116,7 +123,8 @@ def closing(ui, out):
     yield from ui.back(phase="working")
     ui.press("undoClose")
     yield ui.closed
-    out["meanwhile"] = {"row": ui.rows()[1:4], "busy": ui.find("goBack-trayicons").property("busy")}
+    out["meanwhile"] = {"rows": ui.rows()[1:], "busy": [ui.find(n).property("busy") for n in
+                                                        ("goBack-trayicons", "goBack-extension-list")]}
     ui.press("goBack-extension-list")
     yield ui.toast
     out["other"] = {"toast": ui.toast(), "warns": ui.warns(), "sheet": ui.open()}
@@ -331,6 +339,14 @@ def further(ui, out):
     ui.press("menuGoBack")
     yield ui.open
     out["asks"] = ui.sheet_now()
+    # Closed while it is at work, and opened again from the button for the way on: the sheet says what is being done.
+    ui.press("undoGo")
+    yield ui.phase("working")
+    ui.press("undoClose")
+    yield ui.closed
+    ui.press("useNewest")
+    yield ui.open
+    out["again"] = ui.sheet_now()
 
 
 def arch(ui, out):
@@ -360,7 +376,8 @@ def large(ui, out):
     small = box("goBack-trayicons")
     text.set_double("text-scaling-factor", 2.0)
     yield lambda: box("goBack-trayicons")[3] > small[3]
-    out["list"] = {"card": box("recentlyUpdated"), "buttons": [box("goBack-trayicons"), box("goBack-extension-list")]}
+    out["list"] = {"card": box("recentlyUpdated"), "words": [box("words-trayicons"), box("words-extension-list")],
+                   "buttons": [box("goBack-trayicons"), box("goBack-extension-list")]}
     ui.sheet.setProperty("moduleId", "trayicons")
     ui.card.setProperty("overlay", "undo")
     yield ui.open
@@ -369,7 +386,8 @@ def large(ui, out):
     yield ui.phase("done")
     ui.find("undoClose").click()
     yield ui.closed
-    out["two"] = {"card": box("recentlyUpdated"), "buttons": [box("logOut-trayicons"), box("useNewest-trayicons")]}
+    out["two"] = {"card": box("recentlyUpdated"), "words": [box("words-trayicons")] * 2,
+                  "buttons": [box("logOut-trayicons"), box("useNewest-trayicons")]}
 
 
 if __name__ == "__main__":

@@ -24,8 +24,13 @@ def run(schemas, tmp_path):  # noqa: F811 - the fixture's value
 
 
 def test_the_updates_page_lists_what_was_updated_and_can_go_back(run):
-    assert run("mouse")["rows"][1:] == ["Tray Icons 1.4.1", "Go back to 1.4…", "Updated from 1.4 yesterday",
-                                        "Extension List 51", "Go back a version…", "Updated yesterday"]
+    r = run("mouse")
+    assert r["rows"][1:] == ["Tray Icons 1.4.1", "Go back to 1.4…", "Updated from 1.4 yesterday",
+                             "Extension List 51", "Go back a version…", "Updated yesterday"]
+
+
+    # Each button says whose it is to a screen reader.
+    assert r["names"] == ["Tray Icons: Go back to 1.4…", "Extension List: Go back a version…"]
 
 
 def test_it_says_what_will_happen_before_anything_does(run):
@@ -33,6 +38,7 @@ def test_it_says_what_will_happen_before_anything_does(run):
     q, facts = r["question"], [SETTINGS, SKIPS, PASSWORD, LOGIN]
     assert (q["title"], q["facts"], q["buttons"]) == ("Go back to Tray Icons 1.4?", facts, ["Cancel", "Go back to 1.4"])
     assert q["focus"] == "undoGo" and q["said"] == " ".join(facts)              # a screen reader hears it all first
+    assert r["still"] == [q["title"], q["said"], q["buttons"][1]]               # it never changes while you read it
     assert r["working"]["buttons"] == ["Close", "Going back…"] and r["working"]["title"] == q["title"]
     assert r["again"]["title"] == "Use Tray Icons 1.4.1 again?" and r["again"]["buttons"] == ["Cancel", "Use 1.4.1"]
     assert r["again"]["facts"][1] == "You get the newest version, and updates come by themselves again."
@@ -71,7 +77,8 @@ def test_after_later_it_says_that_the_other_one_still_runs(run):
 
 def test_closing_the_sheet_does_not_stop_it(run):
     r = run("closing", ELITE_DEMO_INSTALL_S="1.5")
-    assert r["meanwhile"] == {"row": ["Tray Icons 1.4.1", "Going back…", "Updated from 1.4 yesterday"], "busy": True}
+    assert r["meanwhile"] == {"rows": ["Tray Icons 1.4.1", "Going back…", "Updated from 1.4 yesterday",
+                                       "Extension List 51", "Go back a version…", "Updated yesterday"], "busy": [True, False]}
     assert r["other"] == {"toast": "Tray Icons is still being changed. Try again when it’s done.", "warns": True, "sheet": False}
     assert (r["finished"]["toast"], r["finished"]["warns"]) == (f"Tray Icons is back to 1.4. {LOGIN}", False)
     assert r["finished"]["phase"] == "" and r["finished"]["rows"][1] == "Tray Icons 1.4"
@@ -154,9 +161,10 @@ def test_update_now_and_an_undo_wait_for_each_other(run):
 
 
 def test_back_once_more_skips_both(run):
-    r = run("further", ELITE_DEMO_UNDO="trayicons=skips:1.4.1:1.4:1.3")
+    r = run("further", ELITE_DEMO_UNDO="trayicons=skips:1.4.1:1.4:1.3", ELITE_DEMO_INSTALL_S="1.5")
     assert r["section"] == "Skipped updates" and r["asks"]["title"] == "Go back to Tray Icons 1.3?"
     assert r["asks"]["facts"][1] == "Elite skips 1.4 and 1.4.1. The next version comes by itself."
+    assert r["again"]["title"] == r["asks"]["title"] and r["again"]["buttons"] == ["Close", "Going back…"]
 
 
 def test_on_arch_the_next_version_comes_with_the_system(run):
@@ -171,7 +179,8 @@ def test_large_text_in_the_smallest_window(run):
     r = run("large")
     for part in ("list", "two"):                                    # one button in a row, and two
         x, y, w, h = r[part]["card"]
-        for bx, by, bw, bh in r[part]["buttons"]:
+        for (bx, by, bw, bh), (_wx, wy, ww, wh) in zip(r[part]["buttons"], r[part]["words"], strict=True):
             assert x < bx and bx + bw < x + w and y < by and by + bh < y + h
+            assert wy + wh <= by and ww > w * 0.7                   # under the words, which have the whole row
     (fx, fy, fw, fh), buttons = r["sheet"]["facts"], r["sheet"]["buttons"]
     assert all(b[0] >= fx and b[0] + b[2] <= fx + fw and b[1] >= fy + fh for b in buttons)

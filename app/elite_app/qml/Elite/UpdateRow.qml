@@ -28,6 +28,7 @@ Item {
     }
     Column {
         id: texts
+        objectName: "words-" + row.module.id
         anchors.left: icon.right
         anchors.leftMargin: Theme.s3
         width: row.width - x - Theme.s4 - (row.stacked ? 0 : buttons.width + Theme.s4)

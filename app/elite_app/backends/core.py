@@ -204,12 +204,12 @@ class CoreShell(GObject.Object):
     def undo_list(self, *, quick: bool = False, only: str | None = None) -> list[dict]:
         """For each installed module (or only that one): the version before, what it was updated from and when, what is
         skipped. quick: from Elite's own notes, without a question to the package manager."""
-        undo, mgr = getattr(self.core, "undo", None), self.manager
+        undo, mgr, here = getattr(self.core, "undo", None), self.manager, None
         if undo is None:
             return []
         with contextlib.suppress(OSError):                  # what can be undone is known without the note
-            undo.note(mgr.registry, mgr.state_path)
-        return [u.to_dict() for u in undo.look(mgr.registry, state_path=mgr.state_path, only=only,
+            here = undo.note(mgr.registry, mgr.state_path)
+        return [u.to_dict() for u in undo.look(mgr.registry, here=here, state_path=mgr.state_path, only=only,
                                                gnome=undo.running_gnome(mgr), ask=not quick)]
 
     def undo_apply(self, mid: str, newest: bool, now: str, target: str) -> dict:

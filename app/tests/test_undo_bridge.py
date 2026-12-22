@@ -179,9 +179,9 @@ def test_something_else_was_installed_in_between(updated, monkeypatch):
 def test_nothing_to_go_back_to_any_more(updated, monkeypatch):
     monkeypatch.setenv("ELITE_DEMO_UNDO_ANSWER", "changed")
     b = ready(make(updated))
-    press(b, "trayicons")
     real = b.shell.undo_list
     b.shell.undo_list = lambda **how: [u for u in real(**how) if u["id"] != "trayicons"]
+    press(b, "trayicons")
     assert spin(until=lambda: b.undoPhase == "failed")
     assert b.undoResult["title"] == "Tray Icons couldn’t go back" and b.undoResult["again"] is False
     assert "trayicons" not in b.undo
@@ -225,6 +225,30 @@ def test_an_older_look_never_overwrites_what_was_done(updated):
     shell.late.set()
     spin()
     assert b.undo["trayicons"]["skipping"] is True and False not in seen
+
+
+def test_only_the_last_look_counts(updated):
+    """Each is on a thread of its own: one that waited for the package manager comes in after the next one."""
+    class Shell(demo.DemoShell):
+        late, hold = threading.Event(), False
+
+        def undo_list(self, **how):
+            found = super().undo_list(**how)
+            if self.hold:
+                self.hold = False
+                self.late.wait(5)
+            return found
+    shell = Shell()
+    b = ready(make(updated, shell=shell))
+    shell.hold = True
+    b._undoing.look()
+    assert spin(until=lambda: not shell.hold)
+    shell.undo_state["trayicons"] = ("updated", "1.3", "", "")
+    b._undoing.look()
+    assert spin(until=lambda: b.undo["trayicons"]["backTo"] == "1.3")
+    shell.late.set()
+    spin()
+    assert b.undo["trayicons"]["backTo"] == "1.3"
 
 
 def test_a_module_there_is_nothing_to_undo_for(updated):
@@ -286,8 +310,13 @@ def test_no_restore_point_is_said_beside_the_change(updated, monkeypatch):
     good, bad = said(b)
     press(b, "trayicons")
     assert spin(until=lambda: b.undoPhase == "done")
-    assert b.undoResult["note"] == "Elite couldn’t keep a restore point: There’s no space left on your disk."
-    assert good == bad == []                               # the sheet says it
+    trouble = "Elite couldn’t keep a restore point: There’s no space left on your disk."
+    assert b.undoResult["note"] == trouble and good == bad == []           # the sheet says it
+    b.seeUndo(False)
+    press(b, "extension-list")
+    b.seeUndo(False)                                       # closed while it is at work: a line for each
+    assert spin(until=lambda: bad) and bad == [trouble]
+    assert good == ["Extension List is back to the version before. It’s turned off, so there is nothing else to do."]
 
 
 # ---------------------------------------------------------------- the sheet closed, or the window

@@ -88,7 +88,8 @@ def pc(tmp_path, monkeypatch, schemas):  # noqa: F811 - the fixture's value
 
     class Pc:
         here, offer, skipped = {"trayicons": "1.4.1-1.fc45"}, ["1.3-1.fc45", "1.4-1.fc45", "1.4.1-1.fc45"], {}
-        desktop, asked, as_root, hold, questions = Desktop(), [], None, None, 0
+        desktop, asked, as_root, hold = Desktop(), [], None, None
+        bridge, questions = None, []            # how far the change was at each question to the package manager
 
         def ext(self, uuid, version):
             """The files of this version, as its package or extensions.gnome.org brings them."""
@@ -114,7 +115,7 @@ def pc(tmp_path, monkeypatch, schemas):  # noqa: F811 - the fixture's value
             shell = CoreShell(core, REG)
             shell.manager = core.modules.Manager(REG, shell=self.desktop, keys=Keys(), services=Services())
             mods = [parse_manifest(m.to_dict(), m.id, load_presentation(), m.dir) for m in REG.modules]
-            b = Bridge(mods, shell, demo.DemoUpdater(), demo=True, gnome_major="51", state_dir=tmp_path / "app-state")
+            b = self.bridge = Bridge(mods, shell, demo.DemoUpdater(), demo=True, gnome_major="51", state_dir=tmp_path / "app-state")
             b.start()
             assert spin(until=lambda: b.undo)
             return b
@@ -136,7 +137,7 @@ def pc(tmp_path, monkeypatch, schemas):  # noqa: F811 - the fixture's value
         return {"ok": True}
 
     def on_offer(_fam, _pk, modules):
-        pc.questions += 1
+        pc.questions.append(pc.bridge.undoPhase if pc.bridge else "")
         return {"trayicons": pc.offer} if "trayicons" in modules else {}
     for name, new in (("_as_root", as_root), ("_on_offer", on_offer), ("_can_change_packages", lambda: True),
                       ("_withdraw_notification", lambda _id: None), ("_family", lambda: "fedora")):
@@ -163,21 +164,32 @@ def test_a_package_back_and_on_again(pc):
     u = b.undo["trayicons"]
     assert (u["installed"], u["backTo"], u["from"], u["recent"], u["when"], u["password"]) == \
         ("1.4.1", "1.4", "1.4", True, "today", True)
-    asked = pc.questions
     press(b, "trayicons")
     r = settled(b, "done")
     assert (r["title"], r["text"], r["login"]) == ("Tray Icons is back to 1.4", "Log out and back in to finish.", True)
-    assert pc.asked == [("trayicons", "back", "1.4.1-1.fc45", "1.4-1.fc45")] and pc.questions == asked      # not before "done"
+    assert pc.asked == [("trayicons", "back", "1.4.1-1.fc45", "1.4-1.fc45")]
     u = b.undo["trayicons"]
     assert (u["installed"], u["skipping"], u["skips"], u["waits"]) == ("1.4", True, "1.4.1", True)
     assert b.statuses["trayicons"]["waits"] is True and [p["title"] for p in b.restorePoints] == ["Before undoing Tray Icons 1.4.1"]
-    assert spin(until=lambda: b.undo["trayicons"]["backTo"] == "1.3") and pc.questions == asked + 1         # but after it
+    assert spin(until=lambda: b.undo["trayicons"]["backTo"] == "1.3") and set(pc.questions) == {"", "done"}    # none before it
     b.seeUndo(False)
 
     press(b, "trayicons", True)
     r = settled(b, "done")
     assert (r["title"], r["login"]) == ("Tray Icons 1.4.1 is installed again", False)       # it never stopped running
     assert pc.asked[1:] == [("trayicons", "newest")] and b.undo["trayicons"]["skipping"] is False
+
+
+def test_an_update_from_outside_is_written_down_as_the_app_looks(pc):
+    """dnf upgrade while the app is open: what it replaced is known only from the note of the look before it."""
+    b = pc.app()
+    for version in ("1.4.2", "1.4.3"):
+        before, pc.here["trayicons"] = pc.here["trayicons"], f"{version}-1.fc45"
+        pc.offer = [*pc.offer, pc.here["trayicons"]]
+        pc.ext(TRAY, version)
+        b._undoing.look()
+        assert spin(until=lambda version=version: b.undo["trayicons"]["installed"] == version)
+        assert b.undo["trayicons"]["from"] == core.moduleversion.upstream(before) and b.undo["trayicons"]["recent"] is True
 
 
 def test_the_newest_is_newer_by_now(pc):
@@ -218,10 +230,10 @@ def test_one_from_the_home_folder(pc):
     """No password and no package manager: nothing of it waits for anybody."""
     b = pc.app()
     assert spin(until=lambda: pc.questions)
-    asked, at = pc.questions, time.monotonic()
+    at = time.monotonic()
     press(b, "dash-to-panel")
     r = settled(b, "done")
-    assert time.monotonic() - at < 3 and pc.questions == asked and pc.asked == []
+    assert time.monotonic() - at < 3 and "working" not in pc.questions and pc.asked == []
     assert (r["title"], r["login"]) == ("Dash to Panel is back to 72", True)
     assert b.undo["dash-to-panel"]["skips"] == "73" and b.statuses["dash-to-panel"]["waits"] is True
     press(b, "dash-to-panel", True)

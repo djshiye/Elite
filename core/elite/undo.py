@@ -421,14 +421,16 @@ def _recent(at: str) -> bool:
         return False
 
 
-def look(reg, *, state_path: Path | None = None, packagekit: PackageKit | None = None, family: str | None = None,
-         only: str | None = None, gnome: str = "", ask: bool = True) -> list[Undo]:
+def look(reg, *, here: dict[str, dict] | None = None, state_path: Path | None = None, only: str | None = None,
+         packagekit: PackageKit | None = None, family: str | None = None, gnome: str = "",
+         ask: bool = True) -> list[Undo]:
     """For each module: its version, where it can go back to, and what is being skipped. Changes nothing.
-    gnome: the version that runs here (else the one this Elite is for counts). ask=False: only what Elite wrote
-    down itself, at once, without a question to the package manager."""
+    here: what note() just wrote down. gnome: the version that runs here (else the one this Elite is for counts).
+    ask=False: only what Elite wrote down itself, at once, without a question to the package manager."""
     fam = family or _family()
     gnome = gnome or reg.shell_major
-    here, state = _here(reg, only=only), State(state_path).load()
+    here = _here(reg, only=only) if here is None else {mid: now for mid, now in here.items() if only in (None, mid)}
+    state = State(state_path).load()
     packages = [mid for mid in MODULE_PACKAGES if mid in here]
     changeable = bool(packages) and _can_change_packages()
     offer = _on_offer(fam, packagekit, packages) if changeable and ask else {}
@@ -569,10 +571,10 @@ def running_gnome(mgr) -> str:
 def _find(mgr, module_id: str, now: str, target: str, *, ask: bool = True, **kw) -> tuple:
     """The module, and what can be undone for it. now and target: the installed version and the one to put in place,
     as the person was asked about them (Undo.now, Undo.target). Then nothing else is asked, and nothing else done."""
-    m = mgr.module(module_id)
+    m, here = mgr.module(module_id), None
     with contextlib.suppress(OSError):
-        note(mgr.registry, mgr.state_path)            # an update this very session
-    found = look(mgr.registry, state_path=mgr.state_path, only=m.id, gnome=running_gnome(mgr),
+        here = note(mgr.registry, mgr.state_path)     # an update this very session
+    found = look(mgr.registry, here=here, state_path=mgr.state_path, only=m.id, gnome=running_gnome(mgr),
                  ask=ask and not target, **kw)
     if not found:
         if m.from_ego and kept(m, mgr.state_path):

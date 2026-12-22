@@ -39,7 +39,7 @@ class Undoing:
         self._closing = False               # and so was the window
         self._waits: set[str] = set()       # changed here, and GNOME still runs the version from before
         self._looked_at = -math.inf
-        self._changes = 0
+        self._turn = 0                      # looks and changes so far
 
     # ---------------------------------------------------------------- what can be undone
     def begin(self) -> None:
@@ -59,12 +59,13 @@ class Undoing:
     def _ask(self, then=None, **how) -> None:
         if not hasattr(self.b.shell, "undo_list"):
             return
-        changes = self._changes
+        self._turn += 1
+        turn = self._turn
 
         def done(found):
             if isinstance(found, BaseException):
                 log.warning("couldn't look at the modules' versions: %s", found)
-            elif self.phase != "working" and changes == self._changes:      # else it is from before the change
+            elif self.phase != "working" and turn == self._turn:            # else it is from before a change, or the next look
                 self._take({u["id"]: self._facts(u) for u in found if u["id"] in self.b._by_id})
             if then:
                 then()
@@ -112,7 +113,7 @@ class Undoing:
             return answer, found
 
         def done(result):
-            self._changes += 1
+            self._turn += 1
             couldnt = f"{name} couldn’t be updated" if newest else f"{name} couldn’t go back"
             if isinstance(result, BaseException):
                 self._end("failed", title=couldnt, text=sentence(result), detail=str(getattr(result, "detail", "") or ""),
