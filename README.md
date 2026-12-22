@@ -95,6 +95,9 @@ Each module updates by itself, as soon as it has a new release, with the rest of
 **What's new** shows the release notes first. Elite keeps your settings before every update, so
 **Restore points…** in the app's menu can take you back to them.
 
+An update turned out bad? **Go back** on the Updates page brings the version you had, and the bad one is
+skipped until a newer one is out.
+
 If something isn't right, **Check and repair…** finds what is missing, clashing or stopped, and fixes it
 with one button. In a terminal, that is `elite repair`.
 

@@ -53,6 +53,7 @@ Elite package (rpm / deb / pkg, one signed repository)           ships no module
 ├── command                       /usr/bin/elite
 ├── control app                   (see app/; launched from the app grid)
 ├── takeover unit                 /usr/lib/systemd/user/elite-takeover.service
+├── undo helper                   /usr/libexec/elite-module-version, with its polkit action (section 8)
 ├── same-setup units              /usr/lib/systemd/user/elite-same-setup.{path,timer,service} (at rest until a folder is picked)
 └── first-login setup             /etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop → `elite setup`
 
@@ -68,11 +69,11 @@ Four third-party extensions, per user
     ~/.local/share/gnome-shell/extensions/<uuid>/, with Dino's settings written per user
 ```
 
-Everything Elite installs is root-owned and read-only. At run time Elite needs no root: it talks to
-GNOME Shell and GSettings as the logged-in user. The only privileged actions are the ones Fedora Glass
-and Wheelguard already perform through their own polkit policies, and package updates, which go through
-the system package manager. (The four third-party extensions live in the home folder, so installing
-them needs no root either.)
+Everything Elite installs is root-owned and read-only. At run time Elite talks to GNOME Shell and GSettings
+as the logged-in user. The only privileged actions are the ones Fedora Glass and Wheelguard already perform
+through their own polkit policies, package updates, which go through the system package manager, and one of
+Elite's own: undoing a module's update, with a small helper that asks for the password every time (section 8).
+(The four third-party extensions live in the home folder, so installing or undoing them needs no root.)
 
 ## 3. Repository layout
 
@@ -415,6 +416,26 @@ from the repository (PackageKit reports apt's `local` or dnf's `@commandline` or
 lists it) can't receive updates, so both say exactly that instead of "up to date". After an update, GNOME
 Shell keeps running the old extension code until the user logs out; `elite status` and the app say so.
 
+**Undoing a module's update** (`core/elite/undo.py`, `elite undo`, and in the app the Updates page and a module's
+own page). It puts the version before back, and skips the bad one until a newer one is out. Settings stay as they
+are, and the app keeps a restore point of them first. Elite writes down in its state which version an update
+replaced, on this computer.
+
+- *The six packages.* Each module's repository keeps its last three releases, so the system's package manager puts
+  an earlier one back itself and checks its signature as always. That step runs as root, in
+  `/usr/libexec/elite-module-version` (`core/elite/moduleversion.py`), through pkexec with the action
+  `io.github.djshiye.Elite.module-version`. First the newer versions are skipped, then the change is made; if it
+  fails, what is skipped is put back as it was. Skipping is dnf's `versionlock`, a pin in
+  `/etc/apt/preferences.d/00-elite-skip.pref`, or, on Arch, `IgnorePkg` with a pacman hook that ends it once a newer
+  version is out (pacman can only skip by name). There is no second list, and removing Elite takes them away.
+- *The four from extensions.gnome.org.* GNOME replaces them as you log in and keeps nothing, so
+  `elite takeover --login`, which runs before GNOME Shell, keeps a copy of the version that is there, in
+  `~/.local/share/elite/versions/`: at most the one in use, the one before it and the one being skipped. The copy
+  that is put back carries the number of the version it was put back from, because that is what GNOME asks the site
+  with: it is up to date until a newer one is out, and GNOME then brings that by itself.
+- *Saying so.* `elite setup` runs at every login. When a module that was updated in the last two weeks doesn't start
+  any more, it sends one notification for that update, which opens the module's page.
+
 ## 9. The `elite` command and library
 
 The library is the one place that knows how to drive modules. The app imports it; the command is a thin
@@ -431,6 +452,7 @@ wrapper over the same calls, with `--json` output for scripts.
 | `elite takeover [--check \| --list \| --restore <id> \| --use-elite <id>]` | Move separate copies of Elite's extensions out of the home folder (section 5), list them, or put one back. |
 | `elite login-glass [--on \| --dismiss]` | Arch, after the switch from the `fedora-glass` package: show the reminder, turn the glass login screen back on, or stop the reminder (section 5). |
 | `elite update [--check] [--json]` | Check for, or start, an Elite update. |
+| `elite undo [<id>] [--newest] [--json]` | Which modules' updates can be undone; put the version before an update back; or the newest again (section 8). |
 | `elite version` | Elite version and GNOME Shell version. |
 
 ```python
@@ -457,6 +479,8 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
   out-of-date reporting, "starts at next login", the preferences window, reset to Elite's defaults,
   taking over an older copy in the home folder before the Shell starts (Elite's copy loads, still on),
   and first-login setup (keeping what the person had off) and undo. Passes on GNOME 46 and 50.1.
+- `tests/smoke/undo-update`: a module's update undone and had back with the system's own package manager and the
+  modules' signed packages, and a bad update of Dash to Panel over four logins in a real GNOME (see its README).
 - `tests/smoke/headless-shell.sh`: the four third-party extensions start without errors and their
   settings windows open.
 - `python3 -I tools/registry.py --check`: every manifest is valid for every supported GNOME major.
@@ -470,13 +494,16 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
   and hash-checked by CI. Updates are pull requests a person merges.
 - **Declarative manifests.** Manifests are data, validated strictly; unknown fields are rejected. The one
   command field is an absolute `/usr` argv with no shell, read only from the root-owned registry.
-- **No privilege at run time.** The library, command and app run as the user. Elite installs no setuid
-  files, no system services of its own, and no polkit rules of its own. Only user-scope services can be
-  managed.
+- **One small step as root.** The library, command and app run as the user. Elite installs no setuid files, no
+  system services and no polkit rules, and only user-scope services can be managed. Its one polkit action undoes a
+  module's update (section 8). It asks for an administrator's password every time, only for the person at the
+  screen. The helper behind it takes a word, one of six module names and a version number, and nothing else: no
+  option, path or address. The version must be older than the installed one and come from the module's own signed
+  repository, and no other package may be removed.
 - **No secrets in the repository.** Signing keys live in GitHub Actions secrets (packaging). Defaults are
   reviewed for personal data before they land.
 - **Small local state.** `~/.local/state/elite/state.json` (mode 0600, folder 0700) holds only module
-  ids, Elite versions and the UUIDs Elite turned off. It is written atomically.
+  ids, their and Elite's versions, and the UUIDs Elite turned off. It is written atomically.
 
 ## 12. Licensing
 

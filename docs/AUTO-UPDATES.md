@@ -71,7 +71,11 @@ Lost key, backups and moving to a new key: see [SIGNING.md](SIGNING.md).
   without notes of its own shows the titles of the changes in it, so write those for people to read.
 - **Restore points**: Elite keeps every setting right before Update now installs. An update that came
   another way (`dnf`, `apt`, `pacman`, GNOME) is noticed at the next login, before GNOME Shell loads the new
-  version, and the settings are kept then. Going back changes settings and on or off, never versions.
+  version, and the settings are kept then. Going back to one changes settings and on or off, never versions.
+- **Undo an update**: when a module's new release is bad, people go back to the one before it, on the Updates
+  page or with `elite undo` ([ARCHITECTURE.md](ARCHITECTURE.md), section 8). The bad release is skipped on their
+  computers until a newer one is out, so the way to mend a bad release is another one with a higher version. Keep
+  the last three releases in each module's repository (the signers do), or there is nothing to go back to.
 
 ## The next GNOME
 
