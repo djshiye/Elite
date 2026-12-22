@@ -422,19 +422,30 @@ are, and the app keeps a restore point of them first. Elite writes down in its s
 replaced, on this computer.
 
 - *The six packages.* Each module's repository keeps its last three releases, so the system's package manager puts
-  an earlier one back itself and checks its signature as always. That step runs as root, in
-  `/usr/libexec/elite-module-version` (`core/elite/moduleversion.py`), through pkexec with the action
-  `io.github.djshiye.Elite.module-version`. First the newer versions are skipped, then the change is made; if it
-  fails, what is skipped is put back as it was. Skipping is dnf's `versionlock`, a pin in
-  `/etc/apt/preferences.d/00-elite-skip.pref`, or, on Arch, `IgnorePkg` with a pacman hook that ends it once a newer
-  version is out (pacman can only skip by name). There is no second list, and removing Elite takes them away.
+  an earlier one back itself. It has to carry the signature that the module's repository demands (on Arch whatever
+  `pacman.conf` says about files from an address). That step runs as root, in `/usr/libexec/elite-module-version`
+  (`core/elite/moduleversion.py`), through pkexec, with a polkit action for each module, so that the password dialog
+  names it. It is told both versions, the one to go back from and the one to go back to, and does nothing if another
+  one is installed by then. First the newer versions are skipped, then the change is made. If it fails, what is
+  skipped is put back as it was. What is installed at the end counts, not the exit status: dnf and apt also end with
+  an error when a removal script of the bad version fails or another package is half installed.
+- *Skipping* is two entries in dnf's `versionlock.toml` (everything after the version you went back to, up to the bad
+  one, for whichever Fedora it was built), a pin for each version in `/etc/apt/preferences.d/00-elite-skip.pref`, or,
+  on Arch, `IgnorePkg` with a pacman hook that ends it once a newer version is out (pacman can only skip by name; its
+  hooks run when it changes something, so that takes one update of anything, or "Use the newest version" in Elite).
+  There is no second list. Version locks and pins of your own stay to the letter. One for the same module would be
+  stronger than Elite's, so then nothing is changed and Elite says why. As Elite is removed, nothing is skipped any
+  more.
 - *The four from extensions.gnome.org.* GNOME replaces them as you log in and keeps nothing, so
   `elite takeover --login`, which runs before GNOME Shell, keeps a copy of the version that is there, in
   `~/.local/share/elite/versions/`: at most the one in use, the one before it and the one being skipped. The copy
   that is put back carries the number of the version it was put back from, because that is what GNOME asks the site
-  with: it is up to date until a newer one is out, and GNOME then brings that by itself.
+  with: it is up to date until a newer one is out, and GNOME then brings that by itself. The new folder is whole and
+  on the disk before it takes the old one's place; a change that a crash or a power cut stopped is taken back at the
+  next login. If the extension's files are damaged, Check and repair puts back the kept copy.
 - *Saying so.* `elite setup` runs at every login. When a module that was updated in the last two weeks doesn't start
-  any more, it sends one notification for that update, which opens the module's page.
+  any more, it sends one notification for that update, which opens the module's page. `elite status` and Check and
+  repair say it as well.
 
 ## 9. The `elite` command and library
 
@@ -495,11 +506,11 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
 - **Declarative manifests.** Manifests are data, validated strictly; unknown fields are rejected. The one
   command field is an absolute `/usr` argv with no shell, read only from the root-owned registry.
 - **One small step as root.** The library, command and app run as the user. Elite installs no setuid files, no
-  system services and no polkit rules, and only user-scope services can be managed. Its one polkit action undoes a
-  module's update (section 8). It asks for an administrator's password every time, only for the person at the
-  screen. The helper behind it takes a word, one of six module names and a version number, and nothing else: no
-  option, path or address. The version must be older than the installed one and come from the module's own signed
-  repository, and no other package may be removed.
+  system services and no polkit rules, and only user-scope services can be managed. Its polkit actions undo a
+  module's update (section 8). They ask for an administrator's password every time, name the module, and are only for
+  the person at the screen. The helper behind them takes one of six module names, a word and two version numbers, and
+  nothing else: no option, path or address. The version must be older than the installed one, come from the module's
+  own repository and carry its signature, and no other package may be removed.
 - **No secrets in the repository.** Signing keys live in GitHub Actions secrets (packaging). Defaults are
   reviewed for personal data before they land.
 - **Small local state.** `~/.local/state/elite/state.json` (mode 0600, folder 0700) holds only module

@@ -708,7 +708,7 @@ class OnOffer(unittest.TestCase):
             self.assertEqual(undo._ask_dnf(["trayicons", "spawn", "wheelguard"]),
                              {"trayicons": ["1.4-1.fc45", "1.4.1-1.fc45"]})
             argv = run.call_args.args[0]
-            self.assertEqual(argv[:4], ["/usr/bin/dnf5", "-q", "--repo=trayicons", "--repo=spawn"])
+            self.assertEqual(argv[:5], ["/usr/bin/dnf5", "-y", "-q", "--repo=trayicons", "--repo=spawn"])
             self.assertEqual(argv[-2:], ["trayicons", "spawn"])
             run.side_effect = subprocess.TimeoutExpired("dnf5", 60)
             self.assertEqual(undo._ask_dnf(["trayicons"]), {})

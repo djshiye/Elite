@@ -385,7 +385,8 @@ def _ask_dnf(modules: list[str]) -> dict[str, list[str]]:
     there = [m for m in modules if os.path.exists(f"/etc/yum.repos.d/{m}.repo")]
     if not there or not os.access(_root.Dnf.DNF, os.X_OK):
         return {}
-    argv = [_root.Dnf.DNF, "-q", *(f"--repo={m}" for m in there), "repoquery", "--available",
+    # -y: the person's own dnf has yet to be shown the key that came with the module's package.
+    argv = [_root.Dnf.DNF, "-y", "-q", *(f"--repo={m}" for m in there), "repoquery", "--available",
             "--qf", "%{name} %{repoid} %{version}-%{release}\\n", *there]
     try:
         r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
