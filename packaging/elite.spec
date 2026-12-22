@@ -142,6 +142,10 @@ if [ $1 -eq 1 ]; then : > /run/elite-first-install || : ; fi
 %doc %{_docdir}/%{name}
 
 %changelog
+* Tue Dec 22 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.4.0-1
+- Keep your computers the same: change a setting on one and the others follow, through a folder you already sync, also while Elite is closed
+- The first time you choose whose setup they share; what comes in later is said in one line with Undo, and new menu commands wait for your yes
+- Restore points: one is kept before changes from another computer come in, once a day at most
 * Tue Dec 22 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.3.2-1
 - Wide windows: a module's name and larger live preview stay in view beside its settings, and a page keeps your place when the window changes
 - Live previews for Deja Window and Extension List, and buttons that take you to a group of settings
