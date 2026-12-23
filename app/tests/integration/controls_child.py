@@ -1165,6 +1165,29 @@ def main() -> int:
             key(win, K.Key_End)
             yield 1200
             seen["longList"] = [at(), bottom()]
+            cur().setProperty("contentY", 0)                # End again, and the scroll bar is taken on the way
+            yield 300
+            key(win, K.Key_End)
+            yield 230
+            bar = next(b for b in inheriting(cur(), "QQuickScrollBar") if b.height() > 200)
+            grip = bar.mapToScene(QPointF(bar.width() / 2, (bar.property("position") + bar.property("size") / 2)
+                                          * bar.height()))
+
+            def mouse(kind, up, button, held):
+                where = QPointF(grip.x(), grip.y() - up)
+                QGuiApplication.sendEvent(win, QMouseEvent(kind, where, win.mapToGlobal(where), button, held,
+                                                           Qt.KeyboardModifier.NoModifier))
+            left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+            mouse(QEvent.Type.MouseButtonPress, 0, left, left)
+            seen["dragged"] = [bar.property("pressed")]
+            for up in range(15, 135, 15):
+                mouse(QEvent.Type.MouseMove, up, none, left)
+                yield 16
+            seen["dragged"].append(at())
+            yield 500
+            seen["dragged"] += [at(), bottom()]
+            mouse(QEvent.Type.MouseButtonRelease, 120, left, none)
+            yield 200
             page("dash-to-panel", lambda: None)
             yield 900
             named_in(win.contentItem(), "sidebarList")[0].forceActiveFocus(Qt.FocusReason.TabFocusReason)

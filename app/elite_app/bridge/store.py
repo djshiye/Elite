@@ -525,17 +525,22 @@ class Bridge(QObject):
             self._take_statuses(look.found)
             waiting, self._once_known = self._once_known, []
             for then in after + waiting:
-                then()
+                try:
+                    then()
+                except Exception:  # noqa: BLE001 - one that fails must not hold up the others, nor the next look
+                    log.exception("after a look at the modules")
         if self._look_again and self._looking is None:
             nexts, self._after_next, self._look_again = self._after_next, [], False
             self._look_at_modules()
             self._looking.then += nexts
 
-    def _know(self) -> None:
+    def _know(self, wait_s: float | None = None) -> None:
         """Before something that must know which modules are on (saving a setup, say): waits for the first look, which
-        a slow system may still be at."""
+        a slow system may still be at. wait_s: no longer than that."""
+        until = None if wait_s is None else time.monotonic() + wait_s
         while not self._known and self._looking is not None:        # one look can be overtaken by what was changed
-            self._looking.ready.wait()
+            if not self._looking.ready.wait(None if until is None else max(0.0, until - time.monotonic())):
+                return
             self._looked(self._looking)
 
     def _when_known(self, fn) -> None:
@@ -896,6 +901,10 @@ class Bridge(QObject):
 
         def done(result):
             self._at_work.discard(mid)
+            if not isinstance(result, BaseException):           # so it is, though the next look is still to come
+                st = copy.copy(self._status_objs[mid])
+                st.on, st.state, st.detail = on, "on" if on else "off", ""
+                self._status_objs = {**self._status_objs, mid: st}
             if self._switching[mid] != on:                      # asked for the other meanwhile
                 self._switch(mid)
                 return
@@ -904,12 +913,8 @@ class Bridge(QObject):
                 if on and isinstance(store := self._stores.get(mid), JsonStore):
                     store.applier.forget_whole()
                 self.problem.emit(f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(result)}")
-            else:                                               # so it is, though the next look is still to come
-                st = copy.copy(self._status_objs[mid])
-                st.on, st.state, st.detail = on, "on" if on else "off", ""
-                self._status_objs = {**self._status_objs, mid: st}
-                if mid not in self._theirs:
-                    self._same.turned(mid, on)
+            elif mid not in self._theirs:
+                self._same.turned(mid, on)
             self._look_at_modules(changed=True)
             self._show_statuses()
             self._say_first(self._settle())

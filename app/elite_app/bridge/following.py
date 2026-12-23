@@ -120,6 +120,10 @@ class Following:
         if waits:
             self._run(self._look)
         until = time.monotonic() + CLOSE_S
+        if any(job[-1] for job in self._jobs):   # decided on a slow start, before it was known how the modules are
+            self.b._know(CLOSE_S)
+            if not self.b._known:
+                log.warning("the modules don't answer: what you decided for the shared setup is not done")
         while (work := self._work) is not None:
             work.thread.join(max(0.0, until - time.monotonic()))
             if work.thread.is_alive():
@@ -173,22 +177,27 @@ class Following:
         self._waits = False
         self._next()
 
-    def _run(self, step, *, state: dict | None = None, first=None, then=None, after=None) -> None:
+    def _run(self, step, *, state: dict | None = None, first=None, then=None, after=None, decided=False) -> None:
         """step(session, desk) on the UI thread, between reading the folder and writing it, which a worker does. It
         returns what samesetup.look does. state: a computer that starts to follow. first(session): on the worker,
-        before the step. then(): on the worker, once all is written. after(): on the UI thread, at the very end."""
-        self._jobs.append((step, state, first, then, after))
+        before the step. then(): on the worker, once all is written. after(): on the UI thread, at the very end. decided: by
+        you, so Elite doesn't close without having done it."""
+        self._jobs.append((step, state, first, then, after, decided))
         self._next()
 
     def _next(self) -> None:
         if self._work is not None or not self._jobs:
             return
+        at = 0
         if not self.b._known:                    # which modules are on goes into the shared setup: never a guess
+            # To stop following needs none of that, and what was to be done before it is then for nothing.
+            at = next((i for i, job in enumerate(self._jobs) if job[0] is self._stopped), -1)
+        if at < 0:
             if not self._waits:
                 self._waits = True
                 self.b._when_known(self._known)
             return
-        step, state, first, then, after = self._jobs.pop(0)
+        step, state, first, then, after, _decided = self._jobs.pop(at)
 
         def read():
             session = samefolder.Session(self.state_dir, state)
@@ -345,7 +354,7 @@ class Following:
             if matched and not lost and self.info["mode"] == "on":
                 self.b.sameStarted.emit(f"This computer now matches {matched}" if keep == "theirs" else
                                         f"This computer’s setup now goes to {matched}", keep == "theirs")
-        self._run(step, state=state, then=lambda: self._units(True), after=after)
+        self._run(step, state=state, then=lambda: self._units(True), after=after, decided=True)
 
     def cancel(self) -> None:
         """Another folder, or none: nothing was changed yet."""
@@ -366,27 +375,32 @@ class Following:
             samesetup.answer(s.state, asked, yes)
             return self._look(s, desk)
         if asked and all(any(a in h["ask"] for h in self.info["held"]) for a in asked):
-            self._run(step)
+            self._run(step, decided=True)
 
     def undo(self) -> None:
         def step(s, desk):
             out = samesetup.undo(s.state, s.docs, desk, samefolder.now_ms())
             self._switched(out["turned"])
             return out
-        self._run(step)
+        self._run(step, decided=True)
 
     def module(self, mid: str, same: bool) -> None:
-        self._run(lambda s, desk: samesetup.set_apart(s.state, s.docs, desk, mid, not same, samefolder.now_ms()))
+        self._run(lambda s, desk: samesetup.set_apart(s.state, s.docs, desk, mid, not same, samefolder.now_ms()),
+                  decided=True)
 
     def forget(self, other: str) -> None:
         def first(session):
             samefolder.forget(session.state, other)
             session.read()
-        self._run(self._look, first=first)
+        self._run(self._look, first=first, decided=True)
 
     def stop(self, after=None) -> None:
         """This computer follows no longer. Its settings stay as they are, and the others go on."""
-        self._run(self._look, first=lambda s: s.stop(), then=lambda: self._units(False), after=after)
+        self._run(self._stopped, first=lambda s: s.stop(), then=lambda: self._units(False), after=after)
+
+    @staticmethod
+    def _stopped(_session, _desk) -> None:
+        """stop()'s step: never called, because a computer that follows no longer has nothing to look at."""
 
     def _units(self, on: bool) -> None:
         if not self.b._demo:

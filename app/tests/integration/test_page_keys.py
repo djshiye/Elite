@@ -25,6 +25,11 @@ def test_end_goes_to_the_very_end_of_a_long_list(seen):
     assert at == bottom > 2000
 
 
+def test_the_scroll_bar_wins_over_end(seen):
+    pressed, dragged, later, bottom = seen["dragged"]
+    assert pressed is True and later == dragged < bottom - 300
+
+
 def test_from_the_sidebar_the_page_keys_scroll_and_the_page_stays(seen):
     down, up = seen["sidebar"]
     assert 0.7 * seen["view"] < down < seen["view"] and up == 0

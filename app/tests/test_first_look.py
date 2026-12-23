@@ -120,13 +120,13 @@ def test_a_look_from_before_an_install_is_not_shown_after_it(env, monkeypatch): 
 class SlowService(Slow):
     """And systemctl takes a moment for Wheelguard's service."""
 
-    def __init__(self, fail=False):
+    def __init__(self, fail=False, only_on=False):
         super().__init__()
-        self.fail = fail
+        self.fail, self.only_on = fail, only_on
 
     def set_module(self, module, on):
         time.sleep(0.05)
-        if self.fail and module.id == "wheelguard":
+        if self.fail and module.id == "wheelguard" and (on or not self.only_on):
             raise RuntimeError("the service failed to start")
         super().set_module(module, on)
 
@@ -202,3 +202,49 @@ def test_a_computer_that_follows_says_so_from_the_start(env, tmp_path):  # noqa:
     shell.answer.set()
     assert spin(lambda: b._known and not b._same._work and not b._same._jobs) and b.same["mode"] == "on"
     b.close()
+
+
+def test_a_service_turned_off_and_at_once_on_again_shows_as_off_when_it_does_not_start(env):  # noqa: F811
+    shell = SlowService(fail=True, only_on=True)
+    shell.answer.set()
+    b = make(env, shell, demo_mode=False)
+    assert spin(lambda: b._known and b._looking is None)
+    shell.answer.clear()
+    b.setEnabled("wheelguard", False)
+    b.setEnabled("wheelguard", True)
+    assert spin(lambda: "wheelguard" not in b._switching)
+    assert b.statuses["wheelguard"]["on"] is False and b._setup_now()["modules"]["wheelguard"]["on"] is False
+    shell.answer.set()
+    assert spin(lambda: b._looking is None and not b._refresh_source) and b.statuses["wheelguard"]["on"] is False
+
+
+@pytest.mark.parametrize("what", ["stop", "module"])
+def test_what_you_decide_on_a_slow_start_is_done_though_elite_closes(env, tmp_path, what):  # noqa: F811
+    cloud = tmp_path / "Nextcloud"
+    cloud.mkdir()
+    b = make(env)
+    b.start()
+    b._same.picked(str(cloud))
+    assert spin(lambda: b.same["mode"] == "on" and not b._same._work and not b._same._jobs)
+    b.close()
+    shell = Slow()
+    b = make(env, shell)
+    b.start()
+    if what == "stop":
+        b.sameStop()                            # needs no look at the modules, which never comes back here
+    else:
+        b._same.module("spawn", False)
+        threading.Timer(0.3, shell.answer.set).start()
+    b.close()
+    state = samefolder.load_state(b._same.state_dir)
+    assert state is None if what == "stop" else "spawn" in str(state["apart"])
+
+
+def test_one_step_after_a_look_that_fails_does_not_hold_up_the_others(env):  # noqa: F811
+    shell, done = Slow(), []
+    b = make(env, shell)
+    b._when_known(lambda: 1 / 0)
+    b._when_known(lambda: done.append("known"))
+    b._look_at_modules(lambda: done.append("seen"))
+    shell.answer.set()
+    assert spin(lambda: len(done) == 2 and b._looking is None)

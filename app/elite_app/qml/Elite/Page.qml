@@ -234,7 +234,12 @@ Flickable {
     property real _tall: 0                  // the view's height before it changed
     onWidthChanged: if (!moving) hold()
     onHeightChanged: { if (!moving) hold(); _tall = height }
-    onDragStarted: held = null
+    onDragStarted: _byHand()
+    function _byHand() {                    // the page is where your hand puts it: nothing else moves it now
+        held = null
+        _toEnd = 0
+        scrollAnim.stop()
+    }
     function hold() {                       // called before anything has moved: positions follow at the next frame
         if (!held && visible) held = _place()
         if (held) keeper.reset()
@@ -268,7 +273,7 @@ Flickable {
     }
     onVisibleChanged: held = null
 
-    T.ScrollBar.vertical: ScrollBar { onPressedChanged: if (pressed) page.held = null }
+    T.ScrollBar.vertical: ScrollBar { onPressedChanged: if (pressed) page._byHand() }
 
     // ---- the keyboard ----
     // The arrows, Page Up, Page Down, Home and End scroll the page, unless the control with focus has a use for

@@ -341,7 +341,7 @@ def test_demo_update_check_and_install(env):
     # Module updates: Elite stays at its version, each module package brings its own.
     assert b.update == {"method": "", "installed": "1.0.0", "update_available": True, "available": "",
                         "command": "", "message": "Clipperino 2.1.0 and Spawn 1.9.0 are available.",
-                        "what": "", "have": "", "many": True,
+                        "what": "", "have": "", "many": True, "warning": "",
                         "modules": [{"id": "clipperino", "name": "Clipperino", "installed": "2.0.2",
                                      "available": "2.1.0"},
                                     {"id": "spawn", "name": "Spawn", "installed": "1.8.0", "available": "1.9.0"}]}
