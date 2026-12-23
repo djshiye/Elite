@@ -15,6 +15,10 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ### Added
 
+- **Arch: a warning before a new GNOME.** When your next system update brings a GNOME that Elite isn't ready for,
+  Elite says so before you update.
+- A page that says what to count on when GNOME changes, with the dates for GNOME 52.
+- All ten modules are started together in a real GNOME on Fedora, Ubuntu and Arch every day.
 - A troubleshooting page, a security policy, forms for reporting a problem, and this changelog.
 
 ## [0.5.0] - 2026-12-22
