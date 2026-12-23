@@ -105,17 +105,34 @@ jobs:
           path: in
       - name: Fixed names and checksums
         # Fixed names, so elite-sign always knows what to look for.
+        # Each file must be the one its build job sealed right after building it (packages.yml),
+        # before that job installed and ran anything else: nothing is attested, and so nothing
+        # is signed, that changed on the way here.
         env:
           VERSION: ${{ needs.gate.outputs.version }}
+          BUILT_FEDORA: ${{ needs.packages.outputs.fedora }}
+          BUILT_UBUNTU_GNOME51: ${{ needs.packages.outputs.ubuntu-gnome51 }}
+          BUILT_ARCH: ${{ needs.packages.outputs.arch }}
         run: |
           set -eu
           case "$VERSION" in ''|*[!0-9.]*) echo "bad version: $VERSION"; exit 1 ;; esac
+          as_built() {   # FILE CHECKSUM
+            case "$2" in
+              *[!0-9a-f]*) echo "::error::the build of $1 handed over a bad checksum"; exit 1 ;;
+            esac
+            [ "${#2}" = 64 ] || { echo "::error::the build of $1 handed over no checksum"; exit 1; }
+            got="$(sha256sum "$1" | cut -d' ' -f1)"
+            [ "$got" = "$2" ] || { echo "::error::$1 is not the file its build job made (it is $got, built was $2)"; exit 1; }
+          }
           mkdir out
           # 64-bit PCs (x86_64): Wheelguard's service is a compiled (Rust) program.
           # elite-gnome51.deb is for GNOME 51 (Ubuntu 26.10). GNOME 50 support ended 2026-12-19.
           cp in/fedora/elite-"$VERSION"-*.x86_64.rpm out/elite.x86_64.rpm
           cp in/ubuntu-gnome51/elite_"$VERSION"-1+gnome51_amd64.deb out/elite-gnome51.deb   # see build-deb.sh
           cp in/arch/elite-"$VERSION"-1-x86_64.pkg.tar.xz out/elite.pkg.tar.xz
+          as_built out/elite.x86_64.rpm "$BUILT_FEDORA"
+          as_built out/elite-gnome51.deb "$BUILT_UBUNTU_GNOME51"
+          as_built out/elite.pkg.tar.xz "$BUILT_ARCH"
           (cd out && sha256sum -- elite.x86_64.rpm elite-gnome51.deb elite.pkg.tar.xz > SHA256SUMS)
           cat out/SHA256SUMS
       - name: Build provenance
