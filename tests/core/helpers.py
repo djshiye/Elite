@@ -40,7 +40,7 @@ import gi  # noqa: E402
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio  # noqa: E402
 
-from elite import loginglass, registry  # noqa: E402
+from elite import loginglass, registry, setup  # noqa: E402
 from elite.shell import ExtensionKeys, ExtensionState, ExtensionType, read_metadata  # noqa: E402
 
 # Never read the real pacman log or package list, or ask the real Fedora Glass helper (an Arch PC running
@@ -49,6 +49,7 @@ REAL_HELPER = loginglass.HELPER
 loginglass.PACMAN_LOG = _TMP / "no-pacman.log"
 loginglass.PACMAN_DB = _TMP / "no-pacman-db"
 loginglass.HELPER = _TMP / "no-fedora-glass-login"
+setup.INSTALLED = _TMP / "no-elite-installed"
 
 
 def fresh_dirs() -> Path:
@@ -191,6 +192,14 @@ class FakeShell:
             self.login()
             self.keys.enable(uuid)
         return self.remote_answer
+
+    def uninstall(self, uuid):
+        path, typ = self._path(uuid)
+        if uuid not in self.known or typ != ExtensionType.PER_USER:
+            return False
+        shutil.rmtree(path)
+        self.known.discard(uuid)
+        return True
 
     def open_prefs(self, uuid, parent_window="", modal=False):
         self.opened.append((uuid, parent_window))

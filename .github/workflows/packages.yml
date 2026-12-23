@@ -72,7 +72,7 @@ jobs:
           [ -z "$(rpm -qp --obsoletes --conflicts out/*.rpm | grep -v '^$')" ]
           [ "$(rpm -qp --provides out/*.rpm | grep -vc '^\(elite\|application\|metainfo\|config\)')" = 0 ]
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
-            rpm -qp --requires out/*.rpm | grep -qx "$m"
+            rpm -qp --requires out/*.rpm | grep -qxE "$m >= [0-9.]+"
           done
       - name: Install and read the defaults back
         if: inputs.install_test
@@ -153,7 +153,7 @@ jobs:
             | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/|elite-modules'; then exit 1; fi
           [ -z "$(dpkg-deb -f out/*.deb Breaks Replaces Conflicts Provides)" ]
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
-            dpkg-deb -f out/*.deb Depends | tr ',' '\n' | sed 's/^ *//' | grep -qx "$m"
+            dpkg-deb -f out/*.deb Depends | tr ',' '\n' | sed 's/^ *//' | grep -qxE "$m \(>= [0-9.]+\)"
           done
         env:
           REPO: ${{ matrix.repo }}
@@ -225,7 +225,7 @@ jobs:
           bsdtar -xOf out/*.pkg.tar.xz .PKGINFO > pkginfo
           if grep -E '^(conflict|replaces|provides) =' pkginfo; then exit 1; fi
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
-            grep -qx "depend = $m" pkginfo
+            grep -qxE "depend = $m>=[0-9.]+" pkginfo
           done
       - name: Install and read the defaults back
         if: inputs.install_test

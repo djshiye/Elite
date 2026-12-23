@@ -172,8 +172,9 @@ class ArchRemoveCleansUp(unittest.TestCase):
         # exactly what install.sh's module_url gives drop_pacman_block.
         install = (PKG / "arch/elite.install").read_text()
         script = (ROOT / "install.sh").read_text()
-        sites = dict(pair.split(":") for pair in re.search(r"for m in ([^;]*); do", install, re.S)
-                     .group(1).replace("\\\n", " ").split())
+        sites = dict(re.findall(r"([a-z-]+):(\S+)", " ".join(re.findall(r'"([^"]*:[^"]*)"', re.search(
+            r"split\((.*?), pairs", install, re.S).group(1)))))
+        self.assertEqual(sites.pop("elite"), "Elite")
         self.assertEqual(sorted(sites), sorted(re.search(r'^MODULES="([^"]*)"', script, re.M).group(1).split()))
         for module, site in sites.items():
             out = subprocess.run(["sh", "-c", script_function(script, "module_url") + f'\nmodule_url {module} arch'],

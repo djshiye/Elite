@@ -3,28 +3,50 @@
 # listed in /etc/pacman.conf. Each block is added once, after a copy of the file is kept, and only
 # if that repository isn't there yet. They are signed with Elite's key, which install.sh already
 # trusts. Taking Elite off (install.sh --remove) takes them out again.
+#
+# Each block has a second server, this PC's copy of the last good list (keep-repo-lists.sh), so that
+# one repository being away doesn't stop the upgrade of the whole system. A block exactly as Elite 0.5
+# and older wrote it gets that line; one you changed stays as it is. A repository you commented out
+# (#[name]) stays out.
 _elite_module_repos() {
     conf=/etc/pacman.conf
     [ -f "$conf" ] && grep -qx '\[elite\]' "$conf" || return 0
-    add=""
-    for m in fedora-glass:fedora-glass trayicons:trayicons soundmix:SoundMix clipperino:clipperino \
-             spawn:spawn wheelguard:wheelguard; do
-        grep -qx "\[${m%%:*}\]" "$conf" && continue
-        add="$add
-[${m%%:*}]
-SigLevel = Required DatabaseRequired
-Server = https://djshiye.github.io/${m#*:}/arch
-"
-    done
-    [ -n "$add" ] || return 0
-    cp -p "$conf" "$conf.elite-backup"
-    printf '%s' "$add" >> "$conf"
-    echo "Elite: added the repositories of its modules to $conf (a copy is in $conf.elite-backup)."
+    new="$(mktemp)" || return 0
+    awk '
+        BEGIN {
+            split("elite:Elite fedora-glass:fedora-glass trayicons:trayicons soundmix:SoundMix " \
+                  "clipperino:clipperino spawn:spawn wheelguard:wheelguard", pairs, " ")
+            for (i = 1; i in pairs; i++) { split(pairs[i], p, ":"); names[i] = p[1]; site[p[1]] = p[2] }
+        }
+        function server(n) { return "Server = https://djshiye.github.io/" site[n] "/arch" }
+        function kept(n)   { return "Server = file:///var/lib/elite/arch/" n }
+        { line[NR] = $0 }
+        /^[ \t]*#?[ \t]*\[[^]]*\][ \t]*$/ { n = $0; gsub(/[][# \t]/, "", n); there[n] = 1 }
+        END {
+            for (i = 1; i <= NR; i++) {
+                print line[i]
+                n = substr(line[i-2], 2, length(line[i-2]) - 2)
+                if (n in site && line[i-2] == "[" n "]" && line[i-1] == "SigLevel = Required DatabaseRequired" \
+                    && line[i] == server(n) && line[i+1] !~ /^[ \t]*Server[ \t]*=/) print kept(n)
+            }
+            for (i = 1; i in names; i++) {
+                n = names[i]
+                if (!(n in there)) printf "\n[%s]\nSigLevel = Required DatabaseRequired\n%s\n%s\n", n, server(n), kept(n)
+            }
+        }' "$conf" > "$new" || { rm -f "$new"; return 0; }
+    # (compared by the shell: Arch has no cmp unless diffutils is there)
+    if [ -s "$new" ] && [ "$(cat "$new")" != "$(cat "$conf")" ]; then
+        cp -p "$conf" "$conf.elite-backup" && cat "$new" > "$conf"
+        echo "Elite: set up its modules' repositories in $conf (a copy is in $conf.elite-backup)."
+    fi
+    rm -f "$new"
 }
 
 # glib2's pacman hook compiles the schemas and the override.
 post_install() {
     _elite_module_repos || :
+    # When Elite came to this PC: after a removal, `elite setup` starts anew for each person (core/elite/setup.py).
+    { mkdir -p /var/lib/elite && : > /var/lib/elite/installed; } || :
     # The first install only: the glass login screen, out of the box.
     /usr/share/elite/login-glass-first-install.sh || :
 }
@@ -37,4 +59,9 @@ pre_remove() {
     # Versions of the modules that Elite was told to skip (elite undo) are skipped no longer. Without Elite nobody
     # could say why a module gets no updates.
     /usr/libexec/elite-module-version forget || :
+}
+
+post_remove() {
+    rm -rf /var/lib/elite/arch /var/lib/elite/installed || :
+    rmdir /var/lib/elite 2>/dev/null || :
 }
