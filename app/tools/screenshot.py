@@ -13,6 +13,7 @@ schemas (tests/fixtures/gnome-schemas plus vendor/). Options:
     --size=WxH           window size in logical px (default: the app's own start size)
     --settle=MS          how long each page settles before its picture (default 900; more for a big window here)
     --up-to-date         Elite shows as up to date at this build's version (no made-up update)
+    --wallpaper=FILE     the desktop picture on the Overview's map (default: a plain colour)
     --width=N            window width in logical pixels (the window's smallest is the default narrowest)
 Xvfb needs OpenGL (Mesa) for the effects; the offscreen platform has none.
 """
@@ -69,6 +70,12 @@ def main() -> int:
 
     harden_environment()
     prepare()
+    if "wallpaper" in OPTS:
+        from gi.repository import Gio
+        background = Gio.Settings.new("org.gnome.desktop.background")      # the demo's own copy, in memory
+        for key in ("picture-uri", "picture-uri-dark"):
+            background.set_string(key, Path(OPTS["wallpaper"]).resolve().as_uri())
+        background.set_string("picture-options", "zoom")
     running = start(["elite-app"], {})
     if running is None:
         return 2

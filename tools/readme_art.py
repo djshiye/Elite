@@ -4,7 +4,9 @@
     python3 -I tools/readme_art.py SHOTS ICONS OUT [NARROW]
 
 SHOTS  folder with dark/ and light/ shots from app/tools/screenshot.py --up-to-date
-       (ELITE_MODULES_DIR=modules ELITE_DEMO_STATES="extension-list=on", so versions are the pinned ones)
+       (ELITE_MODULES_DIR=modules ELITE_DEMO_STATES="extension-list=on", so versions are the pinned ones;
+       ELITE_DEMO_VERSIONS for newer ones) and --size=1220x740 --wallpaper=FILE (tools/demo-video/make_wallpaper.py),
+       on a 16:9 screen, which gives the Overview's map its shape
 ICONS  folder with elite.png (the app icon at 512 px) and <module id>.png (each module's tile at 256 px)
 OUT    docs/media
 NARROW optional: dark/ and light/ shots of fedora-glass, dash-to-panel, search and updates taken the
@@ -73,9 +75,9 @@ def shadow(size: tuple[int, int], box: tuple[int, int, int, int], radius: int, b
 
 
 def window_card(shots: Path, name: str, width: int) -> Image.Image:
-    """The overview window cut at x = 1720 (2x px), just past the desktop map, with a soft shadow."""
+    """The whole overview window, with a soft shadow."""
     shot = Image.open(shots / name / ("overview.png" if name == "dark" else "overview-light.png")).convert("RGBA")
-    card = rounded(shot.crop((40, 40, 1720, 1440)), 40)
+    card = rounded(shot.crop((40, 40, shot.width - 40, shot.height - 40)), 40)
     card = card.resize((width, round(card.height * width / card.width)), Image.LANCZOS)
     m = 60
     out = Image.new("RGBA", (card.width + 2 * m, card.height + 2 * m), (0, 0, 0, 0))
@@ -104,7 +106,7 @@ def phone_banner(name: str, shots: Path, icons: Path) -> Image.Image:
     for i, mid in enumerate(order):
         tile = Image.open(icons / f"{mid}.png").convert("RGBA").resize((size, size), Image.LANCZOS)
         img.alpha_composite(tile, (92 + i * (size + gap), 660))
-    img.alpha_composite(window_card(shots, name, 1080), (0, 800))
+    img.alpha_composite(window_card(shots, name, 1080), (0, 780))
     return rounded(img, 40)
 
 
@@ -112,9 +114,8 @@ def banner(name: str, shots: Path, icons: Path) -> Image.Image:
     s = SCHEMES[name]
     img = aurora(s, W, H)
 
-    # The app window up to the end of its desktop map (the "Your changes" column is left out), as a
-    # rounded card that runs off the bottom edge.
-    img.alpha_composite(window_card(shots, name, 1310), (1170, 150))
+    card = window_card(shots, name, 1340)
+    img.alpha_composite(card, (1110, (H - card.height) // 2))
 
     d = ImageDraw.Draw(img)
     icon = Image.open(icons / "elite.png").convert("RGBA").resize((176, 176), Image.LANCZOS)
@@ -138,7 +139,7 @@ def banner(name: str, shots: Path, icons: Path) -> Image.Image:
 
 
 # Where each page shot ends (2x px from the window top): on a row edge, so no row is cut through.
-PANE_END = {"fedora-glass": 1070, "dash-to-panel": 1256, "search": 1176, "updates": 1206}
+PANE_END = {"fedora-glass": 1070, "dash-to-panel": 1215, "search": 1125, "updates": 1229}
 
 
 def pane(src: Path, page: str) -> Image.Image:
@@ -159,7 +160,7 @@ def pane(src: Path, page: str) -> Image.Image:
 
 # Phone page shots from the narrow window (2x px, top and bottom in the screenshot), on row edges.
 # Dash to Panel has none: phones get its wide shot, whose taskbar preview reads fine scaled down.
-PHONE_CROP = {"fedora-glass": (40, 1125), "search": (40, 1312), "updates": (40, 1795)}
+PHONE_CROP = {"fedora-glass": (40, 1125), "search": (40, 1333), "updates": (40, 1781)}
 
 
 def phone_pane(src: Path, page: str) -> Image.Image:

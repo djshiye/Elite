@@ -42,6 +42,11 @@ OPTS = dict(a[2:].split("=", 1) if "=" in a else (a[2:], "1") for a in sys.argv[
 os.environ.setdefault("ELITE_MODULES_DIR", str(APP.parent / "modules"))
 os.environ.update(ELITE_DEMO="1", ELITE_DEMO_TAKEOVER="1", ELITE_DEMO_SCHEME="dark", QT_SCALE_FACTOR=str(SCALE),
                   ELITE_DEMO_STATES="extension-list=on",
+                  # What people have on the day of the recording: the newest release of each of Dino's modules, which
+                  # can be newer than modules/. Look them up again before every recording.
+                  ELITE_DEMO_VERSIONS="fedora-glass=1.9.0;trayicons=1.4.1;soundmix=0.1.2;clipperino=2.1.0;"
+                                      "spawn=1.8.3;wheelguard=1.15.1;just-perfection=38;deja-window=",
+                  ELITE_DEMO_UNDO="spawn=updated:1.8.2:1.8.3",
                   QSG_RENDER_LOOP="basic", QT_QPA_PLATFORM="xcb")
 
 from elite_app import demo  # noqa: E402
@@ -82,9 +87,9 @@ for _name in dir(demo):
     if isinstance(_cls, type) and hasattr(_cls, "_done") and hasattr(_cls, "check"):
         _cls._done = _done
 # Shown in the takeover sheet: the folder as a person reads it, not this build machine's home.
-# The copies someone had: each a little older than the version Elite pins (modules/*/module.json).
-demo.DemoShell.TAKEN = (("dash-to-panel", "v72"), ("just-perfection", "37.0"), ("spawn", "1.7.4"),
-                        ("clipperino", "2.0.1"))
+# The copies someone had in their home folder: only Dino's modules are swapped for a package, and each is a
+# little older than that package.
+demo.DemoShell.TAKEN = (("spawn", "1.7.4"), ("clipperino", "2.0.1"), ("trayicons", "1.3"))
 demo.DemoShell.takeover_backup_folder = lambda self: "~/.local/share/elite/backup"
 
 
@@ -100,7 +105,7 @@ class Recorder:
         self.card = running.card
         self.app = running.app
         self.n = 0
-        self.cursor = QPointF(CW * 0.62, CH * 0.80)
+        self.cursor = QPointF(1300 * SS, 820 * SS)
         self.cursor_alpha = 0.0
         self.press = 0.0          # 0..1 press squeeze
         self.ripples = []         # (frame, point)
@@ -250,8 +255,24 @@ class Recorder:
                 w = self.to_win(self.cursor)
                 ev = QWheelEvent(w, self.win.mapToGlobal(w), QPoint(0, -d), QPoint(0, 0), Qt.MouseButton.NoButton,
                                  NONE, Qt.ScrollPhase.NoScrollPhase, False)
+                ev.setTimestamp(clock.value // 1_000_000)      # a flickable works out speed from it
                 QGuiApplication.sendEvent(self.win, ev)
             self.frame()
+
+    def scroll_to(self, item, y=640, notches=12):
+        """Turns the mouse wheel, a notch at a time, until the middle of this item is at y (video pixels) or higher."""
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QWheelEvent
+        for _ in range(notches):
+            if self.of_item(item).y() <= y * SS:
+                return
+            w = self.to_win(self.cursor)
+            ev = QWheelEvent(w, self.win.mapToGlobal(w), QPoint(0, 0), QPoint(0, -120), Qt.MouseButton.NoButton,
+                             NONE, Qt.ScrollPhase.NoScrollPhase, False)
+            ev.setTimestamp(clock.value // 1_000_000)
+            QGuiApplication.sendEvent(self.win, ev)
+            self.wait(0.12)
+        raise SystemExit("the wheel didn't bring the item into view")
 
     def animate(self, s, fn):
         k = int(round(s * FPS))
@@ -512,11 +533,12 @@ def main():
     g = win.geometry()
     cr = running.card.mapRectToScene(QRectF(0, 0, running.card.width(), running.card.height()))
     win.setPosition(int((lw - g.width()) / 2), int(CARD_TOP * SS / SCALE - cr.y()))
+    rec = Recorder(running)
+    rec.mouse(QEvent.Type.MouseMove, rec.cursor, Qt.MouseButton.NoButton)     # off the desktop map: nothing lit up
     import time
     t0 = time.monotonic()
     while time.monotonic() - t0 < 3.0:     # fonts, first pages, effects (real time)
         running.app.processEvents()
-    rec = Recorder(running)
     import scenes
     scenes.run(rec)
     rec.close()

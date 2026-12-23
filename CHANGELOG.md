@@ -10,11 +10,18 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ### Fixed
 
+- Every page scrolls with the arrow keys, Page Up, Page Down, Home and End.
+- A screen reader reads what each panel is about, once.
+- The Overview shows one card for each cause, not one for each module.
+- Searching for a module's name lists that module and its settings, not everything around it.
+- A slow system no longer holds up the window. A page says "Checking…" while Elite is still asking.
+- Cancelling the password for an update is no longer shown as a failure.
 - The documents say what Elite really does today: where the signing key is, what the first install and login do,
   and which extensions Elite ships itself (none).
 
 ### Added
 
+- On Arch, Elite says to wait when a system update brings a GNOME that it doesn't support yet.
 - A troubleshooting page, a security policy, forms for reporting a problem, and this changelog.
 
 ## [0.5.0] - 2026-12-22
