@@ -33,7 +33,8 @@ writes Dino's settings for them key by key, only where the person has no value o
 
 1. Dino tags a release in the module's repository (for example `v2.1.1` in clipperino).
 2. That repository's release workflow builds the rpm, deb and Arch packages and makes a **draft**
-   release with build attestations. No key is involved. About 10 to 20 minutes.
+   release with build attestations. No key is involved. About 10 to 20 minutes. Before the draft is made,
+   all ten modules start together with the new package (below).
 3. On Dino's PC, the module's signer timer (`<module>-sign enable-auto`) looks for new drafts
    every 10 minutes. It checks the draft, signs the packages and the repository indexes, and
    uploads the signed repository. The release goes public at that moment.
@@ -77,13 +78,26 @@ Lost key, backups and moving to a new key: see [SIGNING.md](SIGNING.md).
   computers until a newer one is out, so the way to mend a bad release is another one with a higher version. Keep
   the last three releases in each module's repository (the signers do), or there is nothing to go back to.
 
+## All ten together
+
+`.github/workflows/all-ten.yml` installs Elite and all ten modules on Fedora, Ubuntu and Arch the way people get
+them, logs in to a real GNOME Shell, opens an app, the overview and every panel menu, and fails when a module is
+off or gives an error ([tests/smoke/all-ten](../tests/smoke/all-ten/README.md)).
+
+- **Before each release of one of Dino's six.** The module's release workflow builds its packages, then runs
+  this check with the new package put over the published one. No draft release is made, so nothing is signed and
+  nobody gets it, unless the new package works and the other nine still do.
+- **Every day.** Dash to Panel, Just Perfection, Extension List and Deja Window go from their authors straight to
+  people through GNOME, so no check of Elite's can come first. A bad version of one is noticed within a day, by an
+  email from GitHub about the failed run. People can go back a version of it themselves (**Undo an update**, above).
+
 ## The next GNOME
 
-Every Monday, `.github/workflows/gnome-next.yml` runs the ten modules on Fedora Rawhide, which has each
-new GNOME months before it is out. Until then it says there is nothing newer to test. After that, its
-summary shows each module as works, broken or not tested, and whether it says it supports the new
-GNOME; a broken one fails the run and GitHub emails about it. To run it by hand:
-`tests/smoke/gnome-next/run.sh --now` in a disposable Rawhide container.
+[GNOME-VERSIONS.md](GNOME-VERSIONS.md) says what people can count on when GNOME changes, and has the calendar and
+the steps for GNOME 52. Every Monday, `.github/workflows/gnome-next.yml` uses the ten modules on Fedora Rawhide,
+which has each new GNOME months before it is out. Until then it says there is nothing newer to test. After that it
+fails, and GitHub emails about it, when a module breaks or doesn't say in time that it supports the new GNOME. To
+run it by hand: `tests/smoke/gnome-next/run.sh --now` in a disposable Rawhide container.
 
 ## Moving from Elite 0.1 to 0.2
 

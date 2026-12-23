@@ -14,6 +14,12 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 - On Ubuntu, `install.sh` works when you already have one of the modules, and when you run it twice.
 - Building Elite yourself with `--from-source` works on Ubuntu, and on Arch such an Elite gets updates.
 - On Arch, one of Elite's addresses being down no longer stops `pacman -Syu` for the whole system.
+- Every page scrolls with the arrow keys, Page Up, Page Down, Home and End.
+- A screen reader reads what each panel is about, once.
+- The Overview shows one card for each cause, not one for each module.
+- Searching for a module's name lists that module and its settings, not everything around it.
+- A slow system no longer holds up the window. A page says "Checking…" while Elite is still asking.
+- Cancelling the password for an update is no longer shown as a failure.
 - The documents say what Elite really does today: where the signing key is, what the first install and login do,
   and which extensions Elite ships itself (none).
 
@@ -24,6 +30,9 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
   is turned on again. By hand: `elite setup --leave` first.
 - **Installing Elite again brings your desktop back**, with your settings, and what you had off still off.
 - [What stays the same through Elite 1.x](docs/STABILITY.md), in writing.
+- On Arch, Elite says to wait when a system update brings a GNOME that it doesn't support yet.
+- A page that says what to count on when GNOME changes, with the dates for GNOME 52.
+- All ten modules are started together in a real GNOME on Fedora, Ubuntu and Arch every day.
 - A troubleshooting page, a security policy, forms for reporting a problem, and this changelog.
 
 ### Changed

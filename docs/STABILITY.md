@@ -42,7 +42,7 @@ that runs the installer itself and takes an address down: that one runs every da
 ## Which systems
 
 Elite supports the newest GNOME: today that is GNOME 51, on Fedora 45, Ubuntu 26.10 and Arch. When a new GNOME comes,
-a 1.x version adds it. When your system's GNOME is no longer supported, nothing is taken away: you keep the last Elite
+a 1.x version adds it ([when, on each system](GNOME-VERSIONS.md)). When your system's GNOME is no longer supported, nothing is taken away: you keep the last Elite
 made for it, and it goes on working, without new versions. This isn't counted as a breaking change.
 
 ## Not covered

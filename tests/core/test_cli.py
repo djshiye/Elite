@@ -90,7 +90,8 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out), {"method": "packagekit", "installed": "0.1.0", "update_available": True,
                                            "available": "0.2.0", "command": None,
-                                           "message": "Elite 0.2.0 is available.", "modules": []})
+                                           "message": "Elite 0.2.0 is available.", "modules": [],
+                                           "next_gnome": None, "warning": ""})
 
     def test_module_updates_are_named(self):
         u = updates.UpdateInfo("packagekit", "0.1.6", True,

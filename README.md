@@ -40,9 +40,9 @@ Prefer to type each step? See [all the ways to install](docs/INSTALL.md). Someth
 
 ## See it in action
 
-<img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, taking over existing extensions, changing a Fedora Glass setting live, turning Dash to Panel off and on, searching all settings, switching to light mode, and the Updates page.">
+<img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, changing a Fedora Glass setting live, searching all settings, and switching to light mode.">
 
-<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 40-second demo (MP4, 4.4 MB)</a></p>
+<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 48-second demo (MP4, 5.1 MB)</a></p>
 
 ## What's inside
 
@@ -68,7 +68,7 @@ way back to Elite's defaults. The full settings window is one click away.
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/fedora-glass-phone-dark.png">
   <source media="(max-width: 600px)" srcset="docs/media/fedora-glass-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/fedora-glass-dark.png">
-  <img src="docs/media/fedora-glass-light.png" width="100%" alt="The Fedora Glass page: a preview of the glass panel and quick settings, then the Style and Frost settings.">
+  <img src="docs/media/fedora-glass-light.png" width="100%" alt="The Fedora Glass page: its switch, and a preview of the glass panel and quick settings.">
 </picture>
 
 ### See it before you set it
@@ -77,18 +77,18 @@ Previews redraw as you change things, at real size, like this Dash to Panel task
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/dash-to-panel-dark.png">
-  <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar, then Position, Size and Panel on every screen.">
+  <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar, then its position on the screen.">
 </picture>
 
 ### Search them all at once
 
-Type a word and find the setting, whichever extension it lives in.
+Type a word and find the setting, whichever module it lives in.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/search-phone-dark.png">
   <source media="(max-width: 600px)" srcset="docs/media/search-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/search-dark.png">
-  <img src="docs/media/search-light.png" width="100%" alt="Searching for panel: results from Fedora Glass and Just Perfection, each with its switch or control right there.">
+  <img src="docs/media/search-light.png" width="100%" alt="Searching for panel: Dash to Panel itself, then its matching settings, each with its switch or control right there.">
 </picture>
 
 ### Always up to date, and easy to undo
@@ -107,7 +107,7 @@ with one button. In a terminal, that is `elite repair`.
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/updates-phone-dark.png">
   <source media="(max-width: 600px)" srcset="docs/media/updates-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/updates-dark.png">
-  <img src="docs/media/updates-light.png" width="100%" alt="The Updates page: Elite 0.1.0 is up to date, with the version of each module it includes.">
+  <img src="docs/media/updates-light.png" width="100%" alt="The Updates page: Elite is up to date, with the version of each module you have.">
 </picture>
 
 ### Take your setup to your other computers

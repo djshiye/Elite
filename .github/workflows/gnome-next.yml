@@ -2,7 +2,9 @@
 # gets each new GNOME months before it is out (tests/smoke/gnome-next). While Rawhide's GNOME is one
 # Elite already supports, the run ends in about a minute and says there is nothing newer to test. From
 # the first preview on, its summary lists every module: works, broken or not tested, and whether it says
-# it supports the new GNOME yet. A module that breaks fails the run, and GitHub emails about it.
+# it supports the new GNOME yet. A module that breaks fails the run, and GitHub emails about it. So does
+# one that works but still doesn't say it supports the new GNOME when that is due: Dino's own from the
+# beta on, the other four from the release candidate on (docs/GNOME-VERSIONS.md).
 #
 # It only reads: no secrets, nothing published, and pull requests aren't held up by it (it runs on one
 # only when this test itself changes, and then tries the modules on whatever GNOME Rawhide has).
@@ -31,7 +33,7 @@ jobs:
   modules:
     name: Modules on Fedora Rawhide
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     container: fedora:rawhide      # not pinned: the newest is the point
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

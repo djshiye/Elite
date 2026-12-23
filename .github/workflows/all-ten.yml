@@ -1,0 +1,103 @@
+# All ten modules, started together in a real, headless GNOME Shell on Fedora, Ubuntu and Arch
+# (tests/smoke/all-ten): Elite and Dino's six modules from their live, signed repositories, the other
+# four from extensions.gnome.org. Two uses:
+#
+#   - Every day, against what people get that day. The four from extensions.gnome.org change without
+#     asking Elite, so this is how a bad version of one is noticed. A failed run is an email from GitHub.
+#   - Before each release of one of the six: its release.yml calls this file after it has built the
+#     packages, and makes no release unless all ten still work with the new package put over the old one.
+#
+# It never needs more than to read: no secrets, no write access, nothing published. The modules run as a
+# user without rights inside the container, and a release compares its packages with the sums from their
+# build before it uses them, so nothing that runs here can change what is released.
+# The images are pinned; what is installed into them is the newest, as on people's computers.
+name: All ten modules
+
+on:
+  schedule:
+    - cron: "37 4 * * *"      # every day, 04:37 UTC
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/all-ten.yml", "tests/smoke/all-ten/**", "tests/smoke/gnome-next/*.py"]
+  workflow_call:
+    inputs:
+      module:
+        description: The module's id in Elite, for example trayicons
+        type: string
+        required: true
+      rpm:
+        description: The name of the uploaded artifact with the Fedora package
+        type: string
+        default: rpm
+      deb:
+        description: The same for Ubuntu
+        type: string
+        default: deb
+      arch:
+        description: The same for Arch
+        type: string
+        default: arch
+      ref:
+        description: Which commit of Elite to take the test from; only for trying out a change of it
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  together:
+    name: all ten on ${{ matrix.system }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Fedora 45
+            kind: rpm
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c  # pinned; bump on purpose
+          - system: Ubuntu 26.10
+            kind: deb
+            image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd  # pinned; bump on purpose
+          - system: Arch
+            kind: arch
+            image: archlinux@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d  # pinned; bump on purpose
+    container: ${{ matrix.image }}
+    steps:
+      # A called workflow checks out its caller's repository unless told otherwise. The test is Elite's.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: djshiye/Elite
+          ref: ${{ github.repository == 'djshiye/Elite' && github.sha || inputs.ref }}
+          path: elite
+          persist-credentials: false
+          sparse-checkout: |
+            core/elite
+            modules
+            packaging
+            tests/smoke
+      - name: The module's new package
+        if: inputs.module != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ inputs[matrix.kind] }}
+          path: new
+      - name: Start all ten together
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          set --
+          [ -z "$MODULE" ] || set -- "$MODULE" "$PWD/new"
+          bash elite/tests/smoke/all-ten/run.sh "$@"
+        shell: bash
+      - name: Keep the logs when it fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: all-ten-logs-${{ matrix.kind }}
+          path: |
+            /tmp/elite-all-ten/*.log
+            /tmp/elite-all-ten/*.json
+          retention-days: 14
+          if-no-files-found: ignore

@@ -499,6 +499,9 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
   out-of-date reporting, "starts at next login", the preferences window, reset to Elite's defaults,
   taking over an older copy in the home folder before the Shell starts (Elite's copy loads, still on),
   and first-login setup (keeping what the person had off) and undo. Passes on GNOME 46 and 50.1.
+- `tests/smoke/all-ten`: Elite and all ten modules as people get them, used in a real GNOME on Fedora, Ubuntu and
+  Arch: every day, and before each release of one of the six own modules. `tests/smoke/gnome-next` does the same on
+  Fedora Rawhide's GNOME every week ([GNOME-VERSIONS.md](GNOME-VERSIONS.md)).
 - `tests/smoke/undo-update`: a module's update undone and had back with the system's own package manager and the
   modules' signed packages, and a bad update of Dash to Panel over four logins in a real GNOME (see its README).
 - `tests/smoke/headless-shell.sh`: the four third-party extensions start without errors and their
