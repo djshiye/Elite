@@ -20,6 +20,11 @@ def test_before_anything_has_the_focus(seen):
     assert nowhere is True and to_end is True and home == 0 and page_down > 300
 
 
+def test_end_goes_to_the_very_end_of_a_long_list(seen):
+    at, bottom = seen["longList"]
+    assert at == bottom > 2000
+
+
 def test_from_the_sidebar_the_page_keys_scroll_and_the_page_stays(seen):
     down, up = seen["sidebar"]
     assert 0.7 * seen["view"] < down < seen["view"] and up == 0

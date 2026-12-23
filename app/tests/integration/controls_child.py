@@ -1160,6 +1160,11 @@ def main() -> int:
                 key(win, k)
                 yield 500
                 seen["nowhere"].append(at() if k != K.Key_End else at() == bottom())
+            page("all:just-perfection", lambda: None)       # a long list, made row by row: one press, all the way
+            yield 900
+            key(win, K.Key_End)
+            yield 1200
+            seen["longList"] = [at(), bottom()]
             page("dash-to-panel", lambda: None)
             yield 900
             named_in(win.contentItem(), "sidebarList")[0].forceActiveFocus(Qt.FocusReason.TabFocusReason)

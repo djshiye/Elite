@@ -17,6 +17,7 @@ Rules:
 from __future__ import annotations
 
 import contextlib
+import copy
 import functools
 import json
 import logging
@@ -203,6 +204,7 @@ class Bridge(QObject):
         self._looking: _Look | None = None      # the look at the modules that runs now
         self._look_again, self._known = False, False        # known: the first look is back
         self._after_next: list = []             # what waits for the look after that one
+        self._once_known: list = []             # and what waits for the first (_when_known)
         self._shell_conn = None
         self._quiet = None                # native.a11y.QuietPages (set by the app), or None
         self._chooser = None              # native.portal.FileChooser, made on first use
@@ -263,7 +265,7 @@ class Bridge(QObject):
         while not late:
             for a in appliers:
                 a.hurry()
-            if not self._switching and not any(a.busy for a in appliers) and not (self._looking and self._looking.then):
+            if not self._switching and not any(a.busy for a in appliers):
                 GLib.source_remove(limit)
                 break
             GLib.MainContext.default().iteration(True)
@@ -276,16 +278,9 @@ class Bridge(QObject):
             for p in self._problems[:3]:
                 self.problem.emit(f"Skipped a module: {p}")
         self._fetch_shell_info()
-        # Which modules are on goes to your other computers too: never before that is known.
-        if self._known:
-            self._begin()
-        else:
-            self._looking.then.append(self._begin)
-        drawn(self._ask_others)
-
-    def _begin(self) -> None:
         self._check_health_soon(HEALTH_AFTER_START_MS)
         self._same.begin()
+        drawn(self._ask_others)
 
     def _ask_others(self) -> None:
         self._check_login_glass()
@@ -528,7 +523,8 @@ class Bridge(QObject):
         else:
             self._known = True
             self._take_statuses(look.found)
-            for then in after:
+            waiting, self._once_known = self._once_known, []
+            for then in after + waiting:
                 then()
         if self._look_again and self._looking is None:
             nexts, self._after_next, self._look_again = self._after_next, [], False
@@ -538,9 +534,16 @@ class Bridge(QObject):
     def _know(self) -> None:
         """Before something that must know which modules are on (saving a setup, say): waits for the first look, which
         a slow system may still be at."""
-        if not self._known and self._looking is not None:
+        while not self._known and self._looking is not None:        # one look can be overtaken by what was changed
             self._looking.ready.wait()
             self._looked(self._looking)
+
+    def _when_known(self, fn) -> None:
+        """fn() once it is known how the modules are: at once, but on a slow start."""
+        if self._known:
+            fn()
+        else:
+            self._once_known.append(fn)
 
     def _ask_modules(self) -> dict:
         """Every module's Status. Waits on other programs, and is called off the UI thread."""
@@ -901,9 +904,15 @@ class Bridge(QObject):
                 if on and isinstance(store := self._stores.get(mid), JsonStore):
                     store.applier.forget_whole()
                 self.problem.emit(f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(result)}")
-            elif mid not in self._theirs:
-                self._same.turned(mid, on)
-            self._look_at_modules(lambda: self._say_first(self._settle()), changed=True)
+            else:                                               # so it is, though the next look is still to come
+                st = copy.copy(self._status_objs[mid])
+                st.on, st.state, st.detail = on, "on" if on else "off", ""
+                self._status_objs = {**self._status_objs, mid: st}
+                if mid not in self._theirs:
+                    self._same.turned(mid, on)
+            self._look_at_modules(changed=True)
+            self._show_statuses()
+            self._say_first(self._settle())
         self._in_background(lambda: self.shell.set_module(m, on), done)
 
     def _at_rest(self, mid: str) -> None:
@@ -929,13 +938,16 @@ class Bridge(QObject):
         self._show_statuses()
 
         def done(result):
-            self._installing.discard(mid)
             if isinstance(result, BaseException):
                 self.problem.emit(f"{m.name} wasn’t installed. {_sentence(result)}")
             elif result:
                 self.message.emit(list(result)[-1])
+
+            def seen():                 # until then the button would offer it again
+                self._installing.discard(mid)
+                self._show_statuses()
             # Nothing at all after Cancel in GNOME's dialog: the person chose that, and the page still offers Install.
-            self._look_at_modules(changed=True)
+            self._look_at_modules(seen, changed=True)
         self._in_background(lambda: self.shell.install_module(m), done)
         return ""
 

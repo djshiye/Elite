@@ -12,12 +12,12 @@ Page {
     readonly property bool anyError: { rev; return Store.needsYou().some(function(mid) { return Store.status(mid).state === "error" }) }
     subtitleIcon: { rev; return Store.modules.length === 0 ? "triangle-alert"
                          : Store.needsYou().length ? (ov.anyError ? "circle-alert" : "triangle-alert")
-                         : ov.showRepair ? "triangle-alert"
+                         : ov.showRepair || ov.showWait ? "triangle-alert"
                          : Store.checking ? ""
                          : (Store.update.update_available === true ? "arrow-down-to-line" : "circle-check") }
     subtitleColor: { rev; return Store.modules.length === 0 ? Theme.warning
                           : Store.needsYou().length ? (ov.anyError ? Theme.danger : Theme.warning)
-                          : ov.showRepair ? Theme.warning
+                          : ov.showRepair || ov.showWait ? Theme.warning
                           : (Store.update.update_available === true ? Theme.accentText : Theme.success) }
     property string hoverModule: ""
     property url wallpaper: ""
@@ -125,9 +125,10 @@ Page {
         }
         if (Store.update.update_available === true && Store.updatePhase !== "installed")
             out.push(Store.update.message || qsTr("Updates are available."))
+        if (ov.showWait) out.push(qsTr("Wait with your next system update."))
+        if (Store.checking) out.push(qsTr("Checking your modules…"))
         if (relog.length) out.push(qsTr("Log out to finish loading %1.").arg(Store.namesOrCount(relog)))
         if (!out.length) {
-            if (Store.checking) return qsTr("Checking your modules…")
             if (!off.length) return qsTr("All %1 modules are on and working.").arg(Store.count(Store.modules.length))
             return off.length === 1 ? qsTr("%1 is off. Everything else is on and working.").arg(Store.names(off))
                                     : qsTr("%1 are off. Everything else is on and working.").arg(Store.names(off))
@@ -273,6 +274,7 @@ Page {
                              : cause === "unreadable" ? qsTr("The settings of %1 modules aren’t available").arg(number)
                              : cause === "unknown" ? qsTr("Elite can’t tell how %1 modules are doing").arg(number)
                              : cause === "needs-relogin" ? qsTr("Log out to finish loading %1 modules").arg(number)
+                             : cause === "waits-for-author" ? qsTr("%1 modules wait for an update from their authors").arg(Store.capitalized(number))
                              : qsTr("%1 modules need an update").arg(Store.capitalized(number)))
                      : stopped ? qsTr("%1 stopped working").arg(name)
                      : cause === "install" ? qsTr("%1 isn’t installed yet").arg(name)

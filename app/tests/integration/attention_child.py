@@ -140,7 +140,7 @@ def spoken(ui, out):
 def wait(ui, out):
     """Arch, and the next system update brings a GNOME that Elite isn't ready for."""
     yield ui.there("waitCard")
-    out["overview"] = ui.cards()
+    out["overview"], out["sentence"] = ui.cards(), ui.said_above()
     ui.go("updates")
     yield ui.there("updateWarning")
     out["updates"] = ui.texts("updateWarning")
@@ -151,10 +151,10 @@ def slow(ui, out):
     out["first"] = [ui.said_above(), ui.cards(), sorted({s["state"] for s in ui.bridge.statuses.values()})]
     ui.go("spawn")
     yield lambda: ui.page().property("moduleId") == "spawn"
-    out["page"] = [ui.cards(), ui.find("moduleSwitch").property("enabled")]
+    out["page"] = [ui.cards(), ui.find("moduleSwitch") is not None, ui.texts("moduleChecking")]
     looked.set()
     yield lambda: ui.bridge.statuses["spawn"]["state"] == "on"
-    yield lambda: ui.find("moduleSwitch").property("enabled")
+    yield ui.there("moduleSwitch")
     ui.go("overview")
     yield lambda: ui.page().property("title") == "Overview"
     out["then"] = ui.said_above()

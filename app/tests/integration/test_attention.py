@@ -37,6 +37,13 @@ def test_cards_are_gathered_by_cause_and_name_their_modules(run):
     assert {"Log out…", "Details", "Copy errors"} <= set(both["buttons"])
 
 
+def test_two_cards_never_have_the_same_title(run):
+    r = run("overview", ELITE_DEMO_UPDATES="current",
+            ELITE_DEMO_STATES="spawn=outdated;clipperino=outdated;dash-to-panel=outdated;deja-window=outdated")
+    assert sorted(c["title"] for c in r["cards"]) == ["Two modules need an update",
+                                                      "Two modules wait for an update from their authors"]
+
+
 def test_a_module_whose_settings_cant_be_read_is_not_called_working(run):
     r = run("unreadable", ELITE_DEMO_UPDATES="current")
     assert "working" not in r["sentence"] and "Wheelguard needs attention." in r["sentence"], r["sentence"]
@@ -92,11 +99,11 @@ def test_arch_is_told_to_wait_when_the_next_gnome_comes_too_early(run):
     r = run("wait", ELITE_DEMO_UPDATES="arch", ELITE_DEMO_NEXT_GNOME="52")
     card = next(c for c in r["overview"] if c["name"] == "waitCard")
     assert card["title"] == "Wait with your next system update" and "brings GNOME 52" in card["body"]
-    assert "brings GNOME 52" in r["updates"][0]
+    assert "brings GNOME 52" in r["updates"][0] and r["sentence"] == "Wait with your next system update."
 
 
 def test_nothing_is_claimed_about_the_modules_before_it_is_known(run):
     r = run("slow", ELITE_DEMO_UPDATES="current")
     assert r["first"] == ["Checking your modules…", [], ["checking"]]
-    assert r["page"] == [[], False]                 # no warning, and a switch that waits
+    assert r["page"] == [[], False, ["Checking…"]]          # no warning, and no switch that is on or off
     assert r["then"] == "Extension List is off. Everything else is on and working."

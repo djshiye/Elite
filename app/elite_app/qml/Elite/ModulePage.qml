@@ -100,7 +100,7 @@ Page {
                 checked: mp.isOn
                 // GNOME doesn't run an outdated module either way, so its switch would only bounce back.
                 enabled: mp.st.state !== "not-installed" && mp.st.state !== "unknown" && mp.st.state !== "outdated"
-                         && mp.st.state !== "checking"
+                visible: mp.st.state !== "checking"         // neither on nor off: nobody knows yet
                 accessibleName: qsTr("%1, turn on or off").arg(mp.mod.name)
                 onToggled: {
                     // Follows the module again either way: a switch that couldn't turn it on or off shows how it
@@ -108,6 +108,13 @@ Page {
                     Store.setEnabled(mp.moduleId, checked)
                     checked = Qt.binding(function() { return mp.isOn })
                 }
+            }
+            StatusLine {
+                objectName: "moduleChecking"
+                visible: mp.st.state === "checking"
+                status: "checking"
+                anchors.right: parent.right
+                anchors.verticalCenter: onSwitch.verticalCenter
             }
         }
 

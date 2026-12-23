@@ -67,6 +67,7 @@ class Following:
         self._meant: set | bool = set()     # the settings you changed in Elite since the last look; True: a whole lot
         self._turned: list[dict] = []       # the modules you switched, until that is saved (samefolder.keep_turned)
         self._closing = False
+        self._waits = False                 # on a slow start: for how the modules are
         self._soon = self._every = 0
         self._monitor, self._watched = None, ""
         self._found: list[dict] = []        # folders to offer, as they were last seen
@@ -168,6 +169,10 @@ class Following:
             log.info("the folder can't be watched, so Elite looks every few minutes: %s", err.message)
 
     # ---------------------------------------------------------------- one thing at a time
+    def _known(self) -> None:
+        self._waits = False
+        self._next()
+
     def _run(self, step, *, state: dict | None = None, first=None, then=None, after=None) -> None:
         """step(session, desk) on the UI thread, between reading the folder and writing it, which a worker does. It
         returns what samesetup.look does. state: a computer that starts to follow. first(session): on the worker,
@@ -177,6 +182,11 @@ class Following:
 
     def _next(self) -> None:
         if self._work is not None or not self._jobs:
+            return
+        if not self.b._known:                    # which modules are on goes into the shared setup: never a guess
+            if not self._waits:
+                self._waits = True
+                self.b._when_known(self._known)
             return
         step, state, first, then, after = self._jobs.pop(0)
 
@@ -299,6 +309,9 @@ class Following:
             return str(folder), docs, problems
 
         def done(result):
+            if not self.b._known:                # the sheet says what would change: it can't yet
+                self.b._when_known(lambda: done(result))
+                return
             if isinstance(result, BaseException):
                 self._say(busy=False, error=str(result) if isinstance(result, setupfile.SetupError) else sentence(result))
                 return

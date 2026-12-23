@@ -6,10 +6,10 @@ import time
 import pytest
 
 from elite_app import demo
-from elite_app.bridge import store
+from elite_app.bridge import samefolder, samesetup, store
 from elite_app.registry import load_modules, load_presentation
 
-from ._bridge_fixtures import compile_schemas, spin
+from ._bridge_fixtures import Laptop, compile_schemas, spin
 from .test_bridge_store import env, make  # noqa: F401 - a fixture
 
 
@@ -107,8 +107,98 @@ def test_a_look_from_before_an_install_is_not_shown_after_it(env, monkeypatch): 
     b._look_at_modules()                        # sees it missing
     assert spin(lambda: shell.asked == asked + 1)
     assert b.installModule("deja-window") == ""
-    assert spin(lambda: not b._installing)
+    assert spin(lambda: b.toasts)
+    assert b.statuses["deja-window"]["installing"] is True          # until it is seen, not Install again
     seen = []
     b.statusesChanged.connect(lambda: seen.append(b.statuses["deja-window"]["state"]))
     shell.answer.set()
     assert spin(lambda: b._looking is None) and set(seen) == {"on"}, seen
+    assert b.statuses["deja-window"]["installing"] is False
+
+
+# ---------------------------------------------------------------- what must never be guessed, saved or shown meanwhile
+class SlowService(Slow):
+    """And systemctl takes a moment for Wheelguard's service."""
+
+    def __init__(self, fail=False):
+        super().__init__()
+        self.fail = fail
+
+    def set_module(self, module, on):
+        time.sleep(0.05)
+        if self.fail and module.id == "wheelguard":
+            raise RuntimeError("the service failed to start")
+        super().set_module(module, on)
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_a_service_shows_and_is_saved_as_it_ended_up_before_the_next_look_is_back(env, fail):  # noqa: F811
+    shell = SlowService(fail)
+    shell.answer.set()
+    b = make(env, shell, demo_mode=False)
+    assert spin(lambda: b._known and b._looking is None)
+    shell.answer.clear()
+    seen = []
+    b.statusesChanged.connect(lambda: seen.append(b.statuses["wheelguard"]["on"]))
+    b.setEnabled("wheelguard", False)
+    assert spin(lambda: "wheelguard" not in b._switching)
+    b.setEnabled("spawn", False)                # another module, before that look is back
+    assert b.statuses["wheelguard"]["on"] is fail
+    assert b._setup_now()["modules"]["wheelguard"]["on"] is fail
+    shell.answer.set()
+    assert spin(lambda: b._looking is None and not b._refresh_source)
+    assert seen[0] is False and set(seen[1:]) <= {fail}, seen           # as asked, then as it is: never back and forth
+
+
+def test_a_first_look_that_was_overtaken_is_waited_for_again(env):  # noqa: F811
+    shell = Slow()
+    b = make(env, shell)
+    b._look_at_modules(changed=True)            # a repair that finished, say
+    threading.Timer(0.2, shell.answer.set).start()
+    assert b._setup_now()["modules"]["spawn"]["on"] is True and b._known
+
+
+def test_closing_does_not_wait_for_a_slow_first_look(env):  # noqa: F811
+    b = make(env, Slow())
+    b.start()
+    at = time.monotonic()
+    b.close()
+    assert time.monotonic() - at < 2
+
+
+@pytest.mark.parametrize("keep, frost, on", [("mine", 0.4, True), ("theirs", 0.9, False)])
+def test_your_choice_for_a_shared_setup_waits_until_the_modules_are_known(env, tmp_path, keep, frost, on):  # noqa: F811
+    cloud = tmp_path / "Nextcloud"
+    cloud.mkdir()
+    laptop = Laptop(samefolder.choose(str(cloud)))
+    laptop.says("fedora-glass", "frost", 0.9)
+    laptop.says("spawn", samesetup.ON, False)
+    shell = Slow()
+    b = make(env, shell)
+    b.start()
+    b._same.picked(str(cloud))
+    assert not spin(lambda: b.same["mode"] != "off", timeout=0.5) and b.same["busy"]     # it can't say yet what would change
+    shell.answer.set()
+    assert spin(lambda: b.same["mode"] == "asking" and not b.same["busy"])
+    assert {m["id"] for m in b.same["plan"]["modules"]} == {"fedora-glass", "spawn"}
+    b.sameStart(keep)
+    assert spin(lambda: b.same["mode"] == "on" and not b._same._work and not b._same._jobs)
+    assert (b.values["fedora-glass"]["frost"], b.statuses["spawn"]["on"]) == (frost, on)
+    b.close()
+
+
+def test_a_computer_that_follows_says_so_from_the_start(env, tmp_path):  # noqa: F811
+    cloud = tmp_path / "Nextcloud"
+    cloud.mkdir()
+    b = make(env)
+    b.start()
+    b._same.picked(str(cloud))
+    assert spin(lambda: b.same["mode"] == "on" and not b._same._work and not b._same._jobs)
+    b.close()
+    shell = Slow()
+    b = make(env, shell)
+    b.start()
+    assert b.same["mode"] == "on" and b._same._work is None         # shown at once, and nothing shared before it is known
+    shell.answer.set()
+    assert spin(lambda: b._known and not b._same._work and not b._same._jobs) and b.same["mode"] == "on"
+    b.close()
