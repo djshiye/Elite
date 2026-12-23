@@ -25,10 +25,17 @@ set -eu
 REPO="djshiye/Elite"
 SITE="https://djshiye.github.io/Elite"
 FPR="D49A308168257FDBF9D5AE14BD1AC1C6F56A7252"
+# Keys that signed Elite and its modules before, and that a PC must stop trusting: none so far. If the
+# key is ever replaced (docs/SIGNING.md, "Stolen or lost key"), its fingerprint moves
+# from FPR to this list, and running this script once more moves a PC over: it trusts FPR, forgets each
+# key listed here, and brings Elite and the modules up to the packages that the new key signed.
+RETIRED=""
+moved=""      # set once this run has replaced a key, or forgotten one
 # Dino's six modules: each is a package of this name, from its own repository on the same site.
 MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
 
 say()  { printf '\033[1m%s\033[0m\n' "$*"; }
+warn() { printf '\033[31m%s\033[0m\n' "$*" >&2; }
 fail() { printf '\033[31mElite: %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -ne 0 ] || fail "run this as yourself, not as root (it uses sudo when it needs to)."
@@ -129,6 +136,30 @@ drop_pacman_block() {   # NAME SERVER
     rm -f "$conf"
 }
 
+# The short name of a key: the last 16 characters of its fingerprint. dnf names its copies by it.
+key_id() { printf %s "$1" | cut -c25-40; }
+dnf_cache_of_yours() { echo "${XDG_CACHE_HOME:-$HOME/.cache}/libdnf5"; }
+
+# Fedora. dnf keeps the keys it took in for a repository, and the package lists they signed, in that
+# repository's cache folder ("dnf clean all" leaves the keys there). There are three sets of these
+# folders: the system's, the Software app's (PackageKit), and yours, from when you looked for updates
+# yourself. The folders of Elite's and the modules' repositories go, and the keys named go from every
+# other repository's folder as well.
+forget_dnf_lists() {   # KEY...
+    ids=""
+    for k in "$@"; do ids="$ids $(key_id "$k")"; done
+    # Inside each cache folder, and by names that start with ./ : nothing outside it can be meant.
+    # shellcheck disable=SC2016
+    lists='for d in "$@"; do
+            [ -n "$d" ] && cd "$d" 2>/dev/null || continue
+            for n in elite liquid-glass '"$MODULES"'; do rm -rf ./"$n"-????????????????; done
+            rm -rf ./elite-setup-*
+            for id in '"$ids"'; do rm -f ./*/pubring/"$id".pub; done
+        done'
+    sudo sh -c "set -- /var/cache/libdnf5 /var/cache/PackageKit/*/metadata; $lists"
+    sh -c "$lists" sh "$(dnf_cache_of_yours)"
+}
+
 # ---- remove ---------------------------------------------------------------------------------
 remove_packages() {
     # Elite and the module packages it brought, in one go (Elite depends on them).
@@ -161,8 +192,12 @@ if [ "${1:-}" = --remove ]; then
         fail "Elite was not removed: see the message above. Then run this again."
     fi
     case "$family" in
-        # The key that dnf took in with the first of these packages.
-        fedora) sudo rpmkeys --delete "$FPR" >/dev/null 2>&1 || : ;;
+        # The key that dnf took in with the first of these packages (and any before it).
+        fedora)
+            for k in $FPR $RETIRED; do sudo rpmkeys --delete "$k" >/dev/null 2>&1 || :; done
+            # dnf's own copies of the key, and of the package lists it signed.
+            # shellcheck disable=SC2086
+            forget_dnf_lists $FPR $RETIRED ;;
         arch)
             # On Arch this script (and the Elite package) added the repositories of Elite and its
             # modules to pacman.conf and trusted their key; no package takes them away. Left there,
@@ -171,8 +206,9 @@ if [ "${1:-}" = --remove ]; then
             drop_pacman_block elite "$SITE/arch"
             for m in $MODULES; do drop_pacman_block "$m" "$(module_url "$m" arch)"; done
             # A repository that you changed stays, and needs the key.
-            grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://djshiye\.github\.io/' /etc/pacman.conf \
-                || sudo pacman-key --delete "$FPR" >/dev/null 2>&1 || : ;;
+            if ! grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://djshiye\.github\.io/' /etc/pacman.conf; then
+                for k in $FPR $RETIRED; do sudo pacman-key --delete "$k" >/dev/null 2>&1 || :; done
+            fi ;;
     esac
     say "Elite is removed. Your own settings are kept; log out and back in to finish."
     exit 0
@@ -194,6 +230,12 @@ fetch() {
     fi
 }
 
+# The fingerprints of the keys in a key file, one to a line.
+key_fprs() {   # FILE
+    GNUPGHOME="$work" gpg --batch --with-colons --import-options show-only --import "$1" 2>/dev/null \
+        | awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }'
+}
+
 # Elite's signing key (the modules' repositories are signed with the same one), to $key. It must be
 # exactly one key, and it must be Dino's.
 get_key() {   # FILE: where the key is now ("" downloads it)
@@ -208,10 +250,117 @@ get_key() {   # FILE: where the key is now ("" downloads it)
 If Elite has no published release yet, build it here instead:
   git clone https://github.com/$REPO && sh Elite/install.sh --from-source"
     fi
-    fprs="$(GNUPGHOME="$work" gpg --batch --with-colons --import-options show-only --import "$key" 2>/dev/null \
-            | awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }')"
-    [ "$fprs" = "$FPR" ] || fail "the downloaded key is not Elite's signing key; nothing was installed."
+    [ "$(key_fprs "$key")" = "$FPR" ] || fail "the downloaded key is not Elite's signing key; nothing was installed."
     say "Key checked: $FPR"
+}
+
+# ---- when the signing key was replaced ------------------------------------------------------
+# Elite's package and each module's brought a copy of the signing key of its own, and its repository
+# is checked against that copy. One that is not exactly today's key (the key was replaced since) is
+# replaced here, or the repository's new packages would be refused. Sets $moved when one was.
+renew_key_files() {   # FOLDER BEFORE-THE-NAME AFTER-THE-NAME NAME...
+    dir="$1" pre="$2" post="$3"
+    shift 3
+    for n in "$@"; do
+        [ -f "$dir/$pre$n$post" ] && [ "$(key_fprs "$dir/$pre$n$post")" != "$FPR" ] || continue
+        sudo install -m644 "$key" "$dir/$pre$n$post"
+        moved=yes
+    done
+}
+
+# Stops unless every key in $RETIRED is gone from where this system's package tools keep their keys.
+# Nothing above is taken on trust: a step that was refused, or that failed without a word, shows here.
+retired_gone() {
+    for old in $RETIRED; do
+        at=""
+        case "$family" in
+            fedora)
+                keys="$(rpmkeys --list 2>/dev/null)" || fail "rpm's list of keys could not be read. Run this again."
+                ! printf '%s\n' "$keys" | grep -qi "^$old " || at="rpm's list of keys"
+                # shellcheck disable=SC2016
+                seen="$(sudo sh -c 'for f in /var/cache/libdnf5/*/pubring/"$1".pub /var/cache/PackageKit/*/metadata/*/pubring/"$1".pub "$2"/*/pubring/"$1".pub; do
+                        [ ! -e "$f" ] || echo "$f"; done; echo looked' sh "$(key_id "$old")" "$(dnf_cache_of_yours)")" \
+                    || fail "dnf's copies of the keys could not be read. Run this again."
+                case "$seen" in
+                    looked) ;;
+                    *looked) at="${at:-$(printf '%s\n' "$seen" | head -n 1)}" ;;
+                    *) fail "dnf's copies of the keys could not be read. Run this again." ;;
+                esac ;;
+            debian)
+                for n in elite $MODULES; do
+                    [ ! -f "/usr/share/keyrings/$n.asc" ] || ! key_fprs "/usr/share/keyrings/$n.asc" | grep -qx "$old" \
+                        || at="/usr/share/keyrings/$n.asc"
+                done ;;
+            arch)
+                keys="$(sudo pacman-key --list-keys 2>/dev/null)" || fail "pacman's list of keys could not be read. Run this again."
+                case "$keys" in *"$old"*) at="pacman's list of keys" ;; esac ;;
+        esac
+        [ -z "$at" ] || fail "this PC still trusts a key that Elite no longer uses ($old, in $at).
+Run this again. If it stops here once more, see \"Stolen or lost key\" in docs/SIGNING.md."
+    done
+}
+
+# Fedora: which of these packages a key in $RETIRED signed. (rpm keeps each package's signature.)
+signed_by_retired() {   # PACKAGE...
+    for p in "$@"; do
+        sig="$(rpm -q --qf '%{RSAHEADER:pgpsig} %{DSAHEADER:pgpsig}' "$p" 2>/dev/null || :) $(rpm -q --qf '%{OPENPGP:pgpsig}' "$p" 2>/dev/null || :)"
+        for old in $RETIRED; do
+            case "$sig" in *"Key ID $(key_id "$old" | tr A-F a-f)"*) printf '%s ' "$p" ;; esac
+        done
+    done
+}
+
+# Once a key is retired, Elite and its modules have to be packages that today's key signed, and not
+# only by their number. So each one that is at its repository's newest version is fetched from there
+# again, and one that is newer than anything its repository offers gives way to the repository's own:
+# nobody with today's key made that one, and no update would ever replace it. $strange names it for
+# the end. (A package that only waits for its update, or that you hold back, stays as it is.)
+only_from_today() {   # PACKAGE...
+    again=""
+    case "$family" in
+        fedora)
+            # rpm knows who signed each installed package, so here it is exact, and only what a retired
+            # key signed is fetched again: first whatever the repository offers in its place, then
+            # the very same version.
+            olds="$(signed_by_retired "$@")"
+            [ -n "$olds" ] || return 0
+            # shellcheck disable=SC2086
+            sudo dnf distro-sync -y $olds || :
+            olds2="$(signed_by_retired $olds)"
+            # shellcheck disable=SC2086
+            [ -z "$olds2" ] || sudo dnf reinstall -y $olds2 || :
+            for p in $olds; do
+                if [ -n "$(signed_by_retired "$p")" ]; then waits="$waits $p"; else strange="$strange $p"; fi
+            done ;;
+        debian)
+            for p in "$@"; do
+                have="$(dpkg-query -W -f='${Version}' "$p")"
+                best="$(apt-cache madison "$p" | awk -F'|' '$3 ~ /https:\/\/djshiye\.github\.io\// { gsub(/ /, "", $2); print $2; exit }')"
+                [ -n "$best" ] || continue
+                if dpkg --compare-versions "$have" gt "$best"; then
+                    strange="$strange $p"
+                elif dpkg --compare-versions "$have" lt "$best"; then
+                    continue
+                fi
+                again="$again $p=$best"
+            done
+            # shellcheck disable=SC2086
+            [ -z "$again" ] || sudo apt-get install -y --reinstall --allow-downgrades $again ;;
+        arch)
+            for p in "$@"; do
+                have="$(LC_ALL=C pacman -Q "$p" | cut -d' ' -f2)"
+                best="$(LC_ALL=C pacman -Si "$p/$p" 2>/dev/null | awk '$1 == "Version" { print $3 }')"
+                [ -n "$best" ] || continue
+                case "$(vercmp "$have" "$best")" in
+                    -*) continue ;;
+                    0) ;;
+                    *) strange="$strange $p" ;;
+                esac
+                again="$again $p/$p"
+            done
+            # shellcheck disable=SC2086
+            [ -z "$again" ] || sudo pacman -S $again ;;
+    esac
 }
 
 # Installs Elite and, with it, the six module packages it depends on. The module repositories
@@ -219,8 +368,26 @@ If Elite has no published release yet, build it here instead:
 # package then brings its own repository file, source or pacman block, and nothing is left behind.
 install_elite() {   # "repo": from Elite's repository, or the path of a package built here
     target="$1"
+    from="$1"
+    # Your password once, before anything changes: no step below goes on after one that was refused.
+    sudo -v || fail "Your password is needed to install Elite. Nothing was changed."
     case "$family" in
         fedora)
+            renew_key_files /etc/pki/rpm-gpg RPM-GPG-KEY- "" elite fedora-glass spawn trayicons djshiye-clipperino wheelguard soundmix
+            if [ -n "$RETIRED" ]; then
+                # A key from before goes from rpm's own list…
+                keys="$(rpmkeys --list 2>/dev/null)" || fail "rpm's list of keys could not be read. Nothing was installed."
+                for old in $RETIRED; do
+                    printf '%s\n' "$keys" | grep -qi "^$old " || continue
+                    sudo rpmkeys --delete "$old" >/dev/null \
+                        || fail "a key that Elite no longer uses could not be removed. Nothing was installed; run this again."
+                    moved=yes
+                done
+                # …and from dnf's. (Each time, not only the first: that run may have stopped half way.)
+                # shellcheck disable=SC2086
+                forget_dnf_lists $RETIRED
+                retired_gone
+            fi
             sudo install -Dm644 "$key" /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
             sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
             # One temporary repository for each module, for this command only (dnf's --repofrompath),
@@ -241,8 +408,18 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             fi
             say "Installing Elite and its modules…"
             # --best: without it dnf leaves an Elite 0.1 as it is and calls that done.
-            sudo dnf install -y --best --refresh "$@" "$target" ;;
+            sudo dnf install -y --best --refresh "$@" "$target"
+            # After a change of key, the modules too: their packages bring the new key's copy. (Each
+            # time, not only the first: that run may have stopped half way.)
+            # shellcheck disable=SC2046
+            [ -z "$RETIRED$moved" ] || sudo dnf upgrade -y --refresh elite $(installed_modules) ;;
         debian)
+            # shellcheck disable=SC2086
+            renew_key_files /usr/share/keyrings "" .asc elite $MODULES
+            # The package lists that the key before signed: apt goes on using its old list of a
+            # repository whenever it can't check the new one.
+            [ -z "$RETIRED$moved" ] || sudo sh -c 'rm -f /var/lib/apt/lists/djshiye.github.io_*'
+            retired_gone
             sudo install -Dm644 "$key" /usr/share/keyrings/elite.asc
             # A temporary source for this install only: Elite's and each module's repository, all
             # signed with Elite's key. The packages bring their own sources (and Elite's pin). A
@@ -265,8 +442,30 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             } | sudo tee "$setup" >/dev/null
             say "Installing Elite and its modules…"
             sudo apt-get update
-            if [ "$target" = repo ]; then sudo apt-get install -y elite; else sudo apt-get install -y "$target"; fi ;;
+            if [ "$target" = repo ]; then sudo apt-get install -y elite; else sudo apt-get install -y "$target"; fi
+            # After a change of key, the modules too: their packages bring the new key's copy.
+            # shellcheck disable=SC2046
+            [ -z "$RETIRED$moved" ] || sudo apt-get install -y --only-upgrade elite $(installed_modules) ;;
         arch)
+            if [ -n "$RETIRED" ]; then
+                keys="$(sudo pacman-key --list-keys 2>/dev/null)" \
+                    || fail "pacman's list of keys could not be read. Nothing was installed."
+                # What the key before signed and this PC kept: the package lists, Elite's own copies of
+                # them, and the packages pacman has downloaded. (Each time, not only the first: that run
+                # may have stopped half way.)
+                for n in elite $MODULES; do
+                    # shellcheck disable=SC2016
+                    sudo sh -c 'rm -f "/var/lib/pacman/sync/$1.db" "/var/lib/pacman/sync/$1.db.sig" /var/cache/pacman/pkg/"$1"-[0-9]*.pkg.tar*' sh "$n"
+                done
+                sudo rm -rf /var/lib/elite/arch
+                for old in $RETIRED; do
+                    case "$keys" in *"$old"*) ;; *) continue ;; esac
+                    sudo pacman-key --delete "$old" >/dev/null 2>&1 \
+                        || fail "a key that Elite no longer uses could not be removed. Nothing was installed; run this again."
+                    moved=yes
+                done
+                retired_gone
+            fi
             sudo pacman-key --add "$key"
             sudo pacman-key --lsign-key "$FPR"
             add_pacman_block elite "$SITE/arch"      # built here too: later updates come from there
@@ -280,7 +479,22 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
                 sudo pacman -U --needed "$target"
             fi ;;
     esac
+    strange="" waits=""
+    if [ -n "$RETIRED" ]; then
+        retired_gone
+        # The modules, and Elite too unless it was built here.
+        ours="$(installed_modules)"
+        [ "$from" != repo ] || ours="elite $ours"
+        # shellcheck disable=SC2086
+        only_from_today $ours
+    fi
+    [ -z "$moved" ] || say "Elite's signing key was replaced. This PC now trusts the new key only: $FPR"
+    [ -z "$waits" ] || say "Still as the key before signed it, until its repository has a newer one:$waits"
     say "Elite is installed. Log out and back in: your extensions and settings will be ready."
+    [ -z "$strange" ] || warn "Careful: this PC had a version of$strange that Elite's key of today never signed.
+The repository's own has taken its place. If you did not put that version there yourself, whoever holds
+the key that Elite no longer uses did, and their package has run on this PC with full rights. See
+\"A PC that took a package from the old key\" in https://github.com/$REPO/blob/main/docs/SIGNING.md"
 }
 
 # ---- build here -----------------------------------------------------------------------------

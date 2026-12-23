@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+# A change of the signing key, rehearsed on Fedora, Ubuntu and Arch with two throwaway keys
+# (tests/smoke/keychange/run.sh; the plan is docs/SIGNING.md, "Stolen or lost key").
+# Dino's key is not used and nothing is published: the packages are stand-ins and the "website" is
+# inside the job. It runs only when the install command, the guide (whose by-hand commands the rehearsal
+# runs word for word), or what the rehearsal is built from, changes.
+name: Key change
+
+on:
+  pull_request:
+    paths:
+      - "install.sh"
+      - "docs/SIGNING.md"
+      - "packaging/repo_index.py"
+      - "packaging/elite.repo"
+      - "packaging/arch/keep-repo-lists.sh"
+      - "packaging/arch/elite-keep-repo-lists.hook"
+      - "tests/smoke/keychange/**"
+      - ".github/workflows/key-change.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: key-change-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    name: ${{ matrix.system.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        system:  # the same pinned images as in packages.yml; bump them together
+          - name: fedora
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+            tools: dnf install -y -q --setopt=install_weak_deps=False git sudo gnupg2 curl python3 rpm-build rpm-sign createrepo_c openssl shadow-utils util-linux PackageKit dbus-daemon
+          - name: ubuntu
+            image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd
+            tools: apt-get update -qq && apt-get install -y -qq --no-install-recommends git sudo gpg gpg-agent curl ca-certificates python3 openssl xz-utils
+          - name: arch
+            image: archlinux@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d
+            tools: pacman -Syu --noconfirm --needed git sudo gnupg curl python openssl && pacman-key --init
+    container: ${{ matrix.system.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Tools
+        env:
+          TOOLS: ${{ matrix.system.tools }}
+        run: bash -c "$TOOLS" > /tmp/tools.log 2>&1 || { tail -n 50 /tmp/tools.log; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, change the key, meet a thief, remove
+        run: bash tests/smoke/keychange/run.sh
