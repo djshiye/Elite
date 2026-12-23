@@ -85,6 +85,7 @@ def pc(tmp_path, monkeypatch, schemas):  # noqa: F811 - the fixture's value
         monkeypatch.setenv(name, str(tmp_path / folder))
     monkeypatch.setenv("ELITE_SCHEMA_DIR", str(schemas))
     undo = core.undo
+    monkeypatch.setitem(undo._root.MINIMUM, "trayicons", "1.3")     # an Elite that takes all of these
 
     class Pc:
         here, offer, skipped = {"trayicons": "1.4.1-1.fc45"}, ["1.3-1.fc45", "1.4-1.fc45", "1.4.1-1.fc45"], {}

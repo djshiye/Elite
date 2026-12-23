@@ -487,7 +487,7 @@ def _names(versions: Iterable[str]) -> Callable[[str], str]:
 def _package(u: Undo, was: str, offered: Iterable[str], skipped: list[str]) -> None:
     if not _root.is_version(u.now):
         return
-    earlier = [v for v in offered if _newer(u.id, u.now, v)]
+    earlier = [v for v in offered if _newer(u.id, u.now, v) and _root.allowed(u.id, v)]
     if earlier:
         u.target = was if was in earlier else max(earlier, key=_root.order)
     u.skipping = bool(skipped) and _newer(u.id, skipped[-1], u.now)

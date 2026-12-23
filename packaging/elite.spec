@@ -44,12 +44,12 @@ BuildRequires:  polkit
 # `dnf upgrade` updates each one on its own. Installing Elite brings all six. (The four
 # third-party modules are not packages: Elite's per-user setup installs them from
 # extensions.gnome.org.) tests/test_packaging.py checks this list against modules/*/module.json.
-Requires:       fedora-glass
-Requires:       trayicons
-Requires:       soundmix
-Requires:       clipperino
-Requires:       spawn
-Requires:       wheelguard
+Requires:       fedora-glass >= 1.7.20
+Requires:       trayicons >= 1.4.1
+Requires:       soundmix >= 0.1.2
+Requires:       clipperino >= 2.1.0
+Requires:       spawn >= 1.8.2
+Requires:       wheelguard >= 1.15.1
 
 # No upper bound on GNOME: it would hold back a Fedora upgrade. A new GNOME major gets a
 # rebuild, and `elite` warns about an extension built for an older one.
@@ -139,11 +139,19 @@ fi
 
 %post
 if [ $1 -eq 1 ]; then : > /run/elite-first-install || : ; fi
+# When Elite came to this PC: after a removal, `elite setup` starts anew for each person (core/elite/setup.py).
+if [ $1 -eq 1 ]; then mkdir -p %{_sharedstatedir}/elite && : > %{_sharedstatedir}/elite/installed || : ; fi
 
 %preun
 # Removed, not updated: versions of the modules that Elite was told to skip (elite undo) are skipped no longer.
 # Without Elite nobody could say why a module gets no updates.
 if [ $1 -eq 0 ]; then %{_libexecdir}/elite-module-version forget || : ; fi
+
+%postun
+if [ $1 -eq 0 ]; then
+    rm -f %{_sharedstatedir}/elite/installed || :
+    rmdir %{_sharedstatedir}/elite 2>/dev/null || :
+fi
 
 %files -f elite.files
 %license %{_licensedir}/%{name}

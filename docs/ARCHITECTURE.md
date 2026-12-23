@@ -329,9 +329,15 @@ copy the person chose to keep is reported as information only), a clashing
 extension still on, user extensions turned off globally, and "log out to finish" (the version GNOME Shell
 has loaded differs from the one on disk).
 
-**Uninstall.** Removing the package removes every file of its own; the six module packages, and the four extensions in
-the home folder, are separate. User settings stay in dconf, as with any GNOME
-app. `elite setup --undo`, run before removal, disables the modules and turns back on what `replaces` turned off.
+**Removal.** Removing the package removes every system file. What is the person's own needs a step before it, in
+their session: `elite setup --leave`, which `install.sh --remove` runs. It turns the modules off and what `replaces`
+turned off back on, notes what was on (`left` in `state.json`), and removes the third-party extensions that setup
+installed (`"from": "elite"` in the set-up record). Those that were there before Elite stay. Where no record says
+(Elite 0.5 and older kept none), it asks, and without a terminal they stay. Settings are kept, as with any GNOME app.
+
+**Installing again.** The packages write `/var/lib/elite/installed` at a first install only, never at an update. A
+set-up record older than that file is from before a removal, so setup does that module once more by the same rules:
+settings stay, what was on (`left`, or GNOME's own list) comes back, and what the person had off stays off.
 
 ## 6. Defaults: Dino's configuration out of the box
 
@@ -461,7 +467,7 @@ wrapper over the same calls, with `--json` output for scripts.
 | `elite enable <id>…` / `elite disable <id>…` | Turn modules on or off. |
 | `elite settings <id>` | Open the module's settings window or app. |
 | `elite reset <id> [--files] [--yes]` | Back to Elite's defaults. |
-| `elite setup [--force] [--undo]` | First-login setup (section 5). |
+| `elite setup [--force] [--undo \| --leave]` | First-login setup (section 5). `--undo`: everything Elite turned on goes off. `--leave`: the same before removing Elite, and the extensions Elite installed go too. |
 | `elite takeover [--check \| --list \| --restore <id> \| --use-elite <id>]` | Move separate copies of Elite's modules out of the home folder (section 5), list them, or put one back. |
 | `elite login-glass [--on \| --dismiss]` | Arch, after the switch from the `fedora-glass` package: show the reminder, turn the glass login screen back on, or stop the reminder (section 5). |
 | `elite update [--check] [--json]` | Check for, or start, an Elite update. |

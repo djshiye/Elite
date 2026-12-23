@@ -1,0 +1,99 @@
+# Runs install.sh for real, each time on a clean copy of Fedora, Ubuntu and Arch (tests/smoke/install):
+# install, once more, a system update while one module's site is away, remove, and install again. The
+# Packages workflow proves a package; this proves the command people type.
+#
+#   live     the commands of docs/INSTALL.md word for word, against the published website and the real
+#            signing key. Every day, and each time the website has been published. It must install the
+#            newest release.
+#   on a pull request that touches the installer or the packages, this checkout's install.sh:
+#     tree     with the published packages
+#     source   --from-source
+#     old      over Elite 0.1.5, which can't update by itself
+#     had      on a PC that has one of the modules already
+name: Install
+
+on:
+  workflow_run:
+    workflows: ["Repository"]
+    types: [completed]
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "install.sh"
+      - "docs/INSTALL.md"
+      - "packaging/**"
+      - "tests/smoke/install/**"
+      - ".github/workflows/install.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: install-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  what:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      modes: ${{ steps.what.outputs.modes }}
+      version: ${{ steps.what.outputs.version }}
+    steps:
+      - name: Which ways to install, and the version the website must give
+        id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo 'modes=["tree", "source", "old", "had"]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          case "$tag" in v[0-9]*) ;; *) echo "no published release: '$tag'"; exit 1 ;; esac
+          echo 'modes=["live"]' >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "The website must give Elite ${tag#v}"
+
+  install:
+    name: ${{ matrix.mode }} on ${{ matrix.system.name }}
+    needs: [what]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(needs.what.outputs.modes) }}
+        system:  # the same pinned images as in packages.yml; bump them together
+          - name: fedora
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+            tools: dnf install -y -q --setopt=install_weak_deps=False git sudo gnupg2 curl diffutils findutils gnome-shell dbus-daemon shadow-utils util-linux python3
+          - name: ubuntu
+            image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd
+            tools: apt-get update -qq && apt-get install -y -qq --no-install-recommends git sudo gpg curl ca-certificates gnome-shell dbus-user-session python3
+          - name: arch
+            image: archlinux@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d
+            tools: pacman -Syu --noconfirm --needed git sudo gnupg curl diffutils gnome-shell dbus python && pacman-key --init
+    container: ${{ matrix.system.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: A GNOME desktop
+        env:
+          TOOLS: ${{ matrix.system.tools }}
+        run: bash -c "$TOOLS" > /tmp/tools.log 2>&1 || { tail -n 50 /tmp/tools.log; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, update, remove, install again
+        env:
+          MODE: ${{ matrix.mode }}
+          VERSION: ${{ needs.what.outputs.version }}
+        run: bash tests/smoke/install/run.sh "$MODE" "$VERSION"

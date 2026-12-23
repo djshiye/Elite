@@ -52,16 +52,19 @@ reached, wait a few minutes and try again: a new version may be going up right t
 sudo apt update; sudo apt upgrade
 ```
 
-**Arch** stops with `failed to synchronize all databases`. Turn the one that fails off for now. This example is for
-`spawn`: put the name from pacman's message in its place.
+**Arch** shows an error for the one that fails, uses the last list your computer kept, and updates everything else.
+Nothing to do.
+
+Elite 0.5.0 and older can't do that yet: there `pacman` stops with `failed to synchronize all databases`. Turn the one
+that fails off for now. This example is for `spawn`: put the name from
+pacman's message in its place.
 
 ```sh
 sudo sed -i '/^\[spawn\]$/,/^Server/s/^/#/' /etc/pacman.conf
 sudo pacman -Syu
 ```
 
-Turn it on again later, or that module gets no more updates. (If a new Elite came in meanwhile, it has already
-added the address again, and this changes nothing.)
+Turn it on again later, or that module gets no more updates:
 
 ```sh
 grep -qx '\[spawn\]' /etc/pacman.conf || sudo sed -i '/^#\[spawn\]$/,/^#Server/s/^#//' /etc/pacman.conf

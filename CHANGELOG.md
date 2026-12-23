@@ -10,6 +10,10 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ### Fixed
 
+- Updating a very old Elite (0.1.0 to 0.1.5) works on every system: run `install.sh` again.
+- On Ubuntu, `install.sh` works when you already have one of the modules, and when you run it twice.
+- Building Elite yourself with `--from-source` works on Ubuntu, and on Arch such an Elite gets updates.
+- On Arch, one of Elite's addresses being down no longer stops `pacman -Syu` for the whole system.
 - Every page scrolls with the arrow keys, Page Up, Page Down, Home and End.
 - A screen reader reads what each panel is about, once.
 - The Overview shows one card for each cause, not one for each module.
@@ -21,10 +25,20 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ### Added
 
+- **Removing Elite cleans up after itself.** `sh install.sh --remove` turns its extensions off, turns what they
+  replaced back on, and removes the ones Elite installed for you. Any you had before stay. If the removal fails, Elite
+  is turned on again. By hand: `elite setup --leave` first.
+- **Installing Elite again brings your desktop back**, with your settings, and what you had off still off.
+- [What stays the same through Elite 1.x](docs/STABILITY.md), in writing.
 - On Arch, Elite says to wait when a system update brings a GNOME that it doesn't support yet.
 - A page that says what to count on when GNOME changes, with the dates for GNOME 52.
 - All ten modules are started together in a real GNOME on Fedora, Ubuntu and Arch every day.
 - A troubleshooting page, a security policy, forms for reporting a problem, and this changelog.
+
+### Changed
+
+- Elite asks for a minimum version of each module, so an old module is never left beside a newer Elite. Going back
+  with **Go back** stops at that version.
 
 ## [0.5.0] - 2026-12-22
 

@@ -10,7 +10,7 @@ shell_major="${2:-$(sh packaging/shell-major.sh)}"
 root="$(mktemp -d)"
 chmod 755 "$root"
 trap 'rm -rf "$root"' EXIT
-sh packaging/install-tree.sh "$root" "$shell_major"
+sh packaging/install-tree.sh "$root" "$shell_major" >&2     # the only line on stdout is the package (install.sh reads it)
 
 doc="$root/usr/share/doc/elite"
 install -d "$doc"

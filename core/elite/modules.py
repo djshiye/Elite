@@ -346,6 +346,8 @@ class Manager:
             raise ModuleError(f"{m.name} isn't installed. Reinstall Elite to get it back.")
 
         with State.locked(self.state_path) as st:
+            if isinstance(st.set_up.get(m.id), dict):
+                st.set_up[m.id].pop("undone_at", None)      # on again: from here the person's own switch counts
             for uuid in m.replaces:
                 if self._might_be_on(uuid, up):
                     name = self._ext_name(uuid, up)
