@@ -50,7 +50,7 @@ Card {
         x: Theme.s4 + 4
         y: Theme.s4
         width: parent.width - x - Theme.s4
-        implicitHeight: Math.max(lead.height, textCol.implicitHeight) + (actionRow.children.length ? actionRow.height + Theme.s3 : 0)
+        implicitHeight: Math.max(lead.height, textCol.implicitHeight) + (actionRow.height > 0 ? actionRow.height + Theme.s3 : 0)
         Item {
             id: lead
             width: 32

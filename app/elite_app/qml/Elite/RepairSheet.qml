@@ -35,9 +35,8 @@ Sheet {
             : fixable.length === 0 ? qsTr("Elite found something it can’t fix by itself.")
             : Store.plural(qsTr("Elite found %1 thing(s) it can fix. Your settings stay as they are, unless a line says otherwise."), fixable.length)
                    .arg(Store.count(fixable.length))
-    description: [subtitle].concat(lines.map(function(l) { return l.title + ". " + l.detail })).join(" ")
-    onSubtitleChanged: if (visible && phase !== "checking") announce(subtitle)
-    function announce(text) { if (contentItem) contentItem.Accessible.announce(text) }
+    description: [subtitle].concat(phase === "fixing" ? [] : lines.map(function(l) {
+        return l.title.replace(/[.?!]?$/, function(end) { return end || "." }) + " " + l.detail })).join(" ").trim()
     // The next step has the focus once Elite has looked, and again once it is done fixing.
     firstFocus: fixButton.visible && fixButton.enabled ? fixButton : loginButton.visible ? loginButton : closeButton
     onPhaseChanged: if (opened && phase !== "checking" && phase !== "fixing")

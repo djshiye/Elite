@@ -151,6 +151,28 @@ Page {
                 }
             }
 
+            Rectangle {   // read this before you update: above the command, never below it
+                objectName: "updateWarning"
+                visible: (up.u.warning || "") !== ""
+                width: Math.min(parent.width, 520)
+                height: warnText.implicitHeight + 2 * Theme.s3
+                anchors.horizontalCenter: parent.horizontalCenter
+                radius: Theme.radiusControl
+                color: Theme.statusWash(Theme.warning)
+                Accessible.role: Accessible.StaticText
+                Accessible.name: warnText.text
+                Icon { x: Theme.s3; y: Theme.s3 + 1; name: "triangle-alert"; size: 18; color: Theme.warning }
+                Label {
+                    id: warnText
+                    x: Theme.s3 + 18 + Theme.s3
+                    y: Theme.s3
+                    width: parent.width - x - Theme.s3
+                    wrapMode: Text.Wrap
+                    text: Theme.tidy(up.u.warning || "")
+                    Accessible.ignored: true
+                }
+            }
+
             CommandBox {
                 visible: up.kind === "arch" || up.kind === "arch-ready" || (up.kind === "manual" && up.u.command !== "")
                 command: up.u.command

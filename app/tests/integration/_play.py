@@ -41,7 +41,6 @@ class Ui:
 
     def __init__(self, running):
         self.win, self.card, self.bridge = running.win, running.card, running.bridge
-        self.sheet = self.card.findChild(QObject, self.SHEET)
 
     def find(self, name):
         found = named(self.win.contentItem(), name)
@@ -50,11 +49,16 @@ class Ui:
     def there(self, name):
         return lambda: self.find(name) is not None
 
+    @property
+    def sheet(self):
+        """None until it is opened for the first time: only then is it made."""
+        return self.card.findChild(QObject, self.SHEET)
+
     def open(self):
-        return self.sheet.property("opened")
+        return self.sheet is not None and self.sheet.property("opened")
 
     def closed(self):
-        return not self.sheet.property("visible")
+        return self.sheet is None or not self.sheet.property("visible")
 
     def press(self, name):
         item = self.find(name)

@@ -114,14 +114,14 @@ def to_status(ms) -> Status:
         st.detail = "Not installed. Reinstall Elite to get it back."
     if ms.shadowed and getattr(ms, "own_copy", False):
         st.own_copy = True
-        st.detail = "You use your own copy of this extension, not Elite's, so Elite doesn't update it."
+        st.detail = "You use your own copy of this module, not Elite's, so Elite doesn't update it."
     elif ms.shadowed:
         st.detail = ("A separate copy in your home folder is still in use. Elite switches to its own copy at "
                      "your next login, and keeps yours in its backup folder.")
     if ms.clashing:
         st.detail = "Another extension that does the same job is also on: " + ", ".join(ms.clashing) + "."
     if not ms.can_change:
-        st.detail = st.detail or "Your system's settings lock this extension, so it can't be changed here."
+        st.detail = st.detail or "Your system's settings lock this module, so it can't be changed here."
     return st
 
 
@@ -149,6 +149,10 @@ class CoreShell(GObject.Object):
             return to_status(self.manager.status(module.id))
         except self.core.modules.ModuleError as err:
             return Status(installed=False, state="unknown", detail=str(err))
+
+    def module_statuses(self) -> dict[str, Status]:
+        """All of them in one look: GNOME Shell and the package manager are asked once."""
+        return {ms.id: to_status(ms) for ms in self.manager.statuses()}
 
     def set_module(self, module, on: bool) -> None:
         try:
@@ -285,6 +289,7 @@ class CoreUpdater(GObject.Object):
         self.core = core
         self.report: Report | None = None
         self.checked_at = None
+        self.cancelled = False          # the last install: the person closed the password dialog
 
     def check(self):
         self._run("check", self.core.updates.check)
@@ -298,17 +303,20 @@ class CoreUpdater(GObject.Object):
         self.busy = True
 
         def work():
+            cancelled = False
             try:
                 info, err = fn(), ""
+            except self.core.updates.Cancelled as e:
+                info, err, cancelled = None, str(e), True
             except Exception as e:  # noqa: BLE001 - any failure is shown, never crashes the window
                 info, err = None, str(e) or "The update stopped with an error."
             # Not when idle: the spinner that waits for this leaves a slow computer no idle moment for seconds.
-            GLib.idle_add(self._done, action, info, err, priority=GLib.PRIORITY_DEFAULT)
+            GLib.idle_add(self._done, action, info, err, cancelled, priority=GLib.PRIORITY_DEFAULT)
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _done(self, action, info, err):
-        self.busy = False
+    def _done(self, action, info, err, cancelled):
+        self.busy, self.cancelled = False, cancelled
         if info is not None:
             self.report = report_from_core(info)
             self.checked_at = GLib.DateTime.new_now_local()
@@ -324,6 +332,7 @@ def report_from_core(info) -> Report:
                                  else (info.available or "")))
     r.command = info.command or ""
     r.message = info.message or ""
+    r.warning = getattr(info, "warning", "") or ""
     r.unknown = info.update_available is None
     r.method = getattr(info, "method", "") or ""
     for m in getattr(info, "modules", None) or []:

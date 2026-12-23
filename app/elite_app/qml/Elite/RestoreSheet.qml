@@ -11,6 +11,7 @@ Sheet {
     maxWidth: 560
     readonly property var points: Store.restorePoints
     description: [subtitle].concat(points.length ? [] : [empty.text]).join(" ")
+    says: false                                  // a point saved now says so itself
     signal picked(string name)
     firstFocus: points.length ? null : doneButton
     onAboutToShow: Store.refreshRestorePoints()

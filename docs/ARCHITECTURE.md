@@ -462,7 +462,7 @@ wrapper over the same calls, with `--json` output for scripts.
 | `elite settings <id>` | Open the module's settings window or app. |
 | `elite reset <id> [--files] [--yes]` | Back to Elite's defaults. |
 | `elite setup [--force] [--undo]` | First-login setup (section 5). |
-| `elite takeover [--check \| --list \| --restore <id> \| --use-elite <id>]` | Move separate copies of Elite's extensions out of the home folder (section 5), list them, or put one back. |
+| `elite takeover [--check \| --list \| --restore <id> \| --use-elite <id>]` | Move separate copies of Elite's modules out of the home folder (section 5), list them, or put one back. |
 | `elite login-glass [--on \| --dismiss]` | Arch, after the switch from the `fedora-glass` package: show the reminder, turn the glass login screen back on, or stop the reminder (section 5). |
 | `elite update [--check] [--json]` | Check for, or start, an Elite update. |
 | `elite undo [<id>] [--newest] [--json]` | Which modules' updates can be undone; put the version before an update back; or the newest again (section 8). |
