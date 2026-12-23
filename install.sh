@@ -187,8 +187,7 @@ remove_packages() {
 
 if [ "${1:-}" = --remove ]; then
     say "Removing Elite…"
-    # (By a command, as for installing: "sudo -v" asks for a password even where none is needed.)
-    sudo true || fail "Your password is needed to remove Elite. Nothing was changed."
+    sudo -v || fail "Your password is needed to remove Elite. Nothing was changed."
     left=""
     # First what is yours rather than the system's: the extensions go off, what they replaced (Ubuntu's
     # dock, say) is back on, and the ones Elite installed for you from extensions.gnome.org go.
