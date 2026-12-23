@@ -106,19 +106,25 @@ def credit(module) -> str:
     names = [n for n in names if n]
     if names:
         return "By " + (names[0] if len(names) == 1 else ", ".join(names[:2])) + " and contributors"
-    return "Community extension"
+    return "Community module"
 
 
 # ---------------------------------------------------------------- grouping (the prototype's rules)
-def auto_group(rows: list[dict], general: str, taken=frozenset()) -> list[dict]:
-    """Group keys by their first word when enough share it; the rest go under `general`."""
+def auto_group(rows: list[dict], general: str, taken=frozenset(), named=()) -> list[dict]:
+    """Group keys by their first word when enough share it; the rest go under `general`. named: [(title, keys)], the
+    groups some keys belong to whatever their name says, in that order. A key ending in * stands for all that begin so."""
     def prefix(r):
         return re.split(r"[-_]", r["key"])[0]
     counts: dict[str, int] = {}
     for r in rows:
         counts[prefix(r)] = counts.get(prefix(r), 0) + 1
-    gen, grouped = [], {}
-    for r in rows:
+    gen, grouped, by_hand, left = [], {}, {}, {r["key"]: r for r in rows}
+    for title, keys in named:
+        for k in keys:
+            for key in [x for x in left if x.startswith(k[:-1])] if k.endswith("*") else [k] if k in left else []:
+                left[key]["group"] = title
+                by_hand.setdefault(title, []).append(left.pop(key))
+    for r in left.values():
         p = prefix(r)
         if counts[p] >= 4 and len(rows) > 12:
             title = PREFIX_TITLES.get(p, humanize(p))
@@ -130,8 +136,8 @@ def auto_group(rows: list[dict], general: str, taken=frozenset()) -> list[dict]:
             r["group"] = general
             gen.append(r)
     out = sorted(gen, key=lambda r: RANK.get(r["kind"], 9))
-    for title in sorted(grouped):
-        out += sorted(grouped[title], key=lambda r: RANK.get(r["kind"], 9))
+    for title in sorted(grouped.keys() | by_hand.keys()):
+        out += by_hand.get(title, []) + sorted(grouped.get(title, []), key=lambda r: RANK.get(r["kind"], 9))
     return out
 
 
@@ -587,7 +593,8 @@ class ModuleModel:
                         placed.add(k)
             rest = [rows[k] for k in sorted(rows) if k not in placed]
             taken = {t for t, _ in curated}
-            ordered += auto_group(rest, "Other settings" if curated else "General", taken)
+            named = [(str(g["title"]), [str(k) for k in g["keys"]]) for g in self.pres.get("moreGroups", [])]
+            ordered += auto_group(rest, "Other settings" if curated else "General", taken, named)
             picked = taken
         for r in ordered:
             for f in ("title", "subtitle", "addLabel", "noneLabel", "group"):

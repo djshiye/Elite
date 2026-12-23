@@ -142,6 +142,19 @@ class DBus(unittest.TestCase):
                                                        ["elite;0.2.0-1.fc45;noarch;elite",
                                                         "clipperino;2.0.4-1.fc45;noarch;clipperino"]]])
 
+    def test_a_closed_password_dialog_is_cancelled_and_every_other_no_is_a_failure(self):
+        pk = updates.PackageKit(self.conn)
+
+        def answer(package):
+            with self.assertRaises(updates.UpdateError) as caught:
+                pk._transaction("UpdatePackages",
+                                GLib.Variant("(tas)", (updates.PK_TRANSACTION_FLAG_ONLY_TRUSTED, [package])), 5, True)
+            return type(caught.exception), str(caught.exception)
+        self.assertEqual(answer("closed;1;noarch;x"), (updates.Cancelled, "The update was cancelled."))
+        self.assertEqual(answer("no-polkit;1;noarch;x"),
+                         (updates.UpdateError, "Failed to check for authentication: no answer"))
+        self.assertEqual(answer("offline;1;noarch;x"), (updates.UpdateError, "No network"))
+
     def test_installed_from_a_file_is_not_called_up_to_date(self):
         # apt reports a package installed from a file as "manual:local": no repository, so no updates can come.
         pk = updates.PackageKit(self.conn)

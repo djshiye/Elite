@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Elite setup
-Comment=Turns on Elite's extensions and settings for you, once
+Comment=Turns on Elite's modules and settings for you, once
 Exec=elite setup
 NoDisplay=true
 OnlyShowIn=GNOME;

@@ -46,6 +46,7 @@ class Report:
     message: str = ""          # a sentence from the core library, when it gives one
     unknown: bool = False      # it couldn't tell whether an update is waiting
     method: str = ""           # core: packagekit, pacman, none, or file (installed from a package file)
+    warning: str = ""          # a sentence to read before the system is updated (Arch: a GNOME that Elite isn't ready for)
 
     @property
     def pending(self) -> list[UpdateInfo]:

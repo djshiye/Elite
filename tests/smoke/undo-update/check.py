@@ -134,7 +134,7 @@ class Fedora:
         sh("createrepo_c", "-q", NEXT / "repo")
         Path("/etc/yum.repos.d/zz-next.repo").write_text(
             f"[zz-next]\nname=next\nbaseurl=file://{NEXT}/repo\nenabled=1\ngpgcheck=0\nrepo_gpgcheck=0\n"
-            "metadata_expire=1\n")
+            "metadata_expire=0\n")          # never an old list: releases come within a second here
 
     def publish_next(self, module):
         self.publish(module, "99.0")

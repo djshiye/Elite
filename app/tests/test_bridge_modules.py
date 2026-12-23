@@ -379,7 +379,7 @@ def test_versions_and_credits():
     m = parse_manifest({"id": "x", "name": "X", "origin": "third-party",
                         "authors": ["Jason DeRose (@jderose9)", "Charles Gagnon (@charlesg99)", "X contributors"]}, "t", {})
     assert credit(m) == "By Jason DeRose, Charles Gagnon and contributors"
-    assert credit(parse_manifest({"id": "y", "name": "Y", "origin": "third-party"}, "t", {})) == "Community extension"
+    assert credit(parse_manifest({"id": "y", "name": "Y", "origin": "third-party"}, "t", {})) == "Community module"
     assert typeset("Don't") == "Don’t" and typeset("'quoted'") == "'quoted'"
 
 

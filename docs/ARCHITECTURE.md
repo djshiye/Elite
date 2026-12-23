@@ -24,21 +24,21 @@ pull request, and bump `manifest_version` for any change that breaks existing ma
 
 ## 1. The big decision: a bundle, not a host extension
 
-There are two ways to put nine extensions into one unit.
+There are two ways to put ten extensions into one unit.
 
 1. **One host extension that loads the others inside itself.** Rejected. Every extension is written to be
    its own extension: it subclasses GNOME's `Extension` class, finds its files, settings, translations and
    preferences window through its own UUID and folder, and other extensions find it by UUID (Spawn and
    Fedora Glass both look up Dash to Panel that way). Loading them inside a host breaks all of that, means
    patching four upstream projects we don't control on every update, and makes one crash take down all
-   nine. It would also mix GPL code into an Apache-2.0 extension.
+   ten. It would also mix GPL code into an Apache-2.0 extension.
 2. **A bundle of real extensions, managed together.** Chosen. Each extension is installed exactly as its
-   authors built it, under its real UUID, as a normal system-wide extension. Elite adds a thin layer on
+   authors built it, under its real UUID, as a normal extension. Elite adds a thin layer on
    top: a package that brings the six of Dino's, set-up of the other four, a registry that describes all ten, a
    library and `elite` command that drive them through GNOME Shell's own D-Bus interface, and the control app.
 
 What this buys: native behaviour (GNOME's own enable/disable, each extension's own preferences window),
-fault isolation (GNOME Shell disables one broken extension, not nine), upstream updates without patches,
+fault isolation (GNOME Shell disables one broken extension, not ten), upstream updates without patches,
 clean licensing, and nothing in Elite that runs inside GNOME Shell.
 
 ## 2. Parts
@@ -85,7 +85,7 @@ modules/<id>/
     defaults.ini            Dino's settings, `dconf dump <schema path>` format (section 6)
     defaults/…              default config files for apps that don't use GSettings
     icon.svg                optional module icon
-vendor/<id>/                the module's upstream source at the pinned commit, runtime files only
+vendor/<id>/                a copy of the module's upstream source at the pinned commit, for Elite's checks; not packaged
 vendor/<id>/<major>/        …or one tree per GNOME major, for modules whose upstream ships per-version releases
 core/elite/                 the core library and `elite` command (Python 3, PyGObject, no other deps)
 tools/
@@ -220,14 +220,15 @@ records it in the state file. Only Elite's copy loads, from that very login.
 - Nothing else changes. Settings live in dconf and `~/.config`, not in the extension folder, and the UUIDs
   are the same, so settings and on/off choices carry over. `elite setup` keeps a module off when the
   person had it off (in `disabled-extensions`, or a taken-over copy that wasn't on); `--force` ignores that.
-- Left alone: a module whose own app installs its extension per user (Fedora Glass, `installed_by: app`),
+- Left alone: the four third-party modules (since 0.2.0 the copy in the home folder is the one Elite uses),
+  a module whose own app installs its extension per user (Fedora Glass, `installed_by: app`),
   a copy for which Elite has no installed copy, and a copy the person chose to keep (below).
 - The person is told once. `elite setup`, run by autostart once GNOME Shell is up, sends one notification
   as the Elite app ("Elite took over 5 extensions you already had"); clicking it opens the app. The app's
-  overview shows a note with **Details**: each extension with its old and new version, **Put Back** for
-  each, and the backup folder. The main menu keeps that list ("Extensions You Already Had").
-- **Put Back** (`elite takeover --restore <id>`) moves the latest saved copy back, and Elite leaves it
-  alone from then on; the module's page says so and offers **Use Elite's Copy**
+  overview shows a note with **Details**: each extension with its old and new version, **Put back** for
+  each, and the backup folder. The main menu keeps that list ("Extensions you already had").
+- **Put back** (`elite takeover --restore <id>`) moves the latest saved copy back, and Elite leaves it
+  alone from then on; the module's page says so and offers **Use Elite’s copy**
   (`elite takeover --use-elite <id>`), which moves it to the backup again.
 - It never holds up a login: on any error the copy stays in use, and the next login tries again.
 
@@ -240,9 +241,9 @@ screen needs root, so Elite asks once:
 - `elite setup` reads pacman's log (`/var/log/pacman.log`, readable by anyone). When the transaction that
   installed Elite also removed `fedora-glass`, and Fedora Glass's helper (`fedora-glass-login status`, no
   root) says the glass login screen is off and can be turned on, it sends one notification, and the app's
-  overview shows a card with **Turn On** and **No Thanks**. Without a pacman log (Fedora, Ubuntu) nothing
+  overview shows a card with **Turn on** and **No thanks**. Without a pacman log (Fedora, Ubuntu) nothing
   happens.
-- **Turn On** runs Fedora Glass's own code without a window (`core/elite/glass_login_on.py`: its `Backend`
+- **Turn on** runs Fedora Glass's own code without a window (`core/elite/glass_login_on.py`: its `Backend`
   with `start=False`), so the look, the copy of the wallpaper, the password prompt and the trial are those
   of Fedora Glass's own button. If that code can't run, the app opens Fedora Glass at its Lock page.
   `tests/core/test_loginglass.py` checks the names it relies on against Fedora Glass's source.
@@ -283,8 +284,9 @@ since changed that extension themselves.
 `OpenExtensionPrefs`, or launches the module's app. Those windows are the native, upstream-maintained
 UI. The app may also show an "Advanced" page generated from the GSettings schemas.
 
-**Reset.** `elite reset <id>` resets the module's GSettings keys. Because Dino's settings are the schema
-defaults (section 6), a reset returns to Dino's configuration, not to the upstream author's. With
+**Reset.** `elite reset <id>` puts the module's GSettings keys back to Dino's configuration, not to the upstream
+author's. For the six own modules those are the schema defaults (section 6), so a plain reset does it; for the four
+third-party ones Elite writes its values, and the extension's own Reset button goes to its author's. With
 `--files`, it also restores `defaults.files` (after asking).
 
 **The same setup on every computer.** Someone with more than one computer can pick a folder that they already
@@ -343,7 +345,7 @@ settings stay, what was on (`left`, or GNOME's own list) comes back, and what th
   `dconf dump` format relative to the module's schema path (`[/]` is the schema root). At build time the
   packaging turns all of them into one `/usr/share/glib-2.0/schemas/90_elite.gschema.override`, which
   changes the *defaults* of those schemas. Users' own changes are kept, "Reset" goes back to Dino's
-  settings, and nothing is written into anyone's dconf database. This is why every Elite extension must
+  settings, and nothing is written into anyone's dconf database. This is why each of the six own modules must
   read its schema from the system schema directory: an extension folder must not contain `schemas/`
   (GNOME then reads that folder instead, and the override is ignored).
 - **Relocatable sections** (settings stored under dynamic paths, e.g. per-folder entries) can't be set by
@@ -395,23 +397,21 @@ package from its own signed repository (the same key as Elite's); a new version 
 release. Elite's registry records which module versions it was tested with, but does not hold a module back.
 The four third-party modules update through GNOME Shell's own extension updates.
 
-**Pinning and vendoring.** The sources of the modules are still committed under `vendor/<id>/`, as a record of what
-Elite was tested with and for its checks (the Elite package itself builds from none of it, except that the
-defaults override is checked against the six own modules' schemas). Each module's upstream source is committed under `vendor/<id>/`, at the commit
-in `upstream.ref`, runtime files only. Pins live only in `module.json`; there is no separate lock file.
-Because the source is in the repository, every update is a readable diff in a pull request, release
-tarballs build offline (as COPR, Launchpad and the AUR require), and no build step downloads code.
-Modules that need a compile step (Spawn's TypeScript) vendor the compiled output, produced by
-`tools/vendor.py` from the pinned commit, so distro builds need no Node.js.
+**The copies in `vendor/`.** Until 0.2.0 Elite's package was built from them. Now nobody gets them: they stay as a
+record of the versions Elite's settings and checks were written for. The defaults override is checked against the
+six own modules' schemas there, and the app's tests read all ten. Each copy is one upstream commit, named in
+`module.json` (`upstream.ref`) with a hash of its files, and CI checks that the files and the hash match
+(`tools/vendor.py verify`). Spawn's copy is its compiled release build.
 
-**Upstream watch.** A weekly GitHub Action runs `tools/vendor.py check-updates`. For each module whose
-upstream has a newer release that supports Elite's GNOME versions, it opens one pull request with the
-new pin, the vendored diff, a link to the upstream changelog, and a flag if the license file changed.
-CI on that pull request verifies hashes and manifests, builds the packages, checks the schemas and runs
-the tests. Dino merges; nothing updates itself.
+**No upstream watch.** Nothing looks for new upstream releases by itself, and nothing needs to: people get each
+module's newest release without Elite (above). `tools/vendor.py check-updates` lists what is newer than the copies,
+and `sync` refreshes one, both by hand. So the copies can be older than what people have. The weekly
+`gnome-next.yml` run is about the next GNOME, not about new module releases ([AUTO-UPDATES.md](AUTO-UPDATES.md)).
 
-**Release.** Merging a version bump on `main` and tagging it builds signed rpm, deb and Arch packages and
-publishes them to the Elite repository (GitHub Pages), as Dino's other projects already do.
+**Release.** Merging a change of `VERSION` to `main` starts the Release workflow. It builds and tests the rpm, deb and
+Arch packages and makes a draft release with them, unsigned, and with that version's part of
+[CHANGELOG.md](../CHANGELOG.md) as its notes. Dino's PC checks and signs them, and only then is the release public and
+in the repository on GitHub Pages ([SIGNING.md](SIGNING.md)).
 
 **On the user's machine.** Updates of Elite and of each of the six module packages arrive with normal system
 updates (`dnf upgrade`, `apt upgrade`, `pacman -Syu`, or GNOME Software). `elite update --check` asks PackageKit whether a newer `elite` is
@@ -427,7 +427,7 @@ own page). It puts the version before back, and skips the bad one until a newer 
 are, and the app keeps a restore point of them first. Elite writes down in its state which version an update
 replaced, on this computer.
 
-- *The six packages.* Each module's repository keeps its last three releases, so the system's package manager puts
+- *The six packages.* Each module's repository keeps up to its last three releases, so the system's package manager puts
   an earlier one back itself, or the newest again, by its number. It comes from the module's own repository and has to
   be signed, also on a system whose settings would let an unsigned one in. That step runs as root, in
   `/usr/libexec/elite-module-version` (`core/elite/moduleversion.py`), through pkexec, with a polkit action for each
@@ -468,10 +468,11 @@ wrapper over the same calls, with `--json` output for scripts.
 | `elite settings <id>` | Open the module's settings window or app. |
 | `elite reset <id> [--files] [--yes]` | Back to Elite's defaults. |
 | `elite setup [--force] [--undo \| --leave]` | First-login setup (section 5). `--undo`: everything Elite turned on goes off. `--leave`: the same before removing Elite, and the extensions Elite installed go too. |
-| `elite takeover [--check \| --list \| --restore <id> \| --use-elite <id>]` | Move separate copies of Elite's extensions out of the home folder (section 5), list them, or put one back. |
+| `elite takeover [--check \| --list \| --restore <id> \| --use-elite <id>]` | Move separate copies of Elite's modules out of the home folder (section 5), list them, or put one back. |
 | `elite login-glass [--on \| --dismiss]` | Arch, after the switch from the `fedora-glass` package: show the reminder, turn the glass login screen back on, or stop the reminder (section 5). |
 | `elite update [--check] [--json]` | Check for, or start, an Elite update. |
-| `elite undo [<id>] [--newest] [--json]` | Which modules' updates can be undone; put the version before an update back; or the newest again (section 8). |
+| `elite repair [--check \| --report] [--yes]` | Find what is missing, clashing or stopped, and fix it; only look; or print a report for a bug report. |
+| `elite undo [<id> \| --newest <id>] [--json]` | Which modules' updates can be undone; put the version before an update back; or the newest again (section 8). |
 | `elite version` | Elite version and GNOME Shell version. |
 
 ```python
@@ -509,8 +510,11 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
 - **Signed packages, or GNOME's own installer.** Elite and Dino's six modules reach a machine only as signed
   packages. The four third-party extensions come from extensions.gnome.org through GNOME Shell's installer,
   which asks the person each time; Elite never downloads or unpacks code itself.
-- **Pinned, reviewable sources.** Every module is pinned to a full commit SHA, vendored in the repository
-  and hash-checked by CI. Updates are pull requests a person merges.
+- **What Elite does not check.** The four third-party extensions arrive as extensions.gnome.org serves them that day.
+  Their versions are not pinned, and Elite's signature says nothing about them: they rest on that site's own review.
+  They run inside GNOME Shell, as every extension does, with the rights of the person logged in.
+- **Reviewable copies.** The copies in `vendor/` are pinned to a full commit id and hash-checked by CI. They are what
+  Elite's checks read, not what people install (section 8).
 - **Declarative manifests.** Manifests are data, validated strictly; unknown fields are rejected. The one
   command field is an absolute `/usr` argv with no shell, read only from the root-owned registry.
 - **One small step as root.** The library, command and app run as the user. Elite installs no setuid files, no
@@ -519,20 +523,21 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
   the person at the screen. The helper behind them takes one of six module names, a word and two version numbers, and
   nothing else: no option, path or address. The version must be older than the installed one, come from the module's
   own repository and carry its signature, and no other package may be removed.
-- **No secrets in the repository.** Signing keys live in GitHub Actions secrets (packaging). Defaults are
-  reviewed for personal data before they land.
-- **Small local state.** `~/.local/state/elite/state.json` (mode 0600, folder 0700) holds only module
-  ids, their and Elite's versions, and the UUIDs Elite turned off. It is written atomically.
+- **No secrets on GitHub.** The signing key stays on Dino's PC: it is not in this repository, not in
+  GitHub Actions' secrets, and not on the website. Packages are signed on that PC ([SIGNING.md](SIGNING.md)). Defaults
+  are reviewed for personal data before they land. To report a security problem: [SECURITY.md](../SECURITY.md).
+- **Small local state.** `~/.local/state/elite/state.json` (mode 0600, folder 0700) holds what Elite
+  did on this computer: module ids, versions, times and set-up errors, the UUIDs Elite turned off, where a copy it
+  moved aside is kept, and your answers to its one-time questions. No settings. It is written atomically.
 
 ## 12. Licensing
 
 Elite's own code (core, app, tools) is Apache-2.0. Each module keeps its own license (Dash to Panel
-GPL-2.0-or-later, Just Perfection GPL-3.0-only, Extension List and Deja Window GPL-3.0-or-later, Dino's
+GPL-2.0-or-later, Just Perfection GPL-3.0-only, Extension List GPL-3.0-or-later, Deja Window GPL-3.0-only, Dino's
 projects as in their repositories). Modules stay separate programs that Elite talks to only over D-Bus and
-GSettings; Elite never imports or links their code. Packages list every license, and
-`THIRD-PARTY-NOTICES.md` names each module's source and license. If Elite ever needs to change a module's
-code, the change is a patch under that module's license, kept in `modules/<id>/patches/` (applied to the
-built copy, so `vendor/<id>/` stays identical to upstream), and sent upstream.
+GSettings; Elite never imports or links their code. The Elite package holds only Elite's own code, and each module
+brings its own license. [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) names the source and license of the copies in
+this repository. Elite changes no module: a fix goes to the module's own project.
 
 ## 13. Who builds what
 

@@ -1,0 +1,196 @@
+# Changelog
+
+What changed in each version of Elite, in words for the people who use it. Dates are the day a version was
+published. Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard have versions and release
+notes of their own: **What's new** on the app's Updates page shows them.
+
+Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on GitHub are taken from this file.
+
+## [Unreleased]
+
+### Fixed
+
+- Updating a very old Elite (0.1.0 to 0.1.5) works on every system: run `install.sh` again.
+- On Ubuntu, `install.sh` works when you already have one of the modules, and when you run it twice.
+- Building Elite yourself with `--from-source` works on Ubuntu, and on Arch such an Elite gets updates.
+- On Arch, one of Elite's addresses being down no longer stops `pacman -Syu` for the whole system.
+- The documents say what Elite really does today: where the signing key is, what the first install and login do,
+  and which extensions Elite ships itself (none).
+
+### Added
+
+- **Removing Elite cleans up after itself.** `sh install.sh --remove` turns its extensions off, turns what they
+  replaced back on, and removes the ones Elite installed for you. Any you had before stay. If the removal fails, Elite
+  is turned on again. By hand: `elite setup --leave` first.
+- **Installing Elite again brings your desktop back**, with your settings, and what you had off still off.
+- [What stays the same through Elite 1.x](docs/STABILITY.md), in writing.
+- A troubleshooting page, a security policy, forms for reporting a problem, and this changelog.
+
+### Changed
+
+- Elite asks for a minimum version of each module, so an old module is never left beside a newer Elite. Going back
+  with **Go back** stops at that version.
+
+## [0.5.0] - 2026-12-22
+
+### Added
+
+- **Undo a module's update.** If an update turns out bad, **Go back** on the Updates page or on the module's own
+  page (or `elite undo`) brings back the version you had. Your settings stay, and the bad version is skipped until
+  a newer one is out.
+- When a module stops working after an update, Elite says so once as you log in, and offers the version you had.
+
+## [0.4.0] - 2026-12-22
+
+### Added
+
+- **Keep your computers the same.** Pick a folder you already sync, on each computer. A setting you change on one
+  changes on the others, also while Elite is closed. There is no account and no server of Elite's.
+- The first time, you choose whose setup they share. What comes in later is said in one line, with Undo.
+- New menu commands from another computer wait for your yes.
+- A restore point is kept before changes from another computer come in, once a day at most.
+
+## [0.3.2] - 2026-12-22
+
+### Added
+
+- Live previews for Deja Window and Extension List, and buttons that take you to a group of settings.
+
+### Changed
+
+- In a wide window, a module's name and a larger preview stay in view beside its settings, and a page keeps your
+  place when the window changes size.
+- **Load a setup** lists every command in full, and Undo afterwards brings everything back exactly.
+
+### Fixed
+
+- Fedora Glass: what you do last counts, however quickly, and changing its settings while it is off no longer
+  turns it on.
+
+## [0.3.1] - 2026-12-21
+
+### Changed
+
+- The Overview's picture of your desktop is much larger and fills the window.
+- The first install of Elite turns on Fedora Glass's glass login screen. Elite tells you if its safety check
+  turns it off again.
+
+### Fixed
+
+- Check and repair finds extensions whose files are empty or broken, and installs them again.
+
+## [0.3.0] - 2026-12-21
+
+### Added
+
+- **Check and repair**, or `elite repair`: finds what is missing, clashing or stopped, and fixes it.
+- **Restore points**: Elite keeps your settings before each update, so you can go back to them.
+- **What's new**: each module's release notes, inside the app.
+
+## [0.2.2] - 2026-12-21
+
+### Fixed
+
+- Upgrading to 0.2.0 or 0.2.1 could leave you without Dash to Panel, Just Perfection, Extension List and Deja
+  Window, because GNOME skipped Elite's login step. That step runs again, and puts back your own copies of the
+  four with your settings.
+
+## [0.2.1] - 2026-12-21
+
+### Added
+
+- Picture choices, a picker for a spot on the screen, and quick picks for module settings.
+- Live previews for Just Perfection, Spawn, Clipperino and SoundMix.
+- An **Install** button for Dash to Panel, Just Perfection, Extension List and Deja Window.
+
+### Fixed
+
+- Those four get Elite's settings, and the app shows the versions you really have.
+
+## [0.2.0] - 2026-12-21
+
+### Changed
+
+- **Each module now updates on its own.** Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are
+  packages of their own, from their own signed repositories. Dash to Panel, Just Perfection, Extension List and
+  Deja Window come from extensions.gnome.org. Elite itself carries none of them any more.
+
+### Known problem
+
+- Upgrading from 0.1 could lose the four from extensions.gnome.org. Fixed in 0.2.2.
+
+## [0.1.6] - 2026-12-20
+
+### Added
+
+- The repositories of Elite's modules, which the move to 0.2.0 needs.
+
+### Removed
+
+- Support for GNOME 50 (Fedora 44 and Ubuntu 26.04). PCs that have Elite there keep 0.1.5.
+
+## [0.1.5] - 2026-12-19
+
+### Fixed
+
+- **Check for updates** looks at the repository first, so it finds an update minutes after it is published.
+
+## [0.1.4] - 2026-12-19
+
+### Changed
+
+- Clipperino 2.0.3: the history menu no longer lags when it opens.
+
+## [0.1.3] - 2026-12-16
+
+### Changed
+
+- SoundMix 0.1.1: <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> opens it, and its popup and mixer have fixes.
+
+## [0.1.2] - 2026-12-16
+
+### Added
+
+- **SoundMix**, a volume slider for every app, as the tenth module.
+- **Save your setup** and **Load a setup**, to take your settings to your other computers.
+
+### Fixed
+
+- Elite never saves settings that Wheelguard would reject, and never writes over a damaged Fedora Glass file.
+- Upgrades to Ubuntu 26.10 keep Elite's updates coming.
+- The app closes cleanly on a busy computer.
+
+## [0.1.1] - 2026-12-11
+
+### Added
+
+- A signed package and repository for Ubuntu 26.10.
+
+### Changed
+
+- Wheelguard 1.15.0, with a new background service.
+- Long lists in the app scroll faster and use less memory.
+
+## [0.1.0] - 2026-12-11
+
+### Added
+
+- The first release: nine GNOME extensions, the Elite app to run them, and Dino's settings as the defaults, for
+  Fedora, Ubuntu and Arch.
+
+[Unreleased]: https://github.com/djshiye/Elite/compare/v0.5.0...main
+[0.5.0]: https://github.com/djshiye/Elite/releases/tag/v0.5.0
+[0.4.0]: https://github.com/djshiye/Elite/releases/tag/v0.4.0
+[0.3.2]: https://github.com/djshiye/Elite/releases/tag/v0.3.2
+[0.3.1]: https://github.com/djshiye/Elite/releases/tag/v0.3.1
+[0.3.0]: https://github.com/djshiye/Elite/releases/tag/v0.3.0
+[0.2.2]: https://github.com/djshiye/Elite/releases/tag/v0.2.2
+[0.2.1]: https://github.com/djshiye/Elite/releases/tag/v0.2.1
+[0.2.0]: https://github.com/djshiye/Elite/releases/tag/v0.2.0
+[0.1.6]: https://github.com/djshiye/Elite/releases/tag/v0.1.6
+[0.1.5]: https://github.com/djshiye/Elite/releases/tag/v0.1.5
+[0.1.4]: https://github.com/djshiye/Elite/releases/tag/v0.1.4
+[0.1.3]: https://github.com/djshiye/Elite/releases/tag/v0.1.3
+[0.1.2]: https://github.com/djshiye/Elite/releases/tag/v0.1.2
+[0.1.1]: https://github.com/djshiye/Elite/releases/tag/v0.1.1
+[0.1.0]: https://github.com/djshiye/Elite/releases/tag/v0.1.0

@@ -127,6 +127,9 @@ RESOLVE = {
 }
 
 
+ANSWERS = {"closed;1;noarch;x": (48, "Failed to obtain authentication."),
+           "no-polkit;1;noarch;x": (48, "Failed to check for authentication: no answer"),
+           "offline;1;noarch;x": (2, "No network")}
 UPDATE_IDS = ["elite;0.2.0-1.fc45;noarch;elite", "clipperino;2.0.4-1.fc45;noarch;clipperino"]
 
 
@@ -162,7 +165,10 @@ def tx_method(conn, sender, path, iface, method, params, inv):
             sig("Finished", "(uu)", (1, 10))
         elif method == "UpdatePackages":
             flags, ids = args
-            if not flags & TRUSTED:
+            if len(ids) == 1 and ids[0] in ANSWERS:         # as pk-transaction.c answers when polkit says no
+                sig("ErrorCode", "(us)", ANSWERS[ids[0]])
+                sig("Finished", "(uu)", (2, 10))
+            elif not flags & TRUSTED:
                 sig("ErrorCode", "(us)", (8, "untrusted packages are not allowed"))
                 sig("Finished", "(uu)", (2, 10))
             elif ids != UPDATE_IDS:

@@ -341,7 +341,7 @@ def test_demo_update_check_and_install(env):
     # Module updates: Elite stays at its version, each module package brings its own.
     assert b.update == {"method": "", "installed": "1.0.0", "update_available": True, "available": "",
                         "command": "", "message": "Clipperino 2.1.0 and Spawn 1.9.0 are available.",
-                        "what": "", "have": "", "many": True,
+                        "what": "", "have": "", "many": True, "warning": "",
                         "modules": [{"id": "clipperino", "name": "Clipperino", "installed": "2.0.2",
                                      "available": "2.1.0"},
                                     {"id": "spawn", "name": "Spawn", "installed": "1.8.0", "available": "1.9.0"}]}
@@ -386,19 +386,29 @@ def test_core_updater(env):
 
     def check():
         calls.append("check")
-        return core_updates.UpdateInfo("packagekit", "1.0.0", True, "1.1.0", message="Elite 1.1.0 is available.")
+        info = core_updates.UpdateInfo("packagekit", "1.0.0", True, "1.1.0", message="Elite 1.1.0 is available.")
+        info.warning = "Wait a few days."
+        return info
 
     def apply():
         calls.append("apply")
-        raise RuntimeError("PackageKit UpdatePackages failed: offline")
+        raise answers.pop(0)
 
-    b = make(env, updater=CoreUpdater(SimpleNamespace(updates=SimpleNamespace(check=check, apply=apply))))
+    answers = [RuntimeError("PackageKit UpdatePackages failed: offline"),
+               core_updates.Cancelled("The update was cancelled.")]
+    b = make(env, updater=CoreUpdater(SimpleNamespace(updates=SimpleNamespace(
+        check=check, apply=apply, Cancelled=core_updates.Cancelled))))
     b.checkUpdates()
     assert spin(lambda: b.updatePhase == "idle" and b.update["method"] == "packagekit")
     assert b.update["update_available"] is True and b.update["message"] == "Elite 1.1.0 is available."
+    assert b.update["warning"] == "Wait a few days."
     b.installUpdate()
     assert spin(lambda: b.updatePhase == "failed")
     assert b.updateError == "PackageKit UpdatePackages failed: offline" and calls == ["check", "apply"]
+    # The password dialog closed: not a failure. The update is still on offer, and the button is back.
+    b.installUpdate()
+    assert spin(lambda: b.updatePhase == "idle") and b.updateError == ""
+    assert b.toasts[-1] == "Update cancelled. Nothing was changed." and b.update["update_available"] is True
 
 
 def _core_on_path() -> bool:

@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Templates as T
 
 // The main menu, at the end of the toolbar before the window buttons (GNOME's primary menu).
-// Check for updates, Save your setup, Load a setup, Keep your computers the same, Restore points, Check and repair,
-// Extensions you already had (only when Elite took some over), Keyboard shortcuts, About Elite. F10 opens it, as in every
-// GNOME app. Arrow keys move, Return picks, Escape closes and focus goes back to the button. What was picked goes out through picked();
+// Three groups: upkeep (Check for updates, Check and repair, and Extensions you already had when Elite took some over),
+// your setup (Save your setup, Load a setup, Keep your computers the same, Restore points) and help (Keyboard shortcuts,
+// About Elite). F10 opens it, as in every GNOME app. Arrow keys move, Return picks, Escape closes and focus goes back to the button. What was picked goes out through picked();
 // App does it, so a sheet opened from here gives focus back to this button.
 IconButton {
     id: button
@@ -99,12 +99,29 @@ IconButton {
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 10; rightMargin: 10; topMargin: Theme.hairline } height: Theme.hairline; color: Theme.rim; opacity: 0.6 }
         }
 
+        // Upkeep
         MenuEntry {
             objectName: "menu-updates"
             text: button.busy ? qsTr("Checking for updates…") : qsTr("Check for updates")
             enabled: !button.busy
             onTriggered: button.pick("updates")
         }
+        MenuEntry {
+            objectName: "menu-repair"
+            text: qsTr("Check and repair…")
+            visible: Store.repairAvailable
+            enabled: Store.repairAvailable
+            onTriggered: button.pick("repair")
+        }
+        MenuEntry {
+            objectName: "menu-takeover"
+            text: qsTr("Extensions you already had")
+            visible: button.hasTakeover
+            enabled: button.hasTakeover               // the arrow keys skip it while it's hidden
+            onTriggered: button.pick("takeover")
+        }
+        Divider {}
+        // Your setup
         MenuEntry {
             objectName: "menu-save-setup"
             text: qsTr("Save your setup…")
@@ -127,29 +144,8 @@ IconButton {
             text: qsTr("Restore points…")
             onTriggered: button.pick("restore")
         }
-        MenuEntry {
-            objectName: "menu-repair"
-            text: qsTr("Check and repair…")
-            visible: Store.repairAvailable
-            enabled: Store.repairAvailable
-            onTriggered: button.pick("repair")
-        }
-        MenuEntry {
-            objectName: "menu-takeover"
-            text: qsTr("Extensions you already had")
-            visible: button.hasTakeover
-            enabled: button.hasTakeover               // the arrow keys skip it while it's hidden
-            onTriggered: button.pick("takeover")
-        }
-        T.MenuSeparator {
-            implicitWidth: 200
-            implicitHeight: Theme.s3
-            contentItem: Rectangle { implicitHeight: Theme.hairline; color: Theme.divider }
-            topPadding: Math.floor((Theme.s3 - Theme.hairline) / 2)
-            bottomPadding: topPadding
-            leftPadding: Theme.s2
-            rightPadding: Theme.s2
-        }
+        Divider {}
+        // Help
         MenuEntry {
             objectName: "menu-shortcuts"
             text: qsTr("Keyboard shortcuts")
@@ -161,6 +157,16 @@ IconButton {
             text: qsTr("About Elite")
             onTriggered: button.pick("about")
         }
+    }
+
+    component Divider: T.MenuSeparator {
+        implicitWidth: 200
+        implicitHeight: Theme.s3
+        contentItem: Rectangle { implicitHeight: Theme.hairline; color: Theme.divider }
+        topPadding: Math.floor((Theme.s3 - Theme.hairline) / 2)
+        bottomPadding: topPadding
+        leftPadding: Theme.s2
+        rightPadding: Theme.s2
     }
 
     component MenuEntry: T.MenuItem {

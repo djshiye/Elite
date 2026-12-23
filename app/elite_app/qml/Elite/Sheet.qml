@@ -12,6 +12,24 @@ T.Popup {
     // Said by a screen reader when the sheet opens, after its title (what a sighted person takes in
     // at a glance before pressing anything).
     property string description: ""
+    // While it is open the dialog's own description stays as it was: a screen reader reads a changed one out by itself,
+    // next to what is announced. News (says) are announced here once instead, with the title if that changed too.
+    property bool says: true                  // false: the sheet announces them in its own words, or has none
+    property string read: description         // the dialog's description: as it was when the sheet came up
+    property var told: ["", ""]               // the title and description said last
+    onVisibleChanged: if (visible) { read = description; told = [title, description] }
+    onDescriptionChanged: if (visible) teller.restart(); else read = description
+    Timer {
+        id: teller
+        interval: 50                          // what changed with it is in it too
+        onTriggered: {
+            if (!sheet.opened) return         // onOpened comes back to it
+            var was = sheet.told, now = [sheet.title, sheet.description]
+            sheet.told = now
+            if (sheet.says && now[1] !== was[1] && now[1] !== "")
+                sheet.contentItem.Accessible.announce((now[0] !== was[0] ? now[0].replace(/[.?!]?$/, function(end) { return end || "." }) + " " : "") + now[1])
+        }
+    }
     // false: no title line (the About sheet starts with the app's own name); screen readers still
     // name the sheet by its title.
     property bool showTitle: true
@@ -65,7 +83,10 @@ T.Popup {
     // reader says "Extensions You Already Had, dialog" and then the control.
     property bool autoFocus: true
     property Item firstFocus: null
-    onOpened: if (autoFocus) Qt.callLater(focusFirst)
+    onOpened: {
+        if (autoFocus) Qt.callLater(focusFirst)
+        teller.restart()
+    }
     function focusFirst() {
         if (firstFocus && firstFocus.visible) { firstFocus.forceActiveFocus(Qt.TabFocusReason); return }
         var n = contentItem ? contentItem.nextItemInFocusChain(true) : null
@@ -75,7 +96,7 @@ T.Popup {
     Component.onCompleted: if (contentItem && contentItem.parent) {
         contentItem.parent.Accessible.name = Qt.binding(function() { return sheet.title })
         contentItem.parent.Accessible.role = Accessible.Dialog
-        contentItem.parent.Accessible.description = Qt.binding(function() { return sheet.description })
+        contentItem.parent.Accessible.description = Qt.binding(function() { return sheet.read })
     }
 
     // The window dims itself (rounded to the window); the overlay only blocks input.
@@ -117,7 +138,7 @@ T.Popup {
         id: frame
         Accessible.role: Accessible.Dialog
         Accessible.name: sheet.title
-        Accessible.description: sheet.description
+        Accessible.description: sheet.read
         // A body of text has nothing to Tab to: the arrow and page keys scroll it.
         Keys.onPressed: function(event) {
             var page = bodyFlick.height * 0.85, end = Math.max(0, bodyFlick.contentHeight - bodyFlick.height)

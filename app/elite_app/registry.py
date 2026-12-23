@@ -148,7 +148,7 @@ class Module:
 
     @property
     def author_line(self) -> str:
-        return {"own": "By Dino", "third-party": "Community extension"}.get(self.origin, "")
+        return {"own": "By Dino", "third-party": "Community module"}.get(self.origin, "")
 
 
 # ------------------------------------------------------------ presentation

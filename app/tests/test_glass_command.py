@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import threading
 import time
 
 import pytest
@@ -238,7 +239,8 @@ def test_a_part_fedora_glass_leaves_alone_is_loaded_whole(desktop, env):  # noqa
 def test_where_fedora_glass_isnt_installed_the_setup_brings_its_colours(desktop):
     d = desktop(on=False)
     d.shell.states[GLASS], d.shell.fail = ("not-installed", "Not installed. Reinstall Elite to get it back."), True
-    d.b._refresh_statuses_now()
+    d.b.refresh_statuses()
+    assert spin(lambda: d.b.statuses[GLASS]["state"] == "not-installed")
     plan = d.load(fedora_glass={"on": True, "settings": {}}, dash_to_panel={"on": True, "settings": {"dot-size": 5}})
     assert (plan["stay"], plan["glass"]) == (0, []) and d.quiet() == 0 and d.look[0] == 5
 
@@ -599,3 +601,20 @@ def test_closing_doesnt_wait_for_ever(desktop, monkeypatch):
 
 def test_the_settings_fedora_glass_writes_are_the_ones_elite_leaves_to_it():
     assert {DOTS[1]} <= setupfile.GLASS_KEYS[DOTS[0]] and {CORNERS[1]} <= setupfile.GLASS_KEYS[CORNERS[0]]
+
+
+def test_a_colour_set_before_the_next_look_is_back_is_the_one_that_stays(desktop):
+    d = desktop()
+    b = d.b
+    d.quiet()
+    gate, ask = threading.Event(), b._ask_modules
+    b.setValue(GLASS, "frost", 0.9)
+    assert spin(lambda: d.applier.running)
+    b.setEnabled(GLASS, False)
+    b.setValue(*DOTS, 5)                        # waits for the command
+    b._ask_modules = lambda: (gate.wait(8), ask())[1]
+    assert spin(lambda: GLASS not in b._switching and not d.applier.busy)
+    b.setValue(*DOTS, 4)
+    gate.set()
+    d.quiet()
+    assert b._models[DOTS[0]].value(DOTS[1]) == 4

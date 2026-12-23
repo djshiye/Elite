@@ -17,6 +17,7 @@ Rules:
 from __future__ import annotations
 
 import contextlib
+import copy
 import functools
 import json
 import logging
@@ -60,10 +61,18 @@ MAX_LICENCE = 64 * 1024
 LOG_OUT_FAILED = "Elite couldn’t log you out. Use Log Out in the system menu."
 
 
+FIRST_LOOK_S = 0.4                     # how long the window waits for how the modules are: a slow system's comes later
 HEALTH_AFTER_START_MS = 1200           # once the window and its first pages are up
 HEALTH_AFTER_CHANGE_MS = 1500          # GNOME Shell sends a burst of changes: look once it is quiet
 CLOSE_LIMIT_S = 10                     # how long closing waits for what was asked right before it
 STALE_CHECK_US = 3600 * 1_000_000     # an update check older than an hour is made again when Updates opens
+
+
+class _Look:
+    """One look at how the modules are (Bridge._look_at_modules)."""
+
+    def __init__(self, then: list):
+        self.ready, self.found, self.overtaken, self.then = threading.Event(), {}, False, then
 
 
 @functools.cache
@@ -172,7 +181,7 @@ class Bridge(QObject):
         self._values: dict[str, dict] = {}
         self._qml_modules: list[dict] = []
         self._update = {"method": "", "installed": self._installed_version(), "update_available": None,
-                        "available": "", "command": "", "message": "", "what": "", "have": "", "many": False,
+                        "available": "", "command": "", "message": "", "warning": "", "what": "", "have": "", "many": False,
                         "modules": []}
         self._update_phase, self._update_error, self._checked_dt = "idle", "", None
         self._takeover_entries: list[dict] = []
@@ -192,6 +201,10 @@ class Bridge(QObject):
         self._app_monitor = None
         self._first_run = self._read_first_run()
         self._refresh_source = 0
+        self._looking: _Look | None = None      # the look at the modules that runs now
+        self._look_again, self._known = False, False        # known: the first look is back
+        self._after_next: list = []             # what waits for the look after that one
+        self._once_known: list = []             # and what waits for the first (_when_known)
         self._shell_conn = None
         self._quiet = None                # native.a11y.QuietPages (set by the app), or None
         self._chooser = None              # native.portal.FileChooser, made on first use
@@ -213,7 +226,7 @@ class Bridge(QObject):
         self._same = (Following(self, self._setup_folder() / "state", self._setup_folder() / "home") if self._demo else
                       Following(self, self._state_dir, Path.home()))
 
-        self._refresh_statuses_now()
+        self._look_at_modules()                 # beside what follows
         self._open_stores()
         self._build_modules()
         self._watch_screens()
@@ -227,6 +240,10 @@ class Bridge(QObject):
             updater.connect("finished", self._on_update_finished)
         self._refresh_takeover()
         self._refresh_known_icons()
+        if self._looking.ready.wait(FIRST_LOOK_S):
+            self._looked(self._looking)
+        else:
+            self._show_statuses()               # "checking"
 
     def close(self) -> None:
         """The app ends, its window gone already: what was asked a moment ago is still done. If Fedora Glass's command
@@ -468,6 +485,8 @@ class Bridge(QObject):
         return self._models.get(mid)
 
     # ------------------------------------------------------------------ statuses
+    # How the modules are is asked of GNOME Shell, systemd and the package manager, any of which can take its time.
+    # So a look runs on a worker thread, one at a time, and the window shows what it found once it is back.
     def refresh_statuses(self) -> None:
         """Soon, once: GNOME Shell sends a burst of changes when it loads extensions."""
         if not self._refresh_source:
@@ -475,18 +494,88 @@ class Bridge(QObject):
 
     def _refresh_statuses_idle(self):
         self._refresh_source = 0
-        self._refresh_statuses_now()
+        self._look_at_modules()
         return GLib.SOURCE_REMOVE
 
-    def _refresh_statuses_now(self) -> None:
-        from ..backends.shell import Status
-        out, objs = {}, {}
-        for m in self._mods:
+    def _look_at_modules(self, then=None, changed=False) -> None:
+        """Looks again, off the UI thread. then(): called once what is seen from now on is shown. changed: Elite just
+        changed something, so what a look that runs now has seen is old, and never shown."""
+        if self._looking is not None:           # it may have passed what changed just now
+            self._look_again = True
+            self._looking.overtaken |= changed
+            if then is not None:
+                self._after_next.append(then)
+            return
+        look = self._looking = _Look([then] if then is not None else [])
+
+        def work():
+            look.found = self._ask_modules()
+            look.ready.set()
+            GLib.idle_add(lambda: self._looked(look) and False, priority=GLib.PRIORITY_DEFAULT)
+        threading.Thread(target=work, daemon=True, name="elite-statuses").start()
+
+    def _looked(self, look) -> None:
+        if look is not self._looking:           # _know() was here first
+            return
+        self._looking, after = None, look.then
+        if look.overtaken:                      # a module was turned on or off meanwhile: what this saw is old
+            self._look_again, self._after_next = True, after + self._after_next
+        else:
+            self._known = True
+            self._take_statuses(look.found)
+            waiting, self._once_known = self._once_known, []
+            for then in after + waiting:
+                try:
+                    then()
+                except Exception:  # noqa: BLE001 - one that fails must not hold up the others, nor the next look
+                    log.exception("after a look at the modules")
+        if self._look_again and self._looking is None:
+            nexts, self._after_next, self._look_again = self._after_next, [], False
+            self._look_at_modules()
+            self._looking.then += nexts
+
+    def _know(self, wait_s: float | None = None) -> None:
+        """Before something that must know which modules are on (saving a setup, say): waits for the first look, which
+        a slow system may still be at. wait_s: no longer than that."""
+        until = None if wait_s is None else time.monotonic() + wait_s
+        while not self._known and self._looking is not None:        # one look can be overtaken by what was changed
+            if not self._looking.ready.wait(None if until is None else max(0.0, until - time.monotonic())):
+                return
+            self._looked(self._looking)
+
+    def _when_known(self, fn) -> None:
+        """fn() once it is known how the modules are: at once, but on a slow start."""
+        if self._known:
+            fn()
+        else:
+            self._once_known.append(fn)
+
+    def _ask_modules(self) -> dict:
+        """Every module's Status. Waits on other programs, and is called off the UI thread."""
+        found = {}
+        if hasattr(self.shell, "module_statuses"):
             try:
-                st = self.shell.module_status(m)
-            except Exception as err:  # noqa: BLE001 - a broken module must not take the window down
-                st = Status(installed=False, state="unknown", detail=_sentence(err))
-            objs[m.id] = st
+                found = self.shell.module_statuses()
+            except Exception as err:  # noqa: BLE001 - then each on its own, so one can't hide the others
+                log.warning("couldn't ask for all modules at once: %s", err)
+        return {m.id: found.get(m.id) or self._ask_module(m) for m in self._mods}
+
+    def _ask_module(self, m):
+        from ..backends.shell import Status
+        try:
+            return self.shell.module_status(m)
+        except Exception as err:  # noqa: BLE001 - a broken module must not take the window down
+            return Status(installed=False, state="unknown", detail=_sentence(err))
+
+    def _show_statuses(self) -> None:
+        """What is known, with what is being changed now (_switching, _installing) on top."""
+        self._take_statuses(self._status_objs)
+
+    def _take_statuses(self, objs: dict) -> None:
+        from ..backends.shell import Status
+        out = {}
+        for m in self._mods:
+            st = objs.get(m.id) or Status(installed=False, state="checking")
             if m.id in self._switching:        # as asked, until it is so
                 want = self._switching[m.id]
                 st = Status(on=want, installed=True, state="on" if want else "off", version=st.version,
@@ -758,6 +847,7 @@ class Bridge(QObject):
         m = self._by_id.get(mid)
         if m is None:
             return "That module isn’t installed."
+        self._know()
         if mid == setupfile.GLASS and on and not self._statuses[mid]["on"]:
             self._overtake()                # its command puts on what waited for that
         service = any(t.type == "systemd-user" for t in getattr(m, "toggles", ())) and not self._demo
@@ -766,18 +856,25 @@ class Bridge(QObject):
             # A background service starts and stops through systemctl, which can take seconds: off the UI
             # thread. Meanwhile the module shows as asked, and a failure says so and shows it as it is.
             self._switching[mid] = bool(on)
-            self._refresh_statuses_now()
+            self._show_statuses()
             self._switch(mid)
             return ""
         try:
             self.shell.set_module(m, bool(on))
         except Exception as err:  # noqa: BLE001 - said on the page
-            self._refresh_statuses_now()
+            self._changed(m)
             return f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(err)}"
-        self._refresh_statuses_now()
+        self._changed(m)
         if not self._same.own:                  # not another computer's change coming in
             self._same.turned(mid, bool(on))
         return ""
+
+    def _changed(self, m) -> None:
+        """One module was turned on or off just now: how it is shows at once, the others soon."""
+        if self._looking is not None:
+            self._looking.overtaken = True
+        self._take_statuses({**self._status_objs, m.id: self._ask_module(m)})
+        self.refresh_statuses()
 
     def _command_runs(self, mid: str) -> bool:
         store = self._stores.get(mid)
@@ -804,6 +901,10 @@ class Bridge(QObject):
 
         def done(result):
             self._at_work.discard(mid)
+            if not isinstance(result, BaseException):           # so it is, though the next look is still to come
+                st = copy.copy(self._status_objs[mid])
+                st.on, st.state, st.detail = on, "on" if on else "off", ""
+                self._status_objs = {**self._status_objs, mid: st}
             if self._switching[mid] != on:                      # asked for the other meanwhile
                 self._switch(mid)
                 return
@@ -814,7 +915,8 @@ class Bridge(QObject):
                 self.problem.emit(f"Couldn’t turn {m.name} {'on' if on else 'off'}: {_sentence(result)}")
             elif mid not in self._theirs:
                 self._same.turned(mid, on)
-            self._refresh_statuses_now()
+            self._look_at_modules(changed=True)
+            self._show_statuses()
             self._say_first(self._settle())
         self._in_background(lambda: self.shell.set_module(m, on), done)
 
@@ -838,16 +940,19 @@ class Bridge(QObject):
         if mid in self._installing:
             return ""
         self._installing.add(mid)
-        self._refresh_statuses_now()
+        self._show_statuses()
 
         def done(result):
-            self._installing.discard(mid)
             if isinstance(result, BaseException):
                 self.problem.emit(f"{m.name} wasn’t installed. {_sentence(result)}")
             elif result:
                 self.message.emit(list(result)[-1])
+
+            def seen():                 # until then the button would offer it again
+                self._installing.discard(mid)
+                self._show_statuses()
             # Nothing at all after Cancel in GNOME's dialog: the person chose that, and the page still offers Install.
-            self._refresh_statuses_now()
+            self._look_at_modules(seen, changed=True)
         self._in_background(lambda: self.shell.install_module(m), done)
         return ""
 
@@ -960,7 +1065,7 @@ class Bridge(QObject):
                        ", ".join(named[:-1]) + " and " + named[-1] + " are available.")
         return {"method": method, "installed": installed,
                 "update_available": upd, "available": available, "command": report.command or "",
-                "message": message, "what": f"{items[0][0]} {items[0][1]}" if one else "",
+                "message": message, "warning": getattr(report, "warning", ""), "what": f"{items[0][0]} {items[0][1]}" if one else "",
                 "have": (items[0][2] or "") if one else "", "many": not one,
                 "modules": [{"id": m.id, "name": m.name or self._module_name(m.id), "installed": m.installed,
                              "available": m.available}
@@ -975,7 +1080,10 @@ class Bridge(QObject):
             self._checked_dt = at
         # Demo mode's stand-in updater answers an install with a check: it still ends the install.
         if action == "install" or self._update_phase == "installing":
-            if error:
+            if getattr(self.updater, "cancelled", False):       # not a failure: the update still waits
+                self._update_phase, self._update_error = "idle", ""
+                self.message.emit("Update cancelled. Nothing was changed.")
+            elif error:
                 self._update_phase, self._update_error = "failed", str(error)
             else:
                 self._update_phase, self._update_error = "installed", ""
@@ -1389,7 +1497,7 @@ class Bridge(QObject):
             else:
                 self._repair_phase, self._repair_results = "done", result["results"]
                 self._findings, self._repair_relogin = result["remaining"], bool(result["needs_relogin"])
-            self._refresh_statuses_now()
+            self._look_at_modules(changed=True)
             self._repair_note()
         self._in_background(lambda: self.shell.repair(keys, step), done)
 
@@ -1438,6 +1546,7 @@ class Bridge(QObject):
         return out
 
     def _snapshot(self) -> dict:
+        self._know()
         return restorepoints.capture(self._models, self._values_soon(), {mid: s["on"] for mid, s in self._statuses.items()})
 
     def _point(self, reason: str, updates: list[str]):
@@ -1634,6 +1743,7 @@ class Bridge(QObject):
     # the desktop portal); a file is checked whole before any of it is written, the sheet says what
     # it will change, and the setup as it was is kept for Undo (and on disk, in case).
     def _setup_now(self) -> dict:
+        self._know()
         mods, now = {}, self._values_soon()
         for m in self._mods:
             # One that isn't installed is left out: "no changed settings" would reset it where the file is loaded.
@@ -1752,6 +1862,7 @@ class Bridge(QObject):
     def _plan_setup(self, doc: dict, kind: str = "file") -> dict:
         """What loading doc would do, module by module, after checking every value. Raises SetupError. kind: a
         "file" (from anywhere), a restore "point" of this computer, or "undo" (this computer a moment ago)."""
+        self._know()
         plan_mods, skipped, unknown, cmds, stay, look = [], 0, [], [], {}, {}
         due = kind == "undo" and doc["due"]         # Fedora Glass's look wasn't on the desktop yet: still its own to do
         kept = self._glass_after(doc) if kind != "undo" or due else {}

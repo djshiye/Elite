@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting
+    url: https://github.com/djshiye/Elite/blob/main/docs/TROUBLESHOOTING.md
+    about: The usual problems and how to fix them. Try this first.
+  - name: Security problem
+    url: https://github.com/djshiye/Elite/security/advisories/new
+    about: Please report it privately here, not as a public issue.

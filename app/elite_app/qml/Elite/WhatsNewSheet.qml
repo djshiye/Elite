@@ -12,6 +12,7 @@ Sheet {
     title: one ? qsTr("What’s new in %1").arg(one.name) : qsTr("What’s new")
     subtitle: update && !one ? qsTr("In the updates that are ready for you.") : ""
     maxWidth: 580
+    says: !ids.some(function(id) { return sheet.news(id).state === "loading" })     // all of it once, not as each part arrives
     description: {
         var out = []
         for (var i = 0; i < ids.length; i++) {
