@@ -144,17 +144,17 @@ never online, and every signature is checked again before anything is published.
 
 ## Remove
 
-Use your package manager, as for any other app:
-
 ```sh
-sudo dnf remove elite fedora-glass trayicons soundmix clipperino spawn wheelguard        # Fedora
-sudo apt remove elite fedora-glass trayicons soundmix clipperino spawn wheelguard        # Ubuntu
-sudo pacman -R elite fedora-glass trayicons soundmix clipperino spawn wheelguard         # Arch
+sh install.sh --remove
 ```
 
-Removing `elite` alone also works if you want to keep the module packages. Your own settings are
-kept. Log out and back in to finish. (If you still have `install.sh`, `sh install.sh --remove`
-removes Elite and the six module packages it brought.)
+Then log out and back in. It turns Elite's extensions off and what they replaced back on, and removes the extensions
+Elite installed for you, Elite itself and its six module packages. Extensions you had before Elite stay. Your
+settings are kept, so installing Elite again brings your desktop back as it was.
+
+No `install.sh` any more? [Removing Elite](docs/INSTALL.md#removing-elite) has the commands to type.
+
+What you can count on from one version to the next is in [Stability](docs/STABILITY.md).
 
 ## Credits
 

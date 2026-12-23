@@ -13,8 +13,9 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
 WHO = sys.argv[1]
-HAD_COPIES = WHO != "plain"
-OFF = {"deja-window"} if WHO == "own" else set()
+HAD_COPIES = WHO in ("own", "lost")
+OWN_SETTINGS = HAD_COPIES or WHO == "recent"
+OFF = {"deja-window"} if WHO in ("own", "recent") else set()
 FOUR = {"dash-to-panel": "dash-to-panel@jderose9.github.com",
         "just-perfection": "just-perfection-desktop@just-perfection",
         "extension-list": "extension-list@tu.berry",
@@ -63,8 +64,8 @@ while time.time() < end and set_up != wanted:
     time.sleep(0.5)
 check(set_up == wanted, "GNOME ran Elite's login setup, and it set up every module",
       f"missing {sorted(wanted - set_up)}")
-check(asked == (0 if HAD_COPIES else 4), "GNOME asked only where there was no copy to put back", asked)
-time.sleep(3)
+check(asked == (0 if OWN_SETTINGS else 4), "GNOME asked only for what was not there yet", asked)
+time.sleep(15 if WHO == "recent" else 3)  # recent was set up before: time for a set-up that shouldn't come
 
 mods = modules()
 for mid, uuid in FOUR.items():
@@ -81,17 +82,21 @@ wrong = sorted(mid for mid in wanted - OFF
                or mods[mid].get("state") in ("error", "unknown"))
 check(not wrong, "every module that should be on is on, none in error", wrong)
 check(ev("global.dashToPanel?.panels?.length ?? 0") >= 1, "the taskbar is on screen")
-if HAD_COPIES:
+if OWN_SETTINGS:
     margin = dconf("/org/gnome/shell/extensions/dash-to-panel/appicon-margin")
     icons = dconf("/org/gnome/shell/extensions/just-perfection/dash-icon-size")
     check((margin, icons) == ("7", "32"), "the person's own settings are kept", (margin, icons))
 # The login step kept the person's settings as they were before GNOME loaded anything new.
 points = sorted((Path.home() / ".local/state/elite/restore-points").glob("point-*.elite"))
-check(len(points) == 1, "the login kept a restore point", [p.name for p in points])
-if points and HAD_COPIES:
-    kept = json.loads(points[0].read_text())["modules"]
+check(len(points) == (2 if WHO == "recent" else 1), "the login kept a restore point", [p.name for p in points])
+if points and OWN_SETTINGS:
+    kept = json.loads(points[-1].read_text())["modules"]
     dtp, deja = kept.get("dash-to-panel", {}), kept.get("deja-window", {})
     got = (dtp.get("on"), dtp.get("settings", {}).get("appicon-margin"), deja.get("on"))
-    check(got == (True, 7, WHO != "own"), "it holds what was on and the person's own settings", got)
+    check(got == (True, 7, "deja-window" not in OFF), "it holds what was on and the person's own settings", got)
+if WHO == "recent-first":  # what this person changes before the next version comes
+    subprocess.run(["elite", "disable", "deja-window"], check=True, timeout=60)
+    for key, value in (("dash-to-panel/appicon-margin", "7"), ("just-perfection/dash-icon-size", "32")):
+        subprocess.run(["dconf", "write", f"/org/gnome/shell/extensions/{key}", value], check=True)
 print(f"{WHO}: " + (f"{failed} checks failed" if failed else "all checks passed"))
 sys.exit(1 if failed else 0)

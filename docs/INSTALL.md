@@ -26,7 +26,7 @@ It adds Elite's signed repository, and the six module repositories, to your pack
 (`dnf`, `apt` or `pacman`) and installs Elite from them, which installs the six module packages
 with it. Each module package keeps its own repository, so nothing else is left behind on Fedora and
 Ubuntu (on Arch the `[elite]` and module blocks stay in `/etc/pacman.conf`). It asks for your
-password. Then **log out and back in**: Elite turns its
+password. Running it again later is safe, and brings any older Elite up to date. Then **log out and back in**: Elite turns its
 extensions on for you, with Dino's settings. From then on, your normal system update brings new
 versions.
 
@@ -42,6 +42,9 @@ installing one package from a freshly synced repository without it.
 The same steps as the script, if you prefer to type them. Elite depends on the six module
 packages, so your package manager has to know their repositories for the install. Each snippet
 below adds them for this one command.
+
+Already have one of the six modules on Ubuntu? Then use the script: it leaves out the repositories your PC
+has already, which `apt` refuses to see twice.
 
 **Fedora**
 
@@ -80,10 +83,13 @@ k=$(mktemp) && curl -fsSLo "$k" https://djshiye.github.io/Elite/RPM-GPG-KEY-elit
 sudo pacman-key --add "$k" &&
 sudo pacman-key --lsign-key D49A308168257FDBF9D5AE14BD1AC1C6F56A7252 &&
 for r in elite:Elite fedora-glass:fedora-glass trayicons:trayicons soundmix:SoundMix clipperino:clipperino spawn:spawn wheelguard:wheelguard; do
-  grep -q "^\[${r%%:*}\]" /etc/pacman.conf || printf '\n[%s]\nSigLevel = Required DatabaseRequired\nServer = https://djshiye.github.io/%s/arch\n' "${r%%:*}" "${r##*:}" | sudo tee -a /etc/pacman.conf >/dev/null
+  grep -q "^\[${r%%:*}\]" /etc/pacman.conf || printf '\n[%s]\nSigLevel = Required DatabaseRequired\nServer = https://djshiye.github.io/%s/arch\nServer = file:///var/lib/elite/arch/%s\n' "${r%%:*}" "${r##*:}" "${r%%:*}" | sudo tee -a /etc/pacman.conf >/dev/null
 done &&
 sudo pacman -Syu elite
 ```
+
+The second `Server` of each block is your PC's own signed copy of the last good package list, which Elite keeps.
+Without it, `pacman -Syu` stops for your whole system when one of these repositories can't be reached.
 
 If dnf asks you to accept the key, check that it shows `D49A308168257FDBF9D5AE14BD1AC1C6F56A7252`
 and answer `y`.
@@ -113,8 +119,10 @@ upgrade), and the other four, Dash to Panel, Just Perfection, Extension List and
 installed for you at your next login from extensions.gnome.org. Your settings stay. On Fedora and
 Ubuntu the temporary repositories Elite 0.1.6 added for the module packages are removed
 (each module package keeps its own); on Arch Elite 0.1.6's blocks in `/etc/pacman.conf` stay, because
-they are how pacman finds the module packages. If you are on Elite 0.1.5 or older, update to 0.1.6
-first: it is the version that adds those repositories.
+they are how pacman finds the module packages.
+
+If you are on Elite 0.1.5 or older, your system update can't bring the new Elite, because it doesn't know the
+modules' repositories yet. Run [`install.sh`](#the-quick-way) once: it takes any older Elite straight to the newest.
 
 ## What happens at your first login
 
@@ -142,7 +150,36 @@ If a module's update turns out bad, go back to the version you had: on the app's
 **Recently updated**, or with `elite undo <module>`. Your settings stay, and that update is skipped until
 a newer one is out. For the six packages your system asks for your password.
 
-To remove it all: `sh install.sh --remove`, which removes Elite and the module packages it brought.
-By hand, name them too, e.g. `sudo dnf remove elite fedora-glass trayicons soundmix clipperino spawn
-wheelguard` (`apt remove`, `pacman -R` likewise); without them, `elite` alone leaves the six installed.
-Your own settings are kept.
+What stays the same from one 1.x version to the next is written down in [Stability](STABILITY.md).
+
+### Removing Elite
+
+```sh
+sh install.sh --remove
+```
+
+Then log out and back in. It does this:
+
+- turns Elite's extensions off, and turns what they replaced back on (Ubuntu's dock, for example);
+- removes Dash to Panel, Just Perfection, Extension List and Deja Window if Elite installed them for you. Any you had
+  before Elite stay, on or off as you had them. If Elite can't tell (it was set up by 0.5 or older), it asks;
+- removes Elite and the six module packages. On Arch it also takes their repositories out of `/etc/pacman.conf`.
+
+Your settings are kept, in case you come back.
+
+By hand it is the same in two steps. The first one is for you, so run it without `sudo`:
+
+```sh
+elite setup --leave
+sudo dnf remove elite fedora-glass trayicons soundmix clipperino spawn wheelguard      # Fedora
+sudo apt purge elite fedora-glass trayicons soundmix clipperino spawn wheelguard       # Ubuntu
+sudo pacman -R elite fedora-glass trayicons soundmix clipperino spawn wheelguard       # Arch
+```
+
+Removing only `elite` leaves the six module packages installed. If other people use this PC, each of them runs
+`elite setup --leave` first: Elite can't reach into someone else's session.
+
+### Installing it again
+
+Install it as the first time, then log out and back in. Elite sets everything up once more: your settings are as you
+left them, and what you had turned off stays off.
