@@ -42,6 +42,11 @@ OPTS = dict(a[2:].split("=", 1) if "=" in a else (a[2:], "1") for a in sys.argv[
 os.environ.setdefault("ELITE_MODULES_DIR", str(APP.parent / "modules"))
 os.environ.update(ELITE_DEMO="1", ELITE_DEMO_TAKEOVER="1", ELITE_DEMO_SCHEME="dark", QT_SCALE_FACTOR=str(SCALE),
                   ELITE_DEMO_STATES="extension-list=on",
+                  # What people have on the day of the recording: the newest release of each of Dino's modules, which
+                  # can be newer than modules/. Look them up again before every recording.
+                  ELITE_DEMO_VERSIONS="fedora-glass=1.9.0;trayicons=1.4.1;soundmix=0.1.2;clipperino=2.1.0;"
+                                      "spawn=1.8.3;wheelguard=1.15.1",
+                  ELITE_DEMO_UNDO="spawn=updated:1.8.2:1.8.3",
                   QSG_RENDER_LOOP="basic", QT_QPA_PLATFORM="xcb")
 
 from elite_app import demo  # noqa: E402
@@ -82,9 +87,9 @@ for _name in dir(demo):
     if isinstance(_cls, type) and hasattr(_cls, "_done") and hasattr(_cls, "check"):
         _cls._done = _done
 # Shown in the takeover sheet: the folder as a person reads it, not this build machine's home.
-# The copies someone had: each a little older than the version Elite pins (modules/*/module.json).
-demo.DemoShell.TAKEN = (("dash-to-panel", "v72"), ("just-perfection", "37.0"), ("spawn", "1.7.4"),
-                        ("clipperino", "2.0.1"))
+# The copies someone had in their home folder: only Dino's modules are swapped for a package, and each is a
+# little older than that package.
+demo.DemoShell.TAKEN = (("spawn", "1.7.4"), ("clipperino", "2.0.1"), ("trayicons", "1.3"))
 demo.DemoShell.takeover_backup_folder = lambda self: "~/.local/share/elite/backup"
 
 
