@@ -8,6 +8,8 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-23
+
 ### Fixed
 
 - Updating a very old Elite (0.1.0 to 0.1.5) works on every system: run `install.sh` again.
@@ -190,7 +192,8 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 - The first release: nine GNOME extensions, the Elite app to run them, and Dino's settings as the defaults, for
   Fedora, Ubuntu and Arch.
 
-[Unreleased]: https://github.com/djshiye/Elite/compare/v0.5.0...main
+[Unreleased]: https://github.com/djshiye/Elite/compare/v0.9.0...main
+[0.9.0]: https://github.com/djshiye/Elite/releases/tag/v0.9.0
 [0.5.0]: https://github.com/djshiye/Elite/releases/tag/v0.5.0
 [0.4.0]: https://github.com/djshiye/Elite/releases/tag/v0.4.0
 [0.3.2]: https://github.com/djshiye/Elite/releases/tag/v0.3.2
