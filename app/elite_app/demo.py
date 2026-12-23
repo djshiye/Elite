@@ -88,7 +88,7 @@ class DemoShell(GObject.Object):
     # ELITE_DEMO_TAKEOVER=1: the one-time note after taking over copies someone already had (made-up versions).
     TAKEN = (("dash-to-panel", "72"), ("just-perfection", "37.0"), ("extension-list", "50.1"),
              ("deja-window", "1.2"), ("spawn", "1.8.2"))
-    OWN_COPY_TEXT = "You use your own copy of this extension, not Elite's, so Elite doesn't update it."
+    OWN_COPY_TEXT = "You use your own copy of this module, not Elite's, so Elite doesn't update it."
     # ELITE_DEMO_STATES="spawn=error;clipperino=not-installed;wheelguard=off:Another extension ... is on.":
     # modules in other states, each with the reason after a colon, or the usual one.
     STATE_TEXT = {"error": "It stopped with an error.", "not-installed": "Not installed yet.",
@@ -361,8 +361,20 @@ class DemoUpdater(GObject.Object):
         self.busy = True
         GLib.timeout_add(400, self._done)
 
+    # ELITE_DEMO_UPDATE_ANSWER=cancel (the password dialog is closed) or fail.
     def install(self):
-        self.check()
+        answer = os.environ.get("ELITE_DEMO_UPDATE_ANSWER", "")
+        if answer not in ("cancel", "fail"):
+            self.check()
+            return
+
+        def done():
+            self.busy, self.cancelled = False, answer == "cancel"
+            self.emit("finished", "install", "The update was cancelled." if self.cancelled else
+                      "Failed to download spawn: the connection was lost.")
+            return False
+        self.busy = True
+        GLib.timeout_add(400, done)
 
     def notes(self, homepage, installed="", available=""):
         """Release notes as bridge/whatsnew.py gives them; ELITE_DEMO_NOTES=offline: no connection."""
@@ -397,6 +409,10 @@ class DemoUpdater(GObject.Object):
         if os.environ.get("ELITE_DEMO_UPDATES") == "arch":
             r = Report(bundle=UpdateInfo("elite", "1.0.0", ""), command="sudo pacman -Syu", unknown=True,
                        message="Elite updates come with your system updates (sudo pacman -Syu).")
+            if gnome := os.environ.get("ELITE_DEMO_NEXT_GNOME"):
+                r.warning = (f"Your next system update brings GNOME {gnome}, and Elite isn’t ready for it yet. If you update "
+                             f"now, GNOME turns off every module that doesn’t support GNOME {gnome}. Your settings stay. "
+                             "Wait a few days with the system update to keep them on.")
             self.report, self.checked_at, self.busy = r, GLib.DateTime.new_now_local(), False
             self.emit("finished", "check", "")
             return False
@@ -407,6 +423,7 @@ class DemoUpdater(GObject.Object):
             self.checked_at, self.busy = GLib.DateTime.new_now_local(), False
             self.emit("finished", "check", "")
             return False
+        self.cancelled = False
         # Module updates: each module is a package of its own that updates by itself; Elite stays.
         r = Report(bundle=UpdateInfo("elite", "1.0.0", ""))
         r.modules = {

@@ -105,10 +105,17 @@ class Cli(unittest.TestCase):
         self.assertEqual(updates._upstream_version("1:2.0.4-1.fc45"), "2.0.4")
 
     def test_update_failure(self):
-        with mock.patch.object(updates, "apply", side_effect=updates.UpdateError("The update was cancelled.")):
+        with mock.patch.object(updates, "apply", side_effect=updates.UpdateError("No network")):
             code, _, err = self.run_cli("update")
         self.assertEqual(code, 1)
-        self.assertIn("The update didn't finish: The update was cancelled.", err)
+        self.assertIn("The update didn't finish: No network", err)
+
+    def test_update_cancelled(self):
+        with mock.patch.object(updates, "apply", side_effect=updates.Cancelled("The update was cancelled.")):
+            code, _, err = self.run_cli("update")
+        self.assertEqual(code, 1)
+        self.assertIn("The update was cancelled. Nothing was changed.", err)
+        self.assertNotIn("didn't finish", err)
 
     def test_no_command_prints_help(self):
         code, out, _ = self.run_cli()

@@ -15,6 +15,9 @@ T.SpinBox {
     rightPadding: Theme.controlHeight
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
+    // At its last value the step is still the stepper's: the key doesn't go on to scroll the page.
+    Keys.priority: Keys.AfterItem
+    Keys.onPressed: function(e) { if (e.key === Qt.Key_Up || e.key === Qt.Key_Down) e.accepted = true }
     font.family: Theme.fontFamily
     font.pixelSize: Theme.bodySize
     Accessible.role: Accessible.SpinBox

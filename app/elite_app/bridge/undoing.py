@@ -147,7 +147,7 @@ class Undoing:
             if r["note"]:
                 self.b.problem.emit(r["note"])
             self.phase, self.result = "", dict(NOTHING)
-        self.b._refresh_statuses_now()
+        self.b._look_at_modules(changed=True)
         self.b._undo_note()
         if not self._closing:
             self.look()

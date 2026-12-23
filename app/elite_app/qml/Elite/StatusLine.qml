@@ -4,7 +4,7 @@ import QtQuick
 // Quiet when all is well ("On"), coloured only when something needs you.
 Row {
     id: line
-    property string status: "on"       // on, off, error, outdated, not-installed, needs-relogin, unknown, own-copy
+    property string status: "on"       // on, off, error, outdated, not-installed, needs-relogin, unknown, own-copy, checking
     property bool compact: false       // sidebar: say nothing when on
     property bool onCard: true
     spacing: Theme.s1 + 2
@@ -16,6 +16,7 @@ Row {
         "needs-relogin": { text: qsTr("Log out to finish"), icon: "log-out", color: Theme.warning },
         "not-installed": { text: qsTr("Not installed"), icon: "", color: Theme.fgDim },
         "unknown": { text: qsTr("Unknown"), icon: "", color: Theme.fgDim },
+        "checking": { text: qsTr("Checking…"), icon: "", color: Theme.fgDim },      // not known yet, on a slow start
         "own-copy": { text: qsTr("Your own copy"), icon: "info", color: Theme.fgDim }
     })
     readonly property var cur: info[status] || info.unknown

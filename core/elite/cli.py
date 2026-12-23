@@ -250,7 +250,7 @@ def cmd_takeover(args) -> int:
                 _print_json(found)
             elif args.check:
                 print("\n".join(f"{c['name']} {c['version'] or ''}: {c['path']}" for c in found)
-                      or "No separate copies of Elite's extensions in your home folder.")
+                      or "No separate copies of Elite's modules in your home folder.")
             else:
                 lines = [f"{e['at']}  {mid}: {e['from']} -> {e['backup']}"
                          + ("  (put back)" if e.get("restored_at") else "")
@@ -440,6 +440,8 @@ def cmd_update(args) -> int:
     from . import updates
     try:
         info = updates.check() if args.check else updates.apply()
+    except updates.Cancelled as e:
+        return _fail(args, f"{e} Nothing was changed.")
     except updates.UpdateError as e:
         return _fail(args, f"The update didn't finish: {e}")
     if args.json:
@@ -565,7 +567,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("module")
     sp.set_defaults(func=cmd_remove_user_copy)
     sp = sub.add_parser("takeover", parents=[common],
-                        help="use Elite's copy of its extensions: move separate copies in your home folder "
+                        help="use Elite's copy of its modules: move separate copies in your home folder "
                              "to a backup (runs by itself at login)")
     g = sp.add_mutually_exclusive_group()
     g.add_argument("--login", action="store_true", help="the login run, before GNOME Shell starts (never fails)")

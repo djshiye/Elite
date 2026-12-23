@@ -307,7 +307,10 @@ def main() -> int:
                 rows.sort(key=lambda r: r.mapToScene(QPointF(0, 0)).y())
                 out.setdefault("search", {})[label] = {
                     "query": query, "page": p.metaObject().className(), "subtitle": p.property("subtitle"),
-                    "count": p.property("countWords"),
+                    "count": p.property("countWords"), "total": p.property("total"),
+                    "modules": [it.objectName()[6:] for it in walk(p) if it.objectName().startswith("found-")
+                                and it.property("visible")],
+                    "titles": [r.property("spec")["title"] for r in rows],
                     "first": rows[0].property("spec")["title"] if rows else None,
                     "firstKey": rows[0].property("spec")["key"] if rows else None,
                     "texts": texts(p), "field": [it.property("text") for it in named(win.contentItem(), "sidebarSearch")]}
@@ -488,6 +491,7 @@ def main() -> int:
             out["sectionTitle"] = section
             chain = [search_for("key", "show-indicator"), search_for("section", section),
                      search_for("module", f["wheelguardName"]),
+                     search_for("panel", "panel"),
                      search_for("nothing", "qzxjvkw"), search_for("american", "color"),
                      search_for("british", "colour")]
             steps.extend(chain)

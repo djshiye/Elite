@@ -47,7 +47,6 @@ Sheet {
     // The next step has the focus when what you picked leads to another one.
     onModeChanged: if (opened) Qt.callLater(function() {
         if (!sheet.opened) return
-        sheet.contentItem.Accessible.announce(sheet.title + ". " + sheet.subtitle)
         sheet.focusFirst()
     })
     onSChanged: {

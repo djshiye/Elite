@@ -12,6 +12,14 @@ Page {
     signal askReset(string mid)
     signal openTakeover()
     signal openUndo(bool newest, Item from, bool byKeys)
+    signal openRepair(Item from, bool byKeys)
+    // Check and repair knows what is wrong and what helps, down to the command to run.
+    component RepairButton: Button {
+        objectName: "checkRepair"
+        kind: "primary"
+        text: qsTr("Check and repair…")
+        onClicked: mp.openRepair(this, visualFocus)
+    }
     readonly property int rev: Store.revision
     readonly property var mod: Store.module(moduleId)
     readonly property var st: { rev; return Store.status(moduleId) }
@@ -92,6 +100,7 @@ Page {
                 checked: mp.isOn
                 // GNOME doesn't run an outdated module either way, so its switch would only bounce back.
                 enabled: mp.st.state !== "not-installed" && mp.st.state !== "unknown" && mp.st.state !== "outdated"
+                visible: mp.st.state !== "checking"         // neither on nor off: nobody knows yet
                 accessibleName: qsTr("%1, turn on or off").arg(mp.mod.name)
                 onToggled: {
                     // Follows the module again either way: a switch that couldn't turn it on or off shows how it
@@ -99,6 +108,13 @@ Page {
                     Store.setEnabled(mp.moduleId, checked)
                     checked = Qt.binding(function() { return mp.isOn })
                 }
+            }
+            StatusLine {
+                objectName: "moduleChecking"
+                visible: mp.st.state === "checking"
+                status: "checking"
+                anchors.right: parent.right
+                anchors.verticalCenter: onSwitch.verticalCenter
             }
         }
 
@@ -190,10 +206,11 @@ Page {
         // ---- what needs you -----------------------------------------------------------------------
         AttentionCard {
             objectName: "unavailableCard"
-            visible: mp.unavailable
+            visible: mp.unavailable && mp.st.state !== "not-installed"      // that says it all
             tone: "warning"
             title: qsTr("%1’s settings aren’t available").arg(mp.mod.name)
             body: mp.mod.problem || qsTr("Elite couldn’t read its settings right now.")
+            RepairButton { visible: mp.st.state !== "unknown" }     // that card has one
         }
         AttentionCard {
             objectName: "ownCopyCard"
@@ -303,7 +320,11 @@ Page {
                 Accessible.name: mp.mod.name + ": " + text
                 onClicked: mp.openUndo(false, this, visualFocus)
             }
-            Button { text: qsTr("See updates"); onClicked: mp.navigate("updates") }
+            Button {
+                visible: mp.mod.origin !== "third-party"
+                text: qsTr("See updates")
+                onClicked: mp.navigate("updates")
+            }
         }
         AttentionCard {
             objectName: "notInstalledCard"
@@ -313,7 +334,7 @@ Page {
                                                         : qsTr("%1 isn’t installed").arg(mp.mod.name)
             body: mp.st.canInstall || mp.st.installing
                   ? qsTr("Elite installs it from extensions.gnome.org with your Elite settings. GNOME asks you to confirm.")
-                  : qsTr("Its files are missing. Installing Elite again brings it back.")
+                  : qsTr("Its files are missing. Check and repair says how to bring it back.")
             Button {
                 objectName: "install-" + mp.moduleId
                 visible: mp.st.canInstall === true || mp.st.installing === true
@@ -324,6 +345,7 @@ Page {
                 iconName: "download"
                 onClicked: Store.installModule(mp.moduleId)
             }
+            RepairButton { visible: !mp.st.canInstall && !mp.st.installing }
         }
         AttentionCard {
             objectName: "unknownCard"
@@ -331,6 +353,7 @@ Page {
             tone: "warning"
             title: qsTr("Elite can’t tell how %1 is doing").arg(mp.mod.name)
             body: mp.st.detail || qsTr("Its state couldn’t be read.")
+            RepairButton {}
         }
         AttentionCard {
             objectName: "offCard"
