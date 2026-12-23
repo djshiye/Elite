@@ -6,11 +6,13 @@ Sheet {
     id: sheet
     title: qsTr("Extensions you already had")
     subtitle: Theme.tidy(qsTr("Elite took these over when it started, so you don’t have two of each. It kept your settings and whether each one was on."))
+    description: rows.length ? subtitle : none.text
     maxWidth: 560
     readonly property int rev: Store.revision
     readonly property var rows: { rev; return Store.takeoverRows() }
 
     Label {
+        id: none
         visible: sheet.rows.length === 0
         width: parent.width
         text: qsTr("Elite hasn’t taken over any of your extensions.")
@@ -32,7 +34,8 @@ Sheet {
                     // Grows with its text: at large text sizes the version line takes two lines.
                     height: Math.max(60, texts.implicitHeight + 2 * Theme.s3, rb.height + 2 * Theme.s3)
                     Accessible.role: Accessible.Grouping
-                    Accessible.name: modelData.name
+                    Accessible.name: modelData.name + ", " + (modelData.back ? copies.text
+                        : qsTr("your copy %1, Elite’s %2").arg(modelData.yours).arg(modelData.elite))
                     ModuleIcon {
                         id: ri
                         x: Theme.s4
@@ -49,6 +52,7 @@ Sheet {
                         anchors.verticalCenter: parent.verticalCenter
                         Label { text: r.modelData.name; width: parent.width }
                         Label {
+                            id: copies
                             width: parent.width
                             role: "caption"
                             dim: true

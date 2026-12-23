@@ -114,6 +114,38 @@ def cancelled(ui, out):
     out["words"] = [it.property("text") for it in walk(ui.page()) if isinstance(it.property("text"), str)]
 
 
+def spoken(ui, out):
+    """What a screen reader is told as each panel opens (its dialog's description), and of its own accord after."""
+    def dialog(name):
+        return ui.card.findChild(QObject, SHEETS[name])
+    for name in ("shortcuts", "about", "takeover", "repair"):
+        ui.heard()
+        ui.card.setProperty("overlay", name)
+        yield lambda name=name: dialog(name) is not None and dialog(name).property("opened")
+        if name == "repair":
+            yield ui.there("repairFix")
+            yield lambda: any("found" in t for t in _play.announced)
+        out[name] = {"opens": dialog(name).property("read").replace("\xa0", " "), "heard": ui.heard()}
+        if name == "repair":
+            yield lambda: ui.focus() == "repairFix"
+            ui.find("repairFix").click()
+            yield lambda: ui.bridge.repairPhase == "done"
+            yield lambda: any("finished" in t or "Not everything" in t for t in _play.announced)
+            out["fixed"] = ui.heard()
+        key(ui.win, Qt.Key.Key_Escape)
+        yield lambda name=name: not dialog(name).property("visible")
+        yield lambda: ui.card.property("overlay") == ""
+
+
+def wait(ui, out):
+    """Arch, and the next system update brings a GNOME that Elite isn't ready for."""
+    yield ui.there("waitCard")
+    out["overview"] = ui.cards()
+    ui.go("updates")
+    yield ui.there("updateWarning")
+    out["updates"] = ui.texts("updateWarning")
+
+
 def slow(ui, out):
     """GNOME takes its time to say how the modules are: the window is there first and claims nothing."""
     out["first"] = [ui.said_above(), ui.cards(), sorted({s["state"] for s in ui.bridge.statuses.values()})]
@@ -148,4 +180,5 @@ unreadable = overview
 if __name__ == "__main__":
     _patches(sys.argv[1])
     sys.exit(_play.play(Ui, {"overview": overview, "unreadable": unreadable, "missing": missing, "outdated": outdated,
-                             "menu": menu, "later": later, "cancelled": cancelled, "slow": slow}, (1200, 900)))
+                             "menu": menu, "later": later, "cancelled": cancelled, "slow": slow,
+                             "spoken": spoken, "wait": wait}, (1200, 900)))

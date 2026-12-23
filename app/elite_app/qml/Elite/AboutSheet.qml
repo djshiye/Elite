@@ -9,6 +9,7 @@ Sheet {
     title: qsTr("About Elite")
     showTitle: false                         // the sheet starts with the app's own name
     maxWidth: Math.round(520 * Math.max(1, Math.min(Theme.textScale, 1.6)))   // room for large text
+    description: [version.text, developer.text, about.text].join(". ")
     property bool licenceShown: false
     onClosed: licenceShown = false
     // Who made it, then its licence (SPDX). The licence's hyphens don't break, so a long one wraps
@@ -39,18 +40,21 @@ Sheet {
             Accessible.role: Accessible.Heading
         }
         Label {
+            id: version
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTr("Version %1 · GNOME %2").arg(Store.appVersion).arg(Store.gnomeVersion)
             dim: true
             tabular: true
         }
         Label {
+            id: developer
             objectName: "aboutDeveloper"
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTr("Made by Dino")
             dim: true
         }
         Label {
+            id: about
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             topPadding: Theme.s2

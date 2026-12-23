@@ -332,6 +332,7 @@ def report_from_core(info) -> Report:
                                  else (info.available or "")))
     r.command = info.command or ""
     r.message = info.message or ""
+    r.warning = getattr(info, "warning", "") or ""
     r.unknown = info.update_available is None
     r.method = getattr(info, "method", "") or ""
     for m in getattr(info, "modules", None) or []:

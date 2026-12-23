@@ -386,7 +386,9 @@ def test_core_updater(env):
 
     def check():
         calls.append("check")
-        return core_updates.UpdateInfo("packagekit", "1.0.0", True, "1.1.0", message="Elite 1.1.0 is available.")
+        info = core_updates.UpdateInfo("packagekit", "1.0.0", True, "1.1.0", message="Elite 1.1.0 is available.")
+        info.warning = "Wait a few days."
+        return info
 
     def apply():
         calls.append("apply")
@@ -399,6 +401,7 @@ def test_core_updater(env):
     b.checkUpdates()
     assert spin(lambda: b.updatePhase == "idle" and b.update["method"] == "packagekit")
     assert b.update["update_available"] is True and b.update["message"] == "Elite 1.1.0 is available."
+    assert b.update["warning"] == "Wait a few days."
     b.installUpdate()
     assert spin(lambda: b.updatePhase == "failed")
     assert b.updateError == "PackageKit UpdatePackages failed: offline" and calls == ["check", "apply"]

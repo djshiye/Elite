@@ -180,7 +180,7 @@ class Bridge(QObject):
         self._values: dict[str, dict] = {}
         self._qml_modules: list[dict] = []
         self._update = {"method": "", "installed": self._installed_version(), "update_available": None,
-                        "available": "", "command": "", "message": "", "what": "", "have": "", "many": False,
+                        "available": "", "command": "", "message": "", "warning": "", "what": "", "have": "", "many": False,
                         "modules": []}
         self._update_phase, self._update_error, self._checked_dt = "idle", "", None
         self._takeover_entries: list[dict] = []
@@ -1048,7 +1048,7 @@ class Bridge(QObject):
                        ", ".join(named[:-1]) + " and " + named[-1] + " are available.")
         return {"method": method, "installed": installed,
                 "update_available": upd, "available": available, "command": report.command or "",
-                "message": message, "what": f"{items[0][0]} {items[0][1]}" if one else "",
+                "message": message, "warning": getattr(report, "warning", ""), "what": f"{items[0][0]} {items[0][1]}" if one else "",
                 "have": (items[0][2] or "") if one else "", "many": not one,
                 "modules": [{"id": m.id, "name": m.name or self._module_name(m.id), "installed": m.installed,
                              "available": m.available}

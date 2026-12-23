@@ -76,6 +76,25 @@ def test_a_closed_password_dialog_is_a_cancelled_update_not_a_failed_one(run):
     assert r["still"] == [True, True] and not any("couldn’t" in w for w in r["words"])
 
 
+def test_each_panel_says_what_it_is_about_and_its_news_once(run):
+    r = run("spoken", ELITE_DEMO_TAKEOVER="1", ELITE_DEMO_CLASH="1", ELITE_DEMO_INSTALL_S="0.4",
+            ELITE_DEMO_STATES="just-perfection=not-installed")
+    # Close is the only button there: the shortcuts are heard as it opens, or never.
+    assert "Search settings: Ctrl+F." in r["shortcuts"]["opens"] and "Scroll the page: Up or Down." in r["shortcuts"]["opens"]
+    assert r["about"]["opens"].startswith("Version ") and "Elite took these over" in r["takeover"]["opens"]
+    assert [r[n]["heard"] for n in ("shortcuts", "about", "takeover")] == [[], [], []]
+    found = r["repair"]["heard"]
+    assert len(found) == 1 and found[0].startswith("Elite found two things it can fix.") and "Just Perfection" in found[0], found
+    assert [t for t in r["fixed"] if t.startswith("Repair finished. ")] == r["fixed"][-1:], r["fixed"]
+
+
+def test_arch_is_told_to_wait_when_the_next_gnome_comes_too_early(run):
+    r = run("wait", ELITE_DEMO_UPDATES="arch", ELITE_DEMO_NEXT_GNOME="52")
+    card = next(c for c in r["overview"] if c["name"] == "waitCard")
+    assert card["title"] == "Wait with your next system update" and "brings GNOME 52" in card["body"]
+    assert "brings GNOME 52" in r["updates"][0]
+
+
 def test_nothing_is_claimed_about_the_modules_before_it_is_known(run):
     r = run("slow", ELITE_DEMO_UPDATES="current")
     assert r["first"] == ["Checking your modules…", [], ["checking"]]

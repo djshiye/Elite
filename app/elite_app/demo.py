@@ -409,6 +409,10 @@ class DemoUpdater(GObject.Object):
         if os.environ.get("ELITE_DEMO_UPDATES") == "arch":
             r = Report(bundle=UpdateInfo("elite", "1.0.0", ""), command="sudo pacman -Syu", unknown=True,
                        message="Elite updates come with your system updates (sudo pacman -Syu).")
+            if gnome := os.environ.get("ELITE_DEMO_NEXT_GNOME"):
+                r.warning = (f"Your next system update brings GNOME {gnome}, and Elite isn’t ready for it yet. If you update "
+                             f"now, GNOME turns off every module that doesn’t support GNOME {gnome}. Your settings stay. "
+                             "Wait a few days with the system update to keep them on.")
             self.report, self.checked_at, self.busy = r, GLib.DateTime.new_now_local(), False
             self.emit("finished", "check", "")
             return False

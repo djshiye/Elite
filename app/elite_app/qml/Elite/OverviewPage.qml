@@ -57,6 +57,7 @@ Page {
     maxColumnWidth: changesBeside ? mapFitW + Theme.s6 + listMax : mapFitW
     // What the attention area shows, as plain conditions. (A card's own `visible` reads false while its
     // column is hidden, so the column must not be shown or hidden from its children's `visible`.)
+    readonly property bool showWait: { rev; return (Store.update.warning || "") !== "" }
     readonly property bool showUpdate: { rev; return Store.update.update_available === true && Store.updatePhase !== "installed" }
     // Turned on: the card stays, saying so, until Done.
     readonly property bool showLoginGlass: { rev; return Store.loginGlass !== null }
@@ -211,7 +212,7 @@ Page {
         id: attention
         width: parent.width
         spacing: Theme.s3
-        visible: ov.noModules || ov.showRepair || problems.count > 0 || ov.showSame || ov.showUpdate || ov.showLoginGlass || ov.showTakeover
+        visible: ov.noModules || ov.showRepair || problems.count > 0 || ov.showSame || ov.showWait || ov.showUpdate || ov.showLoginGlass || ov.showTakeover
         Accessible.role: Accessible.Grouping
         Accessible.name: qsTr("Needs you")
 
@@ -409,6 +410,15 @@ Page {
                                                 : qsTr("Review the new entries")
                 onClicked: ov.openSame(this, visualFocus)
             }
+        }
+
+        // The next system update would turn modules off (Arch, a GNOME that Elite isn't ready for): said before the command.
+        AttentionCard {
+            objectName: "waitCard"
+            visible: ov.showWait
+            tone: "warning"
+            title: qsTr("Wait with your next system update")
+            body: Store.update.warning || ""
         }
 
         AttentionCard {

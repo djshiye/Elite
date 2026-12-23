@@ -1,13 +1,18 @@
 import QtQuick
 
 // "Keyboard shortcuts": every key the app answers to, in three groups, with key caps. Opened from
-// the main menu or with Ctrl+? (GNOME's key for it). Nothing here takes focus but Close, so a
-// screen reader reads the rows as text, each one as "what it does: the keys".
+// the main menu or with Ctrl+? (GNOME's key for it). Nothing here takes focus but Close, so a screen reader reads
+// all of them as the sheet opens, each one as "what it does: the keys".
 Sheet {
     id: sheet
     objectName: "shortcutsSheet"
     title: qsTr("Keyboard shortcuts")
     maxWidth: Math.round(520 * Math.max(1, Math.min(Theme.textScale, 1.6)))   // room for large text
+    description: groups.map(function(g) {
+        return g.title + ". " + g.rows.map(function(r) { return r[0] + ": " + spoken(r[1]) + "." }).join(" ")
+    }).join(" ")
+    // A reader says "up", not "upwards arrow", and nothing at all for some of the signs.
+    readonly property var signs: ({ "↑": qsTr("Up"), "↓": qsTr("Down"), "←": qsTr("Left"), "?": qsTr("Question mark") })
     // [what it does, [one or more key combinations, each a list of key caps]]
     readonly property var groups: [
         { title: qsTr("Anywhere"), rows: [
@@ -33,7 +38,7 @@ Sheet {
         ] }
     ]
     function spoken(combos) {
-        return combos.map(function(c) { return c.join("+") }).join(qsTr(" or "))
+        return combos.map(function(c) { return c.map(function(k) { return sheet.signs[k] || k }).join("+") }).join(qsTr(" or "))
     }
 
     Repeater {
