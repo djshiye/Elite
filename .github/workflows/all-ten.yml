@@ -37,6 +37,10 @@ on:
         description: The same for Arch
         type: string
         default: arch
+      ref:
+        description: Which commit of Elite to take the test from; only for trying out a change of it
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -65,7 +69,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: djshiye/Elite
-          ref: ${{ github.repository == 'djshiye/Elite' && github.sha || 'main' }}
+          ref: ${{ github.repository == 'djshiye/Elite' && github.sha || inputs.ref }}
           path: elite
           persist-credentials: false
           sparse-checkout: |
