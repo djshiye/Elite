@@ -86,10 +86,13 @@ if OWN_SETTINGS:
     margin = dconf("/org/gnome/shell/extensions/dash-to-panel/appicon-margin")
     icons = dconf("/org/gnome/shell/extensions/just-perfection/dash-icon-size")
     check((margin, icons) == ("7", "32"), "the person's own settings are kept", (margin, icons))
-# The login step kept the person's settings as they were before GNOME loaded anything new.
+# The login step kept the person's settings as they were before GNOME loaded anything new: once for each version of
+# Elite. (A build that still has 0.5.0's number brings no second one to the person 0.5.0 set up.)
+version = subprocess.run(["elite", "version", "--json"], capture_output=True, text=True, check=True).stdout
+kept_here = 2 if WHO == "recent" and json.loads(version)["elite_version"] != "0.5.0" else 1
 points = sorted((Path.home() / ".local/state/elite/restore-points").glob("point-*.elite"))
-check(len(points) == (2 if WHO == "recent" else 1), "the login kept a restore point", [p.name for p in points])
-if points and OWN_SETTINGS:
+check(len(points) == kept_here, "the login kept a restore point", [p.name for p in points])
+if points and (HAD_COPIES or kept_here == 2):
     kept = json.loads(points[-1].read_text())["modules"]
     dtp, deja = kept.get("dash-to-panel", {}), kept.get("deja-window", {})
     got = (dtp.get("on"), dtp.get("settings", {}).get("appicon-margin"), deja.get("on"))

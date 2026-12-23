@@ -45,8 +45,12 @@ install_pkg() {   # the module packages Elite needs come from their own signed r
   case "$KIND" in   # the new package may still carry the last release's number: it must replace that one all the same
     rpm)  rpm -q "$(rpm -qp --nosignature --qf '%{nevra}' "$1")" >/dev/null && verb=reinstall
           dnf "$verb" -y -q --setopt=install_weak_deps=False "$1" ;;
-    deb)  apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall --no-install-recommends "$1" ;;
+    deb)  if [ "$(dpkg-query -W -f='${Version}' elite 2>/dev/null)" = "$(dpkg-deb -f "$1" Version)" ]; then
+            dpkg -i "$1"
+          else
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$1"
+          fi ;;
     arch) pacman -Sy >/dev/null && pacman -U --noconfirm "$1" ;;
   esac > "$WORK/install.log" 2>&1 || { tail -40 "$WORK/install.log"; exit 1; }
   echo "installed: $(elite --version)"
