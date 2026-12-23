@@ -50,6 +50,7 @@ jobs:
         run: |
           pipx run ruff==0.17.6 check core tools tests
           if [ -f tools/registry.py ]; then python3 -I tools/registry.py --check; fi
+          python3 -I tools/vendor.py verify      # the copies in vendor/ are the pinned commits, unchanged
 
       - name: Scripts parse and pass shellcheck
         run: |

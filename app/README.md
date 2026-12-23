@@ -33,8 +33,8 @@ settings, go back to your Elite setup, and install updates.
   whose settings are suddenly gone asks before the others follow it. While Fedora Glass is on, each
   computer works out its own colours for the panel and the menu, as with a setup file. Any module can
   stay out of it.
-- **Updates**: asks the `elite` command what's new and installs the whole bundle through
-  the system's package manager (on Arch it shows the command to run instead). A module that was
+- **Updates**: shows what is new for Elite and for each module, and installs it through the
+  system's package manager (on Arch it shows the command to run instead). A module that was
   updated in the last two weeks can go back to the version it had; a module's own page offers it any time.
 
 Changes apply at once, as in GNOME Settings. Changes made elsewhere (a module's own
@@ -47,7 +47,7 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | Core library | When `elite` (from `/usr/share/elite/lib`, or `core/` in a checkout) can be imported, the module list, on/off, opening a module's own settings and updates all go through it (`backends/core.py`). The rows below are the fallback without it. |
 | Which modules exist | the harness's manifests: `/usr/share/elite/registry.json`, or `modules/<id>/module.json` in a checkout (see `elite_app/registry.py`) |
 | On and off | GNOME Shell's own `org.gnome.Shell.Extensions` D-Bus service, falling back to the `enabled-extensions` / `disabled-extensions` keys; user services with `systemctl --user` (`backends/shell.py`) |
-| Extension settings | the extension's GSettings schema, read live, so every key keeps its real type, range and choices. Elite's defaults are schema overrides, so "changed" means "has a user value" and Reset brings back the Elite default (`backends/store.py`) |
+| Extension settings | the extension's GSettings schema, read live, so every key keeps its real type, range and choices. For Dino's own modules, Elite's defaults are schema overrides, so "changed" means "has a user value". For the four from extensions.gnome.org Elite's values are written per user, and "changed" means different from them. Reset brings back Elite's value either way (`backends/store.py`) |
 | Fedora Glass and Wheelguard settings | their JSON config files, written atomically, keeping keys the app doesn't know, under Fedora Glass's own lock (`backends/store.py`) |
 | Fedora Glass's own command | `fedora-glass apply` puts a change on the desktop (`backends/applier.py`). It also turns Fedora Glass on, so a change made while it is off waits (noted in `~/.local/state/elite/`) and is put on once it is on. And it writes its colours and shapes into Dash to Panel and Spawn, so one runs at a time, and what has to come after it waits for its end: switching Fedora Glass off, your own colours and Undo's. What was done last counts, however quickly. Closing Elite right after a click finishes that first, without its window |
 | Look of each module (colour, icon, grouping, hidden internal keys) | `elite_app/data/presentation.json` |
