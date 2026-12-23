@@ -165,7 +165,8 @@ class ArchRemoveCleansUp(unittest.TestCase):
         self.assertEqual(self.clean(before + block, "elite"), before + block)   # another name stays
 
     def test_install_sh_removes_the_key_too(self):
-        self.assertIn('sudo pacman-key --delete "$FPR"', (ROOT / "install.sh").read_text())
+        # (and any key that signed before it: RETIRED)
+        self.assertIn('for k in $FPR $RETIRED; do sudo pacman-key --delete "$k"', (ROOT / "install.sh").read_text())
 
     def test_the_package_adds_the_same_blocks_install_sh_removes(self):
         # elite.install writes "Server = https://djshiye.github.io/<site>/arch" for each module, which is

@@ -164,6 +164,8 @@ if a[0] == "api":
         if not os.path.exists(f"{F}/{src}"): sys.exit(1)
         sys.stdout.write(rd(src)); sys.exit(0)
     if "/contents/packaging/" in path: print("PUBLIC KEY"); sys.exit(0)
+    if "/contents/install.sh" in path:      # main's install.sh: tests that retire a key put it in "install.sh"
+        print(rd("install.sh") if os.path.exists(f"{F}/install.sh") else 'RETIRED=""'); sys.exit(0)
     if "/git/ref/tags/" in path: print("commit " + rd("tagsha").strip()); sys.exit(0)
     if "/compare/main..." in path:
         assert path.endswith("..." + rd("tagsha").strip()), path
@@ -220,8 +222,14 @@ sys.exit(f"fake gpg: unexpected {a}")
 '''.replace("{FPR}", FPR),
     "gpgv": r'''
 import sys
-files = [x for x in sys.argv[1:] if not x.startswith("--") and "main.gpg" not in x]
-sys.exit(1 if "BAD" in open(files[0]).read() else 0)
+a = sys.argv[1:]
+if "--status-fd" in a: del a[a.index("--status-fd"):a.index("--status-fd") + 2]
+files = [x for x in a if not x.startswith("--") and "main.gpg" not in x]
+sig = open(files[0]).read()
+if "OTHER KEY" in sig:      # a good signature, of a key this keyring does not have
+    print("[GNUPG:] ERRSIG 0123456789ABCDEF 1 10 00 1798033393 9 -\n[GNUPG:] NO_PUBKEY 0123456789ABCDEF")
+    sys.exit(2)
+sys.exit(1 if "BAD" in sig else 0)
 ''',
     "rpmsign": r'''
 import os, sys
@@ -392,6 +400,85 @@ class Signer(unittest.TestCase):
         self.assertIn(f"--source-digest {SHA}", log)
         self.assertIn("workflow run repo.yml --repo djshiye/Elite --ref main -f tag=v0.3.0",
                       _read(self.fake / "workflow_runs"))
+
+    def _resign_old_bundle(self, sig: str, drop_frozen=False):
+        """The repository published with 0.2.0 again, as another key would have signed it (or with no
+        folder for GNOME 50 at all)."""
+        old = self.fake / "releases/v0.2.0/elite-repo.tar.gz"
+        site = self.tmp / "resigned"
+        with tarfile.open(old) as t:
+            t.extractall(site, filter="data")
+        for f in ("apt/Release.gpg", "apt/gnome51/Release.gpg"):
+            (site / f).write_text(sig)
+        for p in site.glob("arch/*.sig"):
+            p.write_text(sig)
+        for p in site.glob("rpms/*.rpm"):
+            p.write_text(p.read_text().replace("SIGNED\n", ""))      # rpmkeys: not signed by the key on main
+        if drop_frozen:
+            for p in (site / "apt").iterdir():
+                if p.is_file():
+                    p.unlink()
+        with tarfile.open(old, "w:gz") as t:
+            for d in ("rpms", "apt", "arch"):
+                t.add(site / d, arcname=d)
+
+    def test_after_a_change_of_key_the_release_goes_out_and_the_folder_for_gnome_50_ends(self):
+        # docs/SIGNING.md, "Stolen or lost key": everything before was signed by the key that is gone,
+        # and install.sh on main lists that key as retired.
+        self._resign_old_bundle("OTHER KEY\n")
+        (self.fake / "install.sh").write_text('FPR="x"\nRETIRED="' + "A" * 24 + '0123456789ABCDEF"\n')
+        r = self.run_sign("v0.3.0")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("No folder for GNOME 50", r.stdout)
+        with tarfile.open(self.fake / "uploaded/elite-repo.tar.gz") as t:
+            names = set(t.getnames())
+        # Only this release, signed by today's key; nothing that the key before signed is carried over.
+        self.assertEqual({n for n in names if n.endswith((".rpm", ".deb", ".pkg.tar.xz"))},
+                         {"rpms/elite-0.3.0-1.fc44.x86_64.rpm", "apt/gnome51/elite_0.3.0-1_amd64.deb",
+                          "arch/elite-0.3.0-1-x86_64.pkg.tar.xz"})
+        self.assertIn("apt/gnome51/InRelease", names)
+        self.assertEqual({n for n in names if n.startswith("apt/") and not n.startswith("apt/gnome51")}, set())
+
+    def test_a_signature_by_a_key_that_main_does_not_retire_ends_nothing(self):
+        # Somebody else's key on the index of the release before is not a change of key: only install.sh
+        # on main says which keys are retired.
+        self._resign_old_bundle("OTHER KEY\n")
+        for main_says in (None, 'RETIRED=""\n', 'RETIRED="' + "B" * 40 + '"\n'):
+            if main_says:
+                (self.fake / "install.sh").write_text(main_says)
+            r = self.run_sign("v0.3.0")
+            self.assertNotEqual(r.returncode, 0, main_says)
+            self.assertIn("has no Ubuntu package for apt", r.stderr + r.stdout)
+            self.assertFalse((self.fake / "uploaded").exists())
+
+    def test_the_folder_for_gnome_50_stays_ended_in_the_releases_after(self):
+        self._resign_old_bundle("SIG\n", drop_frozen=True)
+        r = self.run_sign("v0.3.0")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        with tarfile.open(self.fake / "uploaded/elite-repo.tar.gz") as t:
+            names = set(t.getnames())
+        self.assertIn("apt/gnome51/elite_0.2.0-1_amd64.deb", names)     # the same key: carried over as ever
+        self.assertEqual({n for n in names if n.startswith("apt/") and not n.startswith("apt/gnome51")}, set())
+
+    def test_it_stays_ended_only_when_todays_key_signed_the_folder_for_gnome_51(self):
+        self._resign_old_bundle("BAD\n", drop_frozen=True)
+        r = self.run_sign("v0.3.0")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("has no Ubuntu package for apt", r.stderr + r.stdout)
+        self.assertFalse((self.fake / "uploaded").exists())
+
+    def test_the_folder_for_gnome_50_is_not_dropped_for_any_other_reason(self):
+        # Its index was changed after signing (not: signed by another key), or the repository before
+        # can't be fetched: the release stops, as before.
+        self._resign_old_bundle("BAD\n")
+        r = self.run_sign("v0.3.0")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("has no Ubuntu package for apt", r.stderr + r.stdout)
+        self.assertFalse((self.fake / "uploaded").exists())
+        (self.fake / "releases/v0.2.0/elite-repo.tar.gz").unlink()
+        r = self.run_sign("v0.3.0")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("has no Ubuntu package for apt", r.stderr + r.stdout)
 
     def test_an_older_elite_that_obsoletes_what_the_new_one_needs_is_not_kept(self):
         # Elite 0.1 obsoleted the module packages that Elite 0.2 depends on: kept in the repository,
@@ -1165,6 +1252,10 @@ class PublishingFiles(unittest.TestCase):
                       "for d in site/apt site/apt/gnome51; do", "gpgv --keyring ./key.gpg \"$d/InRelease\"",
                       "refusing: $EVR is older"):
             self.assertIn(check, pub)
+        # The frozen folder for GNOME 50 may be missing only as a whole (after a change of key): a
+        # folder with anything of its own in it is checked like the other.
+        for only_as_a_whole in ('[ "$(ls -A site/apt)" = gnome51 ]', '[ "$(ls -A /srv/site/apt)" = gnome51 ]'):
+            self.assertEqual(wf.count(only_as_a_whole), 1)
         self.assertLess(pub.index("Never go back"), pub.index("upload-pages-artifact"))
         for job in ("apt", "pacman", "publish", "deploy"):
             part = wf[wf.index(f"\n  {job}:\n"):]

@@ -283,7 +283,7 @@ signing_keys() {
 saved_key() {
     [ -s "$CONF/key-fingerprint" ] || die "run 'elite-sign setup' first."
     fpr="$(cat "$CONF/key-fingerprint")"
-    signing_keys | grep -qx "$fpr" || die "your signing key $fpr is not in this PC's keyring any more. If it is lost, see 'Lost key' in docs/SIGNING.md."
+    signing_keys | grep -qx "$fpr" || die "your signing key $fpr is not in this PC's keyring any more. If it is lost, see 'Stolen or lost key' in docs/SIGNING.md."
 }
 
 # Fingerprints (primary keys) in an armored public key file.
@@ -412,6 +412,21 @@ bundle_ok() {
     ! grep -Eq '(^|/)\.\.?(/|$)' "$work/bundle.names"
 }
 
+# Whether a signature was made by a key that Elite has retired: what the release before a change of
+# the signing key looks like (docs/SIGNING.md, "Stolen or lost key"). gpgv then asks for the key it
+# lacks, by its short name; for a file that was changed after signing it says something else.
+by_a_retired_key() {   # SIGNATURE FILE
+    local said id retired
+    said="$(gpgv --status-fd 1 --keyring "$work/main.gpg" "$1" "$2" 2>/dev/null)" || :
+    id="$(sed -n 's/^\[GNUPG:\] NO_PUBKEY .*\([0-9A-F]\{16\}\)$/\1/p' <<<"$said" | head -n 1)"
+    [ -n "$id" ] || return 1
+    # ...and only a key that install.sh on main lists as retired: a signature by any other key that
+    # this keyring lacks says nothing about a change of key.
+    retired="$(gh api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/install.sh?ref=main" 2>/dev/null \
+        | sed -n 's/^RETIRED="\([0-9A-F ]*\)"$/\1/p' | tr ' ' '\n' | sed -n 's/^.\{24\}\(.\{16\}\)$/\1/p')" || return 1
+    grep -qx "$id" <<<"$retired"
+}
+
 # The older releases in the window (so `dnf downgrade` can roll back) are not signed
 # again. Their packages come from the newest earlier signed repository (the
 # elite-repo.tar.gz on an older release, which is what the site published), and each one
@@ -469,8 +484,22 @@ carry_over() {
             mkdir -p "$work/site/$sub"
             [ -e "$work/site/$sub/$n" ] || { cp "$p" "$work/site/$sub/$n"; kept=$((kept + 1)); }
         done
+    elif [ "$sub" = apt ] && [ -f "$a/Release" ] && [ -f "$a/Release.gpg" ] && by_a_retired_key "$a/Release.gpg" "$a/Release"; then
+        # The key was replaced since. Nothing here can be vouched for again, and no PC with GNOME 50
+        # can move to the new key (install.sh needs GNOME 51): the frozen folder ends with this release.
+        frozen_ended=yes
     fi
     done
+    # ...and once it has ended, it stays ended: the release before has the folder for GNOME 51 only,
+    # signed by today's key. (Like every package that is carried over, the folder for GNOME 50 comes
+    # from the repository of the release before: whoever can change that file on GitHub can take
+    # things out of it, though never put in anything that today's key did not sign.)
+    a="$work/old/x/apt/gnome51"
+    if [ ! -e "$work/old/x/apt/Release" ] && ! ls "$work"/old/x/apt/*.deb >/dev/null 2>&1 \
+       && [ -f "$a/Release" ] && [ -f "$a/Release.gpg" ] \
+       && gpgv --keyring "$work/main.gpg" "$a/Release.gpg" "$a/Release" 2>/dev/null; then
+        frozen_ended=yes
+    fi
     # Arch: each package has its own signature.
     for p in "$work"/old/x/arch/*.pkg.tar.xz; do
         [ -f "$p" ] || continue
@@ -555,6 +584,7 @@ cmd_publish() {
         gpg --batch=no --quiet --yes -u "$fpr" --digest-algo SHA512 --detach-sign -o "$p.sig" "$p"
         gpgv --keyring "$work/main.gpg" "$p.sig" "$p" 2>/dev/null || die "$(basename "$p") did not verify after signing."
     done
+    frozen_ended=""
     carry_over
 
     # Check every package the way dnf will: with only your public key trusted.
@@ -572,6 +602,10 @@ cmd_publish() {
     # Ubuntu 26.10), each with its own signed index.
     parts=rpms
     for sub in apt apt/gnome51; do
+        if [ "$sub" = apt ] && [ -n "$frozen_ended" ] && ! ls "$work/site/apt"/*.deb >/dev/null 2>&1; then
+            say "No folder for GNOME 50 (Ubuntu 26.04) any more: the key before signed its last packages, and it ended with that key."
+            continue
+        fi
         ls "$work/site/$sub"/*.deb >/dev/null 2>&1 || die "$tag has no Ubuntu package for $sub."
         SOURCE_DATE_EPOCH="$(date +%s)" repo_index apt "$work/site/$sub"
         gpg --batch=no --quiet --yes -u "$fpr" --digest-algo SHA512 --clearsign -o "$work/site/$sub/InRelease" "$work/site/$sub/Release"

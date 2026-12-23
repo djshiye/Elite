@@ -222,15 +222,31 @@ The repository is served from GitHub Pages at <https://djshiye.github.io/Elite>.
 signed release: open the repository's **Settings → Pages**, and under **Build and deployment**
 set **Source** to **GitHub Actions**. Nothing is on the site until the first release is signed.
 
-## Protect the v* tags (once, in GitHub's settings)
+## Protect main and the v* tags (once, in GitHub's settings)
 
-So nobody can move or delete a release tag after the fact:
+Your PC signs what the Release workflow builds from `main`, at the commit a `v*` tag names. So in each
+of the seven repositories (Elite and the six modules):
 
-1. On GitHub open the repository's **Settings → Rules → Rulesets → New ruleset → New tag
-   ruleset**.
-2. Name it `Release tags`, set **Enforcement status** to **Active**.
-3. Under **Target tags** choose **Add target → Include by pattern** and enter `v*`.
-4. Tick **Restrict updates**, **Restrict deletions** and **Block force pushes**, then **Create**.
+- **`main` takes changes through pull requests only.** Nobody can push to it directly, force-push it
+  or delete it, the owner included. A pull request needs no approval from a second person: there is
+  none. What it gives is one place where every change is listed with its checks before it is merged.
+- **A `v*` tag can't be moved or deleted** after the fact.
+- **Private vulnerability reporting** is on, so a security problem can be told to Dino alone first.
+- **Secret scanning with push protection** is on, so a token pushed by mistake is caught.
+
+`tools/safety-settings.py` shows whether all four are on in all seven, and turns on what is missing
+(it only adds, and uses the `gh` login of the PC it runs on):
+
+```sh
+python3 tools/safety-settings.py            # only looks
+python3 tools/safety-settings.py --apply    # turns on what is missing
+```
+
+By hand, the tag rule is: **Settings → Rules → Rulesets → New ruleset → New tag ruleset**, name
+`Release tags`, **Enforcement status** Active, **Target tags** `v*`, and tick **Restrict updates**,
+**Restrict deletions** and **Block force pushes**. The rule for `main` is a branch ruleset on the
+default branch with **Restrict deletions**, **Block force pushes** and **Require a pull request
+before merging** (0 approvals).
 
 Leave **Restrict creations** off: releases started from the Actions tab create their tag from the
 workflow, and that rule would stop them. (Tags for commits that are not on `main` are refused
@@ -288,20 +304,279 @@ minutes after you next log in.
 To turn it off: `elite-sign disable-auto`. To sign a release by hand:
 `elite-sign` (latest) or `elite-sign vX.Y.Z`.
 
-## Lost key
+## Stolen or lost key
 
-If the key is gone and there is no backup, PCs with Elite keep working: they only refuse new
-updates, because nothing new is signed by the key they trust. To move on to a new key:
+One key signs Elite and its six modules (Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and
+Wheelguard), so this plan is for all seven repositories at once. It is rehearsed:
+`tests/smoke/keychange/run.sh` plays it through on Fedora, Ubuntu and Arch with two throwaway keys,
+stand-in packages and a stand-in website, each time `install.sh` or this guide changes (the **Key
+change** checks).
 
-1. Make a new key (`gpg --quick-gen-key "Your Name <you@example.com>" default default never`) and
-   run `elite-sign setup` and `elite-sign backup ...` with it.
-2. Replace `packaging/RPM-GPG-KEY-elite` on `main` with the new public key, put the new
-   fingerprint in the install steps in INSTALL.md and `install.sh` and in this file, release a new version, and run
-   `elite-sign` for it. Packages of older releases are signed by the old key, so the new
-   repository holds only the new release.
-3. On each PC, once, run `install.sh` again (they check the new
-   fingerprint and trust the new key), then `sudo dnf upgrade --refresh` (Ubuntu:
-   `sudo apt update && sudo apt upgrade`, Arch: `sudo pacman -Syu`).
+**Lost** means the key is gone and no backup can be read. Nobody can sign, so nothing bad can be
+signed either. PCs keep working; they get no updates until they move to a new key. There is no hurry.
 
-This step is by hand on purpose: if a PC took a new key from the website by itself, anyone who got
+**Stolen** means somebody else may hold the private key, for example because Dino's PC was broken
+into. They can sign a package that every PC with Elite would take. To get it onto a PC they must also
+put it on the website, which takes Dino's GitHub account, or stand between the PC and GitHub. A PC
+that was broken into usually gives away its GitHub login too, so treat both as stolen, and start
+with step 1 the same day.
+
+### What Dino does
+
+1. **Stolen only: lock GitHub first, from a PC you trust.** Whoever was on your PC may have left
+   themselves a way back in, so go through all of it, in your account's **Settings**:
+   - **Password and authentication:** a new password, a look at the two-factor methods and passkeys
+     (remove any you don't know), and new recovery codes.
+   - **Sessions:** sign out every session.
+   - **SSH and GPG keys:** delete every key, then add back only those of PCs you trust.
+   - **Developer settings → Personal access tokens:** delete them all, both kinds.
+   - **Applications:** revoke GitHub CLI and everything you don't know, on all three tabs.
+   - **Security log:** what was done with your account, and when.
+
+   In each of the seven repositories, under its **Settings**: **Collaborators**, **Deploy keys**,
+   **Webhooks** and **Secrets and variables → Actions** should hold only what you put there. Then
+   look through each repository for what you did not do: releases, tags, merged pull requests,
+   changes under `.github/workflows`, and runs of the **Repository** workflow (it is what publishes
+   the website). Write two things down for each of the seven, because steps 3 and 5 need them:
+   - **the last version you released yourself**, and
+   - **anything on its website that is not yours**: which version, and from when to when it was
+     there. Your new releases need higher numbers than anything a thief put there.
+
+   If the PC that was broken into still runs, turn its seven signers off (`elite-sign disable-auto`,
+   and the same for `fedora-glass-sign`, `trayicons-sign`, `soundmix-sign`, `clipperino-sign`,
+   `spawn-sign` and `wheelguard-sign`), and do not use that PC for what follows until it is set up
+   afresh.
+2. **Make the new key** on a PC you trust, and back it up before anything else, into a folder of its
+   own. `backup` writes two files with fixed names, so the new key's backup must not go into the
+   folder that holds the old one:
+
+   ```sh
+   gpg --quick-gen-key "Your Name <you@example.com>" rsa4096 sign never
+   elite-sign setup <new fingerprint>
+   mkdir /run/media/$USER/<your USB stick>/new-key
+   elite-sign backup /run/media/$USER/<your USB stick>/new-key
+   ```
+
+   Run `setup <new fingerprint>` for the other six signers as well: each keeps the key it signs
+   with in its own folder.
+
+   Then revoke the old key, so that it can never sign again by accident. This takes the **old**
+   backup's `elite-signing-key-revoke.rev`. It works without the old private key, but gpg has to
+   know the old public key: on a PC that never had it, take it from Elite's repository as it is
+   before step 3 (`gpg --import packaging/RPM-GPG-KEY-elite`). Open the `.rev` file in a text editor
+   first: its first lines name the key it is for, which must be the old fingerprint, and GnuPG has
+   put a colon in front of the line `-----BEGIN PGP PUBLIC KEY BLOCK-----` so that nobody uses the
+   file by mistake. Take the colon out, save, and then:
+   `gpg --import <folder of the old backup>/elite-signing-key-revoke.rev`
+3. **One pull request in each of the seven repositories**, with:
+   - the new public key as `packaging/RPM-GPG-KEY-<name>` (after `setup` it is in
+     `~/.config/<name>-signing/`). Every package carries this file, which is why each of the seven
+     needs a new release;
+   - the new fingerprint wherever the old one is printed: the README, the install steps, this guide,
+     the website page and a few tests. `git grep -il -e <old fingerprint> -e '<its first four groups, with spaces>'`
+     finds them;
+   - the next version number, higher than anything that repository's website offers now;
+   - in Elite, the three lines at the top of `install.sh`. The new fingerprint goes into `FPR`. The
+     old one is added to `RETIRED`: that is what makes a PC forget the old key, so it stays for
+     good. And `LAST` gets the last version that you released yourself under the old key, for each
+     of the seven, from your notes of step 1: `LAST="elite=0.5.0 fedora-glass=1.9.0 …"`. It is how a
+     PC finds out that it took a package from somebody else. Take care with these seven numbers: one
+     that is too low tells every PC with your own last release that it was broken into, and one that
+     is too high lets a thief's package pass.
+4. **Release the six modules, and Elite right after.** Have all seven pull requests ready before
+   you merge the first. The six module pull requests can be green. Elite's can't be, yet, and that
+   is expected this one time: a check that installs from a website with the new key can't pass
+   before that website's release is signed.
+   - Elite's **Packages** checks and its Install check **source** install the six modules from
+     their websites. Run them again once the six module releases are signed: they must be green
+     before you merge Elite's pull request.
+   - Elite's Install checks **tree**, **old** and **had** also download the key from Elite's
+     website, which is the old key until Elite's own release is signed. They stay red on the pull
+     request. After the release, the Install check **live** must be green: it is the same test
+     against the website.
+   - Everything else must be green as always, the **Key change** checks above all.
+
+   The signers sign as usual (each refuses unless the public key on `main` is the key it signs
+   with). From the first module's release until Elite's is out, things are broken for everybody, so
+   keep that time short; with all seven ready, count on about an hour (an estimate: this has never
+   been done for real):
+   - A first install fails on every system: first because a module is signed by a key the install
+     command doesn't know yet, and, once Elite's pull request is merged, with "the downloaded key is
+     not Elite's signing key" until Elite's release is signed.
+   - PCs that have Elite get no module updates on Fedora and Ubuntu, and on Arch every
+     `pacman -Syu` stops (see "Until a PC has done that"). The install command can't help them
+     before Elite's release is out.
+   - Somebody who runs the new install command while one module is still signed by the old key: on
+     Ubuntu and Arch the package tool stops with a message about that repository. On Fedora the
+     command moves the rest and ends in red with "Not finished", naming that module. On none of the
+     three does it say "Elite is installed", and running it again later finishes the move.
+
+   Two more things are different this one time. Older releases were signed by the old key and are
+   left out of the repositories, so "undo an update" has nothing to go back to until the release
+   after. And Elite's last packages for GNOME 50 (Ubuntu 26.04, the `apt/` folder of the website)
+   end here: they can't be signed again, and a PC with GNOME 50 can't run the install command.
+5. **Tell people**, in Elite's release notes and at the top of the README: run the install command
+   once more. Say that on Arch every `pacman -Syu` stops until they have, and that on Ubuntu 26.04
+   Elite gets nothing more (`sh install.sh --remove` takes it away cleanly). **Stolen only:** say
+   what you found in step 1 as well: which versions on which website were not yours, and from when
+   to when. Somebody whose PC updated in that time has to read "A PC that took a package from the
+   old key", whatever the install command says on that PC.
+
+### What everybody with Elite does
+
+The install command again, once:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/djshiye/Elite/main/install.sh
+sh install.sh
+```
+
+It trusts the new key only if its fingerprint is the one in the script. Then it replaces the copy of
+the key that each of the seven packages brought, forgets each retired key everywhere the package
+tools keep one, throws away what the old key signed, and brings all seven up to the releases the new
+key signed. It ends with "Elite's signing key was replaced. This PC now trusts the new key only" and
+"Elite is installed". Running it again is safe.
+
+It takes nothing on trust. It asks for your password first, and if a step is refused or fails it
+stops and says so, without calling the move done. Before it installs anything, and again at the
+end, it looks whether the old key is really gone from each place in the table below. And at the end
+it holds each of the seven against its repository once more. A run that leaves something behind
+ends in red, with status 1 and without "Elite is installed":
+
+- **"Not finished"** names a package that is not yet the one the new key signed: its repository has
+  no release of the new key yet, or the PC holds that package back (`apt-mark hold`, dnf's
+  `versionlock`, pacman's `IgnorePkg`). Run the command again later, or after letting go of the hold.
+- **"Not checked"** names a package that could not be held against its repository: the repository
+  gave no list, or the step that fetches the package again did not go through. Run the command again.
+- **"Also on this PC, and not a package of Elite's"** names a package that has to come off first.
+  See "A PC that took a package from the old key".
+
+| | Where the old key is taken from | What it signed, and goes too |
+| --- | --- | --- |
+| Fedora | the key files in `/etc/pki/rpm-gpg`: `RPM-GPG-KEY-elite`, `RPM-GPG-KEY-fedora-glass`, `RPM-GPG-KEY-trayicons`, `RPM-GPG-KEY-soundmix`, `RPM-GPG-KEY-spawn`, `RPM-GPG-KEY-wheelguard` and `RPM-GPG-KEY-djshiye-clipperino`; rpm's own list (`rpmkeys --delete`); dnf's own copies, in three places: `/var/cache/libdnf5`, the Software app's `/var/cache/PackageKit/<Fedora version>/metadata`, and your `~/.cache/libdnf5` | dnf's package lists of these repositories, in the same three places |
+| Ubuntu | the key files `/usr/share/keyrings/<name>.asc` | apt's package lists, `/var/lib/apt/lists/djshiye.github.io_*` |
+| Arch | pacman's keyring (`pacman-key --delete`) | `/var/lib/pacman/sync/<name>.db`, Elite's copies in `/var/lib/elite/arch`, and the downloaded packages in `/var/cache/pacman/pkg` |
+
+### Until a PC has done that
+
+- **Fedora and Ubuntu:** Elite and the modules get no more updates. The rest of the system updates
+  as before; dnf prints one line for each repository (`repomd.xml GPG signature verification error`)
+  and apt a warning.
+- **Arch:** every `pacman -Syu` stops, for the whole system, with `invalid or corrupted database
+  (PGP signature)`, until the install command has run.
+- A PC takes nothing the new key signed before it knows that key. A PC that has moved takes nothing
+  the old key signs, also when a thief still holds a module's website and the PC had already seen
+  their "update" there (part 6 of the rehearsal).
+
+### A PC that took a package from the old key
+
+A thief who also got onto a website could have offered a package of their own, signed by the old
+key, and a PC that still trusted that key would have installed it with its next update. Such a
+package ran on that PC with full rights. Putting the right package back does not undo what it may
+have done. So if your PC updated while a website offered something that was not Dino's (the
+release notes say which versions, and when), treat the PC as broken into: from another PC, change
+the passwords you used on it and sign it out of your accounts, copy your own files off it, and set
+the system up afresh.
+
+The install command looks for the plain signs of this before it changes anything (parts 7 and 8 of
+the rehearsal). It says what it found at once and again in its last lines, and it writes it down in
+`/var/lib/elite/key-change` until a run has ended well. So a run that stopped half way, and the run
+after it, still say it:
+
+- **"Careful: a version of … was on this PC that was never one of Elite's releases"** names a
+  package whose version is above the last one Dino released under the old key (`LAST` in the
+  script), or above anything its repository offers. Only rpm keeps each package's signature, so
+  which packages are looked at differs: on Fedora those that the old key signed; on Ubuntu those
+  whose own copy of the key (`/usr/share/keyrings/<name>.asc`, each package brings one) is not the
+  new key; on Arch all seven, on a PC that trusted the old key and not yet the new one when the
+  command began. The command puts the repository's own package in its place. Until it has, for
+  example because the PC holds that package back, every run names it under "Not finished".
+- **"Also on this PC, and not a package of Elite's"** names a package that came the same way and
+  that Elite does not have at all. On Fedora that is every other package the old key signed. On
+  Ubuntu it is a package named `elite-…` in a version that no other repository offers, and on Arch a
+  package that only these repositories list, both on a PC that still trusted the old key when the
+  command began. The command prints the line that takes it off, and does not say "Elite is
+  installed" while it is there. (A package of your own that it names on Ubuntu: take it off for
+  that one run, and put it back afterwards.)
+
+Finding nothing is no proof that nothing happened. A package that carried the number of one of
+Dino's own releases looks like that release. On Arch, a PC that was given the new key by hand before
+the command ran is not looked at for versions, and a package that is not Elite's is found only while
+the PC's lists of these repositories still name it. And a package that ran with full rights could
+have covered its tracks: on Ubuntu it only had to bring a copy of the new key. The release notes are
+what to go by.
+
+### A PC with a module, but without Elite
+
+Somebody who installed only one module moves that PC by hand. The key is the same for all seven, so
+it comes from Elite's site. The fingerprints are printed in Elite's README. The first block checks
+that the download is the new key and nothing else, and only then makes the file that the commands
+after it use: if it prints STOP, stop.
+
+```sh
+m=spawn            # your module: fedora-glass, trayicons, soundmix, clipperino, spawn or wheelguard
+old=<fingerprint of the key before>
+new=<fingerprint of the new key>
+d=$(mktemp -d)
+curl -fsSL -o $d/downloaded https://djshiye.github.io/Elite/RPM-GPG-KEY-elite
+is=$(gpg --show-keys --with-colons $d/downloaded | awk -F: '$1 == "pub" { n++ } $1 == "fpr" && !f { f = $10 } END { print n ":" f }')
+[ "$is" = "1:$new" ] && cp $d/downloaded $d/key || echo "STOP: this is not the new key, or not that key alone"
+```
+
+The commands for each system begin by showing the version this PC has now. Hold it against the
+release notes: if it is one that was not Dino's, read "A PC that took a package from the old key".
+The last commands fetch the module from its repository again, whatever version was there before.
+With more than one module, run the commands for each of them; the line that deletes the old key then
+says that the key is not there any more, which is right.
+
+On Fedora:
+
+```sh
+rpm -q $m
+for f in /etc/pki/rpm-gpg/RPM-GPG-KEY-$m /etc/pki/rpm-gpg/RPM-GPG-KEY-djshiye-$m; do
+    [ ! -f $f ] || sudo install -m644 $d/key $f
+done
+sudo rpmkeys --delete $old
+sudo rm -rf /var/cache/libdnf5/$m-* /var/cache/PackageKit/*/metadata/$m-* ~/.cache/libdnf5/$m-*
+sudo dnf distro-sync --refresh -y $m
+sudo dnf reinstall -y $m
+```
+
+On Ubuntu:
+
+```sh
+dpkg-query -W $m
+for n in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
+    [ ! -f /usr/share/keyrings/$n.asc ] || sudo install -m644 $d/key /usr/share/keyrings/$n.asc
+done
+sudo sh -c 'rm -f /var/lib/apt/lists/djshiye.github.io_*'
+sudo apt-get update
+v=$(apt-cache madison $m | awk -F'|' '/djshiye\.github\.io/ { gsub(/ /, "", $2); print $2; exit }')
+sudo apt-get install -y --reinstall --allow-downgrades $m=$v
+```
+
+On Arch:
+
+```sh
+pacman -Q $m
+sudo pacman-key --delete $old
+sudo pacman-key --add $d/key && sudo pacman-key --lsign-key $new
+sudo sh -c "rm -f /var/lib/pacman/sync/$m.db /var/lib/pacman/sync/$m.db.sig /var/cache/pacman/pkg/$m-[0-9]*"
+sudo pacman -Syu --noconfirm
+sudo pacman -S --noconfirm $m/$m
+```
+
+### What this does not cover
+
+- **A package file installed by hand** (`dnf install ./x.rpm`, `apt install ./x.deb`, `pacman -U`)
+  is not held to the repository's key in the same way. Only install Elite and the modules from
+  their repositories.
+- **An older package installed again** brings the old copy of the key back with it. That repository
+  is then refused on that PC until the install command runs once more.
+- **Revoking the old key reaches no PC by itself.** The install command is what makes a PC forget it.
+- **What a thief's package did while it was installed.** The install command replaces the package
+  and says what it saw; it can't look into what that package did, and it can't see one that hid
+  itself. See "A PC that took a package from the old key".
+
+The move is by hand on purpose: if a PC took a new key from the website by itself, anyone who got
 into the GitHub account could swap the key and ship their own packages.

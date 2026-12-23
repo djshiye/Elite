@@ -69,6 +69,11 @@ jobs:
           curl -fsSLo bundle.tar.gz "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/elite-repo.tar.gz"
           mkdir -p /srv/site && tar -xzf bundle.tar.gz -C /srv/site --no-same-owner apt
           chmod -R a+rX /srv/site   # the signer packs owner-only files; apt reads them as _apt
+          # After a change of the signing key the frozen folder is gone (docs/SIGNING.md, "Stolen or
+          # lost key"): apt/ then holds the folder for GNOME 51 and nothing else.
+          if [ "$FROZEN" = true ] && [ "$(ls -A /srv/site/apt)" = gnome51 ]; then
+            echo "This release has no folder for GNOME 50: it ended with a change of the signing key."; exit 0
+          fi
           install -Dm644 packaging/RPM-GPG-KEY-elite /usr/share/keyrings/elite.asc
           # The same source and pin the package installs, pointed at the files from the bundle.
           sed "s|https://djshiye.github.io/Elite/apt/|file:///srv/site/$DIR|" packaging/deb/elite.sources > /etc/apt/sources.list.d/elite.sources
@@ -172,6 +177,8 @@ jobs:
           done
           # Ubuntu: the signed index (it holds each package's hash). Arch: each package and the database.
           for d in site/apt site/apt/gnome51; do
+            # (apt/ itself, the frozen folder for GNOME 50, ends with a change of the signing key.)
+            if [ "$d" = site/apt ] && [ "$(ls -A site/apt)" = gnome51 ]; then echo "no folder for GNOME 50 in this release"; continue; fi
             gpgv --keyring ./key.gpg "$d/InRelease"
             gpgv --keyring ./key.gpg "$d/Release.gpg" "$d/Release"
           done
