@@ -75,11 +75,12 @@ if [ "$1" = configure ]; then
             install -Dm644 "$new" "$f"
         fi
     done
-    rm -f "$removed_mark"
 
-    # A first install, or one after a removal ("apt remove" leaves the old version's number in $2).
+    # A first install, or one after a removal ("apt remove" leaves the old version's number in $2). Elite 0.5 and
+    # older left only the mark for its apt source.
     first=""
-    if [ -z "${2:-}" ] || [ -e /var/lib/elite/removed ]; then first=yes; fi
+    if [ -z "${2:-}" ] || [ -e /var/lib/elite/removed ] || [ -e "$removed_mark" ]; then first=yes; fi
+    rm -f "$removed_mark"
     if [ -n "$first" ]; then
         # When Elite came to this PC: after a removal, `elite setup` starts anew for each person
         # (core/elite/setup.py).

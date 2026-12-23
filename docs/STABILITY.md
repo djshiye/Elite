@@ -1,7 +1,8 @@
 # What stays the same through Elite 1.x
 
 Elite 1.0 comes with a promise: until a 2.0, an update never breaks what you or your scripts rely on. This page
-says what that covers. Each point marked ✓ is held by a test, which must pass before a version can be released.
+says what that covers. Each point marked ✓ is held by an automatic test. They run before a release, but for the one
+that runs the installer itself and takes an address down: that one runs every day, and whenever the installer changes.
 
 ## For everyone
 

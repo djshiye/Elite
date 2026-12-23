@@ -185,13 +185,11 @@ fi
 check "with it back, the system updates" update_system
 check "and nothing is missing" all_there
 
-nothing_left() {   # but for the backup of pacman.conf, and the note for the next install that apt's rules need
+nothing_left() {   # but for the backup of pacman.conf
   local found
   found="$(find /etc /usr /var/lib -xdev \( -path /var/lib/dnf -o -path /var/lib/apt -o -path /var/lib/dpkg -o -path /var/lib/pacman \) -prune \
     -o \( -name elite -o -name 'elite[-._]*' -o -name '*djshiye.Elite*' -o -name '90_elite*' -o -name '*KEY-elite' \) -print \
-    | grep -vxE '/etc/sudoers.d/elite-install-test|/var/lib/elite')"
-  [ "$SYSTEM" = ubuntu ] || [ ! -e /var/lib/elite ] || found="$found /var/lib/elite"
-  [ ! -e /var/lib/elite/installed ] || found="$found /var/lib/elite/installed"
+    | grep -vx '/etc/sudoers.d/elite-install-test')"
   [ -z "$found" ] || { echo "$found"; return 1; }
 }
 
@@ -203,6 +201,7 @@ if [ "$SYSTEM" = arch ]; then
   check "pacman.conf is as it was" sh -c "diff $SAVED/before /etc/pacman.conf"
   check "pacman no longer trusts the key" no pacman-key --list-keys "$FPR"
 else
+  [ "$SYSTEM" != fedora ] || check "rpm no longer trusts the key" no sh -c "rpmkeys --list | grep -i ${FPR#????????????????????????}"
   check "no repository of theirs is left" sh -c "$(declare -f lists); SYSTEM=$SYSTEM; lists | diff $SAVED/before -"
 fi
 check "nothing of Elite is left in the system" nothing_left

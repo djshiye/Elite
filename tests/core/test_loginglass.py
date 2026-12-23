@@ -300,7 +300,8 @@ class FirstInstall(unittest.TestCase):
         spec = (REPO / "packaging/elite.spec").read_text()
         self.assertIn("if [ $1 -eq 1 ]; then : > /run/elite-first-install", spec)
         deb = (REPO / "packaging/deb/postinst").read_text()
-        self.assertIn('if [ -z "${2:-}" ] || [ -e /var/lib/elite/removed ]; then first=yes; fi\n', deb)
+        self.assertIn('if [ -z "${2:-}" ] || [ -e /var/lib/elite/removed ] '
+                      '|| [ -e "$removed_mark" ]; then first=yes; fi\n', deb)
         self.assertIn('if [ -n "$first" ]; then\n        /usr/share/elite/' + script, deb)
         arch = (REPO / "packaging/arch/elite.install").read_text()
         self.assertIn(script, arch.split("post_install()")[1].split("post_upgrade()")[0])

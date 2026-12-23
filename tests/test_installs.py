@@ -95,6 +95,14 @@ class ArchRepositories(Temp):
             self.sh(drop)
             self.assertEqual(self.conf.read_text(), PLAIN + mine)
 
+        added = PLAIN + block("spawn") + "Usage = Sync\n" + block("wheelguard") + "# mine\n[x]\n"
+        self.conf.write_text(added)                                             # a block with a line of yours stays
+        self.sh(drop)
+        self.assertEqual(self.conf.read_text(), PLAIN + block("spawn") + "Usage = Sync\n# mine\n[x]\n")
+        self.assertEqual((self.conf.parent / "pacman.conf.elite-backup").read_text(), added)
+        self.assertEqual(sorted(p.name for p in self.conf.parent.glob("pacman.conf*")),
+                         ["pacman.conf", "pacman.conf.elite-backup"])
+
     def test_the_last_good_lists_are_kept(self):
         conf = PLAIN + block("elite") + block("spawn") + block("soundmix", kept=False)
         self.conf.write_text(conf.replace("file://", f"file://{self.tmp}"))
@@ -144,6 +152,10 @@ class WhenEliteCame(Temp):
         postrm("remove")
         self.assertFalse(self.mark.exists())
         self.assertTrue(self.after((postinst, "0.5.0-1+gnome51")))              # apt still knows the old number
+        old = self.tmp / "var/lib/elite/apt-entry-removed"                      # all that Elite 0.5 left behind
+        old.touch()
+        self.assertTrue(self.after((postinst, "0.5.0-1+gnome51")))
+        self.assertFalse(old.exists())
         self.assertFalse(self.after((postrm, "upgrade"), (postinst, "0.5.0-1+gnome51")))
         postrm("remove")
         postrm("purge")

@@ -274,8 +274,8 @@ jobs:
   # Upgrade from released versions, then log in through GNOME's own session manager, and see that nobody
   # lost an extension or a setting (tests/smoke/upgrade-login). Added after 0.2.0 cost people their
   # taskbar. The Release workflow needs this one, so a build that fails here is never released.
-  # Then, on the same system: a logout (login-logout), a bad update of Dash to Panel (undo-update), and
-  # Elite removed and installed again (leave-return).
+  # Then, on the same system: Elite removed and installed again (leave-return), a logout (login-logout), and a
+  # bad update of Dash to Panel (undo-update).
   upgrade-login:
     needs: [fedora, ubuntu, arch]
     if: inputs.install_test
@@ -310,13 +310,13 @@ jobs:
           path: out
       - name: Upgrade, log in, and check
         run: bash tests/smoke/upgrade-login/run.sh ${{ matrix.kind }} out/elite*
+      - name: Remove Elite, and install it again
+        run: bash tests/smoke/leave-return/run.sh ${{ matrix.kind }} out/elite*
       - name: The login screen, a login and a logout
         run: bash tests/smoke/login-logout/run.sh
       # with the four extensions as extensions.gnome.org gave them to the person who never had them
       - name: A bad update of Dash to Panel, undone
         run: bash tests/smoke/undo-update/gnome.sh /home/plain/.local/share/gnome-shell/extensions
-      - name: Remove Elite, and install it again
-        run: bash tests/smoke/leave-return/run.sh ${{ matrix.kind }} out/elite*
       - name: Keep the logs when it fails
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

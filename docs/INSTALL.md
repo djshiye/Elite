@@ -163,11 +163,14 @@ Then log out and back in. It does this:
 - turns Elite's extensions off, and turns what they replaced back on (Ubuntu's dock, for example);
 - removes Dash to Panel, Just Perfection, Extension List and Deja Window if Elite installed them for you. Any you had
   before Elite stay, on or off as you had them. If Elite can't tell (it was set up by 0.5 or older), it asks;
-- removes Elite and the six module packages. On Arch it also takes their repositories out of `/etc/pacman.conf`.
+- removes Elite and the six module packages, and on Fedora and Arch the trust in their signing key. On Arch it also
+  takes their repositories out of `/etc/pacman.conf`.
+
+If the packages can't be removed, or you say no, Elite is turned on again as it was.
 
 Your settings are kept, in case you come back.
 
-By hand it is the same in two steps. The first one is for you, so run it without `sudo`:
+By hand it is nearly the same in two steps. The first one is for you, so run it without `sudo`:
 
 ```sh
 elite setup --leave
@@ -176,7 +179,11 @@ sudo apt purge elite fedora-glass trayicons soundmix clipperino spawn wheelguard
 sudo pacman -R elite fedora-glass trayicons soundmix clipperino spawn wheelguard       # Arch
 ```
 
-Removing only `elite` leaves the six module packages installed. If other people use this PC, each of them runs
+On Arch, then also delete the `[elite]` block and the six module blocks from `/etc/pacman.conf`, and run
+`sudo pacman-key --delete D49A308168257FDBF9D5AE14BD1AC1C6F56A7252`. The script does both for you.
+
+On Ubuntu and Arch, removing only `elite` leaves the six module packages installed. Fedora also removes those that
+came in with Elite. If other people use this PC, each of them runs
 `elite setup --leave` first: Elite can't reach into someone else's session.
 
 ### Installing it again

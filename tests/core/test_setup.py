@@ -192,6 +192,53 @@ class Setup(unittest.TestCase):
         self.assertEqual((asked, folder.exists(), self.on()), ([], True, {"windows"}))
         self.assertIn("Test Windows stays, as you had it.", [msg for m in report.modules for msg in m.messages])
 
+    def test_leaving_twice_forgets_nothing(self):
+        folder = install_extension(self.root, self.WIN, user=True)
+        self.shell.login()
+        self.keys.enable(self.WIN)
+        self.run_setup()
+        self.mgr.disable("tray")
+        was_on = self.on()
+        setup.leave(self.mgr)
+        setup.leave(self.mgr)                                        # the first removal didn't work out
+        self.assertEqual((folder.exists(), self.on()), (True, {"windows"}))
+        self.removed_and_installed_again()
+        self.run_setup()
+        self.assertEqual(self.on(), was_on)
+
+    def test_a_removal_that_failed_is_turned_back(self):
+        self.community()
+        self.run_setup()
+        self.mgr.enable("windows")
+        self.mgr.disable("tray")
+        was_on = self.on()
+        setup.leave(self.mgr)
+        self.assertTrue(self.run_setup(force=True).ok)               # as install.sh does then
+        self.assertEqual(self.on(), was_on)
+        self.run_setup(force=True, only=["tray"])                    # asked for by name
+        self.assertIn("tray", self.on())
+
+    def test_what_you_switched_after_an_undo_counts(self):
+        self.run_setup()
+        setup.undo(self.mgr)
+        self.mgr.enable("tray")
+        self.mgr.disable("tray")
+        self.removed_and_installed_again()
+        self.run_setup()
+        self.assertNotIn("tray", self.on())
+        self.assertIn("panel", self.on())
+
+    def test_a_copy_you_installed_after_leaving_is_not_taken_away_unasked(self):
+        self.community()
+        self.run_setup()
+        setup.leave(self.mgr)
+        folder = install_extension(self.root, self.WIN, user=True)
+        self.shell.login()
+        self.removed_and_installed_again()
+        self.run_setup()
+        setup.leave(self.mgr)
+        self.assertTrue(folder.exists())
+
     def test_leave_asks_where_nothing_says_whose_it_is(self):
         for answer in (None, False, True):
             with self.subTest(answer=answer):

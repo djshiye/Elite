@@ -180,6 +180,16 @@ def pending(manager: Manager) -> list[str]:
             if _to_do(m, st) and not _failed(m, st).get("declined")]
 
 
+def _undone(record) -> bool:
+    return isinstance(record, dict) and "undone_at" in record
+
+
+def _left_on(st: State) -> set[str]:
+    """What was on when undo() or leave() turned Elite off, but for what the person switched since (Manager.enable)."""
+    noted = st.left.get("on")
+    return {mid for mid in noted if _undone(st.set_up.get(mid))} if isinstance(noted, list) else set()
+
+
 def _origin(record) -> str:
     return record.get("from", "") if isinstance(record, dict) else ""
 
@@ -253,8 +263,9 @@ def _run_setup(mgr: Manager, path: Path | None, *, force: bool, only: list[str] 
             todo.append(m)
         taken_over = set(st.taken_over)
         known = set(st.set_up)
-        was_on = st.left.get("on")
-        was_on = set(was_on) if isinstance(was_on, list) else set()
+        was_on = _left_on(st)
+        # Turned off by undo() or leave(), which noted what was on: the others among them stay off.
+        left_off = {mid for mid, r in st.set_up.items() if was_on and _undone(r) and mid not in was_on}
     # The state lock is released here: enable() takes it again for its own records.
     had_on, had_off = _had_before(mgr)
     defaults = _optional_defaults()
@@ -304,8 +315,9 @@ def _run_setup(mgr: Manager, path: Path | None, *, force: bool, only: list[str] 
                 installed_now = True
                 from_ego.add(m.id)
             # (Turning Elite off put what was on among GNOME's disabled ones: that isn't the person's choice.)
-            kept_off = uuid is not None and not force and m.id not in was_on and (
-                uuid in had_off or (m.id in taken_over and uuid not in had_on))
+            kept_off = uuid is not None and m.id not in was_on and (
+                (m.id in left_off and uuid not in had_on and not only) if force
+                else (uuid in had_off or (m.id in taken_over and uuid not in had_on)))
             if kept_off:
                 if installed_now:
                     mgr.disable(m.id)        # GNOME turns a newly installed extension on
@@ -352,17 +364,16 @@ def undo(manager: Manager | None = None, *, state_path: Path | None = None) -> S
     """Turn off every module setup turned on and bring back what they replaced. Settings are kept.
 
     The set-up records stay (marked undone), so the login autostart doesn't turn everything back on:
-    `elite setup --force` sets the modules up again, and so does installing Elite again after removing it.
-    What was on is noted for that."""
+    `elite setup --force` turns on again what was on, and so does installing Elite again after removing it.
+    What was on is noted for that, and stays noted when this runs twice."""
     mgr = manager or Manager(state_path=state_path)
     path = state_path or mgr.state_path
     report = SetupReport()
     with State.locked(path) as st:
         ids = [mid for mid in st.set_up if mid in mgr.registry.ids()]
-    on = [s.id for s in mgr.statuses() if s.id in ids and s.enabled]
-    if on:                          # nothing on: this may be the second time, and the first one's note counts
-        with State.locked(path) as st:
-            st.data["left"] = {"on": on, "at": now_iso()}
+    on = {s.id for s in mgr.statuses() if s.id in ids and s.enabled}
+    with State.locked(path) as st:
+        st.data["left"] = {"on": sorted(on | _left_on(st)), "at": now_iso()}
     for mid in ids:
         r = ModuleSetup(mid)
         report.modules.append(r)
@@ -423,6 +434,8 @@ def leave(manager: Manager | None = None, *, ask=None, state_path: Path | None =
                     raise ModuleError(f"{name} couldn’t be removed. GNOME’s Extensions app can remove it.")
                 r.messages = [m for m in r.messages if not m.startswith(f"{name} ")]
                 r.messages.insert(0, f"{name} is removed.")
+                with State.locked(state_path or mgr.state_path) as st:
+                    st.set_up[mid].pop("from", None)     # if there is one again, it may be the person's own
             else:
                 if mid in was_on:
                     mgr._turn_on(uuid, mgr._shell_up())

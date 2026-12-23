@@ -36,8 +36,15 @@ _elite_module_repos() {
         }' "$conf" > "$new" || { rm -f "$new"; return 0; }
     # (compared by the shell: Arch has no cmp unless diffutils is there)
     if [ -s "$new" ] && [ "$(cat "$new")" != "$(cat "$conf")" ]; then
-        cp -p "$conf" "$conf.elite-backup" && cat "$new" > "$conf"
-        echo "Elite: set up its modules' repositories in $conf (a copy is in $conf.elite-backup)."
+        # In one step: a full disk or a power cut never leaves half a pacman.conf.
+        real="$(readlink -f "$conf")"
+        if cp -p "$conf" "$conf.elite-backup" && cp -p "$real" "$real.elite-new" \
+           && cat "$new" > "$real.elite-new" && mv -f "$real.elite-new" "$real"; then
+            echo "Elite: set up its modules' repositories in $conf (a copy is in $conf.elite-backup)."
+        else
+            rm -f "$real.elite-new"
+            echo "Elite: $conf could not be written, so its modules may get no updates. Run install.sh again."
+        fi
     fi
     rm -f "$new"
 }
