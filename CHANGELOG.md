@@ -34,6 +34,9 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 - A page that says what to count on when GNOME changes, with the dates for GNOME 52.
 - All ten modules are started together in a real GNOME on Fedora, Ubuntu and Arch every day.
 - A troubleshooting page, a security policy, forms for reporting a problem, and this changelog.
+- A plan for the day Elite's signing key is stolen or lost. Running `install.sh` once more moves a PC to the new
+  key, and says so if that PC took a package from whoever else held the old one.
+  [How it goes](docs/SIGNING.md#stolen-or-lost-key).
 
 ### Changed
 

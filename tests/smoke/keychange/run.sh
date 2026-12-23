@@ -16,19 +16,24 @@
 #   2. key B takes over and the PC does nothing: nothing signed by B is taken
 #   3. the PC runs the install command again: all seven move to B, and A is forgotten
 #   4. somebody who holds A publishes a "newer" Elite on the site: the PC takes none of it
-#   5. removing Elite leaves neither key behind
+#   5. removing Elite leaves neither key behind, and a PC that never had Elite installs it with the
+#      command as it is after the key change
 #   6. once more, the hard way: the thief publishes a "newer" Wheelguard while A is still trusted, the
 #      PC sees that update but does not install it, and when the PC moves to B the thief still holds
 #      Wheelguard's site. The install command moves the rest, and does not call that finished
 #   7. the worst case: the PC did install the thief's packages before it moved: a "newer" Elite that
 #      brings a package Elite never had, a "newer" Wheelguard, and a Spawn with the very number of the
-#      new key's release. The install command replaces them, and names every one
+#      new key's release. A first run is stopped half way, when key A is gone already. The next one
+#      still names every one, replaces them, and is not called finished while the package that Elite
+#      never had is on the PC
 #   8. the same, as the guide has it: the new key's releases have higher numbers than the thief's, so
 #      a plain update would replace the thief's packages without a word. They are named all the same,
-#      also while Wheelguard's site is away and while the PC holds one package back; and neither of
-#      those two runs is called finished
+#      also while Wheelguard's site is away and while the PC holds packages back, the thief's
+#      Wheelguard among them; and no run is called finished before the last of them is replaced
 #   9. a PC with one module and no Elite, which also took the thief's, moves by hand, with the commands
-#      of the guide, word for word
+#      of the guide, word for word; the install command then brings Elite and the rest
+#  10. honest PCs, which are told of nobody else's package: one where somebody gave a single module
+#      the new key by hand, and one where an old package was put back
 # Each stand-in package also brings a note of who made it (/usr/share/elite-keychange/<name>).
 # On Fedora the Software app's own updater (PackageKit) is asked as well: it keeps keys of its own.
 # Exit status 0 when every check passes.
@@ -413,8 +418,8 @@ hold() {   # PACKAGE on|off: the PC holds that package back, the way each system
     fedora:off) dnf versionlock delete "$1" ;;
     ubuntu:on)  apt-mark hold "$1" ;;
     ubuntu:off) apt-mark unhold "$1" ;;
-    arch:on)    sed -i "s/^#\{0,1\}IgnorePkg .*/IgnorePkg = $1/" /etc/pacman.conf && grep -qx "IgnorePkg = $1" /etc/pacman.conf ;;
-    arch:off)   sed -i "s/^IgnorePkg = $1\$/#IgnorePkg   =/" /etc/pacman.conf && ! grep -q '^IgnorePkg' /etc/pacman.conf ;;
+    arch:on)    sed -i "/^\[options\]/a IgnorePkg = $1" /etc/pacman.conf && grep -qx "IgnorePkg = $1" /etc/pacman.conf ;;
+    arch:off)   sed -i "/^IgnorePkg = $1\$/d" /etc/pacman.conf && ! grep -qx "IgnorePkg = $1" /etc/pacman.conf ;;
   esac
 }
 drop() {   # PACKAGE: taken off this PC, the plain way
@@ -496,7 +501,7 @@ switch after
 check "with the right site back, the system update works again" update_without_a_word
 check "all seven are still version 2.0" all_are 2.0
 
-echo "== 5. removing Elite"
+echo "== 5. removing Elite, and a first install after the key change"
 check "the install command removes Elite and its modules" install_with install-after.sh --remove
 check "all seven are gone" all_are ""
 left_behind() {   # a key file of a package, or a key the package tools still hold
@@ -514,6 +519,15 @@ left_behind() {   # a key file of a package, or a key the package tools still ho
   esac
 }
 check "neither key is left behind" no left_behind
+fresh_pc
+check "a PC that never had Elite installs it with the command as it is after the key change" install_with install-after.sh
+check "all seven are version 2.0, each the package that B signed" all_made 2.0 b
+check "it warns of nothing, and speaks of no key change" eval 'quiet && ! grep -q "signing key was replaced" "$T/said"'
+check "this PC trusts key B, and not key A" eval 'knows "$B" && ! knows "$A"'
+check "the install command once more ends well, and warns of nothing" eval 'install_with install-after.sh && quiet'
+check "the system update works, without a word about a signature" update_without_a_word
+check "and Elite is removed again" install_with install-after.sh --remove
+check "all seven are gone" all_are ""
 
 echo "== 6. once more: the thief gets there first, and still holds Wheelguard's site"
 fresh_pc
@@ -573,25 +587,29 @@ took_the_thiefs() {   # what the system update brought while this PC trusted key
 }
 check "the system update has installed the thief's Elite 3.0 with a package Elite never had, Wheelguard 3.0, and a Spawn 2.0" took_the_thiefs
 switch after
-check "the install command ends well" install_with install-after.sh
 named() {   # WORDS-BEFORE: that line of what it said names Elite, Spawn and Wheelguard, and none of the other four
   local line
   line="$(grep -E "$1" "$T/said")" || { cat "$T/said"; return 1; }
   grep -q ' elite' <<< "$line" && grep -q ' spawn' <<< "$line" && grep -q ' wheelguard' <<< "$line" \
     && ! grep -Eq ' (fedora-glass|trayicons|soundmix|clipperino)' <<< "$line" || { echo "$line"; return 1; }
 }
-check "before it changes anything, it says which three were never Elite's releases" named "Careful: this PC has a version of"
+check "a first run that is stopped when it fetches the package lists does not call it done" refused "$fetch_step"
+check "before it changed anything, it said which three were never Elite's releases" named "Careful: this PC has a version of"
+check "and that a package is here which Elite never had" says "Careful: this PC has a package that is not Elite's.* elite-tools"
+check "by now this PC no longer trusts key A anywhere" no knows "$A"
+check "the next run does not call it done: the package that Elite never had is still here" not_done
+check "it still says which three were never Elite's releases, though key A is gone from this PC" named "Careful: when this command ran before, it found a version of"
 check "and again at the end" named "Careful: a version of"
-check "it names the package that Elite never had" says "Also on this PC, and not a package of Elite's:.* elite-tools"
-check "it says that the key was replaced" says "signing key was replaced"
+check "it names the package that Elite never had, and how to take it off" \
+  eval 'says "Also on this PC, and not a package of Elite.s:.* elite-tools" && says "^  sudo (dnf remove|apt-get purge|pacman -R) elite-tools\$"'
 check "all seven are version 2.0, each the package that B signed: also Spawn, whose number the thief had copied" all_made 2.0 b
 check "this PC no longer trusts key A anywhere" no knows "$A"
 check "it keeps nothing that A signed" no kept_from "$A"
 check "the system update works, without a word about a signature" update_without_a_word
-check "the install command once more ends well" install_with install-after.sh
-check "this time it speaks of no version that was not Elite's" no grep -q "Careful" "$T/said"
+check "run once more, it is still not called done while that package is here" not_done
 check "the package that Elite never had is taken off, as it said" drop elite-tools
-check "then the install command ends well and warns of nothing" eval 'install_with install-after.sh && quiet'
+check "then the install command ends well" install_with install-after.sh
+check "and run after that, it warns of nothing" eval 'install_with install-after.sh && quiet'
 
 echo "== 8. the same, as the guide has it: the new key's releases have higher numbers than the thief's"
 check "Elite and its modules are removed again" install_with install-after.sh --remove
@@ -608,30 +626,48 @@ check "while Wheelguard's site is away, the install command does not call it don
 check "it has said which three were never Elite's releases, before it changed anything" named "Careful: this PC has a version of"
 check "this PC no longer trusts key A anywhere" no knows "$A"
 case "$SYSTEM" in      # (On Arch it is pacman that stops, for the whole system: it can't get Wheelguard's list.)
-  fedora) check "it names Wheelguard and Tray Icons as not finished" says "Not finished:.* (trayicons.* wheelguard|wheelguard.* trayicons)" ;;
-  ubuntu) check "it names Wheelguard as not checked, and Tray Icons as not finished" eval 'says "Not checked:.* wheelguard" && says "Not finished:.* trayicons"' ;;
+  arch) ;;
+  *)    check "it names Wheelguard and Tray Icons as not finished" says "Not finished:.* (trayicons.* wheelguard|wheelguard.* trayicons)" ;;
 esac
 : > "$T/away"
-check "with the site back, it still does not call it done while Tray Icons is held back" not_done
-check "it names Tray Icons as still a package from before the key was replaced" says "Not finished:.* trayicons"
-others_moved() {   # all but Tray Icons are the new key's 4.0
+check "this PC holds the thief's Wheelguard back as well" hold wheelguard on
+check "with the site back, it still does not call it done while those two are held back" not_done
+check "it names Tray Icons and Wheelguard as not finished" says "Not finished:.* (trayicons.* wheelguard|wheelguard.* trayicons)"
+check "and the package that Elite never had" says "Also on this PC, and not a package of Elite.s:.* elite-tools"
+held_stay() {   # all but the two held back are the new key's 4.0
   local p bad=0
   for p in elite $MODULES; do
-    case "$p" in trayicons) [ "$(made "$p")" = "trayicons 1.0 a" ] ;; *) [ "$(made "$p")" = "$p 4.0 b" ] ;; esac \
-      || { echo "$p is '$(made "$p")'"; bad=1; }
+    case "$p" in
+      trayicons) [ "$(made "$p")" = "trayicons 1.0 a" ] ;;
+      wheelguard) [ "$(made "$p")" = "wheelguard 3.0 a" ] ;;
+      *) [ "$(made "$p")" = "$p 4.0 b" ] ;;
+    esac || { echo "$p is '$(made "$p")'"; bad=1; }
   done
   return $bad
 }
-check "the other six are version 4.0, each the package that B signed; Tray Icons is as it was" others_moved
-check "the hold is let go" hold trayicons off
+check "the other five are version 4.0, each the package that B signed; the two held back are as they were" held_stay
+check "the package that Elite never had is taken off" drop elite-tools
+check "the hold on Tray Icons is let go" hold trayicons off
+check "run again, it does not call it done: the thief's Wheelguard is still held back" not_done
+check "it names Wheelguard, and nothing else, as not finished" eval 'says "Not finished:.* wheelguard" && ! grep -Eq "Not finished:.* trayicons|Also on this PC|Not checked" "$T/said"'
+check "it still says which three were never Elite's releases" named "Careful: when this command ran before, it found a version of"
+check "Tray Icons is version 4.0 now, the package that B signed; the thief's Wheelguard is still here" \
+  eval '[ "$(made trayicons)" = "trayicons 4.0 b" ] && [ "$(made wheelguard)" = "wheelguard 3.0 a" ]'
+check "the hold on Wheelguard is let go" hold wheelguard off
 check "when a step that installs is refused, it stops and does not call it done" refused "$install_step"
 check "the install command ends well" install_with install-after.sh
 check "all seven are version 4.0, each the package that B signed" all_made 4.0 b
 check "this PC does not trust key A" no knows "$A"
 check "it keeps nothing that A signed" no kept_from "$A"
-check "the package that Elite never had is taken off" drop elite-tools
-check "then the install command ends well and warns of nothing" eval 'install_with install-after.sh && quiet'
+check "run once more, it ends well and warns of nothing" eval 'install_with install-after.sh && quiet'
 check "the system update works, without a word about a signature" update_without_a_word
+if [ "$SYSTEM" = ubuntu ]; then      # (dnf knows who signed what is installed; on Arch pacman stops when a site is away)
+  echo /wheelguard/ > "$T/away"
+  check "run while Wheelguard's site is away, it says that Wheelguard could not be checked, and does not call it done" \
+    eval 'not_done && says "Not checked:.* wheelguard"'
+  : > "$T/away"
+  check "with the site back, it ends well and warns of nothing" eval 'install_with install-after.sh && quiet'
+fi
 
 echo "== 9. a PC with Clipperino only, moved by hand as the guide says"
 check "Elite and its modules are removed again" install_with install-after.sh --remove
@@ -686,6 +722,51 @@ check "the system update works, without a word about a signature" update_without
 switch thief
 update_system > "$T/update.log" 2>&1 || :
 check "the thief's Clipperino 3.0 is not installed" test "$(installed clipperino || :)" = 2.0
+
+switch after
+check "on that PC, the install command then installs Elite and the other five modules" install_with install-after.sh
+check "it warns of nothing" quiet
+check "all seven are version 2.0, each the package that B signed" all_made 2.0 b
+check "the system update works, without a word about a signature" update_without_a_word
+
+echo "== 10. honest PCs: nobody else's package was ever on them, and none is spoken of"
+check "Elite and its modules are removed again" install_with install-after.sh --remove
+fresh_pc
+switch before
+check "the install command installs everything again, while key A signs" install_with install-before.sh
+switch after
+one_by_hand() {   # in a hurry, and not as the guide says: Spawn alone is given the new key and updated
+  case "$SYSTEM" in
+    fedora) install -m644 "$T/key-b.asc" /etc/pki/rpm-gpg/RPM-GPG-KEY-spawn && rpm --import "$T/key-b.asc" \
+              && rm -rf /var/cache/libdnf5/spawn-* && dnf upgrade -y --refresh spawn ;;
+    ubuntu) install -m644 "$T/key-b.asc" /usr/share/keyrings/spawn.asc && { apt-get update || :; } \
+              && apt-get install -y --only-upgrade spawn ;;
+    arch)   pacman-key --add "$T/key-b.asc" && pacman-key --lsign-key "$B" && pacman -Sy --noconfirm spawn ;;
+  esac > "$T/hand.log" 2>&1
+  [ "$(made spawn)" = "spawn 2.0 b" ] && [ "$(made wheelguard)" = "wheelguard 1.0 a" ] || { cat "$T/hand.log"; return 1; }
+}
+put_back() {   # the old Spawn 1.0, from its package file
+  local f
+  case "$SYSTEM" in
+    fedora) dnf downgrade -y "$T/before/spawn/rpms/spawn-1.0-1.noarch.rpm" ;;
+    ubuntu) apt-get install -y --allow-downgrades "$T/before/spawn/apt/spawn_1.0_all.deb" ;;
+    arch)   f="$(mktemp -d)" && cp "$T/before/spawn/arch/spawn-1.0-1-any.pkg.tar.xz" "$f/" \
+              && pacman -U --noconfirm "$f/spawn-1.0-1-any.pkg.tar.xz" ;;
+  esac > "$T/hand.log" 2>&1
+  [ "$(made spawn)" = "spawn 1.0 a" ] || { cat "$T/hand.log"; return 1; }
+}
+nobody_elses() { ! grep -Eq "Careful|Also on this PC" "$T/said" || { cat "$T/said"; return 1; }; }
+check "somebody gives Spawn alone the new key by hand and updates it: only Spawn is the new key's 2.0" one_by_hand
+check "the install command ends well" install_with install-after.sh
+check "it speaks of nobody else's package: that Spawn is the new key's own release" nobody_elses
+check "all seven are version 2.0, each the package that B signed" all_made 2.0 b
+check "this PC no longer trusts key A anywhere" no knows "$A"
+check "later the old Spawn 1.0 is put back from its package file" put_back
+check "the install command ends well" install_with install-after.sh
+check "it speaks of nobody else's package: the other six are the new key's own releases" nobody_elses
+check "all seven are version 2.0 again, each the package that B signed" all_made 2.0 b
+check "this PC no longer trusts key A anywhere" no knows "$A"
+check "the system update works, without a word about a signature" update_without_a_word
 
 echo
 if [ "$FAILED" = 0 ]; then echo "The key change works on $PRETTY_NAME."; else echo "$FAILED checks failed on $PRETTY_NAME."; fi

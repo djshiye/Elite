@@ -440,15 +440,16 @@ key signed. It ends with "Elite's signing key was replaced. This PC now trusts t
 It takes nothing on trust. It asks for your password first, and if a step is refused or fails it
 stops and says so, without calling the move done. Before it installs anything, and again at the
 end, it looks whether the old key is really gone from each place in the table below. And at the end
-it holds each of the seven against its repository once more. A run that leaves a package behind
+it holds each of the seven against its repository once more. A run that leaves something behind
 ends in red, with status 1 and without "Elite is installed":
 
-- **"Not finished"** names a package that is still the one from before the key was replaced: its
-  repository has no release of the new key yet, or the PC holds that package back (`apt-mark hold`,
-  dnf's `versionlock`, pacman's `IgnorePkg`). Run the command again later, or after letting go of
-  the hold.
-- **"Not checked"** names a package whose repository gave no list, so there was nothing to hold it
-  against. Run the command again when that site answers.
+- **"Not finished"** names a package that is not yet the one the new key signed: its repository has
+  no release of the new key yet, or the PC holds that package back (`apt-mark hold`, dnf's
+  `versionlock`, pacman's `IgnorePkg`). Run the command again later, or after letting go of the hold.
+- **"Not checked"** names a package that could not be held against its repository: the repository
+  gave no list, or the step that fetches the package again did not go through. Run the command again.
+- **"Also on this PC, and not a package of Elite's"** names a package that has to come off first.
+  See "A PC that took a package from the old key".
 
 | | Where the old key is taken from | What it signed, and goes too |
 | --- | --- | --- |
@@ -477,23 +478,33 @@ release notes say which versions, and when), treat the PC as broken into: from a
 the passwords you used on it and sign it out of your accounts, copy your own files off it, and set
 the system up afresh.
 
-The install command looks for the plain signs of this, before it changes anything (parts 7 and 8
-of the rehearsal), and says what it found twice, at once and in its last lines:
+The install command looks for the plain signs of this before it changes anything (parts 7 and 8 of
+the rehearsal). It says what it found at once and again in its last lines, and it writes it down in
+`/var/lib/elite/key-change` until a run has ended well. So a run that stopped half way, and the run
+after it, still say it:
 
 - **"Careful: a version of … was on this PC that was never one of Elite's releases"** names a
   package whose version is above the last one Dino released under the old key (`LAST` in the
-  script), or above anything its repository offers. On Fedora it counts only packages that the old
-  key signed, because rpm keeps each package's signature. Ubuntu and Arch keep none, so there it
-  counts on a PC that still trusted the old key when the command began. The command puts the
-  repository's own package in its place.
+  script), or above anything its repository offers. Only rpm keeps each package's signature, so
+  which packages are looked at differs: on Fedora those that the old key signed; on Ubuntu those
+  whose own copy of the key (`/usr/share/keyrings/<name>.asc`, each package brings one) is not the
+  new key; on Arch all seven, on a PC that trusted the old key and not yet the new one when the
+  command began. The command puts the repository's own package in its place. Until it has, for
+  example because the PC holds that package back, every run names it under "Not finished".
 - **"Also on this PC, and not a package of Elite's"** names a package that came the same way and
-  that Elite does not have at all. On Fedora that is every package the old key signed; on Ubuntu and
-  Arch, packages named `elite-…`. The command leaves it for you to remove.
+  that Elite does not have at all. On Fedora that is every other package the old key signed. On
+  Ubuntu it is a package named `elite-…` in a version that no other repository offers, and on Arch a
+  package that only these repositories list, both on a PC that still trusted the old key when the
+  command began. The command prints the line that takes it off, and does not say "Elite is
+  installed" while it is there. (A package of your own that it names on Ubuntu: take it off for
+  that one run, and put it back afterwards.)
 
 Finding nothing is no proof that nothing happened. A package that carried the number of one of
-Dino's own releases looks like that release. On Arch a package of any name could have come from
-one of these repositories. And a package that ran with full rights could have covered its tracks.
-The release notes are what to go by.
+Dino's own releases looks like that release. On Arch, a PC that was given the new key by hand before
+the command ran is not looked at for versions, and a package that is not Elite's is found only while
+the PC's lists of these repositories still name it. And a package that ran with full rights could
+have covered its tracks: on Ubuntu it only had to bring a copy of the new key. The release notes are
+what to go by.
 
 ### A PC with a module, but without Elite
 
@@ -515,6 +526,8 @@ is=$(gpg --show-keys --with-colons $d/downloaded | awk -F: '$1 == "pub" { n++ } 
 The commands for each system begin by showing the version this PC has now. Hold it against the
 release notes: if it is one that was not Dino's, read "A PC that took a package from the old key".
 The last commands fetch the module from its repository again, whatever version was there before.
+With more than one module, run the commands for each of them; the line that deletes the old key then
+says that the key is not there any more, which is right.
 
 On Fedora:
 
@@ -533,7 +546,9 @@ On Ubuntu:
 
 ```sh
 dpkg-query -W $m
-sudo install -m644 $d/key /usr/share/keyrings/$m.asc
+for n in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
+    [ ! -f /usr/share/keyrings/$n.asc ] || sudo install -m644 $d/key /usr/share/keyrings/$n.asc
+done
 sudo sh -c 'rm -f /var/lib/apt/lists/djshiye.github.io_*'
 sudo apt-get update
 v=$(apt-cache madison $m | awk -F'|' '/djshiye\.github\.io/ { gsub(/ /, "", $2); print $2; exit }')

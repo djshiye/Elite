@@ -412,11 +412,6 @@ bundle_ok() {
     ! grep -Eq '(^|/)\.\.?(/|$)' "$work/bundle.names"
 }
 
-# The older releases in the window (so `dnf downgrade` can roll back) are not signed
-# again. Their packages come from the newest earlier signed repository (the
-# elite-repo.tar.gz on an older release, which is what the site published), and each one
-# is kept only if your key's signature on it (or, for Ubuntu, on the index that lists
-# its hash) verifies and its name and version belong to one of those releases.
 # Whether a signature was made by a key that Elite has retired: what the release before a change of
 # the signing key looks like (docs/SIGNING.md, "Stolen or lost key"). gpgv then asks for the key it
 # lacks, by its short name; for a file that was changed after signing it says something else.
@@ -431,6 +426,12 @@ by_a_retired_key() {   # SIGNATURE FILE
         | sed -n 's/^RETIRED="\([0-9A-F ]*\)"$/\1/p' | tr ' ' '\n' | sed -n 's/^.\{24\}\(.\{16\}\)$/\1/p')" || return 1
     grep -qx "$id" <<<"$retired"
 }
+
+# The older releases in the window (so `dnf downgrade` can roll back) are not signed
+# again. Their packages come from the newest earlier signed repository (the
+# elite-repo.tar.gz on an older release, which is what the site published), and each one
+# is kept only if your key's signature on it (or, for Ubuntu, on the index that lists
+# its hash) verifies and its name and version belong to one of those releases.
 carry_over() {
     local from="" t p n pn pv pa ps h want a sub major kept=0
     [ -n "$older" ] || return 0
