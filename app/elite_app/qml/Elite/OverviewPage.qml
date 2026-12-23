@@ -13,6 +13,7 @@ Page {
     subtitleIcon: { rev; return Store.modules.length === 0 ? "triangle-alert"
                          : Store.needsYou().length ? (ov.anyError ? "circle-alert" : "triangle-alert")
                          : ov.showRepair ? "triangle-alert"
+                         : Store.checking ? ""
                          : (Store.update.update_available === true ? "arrow-down-to-line" : "circle-check") }
     subtitleColor: { rev; return Store.modules.length === 0 ? Theme.warning
                           : Store.needsYou().length ? (ov.anyError ? Theme.danger : Theme.warning)
@@ -115,7 +116,7 @@ Page {
         var broken = bad.filter(function(id) { return Store.status(id).state !== "needs-relogin" })
         var relog = bad.filter(function(id) { return Store.status(id).state === "needs-relogin" })
         if (broken.length) out.push(broken.length === 1 ? qsTr("%1 needs attention.").arg(Store.names(broken))
-                                                         : qsTr("%1 need attention.").arg(Store.names(broken)))
+                                                         : qsTr("%1 need attention.").arg(Store.capitalized(Store.namesOrCount(broken))))
         // Something no module's own state says (a clash, a skipped login step).
         if (!broken.length && ov.showRepair) {
             var fixes = Store.fixes().length
@@ -123,8 +124,9 @@ Page {
         }
         if (Store.update.update_available === true && Store.updatePhase !== "installed")
             out.push(Store.update.message || qsTr("Updates are available."))
-        if (relog.length) out.push(qsTr("Log out to finish loading %1.").arg(Store.names(relog)))
+        if (relog.length) out.push(qsTr("Log out to finish loading %1.").arg(Store.namesOrCount(relog)))
         if (!out.length) {
+            if (Store.checking) return qsTr("Checking your modules…")
             if (!off.length) return qsTr("All %1 modules are on and working.").arg(Store.count(Store.modules.length))
             return off.length === 1 ? qsTr("%1 is off. Everything else is on and working.").arg(Store.names(off))
                                     : qsTr("%1 are off. Everything else is on and working.").arg(Store.names(off))
@@ -240,93 +242,144 @@ Page {
             }
         }
 
+        // One card for each thing that is wrong, whether one module has it or ten.
         Repeater {
             id: problems
-            model: { ov.rev; return ov.ownCards() }
+            model: { ov.rev; return Store.gathered(ov.ownCards()).map(function(g) { return g.cause + ":" + g.ids.join(",") }) }
             AttentionCard {
                 id: pc
-                objectName: "problem-" + modelData
+                objectName: many ? "problems-" + cause : "problem-" + ids[0]
                 required property string modelData
                 required property int index
-                readonly property var st: Store.status(modelData)
-                readonly property var m: Store.module(modelData)
-                module: m
-                tone: st.state === "error" ? "danger" : "warning"
-                title: st.state === "error" ? qsTr("%1 stopped working").arg(m.name)
-                     : st.state === "outdated" ? qsTr("%1 needs an update").arg(m.name)
-                     : st.state === "not-installed" ? ((st.canInstall || st.installing) ? qsTr("%1 isn’t installed yet").arg(m.name)
-                                                                                         : qsTr("%1 isn’t installed").arg(m.name))
-                     : st.state === "unknown" ? qsTr("Elite can’t tell how %1 is doing").arg(m.name)
-                     : qsTr("Log out to finish loading %1").arg(m.name)
-                readonly property bool undoable: (st.state === "error" || st.state === "outdated") && Store.undoOf(modelData).recent === true
-                body: st.state === "error" && undoable ? Store.brokenText(modelData)
-                    : st.state === "error" ? qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
-                    : st.state === "outdated" ? Store.outdatedText(modelData)
-                    : st.state === "not-installed" ? ((st.canInstall || st.installing)
-                                                      ? qsTr("Elite installs it from extensions.gnome.org with your Elite settings. GNOME asks you to confirm.")
-                                                      : qsTr("Its files are missing. Installing Elite again brings it back."))
-                    : st.state === "unknown" ? (st.detail || qsTr("Its state couldn’t be read."))
-                    : qsTr("GNOME finishes loading it the next time you log in.")
-                detail: st.state === "error" ? st.detail : ""
+                readonly property string cause: modelData.split(":")[0]
+                readonly property var ids: modelData.split(":")[1].split(",")
+                readonly property bool many: ids.length > 1
+                readonly property string number: Store.count(ids.length)
+                readonly property var st: Store.status(ids[0])
+                readonly property var m: Store.module(ids[0])
+                readonly property string name: m ? m.name : ""
+                readonly property string names: Store.names(ids)
+                readonly property bool stopped: cause === "error"
+                readonly property bool installing: ids.some(function(id) { return Store.status(id).installing === true })
+                readonly property bool undoable: !many && (st.state === "error" || st.state === "outdated") && Store.undoOf(ids[0]).recent === true
+                readonly property bool leads: index === 0 && !ov.showRepair
+                module: many ? null : m
+                tone: stopped ? "danger" : "warning"
+                iconName: stopped ? "circle-alert" : cause === "needs-relogin" ? "log-out" : "triangle-alert"
+                title: many ? (stopped ? qsTr("%1 modules stopped working").arg(Store.capitalized(number))
+                             : cause === "install" ? qsTr("%1 modules aren’t installed yet").arg(Store.capitalized(number))
+                             : cause === "missing" ? qsTr("%1 modules aren’t installed").arg(Store.capitalized(number))
+                             : cause === "unreadable" ? qsTr("The settings of %1 modules aren’t available").arg(number)
+                             : cause === "unknown" ? qsTr("Elite can’t tell how %1 modules are doing").arg(number)
+                             : cause === "needs-relogin" ? qsTr("Log out to finish loading %1 modules").arg(number)
+                             : qsTr("%1 modules need an update").arg(Store.capitalized(number)))
+                     : stopped ? qsTr("%1 stopped working").arg(name)
+                     : cause === "install" ? qsTr("%1 isn’t installed yet").arg(name)
+                     : cause === "missing" ? qsTr("%1 isn’t installed").arg(name)
+                     : cause === "unreadable" ? qsTr("%1’s settings aren’t available").arg(name)
+                     : cause === "unknown" ? qsTr("Elite can’t tell how %1 is doing").arg(name)
+                     : cause === "needs-relogin" ? qsTr("Log out to finish loading %1").arg(name)
+                     : qsTr("%1 needs an update").arg(name)
+                body: many ? (stopped ? qsTr("%1 ran into an error. GNOME starts them again when you log in. If it keeps happening, copy the errors into a bug report.").arg(names)
+                            : cause === "install" ? qsTr("Elite installs %1 from extensions.gnome.org with your Elite settings. GNOME asks you to confirm.").arg(names)
+                            : cause === "missing" ? qsTr("The files of %1 are missing. Check and repair says how to bring them back.").arg(names)
+                            : cause === "unreadable" ? qsTr("Elite couldn’t read the settings of %1. They keep running as they are.").arg(names)
+                            : cause === "unknown" ? sameDetail()
+                            : cause === "needs-relogin" ? qsTr("GNOME finishes loading %1 the next time you log in.").arg(names)
+                            : cause === "waits-for-author" ? qsTr("%1 don’t support GNOME %2 yet. Their authors have to release versions that do. GNOME then installs them by itself.").arg(names).arg(Store.gnomeVersion)
+                            : qsTr("%1 don’t support GNOME %2 yet. Updates bring versions that do.").arg(names).arg(Store.gnomeVersion))
+                    : stopped && undoable ? Store.brokenText(ids[0])
+                    : stopped ? qsTr("It ran into an error. GNOME starts it again when you log in. If it keeps happening, copy the error into a bug report.")
+                    : cause === "install" ? qsTr("Elite installs it from extensions.gnome.org with your Elite settings. GNOME asks you to confirm.")
+                    : cause === "missing" ? qsTr("Its files are missing. Check and repair says how to bring it back.")
+                    : cause === "unreadable" ? (m && m.problem || qsTr("Elite couldn’t read its settings right now."))
+                    : cause === "unknown" ? (st.detail || qsTr("Its state couldn’t be read."))
+                    : cause === "needs-relogin" ? qsTr("GNOME finishes loading it the next time you log in.")
+                    : Store.outdatedText(ids[0])
+                // The reason once, when it is the same for all of them.
+                function sameDetail() {
+                    var why = st.detail || ""
+                    return why !== "" && ids.every(function(id) { return Store.status(id).detail === why }) ? why
+                         : qsTr("The state of %1 couldn’t be read.").arg(names)
+                }
+                readonly property string errors: !stopped ? "" : !many ? (st.detail || "")
+                    : ids.map(function(id) { return Store.module(id).name + ": " + (Store.status(id).detail || "") }).join("\n")
+                detail: errors
                 // GNOME never runs a failed extension again in the same session (it won't
                 // re-enable it, and ReloadExtension isn't supported), so the way back is a new login.
                 Button {
-                    visible: pc.st.canInstall === true || pc.st.installing === true
-                    objectName: "install-" + pc.modelData
-                    kind: pc.index === 0 && !ov.showRepair ? "primary" : "secondary"
-                    busy: pc.st.installing === true
-                    text: pc.st.installing ? qsTr("Installing…") : qsTr("Install")
-                    Accessible.name: pc.st.installing ? qsTr("Installing %1").arg(pc.m.name) : qsTr("Install %1").arg(pc.m.name)
+                    visible: pc.cause === "install" && !pc.many
+                    objectName: "install-" + pc.ids[0]
+                    kind: pc.leads ? "primary" : "secondary"
+                    busy: pc.installing
+                    text: pc.installing ? qsTr("Installing…") : qsTr("Install")
+                    Accessible.name: pc.installing ? qsTr("Installing %1").arg(pc.name) : qsTr("Install %1").arg(pc.name)
                     iconName: "download"
-                    onClicked: Store.installModule(pc.modelData)
+                    onClicked: Store.installModule(pc.ids[0])
                 }
                 Button {
                     visible: pc.undoable
-                    objectName: "goBack-" + pc.modelData
-                    kind: pc.index === 0 && !ov.showRepair ? "primary" : "secondary"
-                    busy: Store.undoing(pc.modelData, false)
-                    text: Store.goBackText(pc.modelData)
-                    Accessible.name: pc.m.name + ": " + text
-                    onClicked: ov.openUndo(pc.modelData, this, visualFocus)
+                    objectName: "goBack-" + pc.ids[0]
+                    kind: pc.leads ? "primary" : "secondary"
+                    busy: Store.undoing(pc.ids[0], false)
+                    text: Store.goBackText(pc.ids[0])
+                    Accessible.name: pc.name + ": " + text
+                    onClicked: ov.openUndo(pc.ids[0], this, visualFocus)
                 }
                 Button {
-                    visible: pc.st.state === "error"
-                    objectName: "logOut-" + pc.modelData
+                    visible: pc.cause === "missing" || pc.cause === "unreadable" || pc.cause === "unknown" || pc.cause === "install" && pc.many
+                    objectName: "checkRepair"
+                    kind: pc.leads ? "primary" : "secondary"
+                    text: qsTr("Check and repair…")
+                    Accessible.description: pc.title
+                    onClicked: ov.openRepair(this, visualFocus)
+                }
+                Button {
+                    visible: pc.stopped || pc.cause === "needs-relogin"
+                    objectName: "logOut-" + (pc.many ? pc.cause : pc.ids[0])
                     text: qsTr("Log out…")
-                    Accessible.name: qsTr("Log out, so GNOME starts %1 again").arg(pc.m.name)
+                    Accessible.name: !pc.stopped ? text : pc.many ? qsTr("Log out, so GNOME starts them again")
+                                                                  : qsTr("Log out, so GNOME starts %1 again").arg(pc.name)
                     iconName: "log-out"
                     onClicked: Store.logOut()
                 }
                 Button {
-                    visible: pc.st.state === "error"
+                    visible: pc.stopped
                     kind: "plain"
                     text: pc.detailShown ? qsTr("Hide details") : qsTr("Details")
-                    Accessible.name: pc.detailShown ? qsTr("Hide the error from %1").arg(pc.m.name)
-                                                    : qsTr("Show the error from %1").arg(pc.m.name)
+                    Accessible.name: pc.many ? (pc.detailShown ? qsTr("Hide the errors") : qsTr("Show the errors"))
+                                   : pc.detailShown ? qsTr("Hide the error from %1").arg(pc.name)
+                                                    : qsTr("Show the error from %1").arg(pc.name)
                     iconName: pc.detailShown ? "chevron-up" : "chevron-down"
                     trailingIcon: true
                     onClicked: pc.detailShown = !pc.detailShown
                 }
                 Button {
-                    visible: pc.st.state === "error"
+                    visible: pc.stopped
                     kind: "plain"
-                    text: qsTr("Copy error")
-                    Accessible.name: qsTr("Copy the error from %1").arg(pc.m.name)
+                    text: pc.many ? qsTr("Copy errors") : qsTr("Copy error")
+                    Accessible.name: pc.many ? text : qsTr("Copy the error from %1").arg(pc.name)
                     iconName: "copy"
-                    onClicked: { Store.copyText(pc.st.detail || ""); Store.note(qsTr("Copied the error from %1").arg(pc.m.name), null) }
+                    onClicked: {
+                        Store.copyText(pc.errors)
+                        Store.note(pc.many ? qsTr("Copied the errors") : qsTr("Copied the error from %1").arg(pc.name), null)
+                    }
                 }
                 Button {
-                    visible: pc.st.state === "outdated"
-                    objectName: "seeUpdates-" + pc.modelData
-                    kind: pc.index === 0 && !ov.showRepair && !pc.undoable ? "primary" : "secondary"
+                    visible: pc.cause === "outdated"
+                    objectName: "seeUpdates-" + (pc.many ? pc.cause : pc.ids[0])
+                    kind: pc.leads && !pc.undoable ? "primary" : "secondary"
                     text: qsTr("See updates")
                     onClicked: ov.navigate("updates")
                 }
                 Button {
-                    visible: pc.st.state === "needs-relogin"
-                    text: qsTr("Log out…")
-                    iconName: "log-out"
-                    onClicked: Store.logOut()
+                    visible: pc.cause === "waits-for-author" && !pc.many && !!pc.m && !!pc.m.homepage
+                    kind: "secondary"
+                    text: qsTr("Project page")
+                    iconName: "external-link"
+                    trailingIcon: true
+                    Accessible.name: qsTr("%1’s project page, opens in your browser").arg(pc.name)
+                    onClicked: Store.openLink(pc.m.homepage)
                 }
             }
         }

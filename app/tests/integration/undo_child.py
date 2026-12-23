@@ -207,6 +207,7 @@ def broken(ui, out):
     yield ui.closed
     # Check and repair has the button instead of a command to copy.
     ui.card.setProperty("overlay", "repair")
+    yield lambda: ui.card.findChild(QObject, "repairSheet") is not None      # made when it is opened
     repair = ui.card.findChild(QObject, "repairSheet")
     yield lambda: repair.property("opened") and ui.find("repairUndo-trayicons") is not None
     out["repair"] = ui.texts("repairList")
@@ -296,6 +297,7 @@ def focus(ui, out):
     # A notification is clicked while a sheet is open: its page comes next, and the focus is on its title.
     ui.tab_to("whatsNew-trayicons")
     ui.space()
+    yield lambda: ui.card.findChild(QObject, "whatsNewSheet") is not None      # made when it is opened
     whats_new = ui.card.findChild(QObject, "whatsNewSheet")
     yield lambda: whats_new.property("opened")
     QMetaObject.invokeMethod(ui.card, "openPage", Q_ARG("QVariant", "spawn"))
@@ -386,8 +388,7 @@ def large(ui, out):
     yield lambda: box("goBack-trayicons")[3] > small[3]
     out["list"] = {"card": box("recentlyUpdated"), "words": [box("words-trayicons"), box("words-extension-list")],
                    "buttons": [box("goBack-trayicons"), box("goBack-extension-list")]}
-    ui.sheet.setProperty("moduleId", "trayicons")
-    ui.card.setProperty("overlay", "undo")
+    ui.find("goBack-trayicons").click()
     yield ui.open
     out["sheet"] = {"facts": box("undoFacts"), "buttons": [box("undoClose"), box("undoGo")]}
     ui.find("undoGo").click()

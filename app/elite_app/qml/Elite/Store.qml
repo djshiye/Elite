@@ -371,15 +371,33 @@ QtObject {
         var s = statuses[mid]
         return s ? s : { state: "unknown", on: false, detail: "" }
     }
-    function needsYou() {
-        var n = []
-        for (var i = 0; i < modules.length; i++) {
-            var st = status(modules[i].id).state
-            if (st === "error" || st === "outdated" || st === "needs-relogin" || st === "not-installed" || st === "unknown")
-                n.push(modules[i].id)
-        }
-        return n
+    // What is wrong with a module: its state, or that Elite can't read its settings. "" when nothing is.
+    function wrong(mid) {
+        var st = status(mid).state, m = module(mid)
+        if (st === "error" || st === "outdated" || st === "needs-relogin" || st === "not-installed" || st === "unknown") return st
+        return m && m.available === false ? "unreadable" : ""
     }
+    readonly property bool checking: modules.some(function(m) { return status(m.id).state === "checking" })     // a slow start
+    function needsYou() { return modules.map(function(m) { return m.id }).filter(function(id) { return wrong(id) !== "" }) }
+    // The same, gathered by what is wrong and what helps, so that ten modules with one cause are one thing to read:
+    // [{ cause, ids }], the worst first. One that can go back to the version before its update has that way out alone.
+    readonly property var causes: ["error", "missing", "unreadable", "outdated", "waits-for-author", "unknown", "install", "needs-relogin"]
+    function gathered(mids) {
+        var out = []
+        for (var i = 0; i < mids.length; i++) {
+            var id = mids[i], c = wrong(id), st = status(id)
+            if (c === "") continue
+            if (c === "not-installed") c = st.canInstall || st.installing ? "install" : "missing"
+            else if (c === "outdated" && module(id).origin === "third-party") c = "waits-for-author"
+            var alone = (st.state === "error" || st.state === "outdated") && undoOf(id).recent === true
+            var g = alone ? null : out.find(function(g) { return g.cause === c && !g.alone })
+            if (g) g.ids.push(id)
+            else out.push({ cause: c, ids: [id], alone: alone, place: causes.indexOf(c) * 100 + i })
+        }
+        return out.sort(function(a, b) { return a.place - b.place })
+    }
+    // Up to three by name, more by their number: "Spawn and Tray Icons", "ten modules".
+    function namesOrCount(ids) { return ids.length <= 3 ? names(ids) : qsTr("%1 modules").arg(count(ids.length)) }
     // What Elite can fix itself. The Overview gathers it into one card when there is more than one thing,
     // or when it is something no module's own card says (a clash, a stopped service).
     function fixes() { return findings.filter(function(f) { return f.action === "fix" }) }
@@ -532,7 +550,9 @@ QtObject {
     }
     function outdatedText(id) {
         var u = undoOf(id), m = module(id)
-        if (!u.recent) return qsTr("This version doesn’t support GNOME %1 yet. A %2 update brings one that does.").arg(gnomeVersion).arg(m.name)
+        if (!u.recent) return qsTr("This version doesn’t support GNOME %1 yet.").arg(gnomeVersion) + " "
+                              + (m.origin === "third-party" ? qsTr("Its author has to release one that does. GNOME then installs it by itself.")
+                                                            : qsTr("A %1 update brings one that does.").arg(m.name))
         var it = u.installed ? qsTr("Version %1").arg(u.installed) : qsTr("This version")
         return (u.from ? qsTr("%1 doesn’t support GNOME %2 yet. It was updated from %3 %4: go back to that one, or wait for the next update.").arg(it).arg(gnomeVersion).arg(u.from).arg(u.when)
                        : qsTr("%1 doesn’t support GNOME %2 yet. It was updated %3: go back to the version before, or wait for the next update.").arg(it).arg(gnomeVersion).arg(u.when))
@@ -667,25 +687,32 @@ QtObject {
         }
         return true
     }
-    // Settings whose name, description, key (as gsettings names it), module or section contain every
-    // word of the query.
+    // What a search finds: [{ module, named, hits: [{ section, spec }] }]. A module whose own name has every word
+    // (named) is found itself, and its settings then only by what they say: "panel" finds Dash to Panel once, not
+    // each of its 173 settings. Otherwise a module's name helps to pick among settings: "wheelguard click".
+    // Settings match by their name, description, key (as gsettings names it) and section. Those with the words
+    // in their name come first, in each module and among the modules.
     function search(q) {
         var words = queryWords(q)
         var out = []
         if (!words.length) return out
         for (var i = 0; i < modules.length; i++) {
-            var m = modules[i], hits = []
+            var m = modules[i], name = m.name.toLowerCase(), named = hasWords(name, words), first = [], rest = []
             for (var s = 0; s < m.sections.length; s++) {
                 var sec = m.sections[s]
                 for (var r = 0; r < sec.rows.length; r++) {
-                    var row = sec.rows[r]
-                    var hay = (row.title + " " + (row.subtitle || "") + " " + (row.key || "") + " " + m.name + " " + sec.title).toLowerCase()
-                    if (hasWords(hay, words)) hits.push({ section: sec.title, spec: row })
+                    var row = sec.rows[r], title = row.title.toLowerCase()
+                    var hay = title + " " + ((row.subtitle || "") + " " + (row.key || "") + " " + sec.title).toLowerCase()
+                    if (!hasWords(named ? hay : hay + " " + name, words)) continue
+                    var hit = { section: sec.title, spec: row }
+                    if (hasWords(title, words)) first.push(hit); else rest.push(hit)
                 }
             }
-            if (hits.length) out.push({ module: m, hits: hits })
+            if (named || first.length || rest.length)
+                out.push({ module: m, named: named, titles: first.length, hits: first.concat(rest) })
         }
-        return out
+        out.forEach(function(g, i) { g.place = (g.named ? 0 : g.titles ? 100 : 200) + i })     // else in the sidebar's order
+        return out.sort(function(a, b) { return a.place - b.place })
     }
 
     // The copies Elite took over: {id, name, yours, elite, versions, canRestore, back} each.

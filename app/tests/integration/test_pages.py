@@ -113,13 +113,19 @@ def test_search_finds_a_setting_by_its_key_a_section_title_and_a_module_name(sch
     sec = s["section"]
     assert sec["subtitle"].endswith(f"for “{r['sectionTitle']}”"), sec
     assert sec["first"] in f["sections"][r["sectionTitle"]], sec
-    # By a module name.
+    # By a module name: the module itself, once, and not each of its settings.
     mod = s["module"]
-    assert mod["subtitle"].endswith(f"for “{f['wheelguardName']}”") and mod["first"] in f["wheelguardTitles"], mod
+    assert mod["modules"] == ["wheelguard"] and mod["subtitle"].startswith("1 module"), mod
+    assert mod["subtitle"].endswith(f"for “{f['wheelguardName']}”") and mod["total"] < 3, mod
+    # A word in a module's name and in some of its settings: the module, then those settings (once all 210 rows),
+    # the ones that say it in their own title first.
+    panel = s["panel"]
+    assert panel["modules"] == ["dash-to-panel"] and panel["total"] < 90, panel
+    assert "panel" in panel["first"].lower() and "panel" in panel["titles"][1].lower(), panel
     # Nonsense finds nothing and says so.
     nope = s["nothing"]
     assert nope["first"] is None and nope["subtitle"] in ("", None)
-    assert "No settings match “qzxjvkw”" in nope["texts"]
+    assert "Nothing matches “qzxjvkw”" in nope["texts"]
     # Either spelling finds the same settings (review round 10).
     assert s["american"]["first"] is not None and s["american"]["count"].endswith("found")
     assert s["british"]["count"] == s["american"]["count"] and s["british"]["first"] == s["american"]["first"]

@@ -238,7 +238,8 @@ def test_a_part_fedora_glass_leaves_alone_is_loaded_whole(desktop, env):  # noqa
 def test_where_fedora_glass_isnt_installed_the_setup_brings_its_colours(desktop):
     d = desktop(on=False)
     d.shell.states[GLASS], d.shell.fail = ("not-installed", "Not installed. Reinstall Elite to get it back."), True
-    d.b._refresh_statuses_now()
+    d.b.refresh_statuses()
+    assert spin(lambda: d.b.statuses[GLASS]["state"] == "not-installed")
     plan = d.load(fedora_glass={"on": True, "settings": {}}, dash_to_panel={"on": True, "settings": {"dot-size": 5}})
     assert (plan["stay"], plan["glass"]) == (0, []) and d.quiet() == 0 and d.look[0] == 5
 

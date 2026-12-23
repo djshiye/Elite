@@ -54,7 +54,7 @@ Sheet {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             topPadding: Theme.s2
-            text: Theme.tidy(qsTr("%1 GNOME extensions, set up the way you like them and kept up to date, in one app.").arg(Store.capitalized(Store.count(Store.modules.length))))
+            text: Theme.tidy(qsTr("%1 modules for GNOME, set up the way you like them and kept up to date, in one app.").arg(Store.capitalized(Store.count(Store.modules.length))))
             wrapMode: Text.Wrap
         }
     }
@@ -89,7 +89,7 @@ Sheet {
         width: parent.width
         spacing: Theme.s2
         Label {
-            text: qsTr("Included extensions")
+            text: qsTr("Included modules")
             role: "caption"
             strong: true
             dim: true
@@ -134,7 +134,7 @@ Sheet {
         }
         Label {
             width: parent.width
-            text: Theme.tidy(qsTr("Elite is free software under the %1. You can use, share and change it on its terms. Each extension above keeps its own licence.").arg(Store.licenceName))
+            text: Theme.tidy(qsTr("Elite is free software under the %1. You can use, share and change it on its terms. Each module above keeps its own licence.").arg(Store.licenceName))
             wrapMode: Text.Wrap
         }
         Button {

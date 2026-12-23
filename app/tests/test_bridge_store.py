@@ -390,15 +390,22 @@ def test_core_updater(env):
 
     def apply():
         calls.append("apply")
-        raise RuntimeError("PackageKit UpdatePackages failed: offline")
+        raise answers.pop(0)
 
-    b = make(env, updater=CoreUpdater(SimpleNamespace(updates=SimpleNamespace(check=check, apply=apply))))
+    answers = [RuntimeError("PackageKit UpdatePackages failed: offline"),
+               core_updates.Cancelled("The update was cancelled.")]
+    b = make(env, updater=CoreUpdater(SimpleNamespace(updates=SimpleNamespace(
+        check=check, apply=apply, Cancelled=core_updates.Cancelled))))
     b.checkUpdates()
     assert spin(lambda: b.updatePhase == "idle" and b.update["method"] == "packagekit")
     assert b.update["update_available"] is True and b.update["message"] == "Elite 1.1.0 is available."
     b.installUpdate()
     assert spin(lambda: b.updatePhase == "failed")
     assert b.updateError == "PackageKit UpdatePackages failed: offline" and calls == ["check", "apply"]
+    # The password dialog closed: not a failure. The update is still on offer, and the button is back.
+    b.installUpdate()
+    assert spin(lambda: b.updatePhase == "idle") and b.updateError == ""
+    assert b.toasts[-1] == "Update cancelled. Nothing was changed." and b.update["update_available"] is True
 
 
 def _core_on_path() -> bool:

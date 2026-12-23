@@ -136,7 +136,7 @@ Item {
     }
     function openPage(target) {
         target = String(target || "")
-        if (target === "" || (target === "takeover" && takeover.visible)) return
+        if (target === "" || (target === "takeover" && overlay === "takeover")) return
         if (modalOpen) { pendingPage = target; return }
         var k = target === "takeover" ? "overview" : knownPage(target) ? target : "overview"
         if (k !== pageKey) focusNext = false
@@ -682,7 +682,7 @@ Item {
         anchors.fill: parent
         radius: app.radius
         color: Theme.scrim
-        opacity: takeover.visible || resetAlert.visible || Store.sheets > 0 ? 1 : 0
+        opacity: resetAlert.visible || Store.sheets > 0 ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.base } }
     }
@@ -733,6 +733,7 @@ Item {
             wallpaperBlur: app.wallpaperBlur
             onAskReset: function(mid) { app.overlay = "reset:" + mid }
             onOpenTakeover: app.overlay = "takeover"
+            onOpenRepair: function(from, byKeys) { app.openSheet("repair", from, byKeys) }
             onOpenUndo: function(newest, from, byKeys) { app.openUndo(moduleId, newest, from, byKeys) }
         }
     }
@@ -747,73 +748,56 @@ Item {
     Component { id: searchC; SearchPage { query: app.searchText } }
 
     // ---- dialogs ----------------------------------------------------------------------------------
-    TakeoverSheet {
-        id: takeover
-        objectName: "takeover-sheet"
-        host: app
-        onClosed: {
-            Store.markTakeoverSeen()        // seen, however it was closed
-            if (app.overlay === "takeover") app.overlay = ""
-        }
-    }
-    // These two hold long lists that are rarely looked at: made when first opened, not while the window starts.
-    Loader {
-        id: shortcuts
-        active: false
-        sourceComponent: ShortcutsSheet {
-            host: app
-            onClosed: if (app.overlay === "shortcuts") app.overlay = ""
-        }
-    }
-    Loader {
-        id: about
-        active: false
-        sourceComponent: AboutSheet {
-            host: app
-            onClosed: if (app.overlay === "about") app.overlay = ""
-        }
-    }
+    // Each sheet is made when it is first opened (made), not while the window starts.
+    component Later: Loader { active: false }
     function made(sheet) { sheet.active = true; return sheet.item }
-    RepairSheet {
+    function gone(name) { if (overlay === name) overlay = "" }
+    Later {
+        id: takeover
+        sourceComponent: TakeoverSheet {
+            objectName: "takeover-sheet"
+            host: app
+            onClosed: {
+                Store.markTakeoverSeen()        // seen, however it was closed
+                app.gone("takeover")
+            }
+        }
+    }
+    Later { id: shortcuts; sourceComponent: ShortcutsSheet { host: app; onClosed: app.gone("shortcuts") } }
+    Later { id: about; sourceComponent: AboutSheet { host: app; onClosed: app.gone("about") } }
+    Later { id: same; sourceComponent: SameSetupSheet { host: app; onClosed: app.gone("same") } }
+    Later { id: whatsNew; sourceComponent: WhatsNewSheet { host: app; onClosed: app.gone("whatsnew") } }
+    Later { id: undoSheet; sourceComponent: UndoSheet { host: app; onClosed: app.gone("undo") } }
+    Later {
         id: repair
-        host: app
-        onOpenUndo: function(id, newest) {       // the question takes this sheet's place
-            var from = returnFocus, keys = returnByKeys
-            repair.close()
-            app.openUndo(id, newest, from, keys)
+        sourceComponent: RepairSheet {
+            host: app
+            onOpenUndo: function(id, newest) {       // the question takes this sheet's place
+                var from = returnFocus, keys = returnByKeys
+                close()
+                app.openUndo(id, newest, from, keys)
+            }
+            onClosed: app.gone("repair")
         }
-        onClosed: if (app.overlay === "repair") app.overlay = ""
     }
-    RestoreSheet {
+    Later {
         id: restore
-        host: app
-        onPicked: function(name) {
-            // The sheet that says what going back changes takes this one's place.
-            var from = returnFocus, keys = returnByKeys
-            if (Store.useRestorePoint(name)) return
-            restore.close()
-            app.setupFrom = from
-            app.setupByKeys = keys
+        sourceComponent: RestoreSheet {
+            host: app
+            onPicked: function(name) {
+                // The sheet that says what going back changes takes this one's place.
+                var from = returnFocus, keys = returnByKeys
+                if (Store.useRestorePoint(name)) return
+                close()
+                app.setupFrom = from
+                app.setupByKeys = keys
+            }
+            onClosed: app.gone("restore")
         }
-        onClosed: if (app.overlay === "restore") app.overlay = ""
-    }
-    SameSetupSheet {
-        id: same
-        host: app
-        onClosed: if (app.overlay === "same") app.overlay = ""
-    }
-    WhatsNewSheet {
-        id: whatsNew
-        host: app
-        onClosed: if (app.overlay === "whatsnew") app.overlay = ""
-    }
-    UndoSheet {
-        id: undoSheet
-        host: app
-        onClosed: if (app.overlay === "undo") app.overlay = ""
     }
     function openUndo(id, newest, from, byKeys) {
-        if (undoSheet.visible) return
+        var sheet = made(undoSheet)
+        if (sheet.visible) return
         // One at a time: the sheet of the one at work shows how it goes, anything else waits.
         var busy = Store.undoPhase === "working" ? Store.undoResult : null
         if (busy && busy.id !== id) {
@@ -824,8 +808,8 @@ Item {
             Store.problem(qsTr("Updates are still being installed. Try again when that’s done."))
             return
         }
-        undoSheet.moduleId = id
-        undoSheet.newest = busy ? busy.newest : newest
+        sheet.moduleId = id
+        sheet.newest = busy ? busy.newest : newest
         openSheet("undo", from, byKeys)
     }
     // id: one module's newest releases, or "" for what the waiting update brings.
@@ -833,28 +817,31 @@ Item {
     function pickNews(id) {
         var u = Store.update, ids = id ? [id] : (u.modules || []).map(function(m) { return m.id })
         if (!id && u.available && u.available !== "?") ids.unshift("elite")
-        whatsNew.ids = ids.length ? ids : ["elite"]
-        whatsNew.update = !id
+        made(whatsNew).ids = ids.length ? ids : ["elite"]
+        whatsNew.item.update = !id
     }
     // A setup file the bridge has read and checked: the sheet says what loading it changes.
-    LoadSetupSheet {
+    Later {
         id: loadSetup
-        host: app
-        onLoaded: function(error, summary) {
-            if (error && !Store.loadCanBeUndone()) return           // nothing was changed, and Store said why
-            app.notify(error ? qsTr("Not everything could be set. %1").arg(error)
-                       : restored ? (summary ? qsTr("Went back: %1").arg(summary) : qsTr("Went back"))
-                       : summary ? qsTr("Setup loaded: %1").arg(summary) : qsTr("Setup loaded"),
-                       function() { return Store.undoLoadSetup() }, error !== "")
+        sourceComponent: LoadSetupSheet {
+            host: app
+            onLoaded: function(error, summary) {
+                if (error && !Store.loadCanBeUndone()) return           // nothing was changed, and Store said why
+                app.notify(error ? qsTr("Not everything could be set. %1").arg(error)
+                           : restored ? (summary ? qsTr("Went back: %1").arg(summary) : qsTr("Went back"))
+                           : summary ? qsTr("Setup loaded: %1").arg(summary) : qsTr("Setup loaded"),
+                           function() { return Store.undoLoadSetup() }, error !== "")
+            }
         }
     }
     Connections {
         target: Store
         function onSetupPendingChanged() {
-            if (Store.setupPending && !loadSetup.visible) {
-                loadSetup.returnTo(app.setupFrom || mainMenu, app.setupByKeys)
-                loadSetup.open()
-            }
+            if (!Store.setupPending) return
+            var sheet = app.made(loadSetup)
+            if (sheet.visible) return
+            sheet.returnTo(app.setupFrom || mainMenu, app.setupByKeys)
+            sheet.open()
         }
     }
     property Item setupFrom: null
@@ -875,10 +862,10 @@ Item {
         }
         openSheet(what, mainMenu, byKeys)
     }
+    readonly property var sheets: ({ takeover: takeover, shortcuts: shortcuts, about: about, repair: repair, restore: restore,
+                                     same: same, whatsnew: whatsNew, undo: undoSheet })
     function openSheet(name, from, byKeys) {
-        var s = name === "takeover" ? takeover : name === "shortcuts" ? made(shortcuts) : name === "about" ? made(about)
-              : name === "repair" ? repair : name === "restore" ? restore : name === "same" ? same : name === "whatsnew" ? whatsNew
-              : name === "undo" ? undoSheet : null
+        var later = sheets[name], s = later ? made(later) : null
         if (!s || s.visible) return
         s.returnTo(from, byKeys)
         overlay = ""
@@ -940,14 +927,9 @@ Item {
         toast.Accessible.announce(toast.text)
     }
     function applyOverlay() {
-        if (overlay === "takeover") takeover.open()
-        else if (overlay === "shortcuts") made(shortcuts).open()
-        else if (overlay === "about") made(about).open()
-        else if (overlay === "repair") repair.open()
-        else if (overlay === "restore") restore.open()
-        else if (overlay === "same") same.open()
-        else if (overlay === "undo") { if (undoSheet.moduleId) undoSheet.open() }
-        else if (overlay === "whatsnew") { if (!whatsNew.ids.length) pickNews(""); whatsNew.open() }
+        if (overlay === "whatsnew" && !made(whatsNew).ids.length) pickNews("")
+        if (overlay === "undo" && !made(undoSheet).moduleId) return
+        if (sheets[overlay]) made(sheets[overlay]).open()
         else if (overlay.indexOf("reset:") === 0) { resetAlert.mid = overlay.substring(6); resetAlert.open() }
     }
 }
