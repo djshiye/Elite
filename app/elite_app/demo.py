@@ -107,8 +107,7 @@ class DemoShell(GObject.Object):
             self.states[mid.strip()] = (state.strip(), detail.strip() or self.STATE_TEXT.get(state.strip(), ""))
         self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") != "1"
         self._glass_answered = False
-        # ELITE_DEMO_VERSIONS="spawn=1.8.3;soundmix=0.1.2": the versions people have (else the ones in modules/).
-        self.versions = dict(p.strip().split("=", 1) for p in os.environ.get("ELITE_DEMO_VERSIONS", "").split(";") if "=" in p)
+        self.versions = {}
         self.runs = {}                  # {module id: the version GNOME runs}, of those that were changed
         self.undo_state = self._undo_state()
 

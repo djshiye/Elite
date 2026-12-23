@@ -87,7 +87,7 @@ def run(r):
 
     # ---- 5. on and off --------------------------------------------------------------------------------------
     r.click(r.find("Dash to Panel", right=SIDEBAR_RIGHT), s=0.8, after=0.5)
-    r.caption("Turn each one on or off", "One switch for each, and it applies at once.", 3.6)
+    r.caption("Turn each one on or off", "No extension manager, no extra installs.", 3.6)
     sw = r.named("moduleSwitch")
     r.fit(r.named("pageHeading"), sw)
     r.click(sw, s=0.8, after=1.2)
@@ -113,15 +113,12 @@ def run(r):
 
     # ---- 8. updates -----------------------------------------------------------------------------------------
     r.click(r.find("Updates", right=SIDEBAR_RIGHT), s=0.7, after=0.4)
-    r.caption("Each one updates by itself", "As soon as it has a new release, with the rest of your system.", 3.2)
-    r.move(r.pt(1500, 700), s=0.8)
-    r.wait(1.9)
-    r.caption("An update turned out bad?", "Go back to the version you had. Your settings stay.", 6.2)
-    r.fit(r.named("recentlyUpdated"))
-    r.click(r.named("goBack-spawn"), s=0.8, after=1.5)
-    r.click(r.named("undoGo"), s=0.7, after=2.4)
+    r.caption("All ten update together", "Through your package manager, tested as one.", 3.4)
+    r.fit(r.find("Elite is up to date"))
+    r.move(r.pt(1500, 760), s=0.8)
+    r.wait(1.6)
     r.camera(None, 1.0, s=0.8)
-    r.click(r.named("undoClose"), s=0.6, after=0.4)
+    r.wait(0.4)
 
     # ---- 9. end card ----------------------------------------------------------------------------------------
     end_card(r)
@@ -158,7 +155,7 @@ def end_card(r):
                    "Ten GNOME extensions in one app")
         p.setPen(QColor(255, 255, 255, 200))
         p.drawText(QRectF(0, y + 330, W, 44), Qt.AlignmentFlag.AlignHCenter,
-                   "Fedora 45  \u00b7  Ubuntu 26.10  \u00b7  Arch  \u00b7  GNOME 51 or newer")
+                   "Fedora 45  \u00b7  Ubuntu  \u00b7  Arch  \u00b7  GNOME 50 or newer")
         p.setFont(small)
         p.setPen(QColor(255, 255, 255, 215))
         p.drawText(QRectF(0, y + 398, W, 36), Qt.AlignmentFlag.AlignHCenter, "github.com/djshiye/Elite")
