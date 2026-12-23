@@ -69,6 +69,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: python3 -I -m unittest discover -s tests
+      - name: Release notes, from CHANGELOG.md
+        # Fails here, before anything is released, if the changelog says nothing about this version.
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          mkdir notes
+          python3 -I tools/release_notes.py "$VERSION" > notes/notes.md
+          cat notes/notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: notes
+          path: notes/
 
   packages:
     needs: gate
@@ -134,5 +146,5 @@ jobs:
           # must then find every package it lists.
           gh release create "$tag" out/elite.x86_64.rpm out/elite-gnome51.deb out/elite.pkg.tar.xz \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Elite $VERSION" \
-            --notes "How to install on Fedora, Ubuntu and Arch: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/INSTALL.md. After that, your normal system update (dnf upgrade, apt upgrade or pacman -Syu) brings each new version. Packages: elite.x86_64.rpm for Fedora 45, elite-gnome51.deb for Ubuntu 26.10, elite.pkg.tar.xz for Arch (all for 64-bit PCs)."
+            --notes-file in/notes/notes.md
           gh release upload "$tag" out/SHA256SUMS --repo "$GITHUB_REPOSITORY"

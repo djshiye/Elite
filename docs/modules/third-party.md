@@ -1,8 +1,13 @@
 # Third-party extensions in Elite
 
-Elite bundles four extensions it doesn't write: Dash to Panel, Just
-Perfection, Extension List and Deja Window. This page is how they are kept,
-checked and updated. Credits and licenses are in `THIRD_PARTY_NOTICES.md`.
+Elite sets up four extensions it doesn't write: Dash to Panel, Just
+Perfection, Extension List and Deja Window. People get them from
+extensions.gnome.org, unchanged and in whatever version is there: `elite setup`
+asks GNOME Shell to install each at the first login, and GNOME updates them.
+
+This repository also keeps a copy of each, for Elite's checks and tests only.
+The copies are never shipped and can be older than what people have. This page
+is about those copies. Credits and licenses are in `THIRD_PARTY_NOTICES.md`.
 
 ## Where things live
 
@@ -24,13 +29,13 @@ python3 tools/vendor.py audit                # online: re-download each pinned c
 python3 tools/vendor.py build all --shell 51 --out build/   # installable <uuid>/ trees
 ```
 
-## Updating an extension
+## Refreshing a copy
 
 ```sh
 python3 tools/vendor.py sync dash-to-panel                 # newest release
 python3 tools/vendor.py sync dash-to-panel --to v75        # a specific tag
 python3 tools/vendor.py sync extension-list --shell 52     # new GNOME version: adds a variant
-python3 tools/vendor.py sync all-updates                   # everything with a newer upstream (CI uses this)
+python3 tools/vendor.py sync all-updates                   # everything with a newer upstream
 ```
 
 `sync` fetches only that one commit over https from an allowlisted host
@@ -38,7 +43,7 @@ python3 tools/vendor.py sync all-updates                   # everything with a n
 the tag points to, refuses symlinks, copies the files, and rewrites the pin.
 If the upstream license file changed, it stops and asks a person to review
 it (`--accept-license-change` after review). Then: build, run the smoke test
-for GNOME 50 and 51, and review `git diff --stat vendor/` in the pull request.
+for GNOME 51, and review `git diff --stat vendor/` in the pull request.
 
 How each one tracks upstream:
 
@@ -46,7 +51,7 @@ How each one tracks upstream:
 |---|---|---|
 | dash-to-panel | tags `vN` | One release covers GNOME 46-51. |
 | just-perfection | tags `N.0` on gitlab.gnome.org | One release covers GNOME 45-51. |
-| extension-list | tags `<major>.N`, one variant per GNOME major | Upstream supports only one GNOME version per release, so Elite keeps one per supported major and builds the one matching the target system. |
+| extension-list | tags `<major>.N`, one variant per GNOME major | Upstream supports only one GNOME version per release, so there is one copy per major. |
 | deja-window | branch `main` | Upstream has no tags; pinned to a reviewed commit. |
 
 ## Build tools
@@ -56,7 +61,7 @@ How each one tracks upstream:
 
 ## Tested
 
-2026-12-10, built with `tools/vendor.py` and installed system-wide (schemas
+With the copies, on 2026-12-10 (before Elite 0.2.0 stopped shipping them): built with `tools/vendor.py` and installed system-wide (schemas
 in the system folder, none inside the extension folders), all four enabled
 together: every extension reached the ACTIVE state with no extension errors,
 and each one's settings window opened, on GNOME Shell 50.1 (Ubuntu 26.04) and
