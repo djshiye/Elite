@@ -158,13 +158,18 @@ if a[:2] == ["attestation", "verify"]:
 if a[0] == "api":
     path = [x for x in a[1:] if x.startswith("repos/")][0]
     if "/contents/packaging/elite-sign" in path:
-        if not os.path.exists(f"{F}/selfupdate"): sys.exit(1)
-        sys.stdout.write(rd("selfupdate")); sys.exit(0)
+        # The signer as it is in one commit: tests put it in signer-at-<commit>. Nothing else,
+        # main included, has one to give.
+        src = "signer-at-" + path.split("?ref=")[1]
+        if not os.path.exists(f"{F}/{src}"): sys.exit(1)
+        sys.stdout.write(rd(src)); sys.exit(0)
     if "/contents/packaging/" in path: print("PUBLIC KEY"); sys.exit(0)
     if "/git/ref/tags/" in path: print("commit " + rd("tagsha").strip()); sys.exit(0)
     if "/compare/main..." in path:
         assert path.endswith("..." + rd("tagsha").strip()), path
         print(rd("compare", "behind").strip()); sys.exit(0)
+    # The repository itself: what the signer asks to tell "GitHub does not answer" from "no provenance".
+    if path == "repos/djshiye/Elite": sys.exit(1 if os.path.exists(f"{F}/github-down") else 0)
     sys.exit(1)
 def newest_first():
     return sorted(os.listdir(rel), key=lambda t: [int(x) for x in t[1:].split(".")], reverse=True)
@@ -353,7 +358,7 @@ class Signer(unittest.TestCase):
         (fake / "attested").write_text(" ".join(ASSETS))
         self.env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", FAKE=str(fake),
                         XDG_CONFIG_HOME=str(conf), XDG_RUNTIME_DIR=str(tmp), HOME=str(tmp))
-        self.fake, self.conf = fake, conf / "elite-signing"
+        self.fake, self.conf, self.tmp = fake, conf / "elite-signing", tmp
 
     def run_sign(self, *args):
         return subprocess.run(["bash", str(SIGN), *args], env=self.env, capture_output=True, text=True,
@@ -498,31 +503,487 @@ class Signer(unittest.TestCase):
         self.assertEqual(self.run_sign("auto").returncode, 0)
         self.assertEqual(len(_read(self.fake / "notify.log").splitlines()), 2)
 
-    def test_auto_updates_itself_from_main_only_with_a_whole_signer(self):
+    # ---- the signer updates itself, only from a release it has checked ----
+
+    def own_signer(self, came_with="v0.2.0"):
+        """A copy of the signer as it sits on a PC (never the repository's own file), which came
+        with the release `came_with`. Returns (its path, its text, a function that runs `auto`)."""
         own = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, own)
         signer = own / "elite-sign"
         shutil.copy(SIGN, signer)
-        original = signer.read_text()
+        if came_with:
+            (self.conf / "signer-release").write_text(came_with + "\n")
+        self.published("0.3.0")
 
-        def auto():
-            return subprocess.run(["bash", str(signer), "auto"], env=self.env, capture_output=True, text=True,
-                                  timeout=60, check=False)
-        # Not a signer for this repository, or broken: ignored, and the run goes on as usual.
-        for bad in ("echo hi\n", original.replace("REPO=djshiye/Elite", "REPO=someone/else"),
-                    original.replace("cmd_auto() {", "cmd_auto() {{", 1)):
-            (self.fake / "selfupdate").write_text(bad)
-            self.assertEqual(auto().returncode, 0)
-            self.assertEqual(signer.read_text(), original)
-        # A newer whole signer from main: it replaces this one and runs in its place, once.
-        newer = original.replace("    self_update\n", '    self_update\n    echo ran > "$FAKE/newer-ran"\n', 1)
-        (self.fake / "selfupdate").write_text(newer)
+        def auto(**env):
+            return subprocess.run(["bash", str(signer), "auto"], env={**self.env, **env}, capture_output=True,
+                                  text=True, timeout=120, check=False)
+        return signer, signer.read_text(), auto
+
+    def published(self, ver):
+        """Release `ver` is signed and on the site: a run has nothing to sign."""
+        if not (self.fake / f"releases/v{ver}").exists():
+            _new_release(self.tmp, self.fake, ver)
+        (self.fake / f"releases/v{ver}/elite-repo.tar.gz").write_bytes(b"x")
+        (self.fake / "site_version").write_text(f"{ver}-1\n")
+
+    def a_draft(self, ver="0.3.0"):
+        """Release `ver` waits to be signed."""
+        (self.fake / f"releases/v{ver}/elite-repo.tar.gz").unlink(missing_ok=True)
+        (self.fake / "drafts").write_text(f"v{ver}")
+        (self.fake / "site_version").write_text("0.2.0-1\n")
+
+    AFTER_UPDATE = '    self_update "$tag" "$assets" || settled=$?\n'
+
+    def newer_signer(self, original: str, mark="ran") -> str:
+        """The signer with a change in it, as the newest release's commit has it."""
+        newer = original.replace(self.AFTER_UPDATE, self.AFTER_UPDATE + f'    echo {mark} >> "$FAKE/newer-ran"\n', 1)
+        self.assertNotEqual(newer, original)
+        (self.fake / f"signer-at-{SHA}").write_text(newer)
+        return newer
+
+    def signer_calls(self):
+        return [c for c in self.calls() if "/contents/packaging/elite-sign" in c]
+
+    def notes(self):
+        return _read(self.fake / "notify.log").splitlines()
+
+    def test_the_signer_comes_with_a_checked_release_and_never_from_main(self):
+        signer, original, auto = self.own_signer()
+        newer = self.newer_signer(original)
+        was = signer.stat().st_ino
         self.assertEqual(auto().returncode, 0)
         self.assertEqual(signer.read_text(), newer)
         self.assertTrue(os.access(signer, os.X_OK))
-        self.assertEqual(_read(self.fake / "newer-ran"), "ran\n")
-        self.assertIn("Elite: the signer updated itself", _read(self.fake / "notify.log"))
-        self.assertEqual([p.name for p in own.iterdir()], ["elite-sign"])     # no temporary file left
+        self.assertNotEqual(signer.stat().st_ino, was)       # a new file took its name: nothing was written over
+        self.assertEqual(_read(self.fake / "newer-ran"), "ran\n")                 # it took over, once
+        self.assertEqual(_read(self.conf / "signer-release"), "v0.3.0\n")
+        self.assertEqual(_read(self.conf / "signer-before"), original)           # the way back
+        self.assertEqual(oct((self.conf / "signer-before").stat().st_mode & 0o777), "0o600")
+        note = _read(self.fake / "notify.log")
+        self.assertIn("Elite: the signer updated itself | It now runs the one that came with Elite 0.3.0.", note)
+        self.assertIn("https://github.com/djshiye/Elite/commits/v0.3.0/packaging/elite-sign", note)
+        self.assertEqual([p.name for p in signer.parent.iterdir()], ["elite-sign"])   # no temporary file left
+        self.assertEqual(sorted(p.name for p in self.tmp.glob("elite-sign.*")), [])   # nor a work folder
+        # It asked for the signer of the release's own commit, and for no other (once itself, once
+        # the new copy, to show that it can).
+        self.assertEqual(len(self.signer_calls()), 2)
+        for call in self.signer_calls():
+            self.assertIn(f"contents/packaging/elite-sign?ref={SHA}", call)
+        # Checked first, the way a release is checked before it is signed: on main, every package.
+        calls = self.calls()
+        before = calls[:calls.index(self.signer_calls()[0])]
+        self.assertTrue(any(f"compare/main...{SHA}" in c for c in before))
+        for name in ASSETS:
+            self.assertTrue(any(c.startswith("attestation verify") and f"/{name} " in c for c in before), name)
+        # The next run has nothing more to ask.
+        (self.fake / "gh.log").unlink()
+        self.assertEqual(auto().returncode, 0)
+        self.assertEqual(self.signer_calls(), [])
+        self.assertEqual(_read(self.fake / "newer-ran"), "ran\nran\n")
+
+    def test_the_new_copy_updates_itself_again_with_the_next_release(self):
+        signer, original, auto = self.own_signer()
+        self.newer_signer(original, "second")
+        self.assertEqual(auto().returncode, 0)
+        self.published("0.4.0")
+        third = self.newer_signer(original, "third")
+        self.assertEqual(auto().returncode, 0)
+        self.assertEqual(signer.read_text(), third)
+        self.assertEqual(_read(self.conf / "signer-release"), "v0.4.0\n")
+        self.assertEqual(_read(self.fake / "newer-ran"), "second\nthird\n")
+
+    def test_release_ten_is_newer_than_release_nine(self):
+        signer, original, auto = self.own_signer(came_with="v0.9.0")
+        self.published("0.10.0")
+        newer = self.newer_signer(original)
+        self.assertEqual(auto().returncode, 0)
+        self.assertEqual(signer.read_text(), newer)
+        self.assertEqual(_read(self.conf / "signer-release"), "v0.10.0\n")
+
+    def test_a_change_that_is_only_on_main_does_not_reach_the_pc(self):
+        signer, original, auto = self.own_signer(came_with="v0.3.0")
+        on_main = original.replace("cmd_auto() {", 'cmd_auto() {\n    echo main >> "$FAKE/newer-ran"', 1)
+        (self.fake / "signer-at-main").write_text(on_main)
+        self.assertEqual(auto().returncode, 0)
+        self.assertEqual(signer.read_text(), original)
+        self.assertEqual(self.signer_calls(), [])
+        self.assertFalse((self.fake / "newer-ran").exists())
+
+    def test_the_first_run_notes_the_newest_release_once_it_is_checked_and_takes_nothing(self):
+        # A PC that got this signer from main (the signers before this one did): the newest
+        # release may hold an older signer, and must not bring it back.
+        signer, original, auto = self.own_signer(came_with=None)
+        self.newer_signer(original)
+        self.assertEqual(auto().returncode, 0)
+        self.assertEqual(signer.read_text(), original)
+        self.assertEqual(_read(self.conf / "signer-release"), "v0.3.0\n")
+        self.assertEqual(self.signer_calls(), [])
+        self.assertEqual(self.notes(), [])
+        self.assertTrue(any(c.startswith("attestation verify") for c in self.calls()))    # checked, then noted
+
+    def test_nothing_unchecked_is_ever_noted(self):
+        # A release nobody built, with a high number: an empty one, and one made of the real
+        # files of an older release. Noted, either would keep every real release from counting as newer.
+        def empty(tag):
+            (self.fake / "releases" / tag).mkdir()
+
+        def old_files_under_a_new_name(tag):
+            shutil.copytree(self.fake / "releases/v0.1.0", self.fake / "releases" / tag)
+
+        for came_with in (None, "v0.2.0", ""):
+            for make in (empty, old_files_under_a_new_name):
+                with self.subTest(came_with=came_with, make=make.__name__):
+                    self.setUp()
+                    signer, original, auto = self.own_signer(came_with=came_with)
+                    if came_with == "":
+                        (self.conf / "signer-release").write_text("")          # cut short while it was written
+                    self.newer_signer(original)
+                    make("v9.0.0")
+                    auto()
+                    self.assertEqual(signer.read_text(), original)
+                    self.assertEqual(_read(self.conf / "signer-release").strip(), came_with or "")
+                    self.assertEqual(self.signer_calls(), [])
+                    # The made-up release is taken away again: the real one counts.
+                    shutil.rmtree(self.fake / "releases/v9.0.0")
+                    for f in self.conf.glob("auto-failed-*"):
+                        f.unlink()
+                    self.assertEqual(auto().returncode, 0)
+                    self.assertEqual(_read(self.conf / "signer-release"), "v0.3.0\n")
+
+    def test_old_files_under_a_new_name_are_named_as_such(self):
+        signer, original, auto = self.own_signer()
+        shutil.copytree(self.fake / "releases/v0.1.0", self.fake / "releases/v9.0.0")
+        self.assertEqual(auto().returncode, 1)
+        self.assertEqual(self.notes(), ["Elite 9.0.0 was NOT signed | "
+                                        "elite.x86_64.rpm of v9.0.0 is version 0.1.0, not 9.0.0."])
+        self.assertFalse((self.fake / "rpmsign.log").exists())
+
+    def test_no_going_back_to_the_signer_of_an_older_release(self):
+        signer, original, auto = self.own_signer(came_with="v0.4.0")
+        self.newer_signer(original)
+        self.assertEqual(auto().returncode, 0)
+        self.assertEqual(signer.read_text(), original)
+        self.assertEqual(_read(self.conf / "signer-release"), "v0.4.0\n")
+        self.assertEqual(self.signer_calls(), [])
+
+    def test_the_same_signer_in_a_newer_release_is_noted_without_a_swap(self):
+        signer, original, auto = self.own_signer()
+        (self.fake / f"signer-at-{SHA}").write_text(original)
+        self.assertEqual(auto().returncode, 0)
+        self.assertEqual(signer.read_text(), original)
+        self.assertEqual(_read(self.conf / "signer-release"), "v0.3.0\n")
+        self.assertFalse((self.conf / "signer-before").exists())
+        self.assertEqual(self.notes(), [])
+
+    def test_a_release_that_is_still_being_put_together_waits(self):
+        signer, original, auto = self.own_signer()
+        self.newer_signer(original)
+        self.a_draft()
+        (self.fake / "releases/v0.3.0/SHA256SUMS").unlink()
+        self.assertEqual(auto().returncode, 0)
+        self.assertEqual(signer.read_text(), original)
+        self.assertFalse(any("compare/main" in c for c in self.calls()))
+        self.assertEqual(self.notes(), [])
+
+    def test_the_copy_that_just_took_over_does_not_look_again_in_the_same_run(self):
+        signer, original, auto = self.own_signer()
+        self.newer_signer(original)
+        self.assertEqual(auto(SIGN_SELF_UPDATED="1").returncode, 0)
+        self.assertEqual(signer.read_text(), original)
+        self.assertEqual(self.signer_calls(), [])
+
+    def test_no_signer_from_a_release_that_fails_the_checks(self):
+        def not_on_main():
+            (self.fake / "compare").write_text("ahead")
+
+        def one_package_without_provenance():
+            (self.fake / "attested").write_text(" ".join(ASSETS[:-1]))
+
+        def built_from_another_commit():
+            (self.fake / "attest_ref").write_text("refs/heads/other")
+
+        def a_package_changed_after_the_build():
+            with (self.fake / "releases/v0.3.0" / ASSETS[0]).open("ab") as f:
+                f.write(b"more")
+
+        def a_path_in_the_checksum_list():
+            with (self.fake / "releases/v0.3.0/SHA256SUMS").open("a") as f:
+                f.write("0" * 64 + "  ../x\n")
+
+        def an_empty_checksum_list():
+            (self.fake / "releases/v0.3.0/SHA256SUMS").write_text("")
+
+        def a_file_in_the_list_that_nobody_built():
+            extra = self.fake / "releases/v0.3.0/notes.txt"
+            extra.write_text("hello")
+            with (self.fake / "releases/v0.3.0/SHA256SUMS").open("a") as f:
+                f.write(f"{hashlib.sha256(b'hello').hexdigest()}  notes.txt\n")
+
+        def no_rpm_to_say_which_version():
+            rel = self.fake / "releases/v0.3.0"
+            (rel / "SHA256SUMS").write_text("".join(
+                ln + "\n" for ln in (rel / "SHA256SUMS").read_text().splitlines() if not ln.endswith(".rpm")))
+
+        def no_signer_in_that_commit():
+            (self.fake / f"signer-at-{SHA}").unlink()
+
+        for wrong in (not_on_main, one_package_without_provenance, built_from_another_commit,
+                      a_package_changed_after_the_build, a_path_in_the_checksum_list, an_empty_checksum_list,
+                      a_file_in_the_list_that_nobody_built, no_rpm_to_say_which_version, no_signer_in_that_commit):
+            with self.subTest(wrong.__name__):
+                self.setUp()
+                signer, original, auto = self.own_signer()
+                self.newer_signer(original)
+                wrong()
+                self.assertEqual(auto().returncode, 0)                         # the run goes on as usual
+                self.assertEqual(signer.read_text(), original)
+                self.assertEqual(_read(self.conf / "signer-release"), "v0.2.0\n")
+                self.assertFalse((self.fake / "newer-ran").exists())
+                self.assertIn("v0.3.0: ", _read(self.conf / "self-update.log"))
+                self.assertEqual([p.name for p in signer.parent.iterdir()], ["elite-sign"])
+                self.assertEqual(sorted(p.name for p in self.tmp.glob("elite-sign.*")), [])
+                # Told once, with the reason.
+                self.assertEqual(len(self.notes()), 1)
+                self.assertTrue(self.notes()[0].startswith("Elite: the signer could not update itself | "))
+                self.assertTrue(self.notes()[0].endswith(" keeps working, and it tries again every hour."))
+                # Not again for an hour, then again.
+                (self.fake / "gh.log").unlink()
+                self.assertEqual(auto().returncode, 0)
+                self.assertFalse(any("compare/main" in c for c in self.calls()))
+                old = time.time() - 3700
+                os.utime(self.conf / "signer-tried", (old, old))
+                self.assertEqual(auto().returncode, 0)
+                self.assertTrue(any("compare/main" in c for c in self.calls()))
+                self.assertEqual(signer.read_text(), original)
+                self.assertEqual(len(self.notes()), 1)
+
+    def test_no_signer_that_is_not_whole_or_does_not_work_here(self):
+        signer, original, auto = self.own_signer()
+        cases = {
+            "not a signer": "echo hi\n",
+            "another repository's": original.replace("REPO=djshiye/Elite", "REPO=someone/else"),
+            "broken": original.replace("cmd_auto() {", "cmd_auto() {{", 1),
+            "needs a tool this PC lacks": original.replace('AUTO_NEEDS="gpg ', 'AUTO_NEEDS="no-such-tool gpg ', 1),
+            "stops as it starts": original.replace("set -euo pipefail\n", "set -euo pipefail\nexit 7\n", 1),
+            "from before the self-check": original.replace('    self-check) shift; cmd_self_check "$@" ;;\n', "", 1),
+            # A copy that could not do this update itself would never get the next one either.
+            "can not check a release": original.replace('        if ! attested "$d/$n" "$tag"; then\n',
+                                                         '        if ! false; then\n', 1),
+            "can not find its own file": original.replace("SELF_PATH=packaging/elite-sign",
+                                                           "SELF_PATH=packaging/moved", 1),
+        }
+        for what, text in cases.items():
+            with self.subTest(what):
+                self.assertNotEqual(text, original)
+                for f in ("signer-tried", "signer-refused", "self-update.log"):
+                    (self.conf / f).unlink(missing_ok=True)
+                (self.fake / "notify.log").unlink(missing_ok=True)
+                (self.fake / f"signer-at-{SHA}").write_text(text)
+                self.assertEqual(auto().returncode, 0)
+                self.assertEqual(signer.read_text(), original)
+                self.assertEqual(_read(self.conf / "signer-release"), "v0.2.0\n")
+                self.assertIn("v0.3.0: ", _read(self.conf / "self-update.log"))
+                self.assertEqual([p.name for p in signer.parent.iterdir()], ["elite-sign"])
+                self.assertEqual(len(self.notes()), 1)
+                self.assertTrue(self.notes()[0].startswith("Elite: the signer could not update itself | "),
+                                self.notes())
+                if what in ("can not check a release", "can not find its own file", "stops as it starts"):
+                    self.assertIn("the signer that came with v0.3.0 does not work on this PC: ", self.notes()[0])
+
+    def test_a_signer_nobody_may_change_is_left_alone(self):
+        signer, original, auto = self.own_signer()
+        self.newer_signer(original)
+        signer.chmod(0o555)
+        self.addCleanup(signer.chmod, 0o755)
+        if os.access(signer, os.W_OK):
+            self.skipTest("root can write anywhere")
+        self.assertEqual(auto().returncode, 0)
+        self.assertEqual(signer.read_text(), original)
+        self.assertEqual(self.signer_calls(), [])
+
+    def test_a_draft_is_signed_by_the_signer_it_brings(self):
+        # One release can change what is built and the signer together: the new copy is taken
+        # first, and it is the one that signs the release.
+        signer, original, auto = self.own_signer()
+        self.a_draft()
+        newer = original.replace('    if "$(readlink -f "$0")" "$tag" > "$CONF/auto.log" 2>&1; then\n',
+                                 '    echo signing >> "$FAKE/newer-ran"\n'
+                                 '    if "$(readlink -f "$0")" "$tag" > "$CONF/auto.log" 2>&1; then\n', 1)
+        self.assertNotEqual(newer, original)
+        (self.fake / f"signer-at-{SHA}").write_text(newer)
+        self.assertEqual(auto().returncode, 0, _read(self.conf / "auto.log"))
+        self.assertEqual(signer.read_text(), newer)
+        self.assertEqual(_read(self.fake / "newer-ran"), "signing\n")
+        self.assertEqual(_read(self.fake / "drafts"), "")                         # signed and published
+        self.assertTrue(self.notes()[-1].startswith("Elite 0.3.0 is signed"))
+
+    def test_a_signer_on_trial_can_sign_nothing(self):
+        # A new copy is tried out before it is taken. Even one that skips the update in its trial
+        # run and goes straight on to sign the waiting release gets nowhere. Its trial copy is not
+        # a program it can start; and if it starts it some other way: while it is on trial gpg
+        # only lists keys for it, rpmsign answers no, and its notifications go nowhere.
+        ends = '    [ -z "${SIGN_TRIAL:-}" ] || die "${why:-it took no signer from $tag.}"\n'
+        sign = '    if "$(readlink -f "$0")" "$tag" > "$CONF/auto.log" 2>&1; then\n'
+        for how in ("as it is", "started through bash"):
+            with self.subTest(how):
+                self.setUp()
+                signer, original, auto = self.own_signer()
+                self.a_draft()
+                eager = original.replace(self.AFTER_UPDATE, "", 1).replace(ends, "", 1)
+                self.assertEqual(len(original) - len(eager), len(self.AFTER_UPDATE) + len(ends))
+                if how == "started through bash":
+                    eager = eager.replace(sign, sign.replace('if "$(', 'if bash "$('), 1)
+                    self.assertIn('    if bash "$(readlink -f "$0")" "$tag" >', eager)
+                (self.fake / f"signer-at-{SHA}").write_text(eager)
+                self.assertEqual(auto().returncode, 1)
+                self.assertEqual(signer.read_text(), original)
+                self.assertEqual(_read(self.fake / "drafts"), "v0.3.0")           # still a draft
+                calls = self.calls()
+                # Through bash it did get as far as signing asks its first question.
+                self.assertEqual(any("attestation verify --help" in c for c in calls), how == "started through bash")
+                self.assertEqual([c for c in calls if c.startswith(("release upload", "release edit", "workflow run"))],
+                                 [])
+                self.assertEqual(len(self.notes()), 1, self.notes())              # from the signer that is here
+                self.assertTrue(self.notes()[0].startswith("Elite 0.3.0 was NOT signed | the signer that came with "
+                                                           "v0.3.0 does not work on this PC: "), self.notes())
+
+    def test_the_signer_passes_the_test_it_shares_with_the_module_signers(self):
+        # packaging/sign-update-test.py is the same file in all seven repositories. It tests the
+        # signer beside it: what a release must pass before its signer is taken, the signers that
+        # must not be taken, the hand-over from the signers that came from main, and more.
+        r = subprocess.run([PY, "-I", str(PKG / "sign-update-test.py")], capture_output=True, text=True,
+                           timeout=900, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr[-3000:])
+
+    def test_a_draft_waits_while_its_signer_is_not_settled(self):
+        # Never signed by an older signer than its own: if the new one can't be had right now, the
+        # release waits, says why, and is signed once that is settled.
+        signer, original, auto = self.own_signer()
+        self.a_draft()
+        self.assertEqual(auto().returncode, 1)                  # GitHub does not hand out the signer of that commit
+        self.assertFalse((self.fake / "rpmsign.log").exists())
+        self.assertEqual(_read(self.fake / "drafts"), "v0.3.0")
+        self.assertEqual(self.notes(), ["Elite 0.3.0 could not be signed yet | could not download "
+                                        "packaging/elite-sign of v0.3.0. Trying again in an hour."])
+        self.assertEqual(auto().returncode, 0)                  # quiet within the hour
+        self.assertEqual(len(self.notes()), 1)
+        newer = self.newer_signer(original)
+        old = time.time() - 3700
+        for f in ("signer-tried", "auto-failed-v0.3.0"):
+            os.utime(self.conf / f, (old, old))
+        self.assertEqual(auto().returncode, 0, _read(self.conf / "auto.log"))
+        self.assertEqual(signer.read_text(), newer)
+        self.assertEqual(_read(self.fake / "drafts"), "")
+        self.assertTrue(self.notes()[-1].startswith("Elite 0.3.0 is signed"))
+
+    def test_a_draft_with_a_file_nobody_built_is_not_signed(self):
+        signer, original, auto = self.own_signer()
+        self.a_draft()
+        self.newer_signer(original)
+        (self.fake / "releases/v0.3.0/notes.txt").write_text("hello")
+        with (self.fake / "releases/v0.3.0/SHA256SUMS").open("a") as f:
+            f.write(f"{hashlib.sha256(b'hello').hexdigest()}  notes.txt\n")
+        self.assertEqual(auto().returncode, 1)
+        self.assertFalse((self.fake / "rpmsign.log").exists())
+        self.assertEqual(signer.read_text(), original)
+        self.assertEqual(len(self.notes()), 1)
+        self.assertTrue(self.notes()[0].startswith("Elite 0.3.0 was NOT signed | notes.txt of v0.3.0 has no build "
+                                                   "provenance"))
+
+    # What the signers on PCs today (2026-12-21 to 23) do before each timer run, word for word.
+    BEFORE = r"""#!/bin/bash
+set -euo pipefail
+REPO=djshiye/Elite
+notify() { notify-send -a "Elite" "$1" "${2:-}"; }
+SELF_PATH=packaging/elite-sign
+self_update() {
+    [ -z "${SIGN_SELF_UPDATED:-}" ] || return 0
+    local self new
+    self="$(readlink -f "$0")"
+    [ -w "$self" ] && [ -w "$(dirname "$self")" ] || return 0
+    new="$(mktemp "$self.new.XXXXXX")" || return 0
+    if ! @FETCH@ > "$new" 2>/dev/null \
+       || cmp -s "$new" "$self" \
+       || [ "$(head -n1 "$new")" != '#!/bin/bash' ] \
+       || ! grep -q "^REPO=$REPO\b" "$new" \
+       || ! grep -q '^cmd_auto()' "$new" \
+       || ! bash -n "$new" 2>/dev/null; then
+        rm -f "$new"
+        return 0
+    fi
+    chmod 755 "$new" && mv -f "$new" "$self" || { rm -f "$new"; return 0; }
+    notify "Elite: the signer updated itself" "It now runs the newest version from main."
+    SIGN_SELF_UPDATED=1 exec "$self" auto
+}
+self_update
+echo "the old signer went on" >> "$FAKE/old-ran"
+""".replace("@FETCH@", "gh api -H 'Accept: application/vnd.github.raw' "
+                       '"repos/$REPO/contents/$SELF_PATH?ref=main"')
+
+    def test_signers_already_on_a_pc_take_this_one_from_main_one_last_time(self):
+        signer, _, auto = self.own_signer(came_with=None)
+        signer.write_text(self.BEFORE)
+        new = SIGN.read_text()
+        (self.fake / "signer-at-main").write_text(new)
+        (self.fake / f"signer-at-{SHA}").write_text(self.BEFORE)         # the newest release holds the old one
+        for _ in range(3):
+            self.assertEqual(auto().returncode, 0)
+            self.assertEqual(signer.read_text(), new)
+        self.assertFalse((self.fake / "old-ran").exists())
+        self.assertEqual(_read(self.conf / "signer-release"), "v0.3.0\n")
+        # It asked main once, as the old signer, and never again; the old signer in the release stays there.
+        self.assertEqual([c.split("?ref=")[1] for c in self.signer_calls()], ["main"])
+        self.assertEqual(self.notes(),
+                         ["Elite: the signer updated itself | It now runs the newest version from main."])
+        self.assertNotIn("$SELF_PATH?ref=main", new)
+
+    # What every system has, whatever else is installed: the shell and its base tools.
+    BASE_TOOLS = ("bash sh cat chmod cp cut date dirname basename head install ln ls mkdir mktemp mv readlink rm "
+                  "sleep sort stat tail touch tr uniq wc env grep sed awk id true false").split()
+
+    def test_a_run_uses_no_tool_it_does_not_ask_for(self):
+        """A tool the signer uses without asking for it (AUTO_NEEDS) is one a PC may lack: the new copy would
+        pass its own check there and fail at work. So here it finds the shell, the base tools and what it asks
+        for, and nothing else."""
+        signer, original, auto = self.own_signer()
+        newer = self.newer_signer(original)
+        needs = re.search(r'(?m)^AUTO_NEEDS="(.+)"$', original).group(1).split()
+        only = self.tmp / "only"
+        only.mkdir()
+        ours = self.env["PATH"].split(":")[0]               # the stand-ins of these tests, then the system's own
+        for name in {*self.BASE_TOOLS, *needs, *FAKES}:
+            real = shutil.which(name, path=f"{ours}:/usr/bin:/bin:/usr/sbin:/sbin") or shutil.which(name)
+            if real:
+                (only / name).symlink_to(real)
+            elif name in needs:
+                (only / name).write_text("#!/bin/sh\nexit 0\n")
+                (only / name).chmod(0o755)
+        r = auto(PATH=str(only))
+        said = r.stderr + _read(self.conf / "self-update.log")
+        self.assertEqual((r.returncode, signer.read_text() == newer), (0, True), said)
+        self.assertNotIn("not found", said)
+        self.a_draft()                                       # and the same for a run that has a release to sign
+        (self.fake / "attested").write_text("")
+        r = auto(PATH=str(only))
+        self.assertNotIn("not found", r.stderr + _read(self.conf / "self-update.log"))
+
+    def test_self_check_says_ready_only_with_the_tools_and_the_key(self):
+        r = self.run_sign("self-check")
+        self.assertEqual((r.returncode, r.stdout), (0, "signer ready\n"))
+        (self.conf / "key-fingerprint").write_text("0" * 40 + "\n")
+        self.assertNotEqual(self.run_sign("self-check").returncode, 0)
+
+    def test_self_check_of_a_release_needs_this_very_signer_in_it(self):
+        (self.fake / f"signer-at-{SHA}").write_text(SIGN.read_text())
+        r = self.run_sign("self-check", "v0.3.0")
+        self.assertEqual((r.returncode, r.stdout), (0, "signer ready\n"), r.stderr)
+        (self.fake / f"signer-at-{SHA}").write_text(SIGN.read_text() + "# another\n")
+        r = self.run_sign("self-check", "v0.3.0")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("the signer of v0.3.0 is not this one", r.stderr)
+        self.assertEqual(sorted(p.name for p in self.tmp.glob("elite-sign.*")), [])
 
     def test_auto_says_not_signed_and_why(self):
         (self.fake / "attested").write_text("")
@@ -616,6 +1077,70 @@ class PublishingFiles(unittest.TestCase):
             self.assertIn(name, sign)
         # SHA256SUMS goes up last: the signer starts when it sees it.
         self.assertGreater(job.index('gh release upload "$tag" out/SHA256SUMS'), job.index('gh release create "$tag"'))
+
+    def test_what_gets_signed_is_built_apart_from_everything_that_is_installed_and_run(self):
+        # The jobs that install and run other people's programs (the modules, four extensions from
+        # extensions.gnome.org) are not the jobs that build. A build job runs the system's build
+        # tools and this repository, takes the package's checksum and uploads it, and that is all.
+        text = (ROOT / ".github/workflows/packages.yml").read_text()
+        jobs = {j.split(":\n", 1)[0]: j for j in re.split(r"(?m)^  (?=[a-z-]+:\n)", text.split("\njobs:\n", 1)[1])}
+        for name, key, files in (("fedora", "fedora", "out/*.rpm"), ("ubuntu", "${{ matrix.artifact }}", "out/*.deb"),
+                                 ("arch", "arch", "out/*.pkg.tar.xz")):
+            with self.subTest(name):
+                job = jobs[name]
+                steps = re.findall(r"(?m)^      - (?:name|uses): (.+)$", job)
+                self.assertEqual([st.split("@")[0] for st in steps], ["Build tools", "actions/checkout", "Build",
+                                                                      "Seal the package", "actions/upload-artifact"])
+                self.assertNotIn("continue-on-error", job)
+                self.assertNotIn("install_test", job)
+                self.assertEqual(job.count(f"          path: {files}\n"), 1)
+                self.assertIn(f'echo "{key}=$(sha256sum "$1" | cut -d\' \' -f1)" >> "$GITHUB_OUTPUT"', job)
+                out = "ubuntu-gnome51" if name == "ubuntu" else name
+                self.assertIn(f"      {out}: ${{{{ steps.seal.outputs.{out} }}}}\n", job)
+                self.assertIn(f"      {out}:\n        value: ${{{{ jobs.{name}.outputs.{out} }}}}\n", text)
+                # The other job takes the uploaded file; it builds nothing and uploads no package.
+                tested = jobs[f"{name}-installed"]
+                self.assertIn(f"    needs: {name}\n    if: inputs.install_test\n", tested)
+                self.assertIn("actions/download-artifact@", tested)
+                self.assertNotIn("      - name: Build\n", tested)
+                self.assertNotIn(f"          path: {files}\n", tested)
+                self.assertIn("tests/smoke/app-gnome/run.sh", tested)
+        self.assertIn("    needs: [fedora-installed, ubuntu-installed, arch-installed]\n", jobs["upgrade-login"])
+        # Release compares each file with its build job's checksum, and attests right after.
+        release = (ROOT / ".github/workflows/release.yml").read_text()
+        job = release[release.index("\n  release:\n"):]
+        self.assertNotIn("continue-on-error", job)
+        steps = re.findall(r"(?m)^      - (?:name|uses): (.+)$", job)
+        self.assertEqual([st.split("@")[0] for st in steps], ["actions/download-artifact", "Fixed names and checksums",
+                                                              "Build provenance", "Draft release"])
+        for env, out, file in (("BUILT_FEDORA", "fedora", "elite.x86_64.rpm"),
+                               ("BUILT_UBUNTU_GNOME51", "ubuntu-gnome51", "elite-gnome51.deb"),
+                               ("BUILT_ARCH", "arch", "elite.pkg.tar.xz")):
+            self.assertIn(f"          {env}: ${{{{ needs.packages.outputs.{out} }}}}\n", job)
+            self.assertIn(f'          as_built out/{file} "${env}"\n', job)
+        # After the last comparison nothing touches the files before they are attested.
+        last = 'as_built out/elite.pkg.tar.xz "$BUILT_ARCH"\n'
+        rest = job[job.index(last):job.index("      - name: Build provenance\n")]
+        self.assertEqual(rest.splitlines()[1:], [
+            "          (cd out && sha256sum -- elite.x86_64.rpm elite-gnome51.deb elite.pkg.tar.xz > SHA256SUMS)",
+            "          cat out/SHA256SUMS"])
+        # Exactly the files in the checksum list are attested: the signer checks every file in the list.
+        attested = re.findall(r"(?m)^            out/(\S+)$",
+                              job[job.index("subject-path: |"):job.index("      - name: Draft release")])
+        self.assertEqual(sorted(attested), sorted(ASSETS))
+        self.assertIn("sha256sum -- " + " ".join(ASSETS) + " > SHA256SUMS", job)
+        # The comparison itself, as the workflow runs it.
+        body = release[release.index("          as_built() {"):release.index("          mkdir out\n")]
+        script = "set -eu\n" + "\n".join(ln[10:] for ln in body.splitlines()) + '\nas_built "$1" "$2"\n'
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "elite.x86_64.rpm"
+            f.write_bytes(b"package")
+            good = hashlib.sha256(b"package").hexdigest()
+            for given, ok in ((good, True), ("0" * 64, False), ("", False), (good[:63], False),
+                              (good.upper(), False), (good + " x", False)):
+                r = subprocess.run(["sh", "-c", script, "sh", str(f), given], capture_output=True, text=True,
+                                   check=False)
+                self.assertEqual(r.returncode == 0, ok, (given, r.stdout))
 
     def test_signer_checks_provenance_before_signing(self):
         sign = SIGN.read_text()

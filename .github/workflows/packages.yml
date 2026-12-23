@@ -1,8 +1,13 @@
 # Builds the Fedora RPM, the Ubuntu .deb and the Arch package side by side, each in a clean,
 # pinned container of that system, with no network during the build itself. Elite is a harness:
 # its package ships no module, and depends on Dino's six modules, each its own package from its
-# own repository. Each job checks that the package's dependency list names all six, then
-# installs it together with stand-ins for them (packaging/ci-module-stubs.sh: a package of each
+# own repository.
+#
+# Two jobs for each system. The first only builds: it checks that the package's dependency list
+# names all six, takes the package's checksum (a job output) and uploads the file. Nothing that
+# is not this repository's or the system's own runs in it, because what it uploads is what gets
+# signed. The second job ("installed and run"), on another machine, downloads that file and
+# installs it together with stand-ins for the modules (packaging/ci-module-stubs.sh: a package of each
 # module's name with its settings schema, taken from vendor/), which keeps every other
 # dependency resolved by the package manager for real. It reads Dino's settings back through
 # GSettings, which proves the schemas, the override and the distro's compile trigger all work.
@@ -28,6 +33,15 @@ on:
       install_test:
         type: boolean
         default: true
+    outputs:
+      # The SHA-256 of each package, taken right after its build and before anything else ran
+      # in that job (see "Seal the package"). Release compares the files it got with these.
+      fedora:
+        value: ${{ jobs.fedora.outputs.fedora }}
+      ubuntu-gnome51:
+        value: ${{ jobs.ubuntu.outputs.ubuntu-gnome51 }}
+      arch:
+        value: ${{ jobs.arch.outputs.arch }}
 
 permissions:
   contents: read
@@ -45,6 +59,8 @@ jobs:
             keep: true
     name: fedora ${{ matrix.release }}
     container: ${{ matrix.image }}
+    outputs:
+      fedora: ${{ steps.seal.outputs.fedora }}
     steps:
       - name: Build tools
         # glib2 names this machine's architecture: while Fedora's updates had a newer glib2-devel
@@ -74,14 +90,62 @@ jobs:
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
             rpm -qp --requires out/*.rpm | grep -qx "$m"
           done
+      # This job only builds: it runs nothing but this repository's code and the system's own
+      # build tools. The package is sealed here: its checksum leaves the job as an output and
+      # the file is uploaded. Installing it and running it next to programs that are not
+      # Elite's (the modules' packages, four extensions from extensions.gnome.org, GNOME
+      # itself) happens in another job, on another machine, which can't change this job's
+      # output. Release refuses a file with another checksum.
+      - name: Seal the package
+        id: seal
+        if: matrix.keep
+        run: |
+          set -- out/*.rpm
+          [ "$#" = 1 ] || { echo "::error::expected one package, found: $*"; exit 1; }
+          [ -f "$1" ] || { echo "::error::no package was built"; exit 1; }
+          echo "fedora=$(sha256sum "$1" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: matrix.keep
+        with:
+          name: fedora
+          path: out/*.rpm
+          if-no-files-found: error
+
+  fedora-installed:
+    needs: fedora
+    if: inputs.install_test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release: "45"   # GNOME 51: Elite's target Fedora, the newest release
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c  # pinned; bump on purpose
+            keep: true
+    name: fedora ${{ matrix.release }}, installed and run
+    container: ${{ matrix.image }}
+    steps:
+      - name: Build tools
+        # glib2 names this machine's architecture: while Fedora's updates had a newer glib2-devel
+        # for i686 only (2026-12-14), dnf picked the 32-bit one and its 32-bit glib2, and the
+        # transaction failed. dnf5 can end with only "Rpm transaction failed": on failure,
+        # its log is shown.
+        run: |
+          arch="$(rpm --eval '%{_arch}')"
+          dnf install -y --setopt=install_weak_deps=False rpm-build git gnome-shell python3 "glib2.$arch" hicolor-icon-theme systemd \
+            || { echo "::group::dnf5 log"; tail -n 150 /var/log/dnf5.log 2>/dev/null; echo "::endgroup::"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: fedora
+          path: out
       - name: Install and read the defaults back
-        if: inputs.install_test
         run: |
           sh packaging/ci-module-stubs.sh rpm stubs
           dnf install -y --setopt=install_weak_deps=False out/*.rpm stubs/*.rpm
           sh packaging/ci-probe.sh
       - name: The app's Qt pieces, then the app on Wayland
-        if: inputs.install_test
         run: |
           sh packaging/ci-app-probe.sh files
           dnf install -y --setopt=install_weak_deps=False weston dbus-daemon python3-pytest
@@ -92,7 +156,6 @@ jobs:
             mesa-dri-drivers mesa-libGL mesa-libEGL
           sh packaging/ci-app-probe.sh pages
       - name: The app in a real GNOME Shell
-        if: inputs.install_test
         run: |
           dnf install -y --setopt=install_weak_deps=False gnome-shell python3-dbusmock dbus-daemon dbus-tools \
             dconf procps-ng mesa-dri-drivers mesa-libEGL util-linux shadow-utils
@@ -100,10 +163,9 @@ jobs:
           bash tests/smoke/app-gnome/run.sh
       # Last: it takes Elite away at the end, to see that nothing stays behind.
       - name: Undo a module's update
-        if: inputs.install_test
         run: bash tests/smoke/undo-update/run.sh
       - name: Keep the real-GNOME test's logs when it fails
-        if: failure() && inputs.install_test
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: app-gnome-logs-fedora-${{ matrix.release }}
@@ -114,12 +176,6 @@ jobs:
             /tmp/elite-app-e2e/*.txt
           retention-days: 7
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        if: matrix.keep
-        with:
-          name: fedora
-          path: out/*.rpm
-          if-no-files-found: error
 
   ubuntu:
     runs-on: ubuntu-latest
@@ -134,6 +190,9 @@ jobs:
             repo: https://djshiye.github.io/Elite/apt/gnome51/
     name: ubuntu ${{ matrix.release }}
     container: ${{ matrix.image }}
+    outputs:
+      # One name for each matrix entry's package (matrix.artifact), so no entry overwrites another's.
+      ubuntu-gnome51: ${{ steps.seal.outputs.ubuntu-gnome51 }}
     steps:
       - name: Build tools
         run: |
@@ -157,14 +216,51 @@ jobs:
           done
         env:
           REPO: ${{ matrix.repo }}
+      # Sealed in the job that only builds (see the Fedora job).
+      - name: Seal the package
+        id: seal
+        run: |
+          set -- out/*.deb
+          [ "$#" = 1 ] || { echo "::error::expected one package, found: $*"; exit 1; }
+          [ -f "$1" ] || { echo "::error::no package was built"; exit 1; }
+          echo "${{ matrix.artifact }}=$(sha256sum "$1" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: out/*.deb
+          if-no-files-found: error
+
+  ubuntu-installed:
+    needs: ubuntu
+    if: inputs.install_test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release: "26.10"   # GNOME 51: elite-gnome51.deb, served from apt/gnome51/
+            image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd  # pinned; bump on purpose
+            artifact: ubuntu-gnome51
+            repo: https://djshiye.github.io/Elite/apt/gnome51/
+    name: ubuntu ${{ matrix.release }}, installed and run
+    container: ${{ matrix.image }}
+    steps:
+      - name: Build tools
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates dpkg-dev python3 libglib2.0-bin
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: out
       - name: Install and read the defaults back
-        if: inputs.install_test
         run: |
           sh packaging/ci-module-stubs.sh deb stubs
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ./out/*.deb ./stubs/*.deb
           sh packaging/ci-probe.sh
       - name: The app's Qt pieces, then the app on Wayland
-        if: inputs.install_test
         run: |
           sh packaging/ci-app-probe.sh files
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends weston dbus-daemon python3-pytest
@@ -175,7 +271,6 @@ jobs:
             libgl1 libglx-mesa0 libgl1-mesa-dri libegl-mesa0
           sh packaging/ci-app-probe.sh pages
       - name: The app in a real GNOME Shell
-        if: inputs.install_test
         run: |
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gnome-shell python3-dbusmock \
             dbus-user-session dconf-service libglib2.0-bin procps libgl1-mesa-dri libegl-mesa0
@@ -183,10 +278,9 @@ jobs:
           bash tests/smoke/app-gnome/run.sh
       # Last: it takes Elite away at the end, to see that nothing stays behind.
       - name: Undo a module's update
-        if: inputs.install_test
         run: bash tests/smoke/undo-update/run.sh
       - name: Keep the real-GNOME test's logs when it fails
-        if: failure() && inputs.install_test
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: app-gnome-logs-ubuntu-${{ matrix.release }}
@@ -197,16 +291,13 @@ jobs:
             /tmp/elite-app-e2e/*.txt
           retention-days: 7
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: ${{ matrix.artifact }}
-          path: out/*.deb
-          if-no-files-found: error
 
   arch:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container: archlinux@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d  # pinned; bump on purpose
+    outputs:
+      arch: ${{ steps.seal.outputs.arch }}
     steps:
       - name: Build tools
         run: pacman -Syu --noconfirm --needed base-devel git python glib2
@@ -227,14 +318,41 @@ jobs:
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
             grep -qx "depend = $m" pkginfo
           done
+      # Sealed in the job that only builds (see the Fedora job).
+      - name: Seal the package
+        id: seal
+        run: |
+          set -- out/*.pkg.tar.xz
+          [ "$#" = 1 ] || { echo "::error::expected one package, found: $*"; exit 1; }
+          [ -f "$1" ] || { echo "::error::no package was built"; exit 1; }
+          echo "arch=$(sha256sum "$1" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: arch
+          path: out/*.pkg.tar.xz
+          if-no-files-found: error
+
+  arch-installed:
+    needs: arch
+    if: inputs.install_test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    name: arch, installed and run
+    container: archlinux@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d  # pinned; bump on purpose
+    steps:
+      - name: Build tools
+        run: pacman -Syu --noconfirm --needed base-devel git python glib2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: arch
+          path: out
       - name: Install and read the defaults back
-        if: inputs.install_test
         run: |
           sh packaging/ci-module-stubs.sh arch stubs
           pacman -U --noconfirm out/*.pkg.tar.xz stubs/*.pkg.tar.xz
           sh packaging/ci-probe.sh
       - name: The app's Qt pieces, then the app on Wayland
-        if: inputs.install_test
         run: |
           sh packaging/ci-app-probe.sh files
           pacman -S --noconfirm --needed weston python-pytest
@@ -244,17 +362,15 @@ jobs:
           pacman -S --noconfirm --needed xorg-server-xvfb xorg-xauth mesa
           sh packaging/ci-app-probe.sh pages
       - name: The app in a real GNOME Shell
-        if: inputs.install_test
         run: |
           pacman -S --noconfirm --needed gnome-shell python-dbusmock dbus dconf procps-ng mesa
           sh packaging/ci-real-modules.sh arch
           bash tests/smoke/app-gnome/run.sh
       # Last: it takes Elite away at the end, to see that nothing stays behind.
       - name: Undo a module's update
-        if: inputs.install_test
         run: bash tests/smoke/undo-update/run.sh
       - name: Keep the real-GNOME test's logs when it fails
-        if: failure() && inputs.install_test
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: app-gnome-logs-arch
@@ -265,18 +381,13 @@ jobs:
             /tmp/elite-app-e2e/*.txt
           retention-days: 7
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: arch
-          path: out/*.pkg.tar.xz
-          if-no-files-found: error
 
   # Upgrade from released versions, then log in through GNOME's own session manager, and see that nobody
   # lost an extension or a setting (tests/smoke/upgrade-login). Added after 0.2.0 cost people their
   # taskbar. The Release workflow needs this one, so a build that fails here is never released.
   # Then, on the same system: a logout (login-logout), and a bad update of Dash to Panel (undo-update).
   upgrade-login:
-    needs: [fedora, ubuntu, arch]
+    needs: [fedora-installed, ubuntu-installed, arch-installed]
     if: inputs.install_test
     runs-on: ubuntu-latest
     timeout-minutes: 30
