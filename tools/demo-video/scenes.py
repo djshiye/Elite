@@ -1,4 +1,4 @@
-"""The shot list of the Elite demo video (about 41 s at 60 fps). record_demo.py runs it."""
+"""The shot list of the Elite demo video (about 48 s at 60 fps). record_demo.py runs it."""
 import os
 
 from PySide6.QtCore import QRectF, Qt
@@ -42,7 +42,7 @@ def handle(r, sl, value=None):
 def run(r):
     # ---- 1. hook: open close on the live desktop map, then pull back to the whole app --------------------------
     r.cursor_alpha = 0.0
-    r.fit(r.find("Your desktop"), of_class(r, "DesktopMap"), s=0.0)
+    r.fit(r.named("overviewMap"), s=0.0)
     r.cam, r.cam_tween = r.cam_tween[3], None
     r.caption("Elite", "Ten GNOME extensions. One app.", 3.3)
     r.wait(0.5)
@@ -63,7 +63,7 @@ def run(r):
     # ---- 3. the desktop map ---------------------------------------------------------------------------------
     r.caption("See what each one does", "Point at a part of your desktop.", 3.4)
     glass = r.of_item(r.find("Glass"))
-    r.fit(r.find("Your desktop"), of_class(r, "DesktopMap"))
+    r.fit(r.named("overviewMap"))
     r.move(r.find("Taskbar"), s=0.9)
     r.wait(1.0)
     r.move(glass, s=0.6)
@@ -74,9 +74,9 @@ def run(r):
     r.click(r.find("Fedora Glass", right=SIDEBAR_RIGHT), s=0.8, after=0.5)
     r.caption("Change any setting", "It applies at once, and one click puts it back.", 5.2)
     r.move(r.pt(1250, 640), s=0.5)
-    r.scroll(260, s=0.8)
-    r.wait(0.2)
     sl = sliders(r)[0]
+    r.scroll_to(sl, y=840)      # low enough that the preview above it stays in view
+    r.wait(0.4)
     h = handle(r, sl)
     r.fit(r.find("Look", left=SIDEBAR_RIGHT), sl)
     r.move(h, s=0.8)
@@ -87,7 +87,7 @@ def run(r):
 
     # ---- 5. on and off --------------------------------------------------------------------------------------
     r.click(r.find("Dash to Panel", right=SIDEBAR_RIGHT), s=0.8, after=0.5)
-    r.caption("Turn each one on or off", "No extension manager, no extra installs.", 3.6)
+    r.caption("Turn each one on or off", "One switch for each, and it applies at once.", 3.6)
     sw = r.named("moduleSwitch")
     r.fit(r.named("pageHeading"), sw)
     r.click(sw, s=0.8, after=1.2)
@@ -113,12 +113,15 @@ def run(r):
 
     # ---- 8. updates -----------------------------------------------------------------------------------------
     r.click(r.find("Updates", right=SIDEBAR_RIGHT), s=0.7, after=0.4)
-    r.caption("All ten update together", "Through your package manager, tested as one.", 3.4)
-    r.fit(r.find("Elite is up to date"))
-    r.move(r.pt(1500, 760), s=0.8)
-    r.wait(1.6)
+    r.caption("Each one has its own updates", "They arrive with the rest of your system's updates.", 3.2)
+    r.move(r.pt(1500, 700), s=0.8)
+    r.wait(2.4)
+    r.caption("An update turned out bad?", "Go back to the version you had. Your settings stay.", 6.2)
+    r.fit(r.named("recentlyUpdated"))
+    r.click(r.named("goBack-spawn"), s=0.8, after=1.5)
+    r.click(r.named("undoGo"), s=0.7, after=2.4)
     r.camera(None, 1.0, s=0.8)
-    r.wait(0.4)
+    r.click(r.named("undoClose"), s=0.6, after=0.4)
 
     # ---- 9. end card ----------------------------------------------------------------------------------------
     end_card(r)
@@ -155,7 +158,7 @@ def end_card(r):
                    "Ten GNOME extensions in one app")
         p.setPen(QColor(255, 255, 255, 200))
         p.drawText(QRectF(0, y + 330, W, 44), Qt.AlignmentFlag.AlignHCenter,
-                   "Fedora 45  \u00b7  Ubuntu  \u00b7  Arch  \u00b7  GNOME 50 or newer")
+                   "Fedora 45  \u00b7  Ubuntu 26.10  \u00b7  Arch  \u00b7  GNOME 51 or newer")
         p.setFont(small)
         p.setPen(QColor(255, 255, 255, 215))
         p.drawText(QRectF(0, y + 398, W, 36), Qt.AlignmentFlag.AlignHCenter, "github.com/djshiye/Elite")
