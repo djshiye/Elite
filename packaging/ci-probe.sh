@@ -44,9 +44,13 @@ test -x /usr/bin/pkexec
 if answer="$("$helper" bash back 1.1-1 1.0-1)"; then echo "$helper took on a package that isn't Elite's" >&2; exit 1; fi
 echo "$answer" | grep -q '"code": "refused"' || { echo "$helper said: $answer" >&2; exit 1; }
 echo "ok: the step that runs as root is root's own, and refuses what isn't its job"
-# It depends on each of Dino's six modules, by their package name, and on no other module.
+# It depends on each of Dino's six modules, by their package name and an oldest version (never a newest one), and
+# on no other module.
 for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
-    echo "$deps" | grep -qx "$m" || { echo "elite does not depend on $m" >&2; exit 1; }
+    if [ "$(echo "$deps" | grep -cE "^$m([^a-z0-9-]|\$)")" != 1 ] \
+       || ! echo "$deps" | grep -qxE "$m( >= |>=| \(>= )[0-9.]+\)?"; then
+        echo "elite does not depend on $m from some version on" >&2; exit 1
+    fi
     test -f "/usr/share/elite-ci/$m"   # the package manager installed the stand-in for it with Elite
 done
 for m in dash-to-panel just-perfection extension-list deja-window; do

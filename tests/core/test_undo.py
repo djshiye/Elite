@@ -400,6 +400,10 @@ class PackageBase(Base):
         self.offer = {"trayicons": ["1.3" + FC, "1.4" + FC, "1.4.1" + FC], "wheelguard": ["1.15.1" + FC]}
         self.packages = {"trayicons": "1.4" + FC, "wheelguard": "1.15.1" + FC}
         undo.note(REG)
+        # (the numbers here are made up: an Elite that takes all of them)
+        oldest = mock.patch.dict(moduleversion.MINIMUM, trayicons="1.0")
+        oldest.start()
+        self.addCleanup(oldest.stop)
 
         self.asked: list[tuple[str, ...]] = []
 
@@ -409,6 +413,17 @@ class PackageBase(Base):
 
 
 class Packages(PackageBase):
+    def test_nothing_older_than_elites_package_takes(self):
+        self.update("1.4.1")
+        with mock.patch.dict(moduleversion.MINIMUM, trayicons="1.4"):
+            self.assertEqual(self.look("trayicons").back_to, "1.4")
+        with mock.patch.dict(moduleversion.MINIMUM, trayicons="1.4.1"):
+            u = self.look("trayicons")
+            self.assertEqual((u.back_to, u.target, u.recent), ("", "", False))
+            with self.assertRaises(undo.UndoError):
+                self.back()
+        self.assertEqual(self.asked, [])
+
     def test_what_is_known_before_any_update(self):
         u = self.look("trayicons")
         self.assertEqual((u.installed, u.back_to, u.target, u.updated_from, u.updated_at, u.recent, u.password),

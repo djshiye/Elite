@@ -68,7 +68,7 @@ What the promise means in the code. A change to one of these files that breaks i
 | `module.json` and `registry.json` | `manifest_version` and `registry_version` stay `1`. Fields are only added, and never required of an old file. | `core/elite/registry.py` |
 | Commands, options, `--json` fields, exit codes | Only added. | `tests/core/test_stability.py` |
 | Module ids | Never change: people's choices are kept by them. | `modules/` |
-| Oldest module versions | The same in all three packages, lower bounds only. | `packaging/elite.spec`, `packaging/deb/control.in`, `packaging/arch/PKGBUILD` |
+| Oldest module versions | The same in all three packages, lower bounds only. | `packaging/elite.spec`, `packaging/deb/control.in`, `packaging/arch/PKGBUILD`, `core/elite/moduleversion.py` |
 
 A new released version that people will update from belongs in `tests/smoke/upgrade-login`, when it changed what is
 stored or how Elite is installed.

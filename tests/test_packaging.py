@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 import shutil
@@ -66,6 +67,9 @@ class DependenciesNameEveryOwnModule(unittest.TestCase):
         self.assertNotIn(None, found["rpm"].values())
         self.assertEqual(found["rpm"], found["deb"])
         self.assertEqual(found["rpm"], found["arch"])
+        # and `elite undo` offers nothing older, which the package manager would refuse
+        code = (ROOT / "core/elite/moduleversion.py").read_text()
+        self.assertEqual(ast.literal_eval(re.search(r"^MINIMUM = (\{.*?\})", code, re.M | re.S).group(1)), found["rpm"])
 
 
 class NoStandalonePackageRelations(unittest.TestCase):

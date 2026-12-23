@@ -77,6 +77,14 @@ def allow(yes):
     time.sleep(1.5)                                  # polkitd watches the folder
 
 
+def published(pm, module):
+    """The releases of a module that Elite's package takes, oldest first."""
+    oldest = json.loads(sh("/usr/bin/python3", "-I", "-c", "import json, sys; "
+                           "sys.path.insert(0, '/usr/share/elite/lib'); "
+                           "from elite.moduleversion import MINIMUM; print(json.dumps(MINIMUM))"))[module]
+    return sorted((v for v in set(pm.published(module)) if number(v) >= number(oldest)), key=number)
+
+
 def number(version):
     return tuple(int(n) for n in re.findall(r"\d+", version.split("-")[0]))
 
@@ -321,7 +329,7 @@ def main():
         pm.RULES.write_text(pm.OWN_RULE)
     own_rules = pm.RULES.read_text()
 
-    module, versions = next((m, v) for m in MODULES if len(v := sorted(set(pm.published(m)), key=number)) > 1)
+    module, versions = next((m, v) for m in MODULES if len(v := published(pm, m)) > 1)
     before, bad, name = versions[-2], versions[-1], NAMES[module]
     print(f"== {type(pm).__name__}: {name} {before}, updated to {bad}", flush=True)
     if pm.installed(module) != before:
@@ -391,9 +399,9 @@ def main():
             pm.half_installed(False)
 
     # Elite gone while something is skipped.
-    other = next((m for m in MODULES if m != module and len(set(pm.published(m))) > 1), None)
+    other = next((m for m in MODULES if m != module and len(published(pm, m)) > 1), None)
     if other:
-        newest = sorted(set(pm.published(other)), key=number)
+        newest = published(pm, other)
         pm.older(other, newest[-2])
         elite("undo")
         pm.update(other)
