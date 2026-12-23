@@ -20,6 +20,8 @@ place:    neither pane moves the other (the switch clicked while the settings ar
           top setting where it was, and a filter typed while scrolled starts at the first match. Right after a resize
           the wheel and a picked group count at once; a shorter window keeps the control with focus in view; at the
           page's end the wheel shows a tall pane's end; every setting is back once a filter is cleared.
+scroll:   the arrows, Page Up, Page Down, Home and End scroll the page with the focus on a button, in the sidebar and nowhere;
+          a slider and a stepper at its last value keep their keys, and a sheet or a held modifier keeps the page still.
 colour:   a colour stored as CSS with an opacity (shown with it, the opacity changed, a swatch picked, a CSS code
           typed) and a plain #rrggbb colour (no opacity, a colour that lets the background through refused)."""
 import json
@@ -1137,7 +1139,92 @@ def main() -> int:
                                most=round(cur().property("contentHeight") - cur().height()))
         played(steps_(), lambda: played(soon_(), then))
 
-    steps += {"richer": [pictures, spot, presets, preview_parts, ignore_menu],
+    def scroll(then):
+        seen = out["scroll"] = {}
+        K = Qt.Key
+
+        def cur():
+            return card.property("currentPage")
+
+        def at():
+            return round(cur().property("contentY"))
+
+        def bottom():
+            return round(cur().property("contentHeight") - cur().height())
+
+        def steps_():
+            seen["nowhere"] = [win.activeFocusItem() == win.contentItem()]
+            win.resize(1000, 700)
+            yield 400
+            for k in (K.Key_End, K.Key_Home, K.Key_PageDown):
+                key(win, k)
+                yield 500
+                seen["nowhere"].append(at() if k != K.Key_End else at() == bottom())
+            page("dash-to-panel", lambda: None)
+            yield 900
+            named_in(win.contentItem(), "sidebarList")[0].forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            seen["view"] = round(cur().height())
+            for k in (K.Key_PageDown, K.Key_PageUp):
+                key(win, k)
+                yield 500
+                seen.setdefault("sidebar", []).append(at())
+            seen["samePage"] = card.property("page")
+            switch = named_in(cur(), "moduleSwitch")[0]
+            switch.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            yield 300
+            for k in (K.Key_Down, K.Key_Down, K.Key_Up, K.Key_PageDown, K.Key_End, K.Key_Home):
+                key(win, k)
+                yield 500
+                seen.setdefault("button", []).append(at())
+            seen["bottom"] = bottom()
+            seen["focusStays"] = win.activeFocusItem() == switch
+            for _ in range(5):                  # held down: every press counts, also while the page is on its way
+                key(win, K.Key_Down)
+            yield 600
+            seen["held"] = at()
+            key(win, K.Key_PageDown, mods=Qt.KeyboardModifier.ControlModifier)
+            yield 400
+            seen["withCtrl"] = at()
+            page("fedora-glass", lambda: None)
+            yield 900
+            sl = inheriting(cur(), "QQuickSlider")[0]
+            focus(sl)
+            yield 500
+            before = at(), sl.property("value")
+            for k in (K.Key_Home, K.Key_End, K.Key_PageUp, K.Key_PageDown):
+                key(win, k)
+                yield 200
+            seen["slider"] = [at() - before[0], sl.property("value") != before[1]]
+            page("trayicons", lambda: None)
+            yield 900
+            st = inheriting(row_of("tray-index"), "QQuickSpinBox")[0]
+            focus(st)
+            st.setProperty("value", st.property("to"))
+            yield 500
+            before = at()
+            key(win, K.Key_Up)
+            yield 400
+            seen["stepper"] = at() - before
+            card.setProperty("overlay", "about")
+            yield 700
+            key(win, K.Key_PageDown)
+            yield 400
+            seen["sheet"] = at() - before
+            card.setProperty("overlay", "")
+            # Beside the settings, a pane taller than the window comes along, and shows its end at the page's end.
+            key(win, K.Key_Escape)
+            win.resize(1700, 520)
+            page("dash-to-panel", lambda: None)
+            yield 1200
+            named_in(cur(), "moduleSwitch")[0].forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            yield 300
+            over = round(cur().property("asideOverflow"))
+            key(win, K.Key_End)
+            yield 700
+            seen["pane"] = [over > 0, round(cur().property("asideShift")) == over, at() == bottom()]
+        played(steps_(), then)
+
+    steps += {"scroll": [scroll], "richer": [pictures, spot, presets, preview_parts, ignore_menu],
               "switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
               "numbers": [stepper, int_slider, double_slider], "slider-keys": [slider_keys],
               "stepsize": [big_step], "text": [text_setting, app_setting],

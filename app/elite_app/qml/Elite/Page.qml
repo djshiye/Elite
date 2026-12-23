@@ -40,8 +40,9 @@ Flickable {
     property real asideShift: 0             // how far it has moved up
     property real _lastY: 0
     property bool _own: false               // the page moves itself (jump): the aside stays
+    property bool _byKeys: false            // the page glides to where a key asked for: the aside follows, as for the wheel
     onContentYChanged: {
-        var by = _own || scrollAnim.running ? 0 : contentY - _lastY
+        var by = _own || scrollAnim.running && !_byKeys ? 0 : contentY - _lastY
         _lastY = contentY
         if (asideOverflow === 0 && asideShift === 0) return
         if (by !== 0) asideAnim.stop()
@@ -268,6 +269,34 @@ Flickable {
 
     T.ScrollBar.vertical: ScrollBar { onPressedChanged: if (pressed) page.held = null }
 
+    // ---- the keyboard ----
+    // The arrows, Page Up, Page Down, Home and End scroll the page, unless the control with focus has a use for
+    // them itself (a slider, a list, a text field): what it leaves comes up to here. App sends the keys on when
+    // the focus isn't on the page. Focus stays where it is, and the next Tab brings it back into view.
+    Keys.onPressed: function(event) { if (scrollKey(event)) event.accepted = true }
+    function scrollKey(event) {
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier | Qt.ShiftModifier)) return false
+        var end = Math.max(0, contentHeight - height), screen = (height - bottomInset) * 0.85
+        var by = event.key === Qt.Key_Down ? 48 : event.key === Qt.Key_Up ? -48
+               : event.key === Qt.Key_PageDown ? screen : event.key === Qt.Key_PageUp ? -screen
+               : event.key === Qt.Key_End ? end : event.key === Qt.Key_Home ? -end : 0
+        if (!by || !end) return false
+        var from = scrollAnim.running ? scrollAnim.to : contentY      // a key held down adds up
+        var to = Math.round(Math.max(0, Math.min(end, from + by)))
+        if (Math.abs(to - from) >= 1) _glideByKeys(to)
+        else if (by > 0 && !scrollAnim.running && asideShift < asideOverflow)       // at the end, as with the wheel
+            _moveAside(Math.min(asideOverflow, (asideAnim.running ? asideAnim.to : asideShift) + by))
+        return true
+    }
+    function _glideByKeys(to) {
+        held = null
+        scrollAnim.stop()
+        if (Theme.reduceMotion) { contentY = to; return }
+        _byKeys = true
+        scrollAnim.to = to
+        scrollAnim.start()
+    }
+
     // Keyboard users: whatever takes focus inside the page scrolls into view.
     NumberAnimation { id: scrollAnim; target: page; property: "contentY"; duration: Theme.base; easing.type: Easing.OutCubic }
     function ensureVisible(item) {
@@ -304,6 +333,7 @@ Flickable {
         if (Theme.reduceMotion) { jump(target); return }
         held = null
         scrollAnim.stop()
+        _byKeys = false
         scrollAnim.to = target
         scrollAnim.start()
     }

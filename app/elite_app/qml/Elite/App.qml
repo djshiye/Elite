@@ -162,6 +162,20 @@ Item {
         if (compact) sidebarOpen = false
     }
 
+    // The keys that scroll (Page.scrollKey) work wherever the focus is: with it in the sidebar, whose list has its own
+    // use for the arrows, Home and End, Page Up and Page Down do; before anything has it, all of them do.
+    Keys.onPressed: function(event) { pageKeys(event) }
+    Connections {                               // nothing has the focus: the window's own item gets the keys
+        target: app.Window.contentItem ? app.Window.contentItem.Keys : null
+        function onPressed(event) { if (app.Window.activeFocusItem === app.Window.contentItem) app.pageKeys(event) }
+    }
+    function pageKeys(event) {
+        if (Store.sheets > 0 || !currentPage) return
+        var pageKey = event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown
+        if (!pageKey && inside(app.Window.activeFocusItem, sidebar)) return
+        if (currentPage.scrollKey(event)) event.accepted = true
+    }
+
     // ---- GNOME's keyboard shortcuts (and the mouse's back button) -------------------------------
     // Sheets and menus are modal and handle their own keys (Escape closes them), so these wait.
     Shortcut {   // Ctrl+F: search settings

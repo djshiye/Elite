@@ -21,6 +21,9 @@ Sheet {
         ] },
         { title: qsTr("Moving around"), rows: [
             [qsTr("Next or previous control"), [[qsTr("Tab")], [qsTr("Shift"), qsTr("Tab")]]],
+            [qsTr("Scroll the page"), [["↑"], ["↓"]]],
+            [qsTr("Scroll one screen"), [[qsTr("Page Up")], [qsTr("Page Down")]]],
+            [qsTr("Start or end of the page"), [[qsTr("Home")], [qsTr("End")]]],
             [qsTr("Back from All settings (or the mouse’s back button)"), [[qsTr("Alt"), "←"]]],
             [qsTr("Leave the search, or close a sheet or menu"), [[qsTr("Esc")]]]
         ] },
