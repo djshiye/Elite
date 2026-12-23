@@ -88,7 +88,7 @@ jobs:
           [ -z "$(rpm -qp --obsoletes --conflicts out/*.rpm | grep -v '^$')" ]
           [ "$(rpm -qp --provides out/*.rpm | grep -vc '^\(elite\|application\|metainfo\|config\)')" = 0 ]
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
-            rpm -qp --requires out/*.rpm | grep -qx "$m"
+            rpm -qp --requires out/*.rpm | grep -qxE "$m >= [0-9.]+"
           done
       # This job only builds: it runs nothing but this repository's code and the system's own
       # build tools. The package is sealed here: its checksum leaves the job as an output and
@@ -212,7 +212,7 @@ jobs:
             | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/|elite-modules'; then exit 1; fi
           [ -z "$(dpkg-deb -f out/*.deb Breaks Replaces Conflicts Provides)" ]
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
-            dpkg-deb -f out/*.deb Depends | tr ',' '\n' | sed 's/^ *//' | grep -qx "$m"
+            dpkg-deb -f out/*.deb Depends | tr ',' '\n' | sed 's/^ *//' | grep -qxE "$m \(>= [0-9.]+\)"
           done
         env:
           REPO: ${{ matrix.repo }}
@@ -316,7 +316,7 @@ jobs:
           bsdtar -xOf out/*.pkg.tar.xz .PKGINFO > pkginfo
           if grep -E '^(conflict|replaces|provides) =' pkginfo; then exit 1; fi
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
-            grep -qx "depend = $m" pkginfo
+            grep -qxE "depend = $m>=[0-9.]+" pkginfo
           done
       # Sealed in the job that only builds (see the Fedora job).
       - name: Seal the package
@@ -385,7 +385,8 @@ jobs:
   # Upgrade from released versions, then log in through GNOME's own session manager, and see that nobody
   # lost an extension or a setting (tests/smoke/upgrade-login). Added after 0.2.0 cost people their
   # taskbar. The Release workflow needs this one, so a build that fails here is never released.
-  # Then, on the same system: a logout (login-logout), and a bad update of Dash to Panel (undo-update).
+  # Then, on the same system: Elite removed and installed again (leave-return), a logout (login-logout), and a
+  # bad update of Dash to Panel (undo-update).
   upgrade-login:
     needs: [fedora-installed, ubuntu-installed, arch-installed]
     if: inputs.install_test
@@ -420,6 +421,8 @@ jobs:
           path: out
       - name: Upgrade, log in, and check
         run: bash tests/smoke/upgrade-login/run.sh ${{ matrix.kind }} out/elite*
+      - name: Remove Elite, and install it again
+        run: bash tests/smoke/leave-return/run.sh ${{ matrix.kind }} out/elite*
       - name: The login screen, a login and a logout
         run: bash tests/smoke/login-logout/run.sh
       # with the four extensions as extensions.gnome.org gave them to the person who never had them
@@ -436,5 +439,7 @@ jobs:
             /tmp/elite-login-logout/*.log
             /tmp/elite-undo-gnome/*.log
             /tmp/elite-undo-gnome/run/*.log
+            /tmp/elite-leave-return/*.log
+            /tmp/elite-leave-return/run-*/*.log
           retention-days: 7
           if-no-files-found: ignore

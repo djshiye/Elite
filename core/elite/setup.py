@@ -12,6 +12,10 @@ Someone who had the extension before Elite keeps it the way they had it: the UUI
 org.gnome.shell's enabled-extensions and disabled-extensions still describe their choice. On there means
 steps 2 and 3 run whatever enabled_by_default says; off (listed in disabled-extensions, or a separate copy
 Elite took over that wasn't on) means only step 1 runs, and the module stays off.
+
+Installing Elite again after removing it is a new start with the same rules: every module is set up once more,
+settings stay, and what the person had off stays off. The packages write INSTALLED at a first install, never at
+an update, so a set-up record older than that file is from before the removal.
 """
 
 from __future__ import annotations
@@ -20,10 +24,12 @@ import contextlib
 import fcntl
 import itertools
 import os
+import shutil
 import stat
 import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import __version__
@@ -34,6 +40,7 @@ from .state import State, now_iso, state_dir
 
 MAX_ATTEMPTS = 3
 COMMAND_TIMEOUT = 120
+INSTALLED = Path("/var/lib/elite/installed")
 
 
 @dataclass
@@ -136,17 +143,33 @@ def set_up_before_ego(record) -> bool:
     return tuple(parts) < EGO_SINCE
 
 
+def _before_reinstall(record) -> bool:
+    """True when this record is older than the Elite installed now: Elite was removed in between."""
+    try:
+        at = datetime.fromisoformat(record["at"])
+        return (at if at.tzinfo else at.replace(tzinfo=UTC)).timestamp() < int(INSTALLED.stat().st_mtime)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def _failed(m, st: State) -> dict:
+    """What went wrong with module m so far. Before a removal and a new install doesn't count."""
+    record = st.failed.get(m.id) or {}
+    return {} if _before_reinstall(record) else record
+
+
 def _to_do(m, st: State) -> bool:
     """Whether this person still needs module m set up.
 
     A third-party module set up by an Elite older than 0.2.0 was installed system-wide by that Elite's
     package, which the upgrade took away: set it up again, so it is installed. One the person removed
     themselves after that stays removed."""
-    return m.id not in st.set_up or (_from_ego(m) and set_up_before_ego(st.set_up[m.id]))
+    return (m.id not in st.set_up or _before_reinstall(st.set_up[m.id])
+            or (_from_ego(m) and set_up_before_ego(st.set_up[m.id])))
 
 
 def _gave_up(m, st: State) -> bool:
-    return int((st.failed.get(m.id) or {}).get("attempts", 0)) >= MAX_ATTEMPTS
+    return int(_failed(m, st).get("attempts", 0)) >= MAX_ATTEMPTS
 
 
 def pending(manager: Manager) -> list[str]:
@@ -154,7 +177,21 @@ def pending(manager: Manager) -> list[str]:
     One the person said no to in GNOME's dialog isn't among them."""
     st = State(manager.state_path).load()
     return [m.id for m in manager.registry.modules
-            if _to_do(m, st) and not (st.failed.get(m.id) or {}).get("declined")]
+            if _to_do(m, st) and not _failed(m, st).get("declined")]
+
+
+def _undone(record) -> bool:
+    return isinstance(record, dict) and "undone_at" in record
+
+
+def _left_on(st: State) -> set[str]:
+    """What was on when undo() or leave() turned Elite off, but for what the person switched since (Manager.enable)."""
+    noted = st.left.get("on")
+    return {mid for mid in noted if _undone(st.set_up.get(mid))} if isinstance(noted, list) else set()
+
+
+def _origin(record) -> str:
+    return record.get("from", "") if isinstance(record, dict) else ""
 
 
 def _lock_file(state_path: Path | None) -> Path:
@@ -213,7 +250,9 @@ def _run_setup(mgr: Manager, path: Path | None, *, force: bool, only: list[str] 
                 continue
             if not force and not _to_do(m, st):
                 continue
-            failed = st.failed.get(m.id) or {}
+            failed = _failed(m, st)
+            if not failed:
+                st.failed.pop(m.id, None)
             if not force and _gave_up(m, st):
                 why = ("Not installed, as you chose; run" if failed.get("declined")
                        else "Skipped after failing several times; run")
@@ -223,10 +262,17 @@ def _run_setup(mgr: Manager, path: Path | None, *, force: bool, only: list[str] 
                 continue
             todo.append(m)
         taken_over = set(st.taken_over)
+        known = set(st.set_up)
+        was_on = _left_on(st)
+        # Turned off by undo() or leave(), which noted what was on: the others among them stay off.
+        left_off = {mid for mid, r in st.set_up.items() if was_on and _undone(r) and mid not in was_on}
     # The state lock is released here: enable() takes it again for its own records.
     had_on, had_off = _had_before(mgr)
     defaults = _optional_defaults()
     results: dict[str, ModuleSetup] = {}
+    from_ego: set[str] = set()              # installed from extensions.gnome.org in this run
+    # Third-party modules that are here and that Elite never set up: the person's own.
+    origins = {m.id: "own" for m in todo if m.id not in known and m.origin == "third-party" and not _from_ego(m)}
     for m in todo:
         r = ModuleSetup(m.id)
         results[m.id] = r
@@ -267,8 +313,11 @@ def _run_setup(mgr: Manager, path: Path | None, *, force: bool, only: list[str] 
                                       "Elite asks again at your next login.")
                 r.messages.append(f"{m.name} is installed from extensions.gnome.org.")
                 installed_now = True
-            kept_off = uuid is not None and not force and (
-                uuid in had_off or (m.id in taken_over and uuid not in had_on))
+                from_ego.add(m.id)
+            # (Turning Elite off put what was on among GNOME's disabled ones: that isn't the person's choice.)
+            kept_off = uuid is not None and m.id not in was_on and (
+                (m.id in left_off and uuid not in had_on and not only) if force
+                else (uuid in had_off or (m.id in taken_over and uuid not in had_on)))
             if kept_off:
                 if installed_now:
                     mgr.disable(m.id)        # GNOME turns a newly installed extension on
@@ -276,7 +325,7 @@ def _run_setup(mgr: Manager, path: Path | None, *, force: bool, only: list[str] 
             else:
                 if m.setup_command:
                     run_command(m.setup_command)
-                if m.enabled_by_default or (uuid is not None and uuid in had_on):
+                if m.enabled_by_default or m.id in was_on or (uuid is not None and uuid in had_on):
                     res = mgr.enable(m.id)
                     r.needs_relogin = res.needs_relogin
                     r.messages += res.messages
@@ -289,8 +338,14 @@ def _run_setup(mgr: Manager, path: Path | None, *, force: bool, only: list[str] 
     with State.locked(path) as st:
         for mid, r in results.items():
             if r.done:
+                before = st.set_up.get(mid)
                 st.set_up[mid] = {"elite_version": __version__, "at": now_iso()}
+                origin = "elite" if mid in from_ego else origins.get(mid) or _origin(before)
+                if origin:
+                    st.set_up[mid]["from"] = origin
                 st.failed.pop(mid, None)
+                if mid in was_on:
+                    st.left["on"] = [x for x in st.left.get("on") or [] if x != mid]
             else:
                 prev = st.failed.get(mid) or {}
                 attempts = int(prev.get("attempts", 0))
@@ -309,12 +364,16 @@ def undo(manager: Manager | None = None, *, state_path: Path | None = None) -> S
     """Turn off every module setup turned on and bring back what they replaced. Settings are kept.
 
     The set-up records stay (marked undone), so the login autostart doesn't turn everything back on:
-    `elite setup --force` sets the modules up again."""
+    `elite setup --force` turns on again what was on, and so does installing Elite again after removing it.
+    What was on is noted for that, and stays noted when this runs twice."""
     mgr = manager or Manager(state_path=state_path)
     path = state_path or mgr.state_path
     report = SetupReport()
     with State.locked(path) as st:
         ids = [mid for mid in st.set_up if mid in mgr.registry.ids()]
+    on = {s.id for s in mgr.statuses() if s.id in ids and s.enabled}
+    with State.locked(path) as st:
+        st.data["left"] = {"on": sorted(on | _left_on(st)), "at": now_iso()}
     for mid in ids:
         r = ModuleSetup(mid)
         report.modules.append(r)
@@ -329,3 +388,72 @@ def undo(manager: Manager | None = None, *, state_path: Path | None = None) -> S
             if r.done and isinstance(st.set_up.get(r.module_id), dict):
                 st.set_up[r.module_id]["undone_at"] = now_iso()
     return report
+
+
+# -- removing Elite -------------------------------------------------------------------------------------
+
+def community_copies(manager: Manager) -> list[tuple[str, str, str]]:
+    """The third-party modules in this person's home folder: (id, name, whose). They came from
+    extensions.gnome.org, so removing Elite's packages doesn't take them away. whose is "elite" where setup
+    installed it, "own" where the person had it before Elite, "" where nothing says (set up by Elite 0.5 or older)."""
+    st = State(manager.state_path).load()
+    out = []
+    for m in manager.registry.modules:
+        if m.origin != "third-party" or not m.extension:
+            continue
+        if not (user_extension_dir(m.extension.uuid) / "metadata.json").is_file():
+            continue
+        record = st.set_up.get(m.id)
+        whose = record.get("from", "") if isinstance(record, dict) else "own"
+        if m.id in st.taken_over or m.id in st.own_copy:
+            whose = "own"
+        out.append((m.id, m.name, whose if whose in ("elite", "own") else ""))
+    return out
+
+
+def leave(manager: Manager | None = None, *, ask=None, state_path: Path | None = None) -> SetupReport:
+    """Before Elite is removed (install.sh --remove): undo(), and the third-party modules Elite installed go.
+
+    What the person had before Elite stays, and is on again if it was on. ask(names) is asked about those
+    nobody can tell of, and says whether they go; without it they stay. Settings are kept, all of them."""
+    mgr = manager or Manager(state_path=state_path)
+    copies = community_copies(mgr)
+    unknown = [name for _, name, whose in copies if not whose]
+    go = bool(unknown) and ask is not None and bool(ask(unknown))
+    report = undo(mgr, state_path=state_path)
+    results = {r.module_id: r for r in report.modules}
+    was_on = State(state_path or mgr.state_path).load().left.get("on") or []
+    for mid, name, whose in copies:
+        r = results.get(mid)
+        if r is None:
+            continue                                     # never set up by Elite: not its business
+        uuid = mgr.module(mid).extension.uuid
+        try:
+            if whose == "elite" or (not whose and go):
+                if not _uninstall(mgr, uuid):
+                    raise ModuleError(f"{name} couldn’t be removed. GNOME’s Extensions app can remove it.")
+                r.messages = [m for m in r.messages if not m.startswith(f"{name} ")]
+                r.messages.insert(0, f"{name} is removed.")
+                with State.locked(state_path or mgr.state_path) as st:
+                    st.set_up[mid].pop("from", None)     # if there is one again, it may be the person's own
+            else:
+                if mid in was_on:
+                    mgr._turn_on(uuid, mgr._shell_up())
+                r.messages = [m for m in r.messages if not m.startswith(f"{name} ")]
+                r.messages.insert(0, f"{name} stays, as you had it." if whose == "own" else f"{name} stays.")
+        except (ModuleError, ShellError, OSError) as e:
+            r.done = False
+            r.errors.append(str(e) or type(e).__name__)
+    return report
+
+
+def _uninstall(mgr: Manager, uuid: str) -> bool:
+    """GNOME Shell removes it; with no GNOME running, its folder goes (never what a link points to)."""
+    if mgr._shell_up():
+        return mgr.shell.uninstall(uuid)
+    folder = user_extension_dir(uuid)
+    if folder.is_symlink():
+        folder.unlink()
+    else:
+        shutil.rmtree(folder)
+    return True

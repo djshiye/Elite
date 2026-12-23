@@ -3,7 +3,9 @@
 #
 #   sh install.sh                 add Elite's signed repository and install Elite from it
 #   sh install.sh --from-source   build the package here from this checkout, then install it
-#   sh install.sh --remove        uninstall Elite and the module packages it brought
+#   sh install.sh --remove        turn Elite off for you, then uninstall it and the modules it brought
+#
+# Running it again is safe: it brings an older Elite up to date (any version, 0.1 too).
 #
 # Elite is a harness: Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are
 # packages of their own, each from its own signed repository, and installing Elite installs all
@@ -73,16 +75,29 @@ installed_modules() {
     done
 }
 
+# Whether apt already has this repository, and it isn't turned off.
+apt_has() {   # URL
+    for f in /etc/apt/sources.list.d/*.sources; do
+        [ -f "$f" ] && ! grep -Eiq '^Enabled:[[:space:]]*no[[:space:]]*$' "$f" || continue
+        ! grep -Eq "^URIs:[[:space:]]*${1%/}/?[[:space:]]*\$" "$f" || return 0
+    done
+    return 1
+}
+
 # pacman only knows the repositories in /etc/pacman.conf, and no package can add one: so the
 # blocks for Elite and its modules are added here (and by the Elite package, for modules added
-# later). A block is only added when none of that name is there.
+# later). A block is only added when none of that name is there. Its second server is this PC's own
+# copy of the last good package list, which the Elite package keeps: pacman stops the upgrade of the
+# whole system when it can't get one repository's list, so without it an outage of one would do that.
 add_pacman_block() {   # NAME SERVER
     if ! grep -qx "\[$1\]" /etc/pacman.conf; then
-        printf '\n[%s]\nSigLevel = Required DatabaseRequired\nServer = %s\n' "$1" "$2" | sudo tee -a /etc/pacman.conf >/dev/null
+        printf '\n[%s]\nSigLevel = Required DatabaseRequired\nServer = %s\nServer = file:///var/lib/elite/arch/%s\n' "$1" "$2" "$1" \
+            | sudo tee -a /etc/pacman.conf >/dev/null
     fi
 }
 
-# The exact block add_pacman_block wrote goes (and the blank line before it); one you changed stays.
+# The exact block add_pacman_block wrote goes (and the blank line before it); one you changed, or added a
+# line to, stays.
 drop_pacman_block() {   # NAME SERVER
     grep -qx "\[$1\]" /etc/pacman.conf || return 0
     conf="$(mktemp)"
@@ -92,39 +107,72 @@ drop_pacman_block() {   # NAME SERVER
             for (i = 1; i <= NR; i++) {
                 if (line[i] == name && line[i+1] == "SigLevel = Required DatabaseRequired" \
                     && line[i+2] == server) {
-                    if (n > 0 && out[n] == "") n--      # the blank line before it, too
-                    i += 2; continue
+                    last = i + 2
+                    if (line[last+1] ~ "^Server = file:///var/lib/elite/arch/") last++     # Elite 0.5 had no such line
+                    if (last >= NR || line[last+1] ~ /^[ \t]*([[#]|$)/) {
+                        if (n > 0 && out[n] == "") n--      # the blank line before it, too
+                        i = last; continue
+                    }
                 }
                 out[++n] = line[i]
             }
             for (i = 1; i <= n; i++) print out[i]
         }' /etc/pacman.conf > "$conf"
-    if ! cmp -s "$conf" /etc/pacman.conf; then
-        [ -e /etc/pacman.conf.elite-backup ] || sudo cp /etc/pacman.conf /etc/pacman.conf.elite-backup
-        sudo sh -c 'cat "$1" > /etc/pacman.conf' sh "$conf"
+    if [ "$(cat "$conf")" != "$(cat /etc/pacman.conf)" ]; then
+        # The file as it was before this script, once. Then a new one takes its place in one step.
+        [ -n "${backed_up:-}" ] || sudo cp -p /etc/pacman.conf /etc/pacman.conf.elite-backup
+        backed_up=yes
+        sudo sh -c 'f="$(readlink -f /etc/pacman.conf)" && cp -p "$f" "$f.elite-new" && cat "$1" > "$f.elite-new" \
+            && mv -f "$f.elite-new" "$f"' sh "$conf" || fail "/etc/pacman.conf could not be written."
         say "Took the [$1] repository out of /etc/pacman.conf (a copy is in /etc/pacman.conf.elite-backup)."
     fi
     rm -f "$conf"
 }
 
 # ---- remove ---------------------------------------------------------------------------------
-if [ "${1:-}" = --remove ]; then
-    say "Removing Elite…"
+remove_packages() {
     # Elite and the module packages it brought, in one go (Elite depends on them).
     mods="$(installed_modules)"
     # shellcheck disable=SC2086
     case "$family" in
         fedora) sudo dnf remove -y elite $mods ;;
-        debian) sudo apt-get remove -y elite $mods ;;
+        # purge: also their files in /etc, such as Elite's login entry. (Your settings are in your home folder.)
+        debian) sudo apt-get purge -y elite $mods ;;
+        arch) sudo pacman -R elite $mods ;;
+    esac
+}
+
+if [ "${1:-}" = --remove ]; then
+    say "Removing Elite…"
+    sudo -v || fail "Your password is needed to remove Elite. Nothing was changed."
+    left=""
+    # First what is yours rather than the system's: the extensions go off, what they replaced (Ubuntu's
+    # dock, say) is back on, and the ones Elite installed for you from extensions.gnome.org go.
+    # (An Elite that can't do that yet says so in its help.)
+    if elite setup --help 2>/dev/null | grep -q -- --leave; then
+        left=yes
+        elite setup --leave || say "Some of it could not be undone; removing Elite all the same."
+    fi
+    if ! remove_packages; then
+        if [ -n "$left" ] && command -v elite >/dev/null 2>&1; then
+            say "Elite is still here, so what was on is turned on again."
+            elite setup --force || :
+        fi
+        fail "Elite was not removed: see the message above. Then run this again."
+    fi
+    case "$family" in
+        # The key that dnf took in with the first of these packages.
+        fedora) sudo rpmkeys --delete "$FPR" >/dev/null 2>&1 || : ;;
         arch)
-            sudo pacman -R elite $mods
             # On Arch this script (and the Elite package) added the repositories of Elite and its
             # modules to pacman.conf and trusted their key; no package takes them away. Left there,
             # the repositories' replaces= could offer to bring them back at a later pacman -Syu.
             # Only the exact blocks written are removed.
             drop_pacman_block elite "$SITE/arch"
             for m in $MODULES; do drop_pacman_block "$m" "$(module_url "$m" arch)"; done
-            sudo pacman-key --delete "$FPR" >/dev/null 2>&1 || : ;;
+            # A repository that you changed stays, and needs the key.
+            grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://djshiye\.github\.io/' /etc/pacman.conf \
+                || sudo pacman-key --delete "$FPR" >/dev/null 2>&1 || : ;;
     esac
     say "Elite is removed. Your own settings are kept; log out and back in to finish."
     exit 0
@@ -192,18 +240,26 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
                 target=elite
             fi
             say "Installing Elite and its modules…"
-            sudo dnf install -y --refresh "$@" "$target" ;;
+            # --best: without it dnf leaves an Elite 0.1 as it is and calls that done.
+            sudo dnf install -y --best --refresh "$@" "$target" ;;
         debian)
             sudo install -Dm644 "$key" /usr/share/keyrings/elite.asc
             # A temporary source for this install only: Elite's and each module's repository, all
-            # signed with Elite's key. The packages bring their own sources (and Elite's pin).
+            # signed with Elite's key. The packages bring their own sources (and Elite's pin). A
+            # repository this PC has already is left out: apt refuses the same one twice with two keys.
             setup=/etc/apt/sources.list.d/elite-setup.sources
-            trap 'sudo rm -f "$setup"; rm -rf "$work"' EXIT
+            # And a temporary pin. A module that was here before Elite pins everything else on this site
+            # away from apt, Elite and the other modules too. (zz: your own pins for them come first.)
+            setup_pin=/etc/apt/preferences.d/zz-elite-setup.pref
+            trap 'sudo rm -f "$setup" "$setup_pin"; rm -rf "$work"' EXIT
+            printf 'Package: elite %s\nPin: origin "djshiye.github.io"\nPin-Priority: 500\n' "$MODULES" \
+                | sudo tee "$setup_pin" >/dev/null
             {
-                if [ "$target" = repo ]; then
+                if [ "$target" = repo ] && ! apt_has "$SITE/$apt_dir"; then
                     printf 'Types: deb\nURIs: %s/%s\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n\n' "$SITE" "$apt_dir"
                 fi
                 for m in $MODULES; do
+                    ! apt_has "$(module_url "$m" apt)" || continue
                     printf 'Types: deb\nURIs: %s/\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n\n' "$(module_url "$m" apt)"
                 done
             } | sudo tee "$setup" >/dev/null
@@ -213,7 +269,7 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
         arch)
             sudo pacman-key --add "$key"
             sudo pacman-key --lsign-key "$FPR"
-            [ "$target" != repo ] || add_pacman_block elite "$SITE/arch"
+            add_pacman_block elite "$SITE/arch"      # built here too: later updates come from there
             for m in $MODULES; do add_pacman_block "$m" "$(module_url "$m" arch)"; done
             say "Installing Elite and its modules (pacman upgrades the rest of your system with it, as Arch requires)…"
             if [ "$target" = repo ]; then

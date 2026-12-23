@@ -67,7 +67,7 @@ check(info.get("type") == 1 and info.get("version-name") == "1.0" and info.get("
 check(info.get("state") == 1 and mgr.status("real").state == "active" and not mgr.status("real").shadowed,
       "and it is on, as the separate copy was")
 code, out, _ = elite("takeover", "--check")
-check(code == 0 and out == "No separate copies of Elite's extensions in your home folder.", "nothing left to take over")
+check(code == 0 and out == "No separate copies of Elite's modules in your home folder.", "nothing left to take over")
 code, out, _ = elite("takeover", "--list", "--json")
 check(code == 0 and json.loads(out)["real"][0]["version"] == "0.9", "Elite records what it took over")
 # The glass login screen reminder is for the switch on Arch only: there is no pacman here.

@@ -50,7 +50,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 HELPER = "/usr/libexec/elite-module-version"
-MODULES = ("clipperino", "fedora-glass", "soundmix", "spawn", "trayicons", "wheelguard")
+# The oldest version of each that Elite's package takes (the same numbers as in packaging/): no going back past it.
+MINIMUM = {"clipperino": "2.1.0", "fedora-glass": "1.7.20", "soundmix": "0.1.2", "spawn": "1.8.2",
+           "trayicons": "1.4.1", "wheelguard": "1.15.1"}
+MODULES = tuple(MINIMUM)
 # 1.4.1-1.fc45 (rpm), 2.0.4-1+gnome51 (deb), 1.4.1-1 (Arch): how the modules' packages are numbered.
 _VERSION = re.compile(r"(\d{1,9}(?:\.\d{1,9}){0,5})-(\d{1,9})(?:\.[a-z0-9]{1,16}){0,3}(?:\+[a-z0-9.]{1,16})?", re.ASCII)
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8", "HOME": "/root",
@@ -90,6 +93,11 @@ def order(version: str) -> tuple:
 
 def is_version(version) -> bool:
     return isinstance(version, str) and _VERSION.fullmatch(version) is not None
+
+
+def allowed(module: str, version: str) -> bool:
+    """Whether Elite's package takes this version. The package manager refuses an older one."""
+    return order(version)[0] >= order(f"{MINIMUM[module]}-1")[0]
 
 
 def upstream(version: str) -> str:

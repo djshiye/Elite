@@ -26,6 +26,7 @@ Item {
         case "off": case "not-installed": return offText
         case "error": return qsTr("%1 stopped working, so your desktop doesn’t show this right now. The preview shows your settings.").arg(name)
         case "needs-relogin": return qsTr("%1 starts after you log out and back in. The preview shows your settings.").arg(name)
+        case "checking": return qsTr("Checking how %1 is doing. The preview shows your settings.").arg(name)
         case "outdated": return qsTr("This version of %1 doesn’t run on GNOME %2 yet. The preview shows your settings.").arg(name).arg(Store.gnomeVersion)
         }
         return settingOff ? offText : onText

@@ -33,6 +33,8 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
         # (the second: our pin as Elite 0.1.4 and older wrote it)
         rm -f "$pref"
     fi
+    rm -f /var/lib/elite/installed
+    mkdir -p /var/lib/elite && : > /var/lib/elite/removed      # for postinst: the next install is a new start
     # Versions of the modules that Elite was told to skip (elite undo) are skipped no longer. Without Elite nobody
     # could say why a module gets no updates.
     rm -f /etc/apt/preferences.d/00-elite-skip.pref
@@ -41,7 +43,7 @@ fi
 if [ "$1" = purge ]; then
     # Purge takes all of it: also a source you changed or turned off, and its pin.
     rm -f /etc/apt/sources.list.d/elite.sources /etc/apt/sources.list.d/elite.sources.disabled \
-          /etc/apt/preferences.d/elite.pref /var/lib/elite/apt-entry-removed
+          /etc/apt/preferences.d/elite.pref /var/lib/elite/apt-entry-removed /var/lib/elite/removed
     rmdir /var/lib/elite 2>/dev/null || :
 fi
 exit 0

@@ -75,11 +75,22 @@ if [ "$1" = configure ]; then
             install -Dm644 "$new" "$f"
         fi
     done
+
+    # A first install, or one after a removal ("apt remove" leaves the old version's number in $2). Elite 0.5 and
+    # older left only the mark for its apt source.
+    first=""
+    if [ -z "${2:-}" ] || [ -e /var/lib/elite/removed ] || [ -e "$removed_mark" ]; then first=yes; fi
     rm -f "$removed_mark"
+    if [ -n "$first" ]; then
+        # When Elite came to this PC: after a removal, `elite setup` starts anew for each person
+        # (core/elite/setup.py).
+        mkdir -p /var/lib/elite && : > /var/lib/elite/installed || :
+    fi
+    rm -f /var/lib/elite/removed
     rmdir /var/lib/elite 2>/dev/null || :
 
-    # The first install only (no version before this one): the glass login screen, out of the box.
-    if [ -z "${2:-}" ]; then
+    # Then only: the glass login screen, out of the box.
+    if [ -n "$first" ]; then
         /usr/share/elite/login-glass-first-install.sh || :
     fi
 

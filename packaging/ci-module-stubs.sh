@@ -29,6 +29,10 @@ for p in sorted(glob.glob("modules/*/module.json")):
 }
 
 for id in $(own_modules); do
+    # The oldest version Elite takes, so the package managers read Elite's version numbers for real, and in
+    # a release that the real package's is always above.
+    ver="$(sed -n "s/^Requires: *$id >= \([0-9.]*\)\$/\1/p" packaging/elite.spec)"
+    [ -n "$ver" ] || { echo "elite.spec names no version of $id" >&2; exit 1; }
     root="$work/$id"
     install -d "$root/usr/share/glib-2.0/schemas" "$root/usr/share/elite-ci"
     printf 'stand-in for the %s package (CI only)\n' "$id" > "$root/usr/share/elite-ci/$id"
@@ -40,7 +44,7 @@ for id in $(own_modules); do
     case "$kind" in
         rpm)
             {
-                printf 'Name: %s\nVersion: 0\nRelease: 0.ci\nSummary: %s\nLicense: Apache-2.0\nBuildArch: noarch\n' "$id" "$desc"
+                printf 'Name: %s\nVersion: %s\nRelease: 0.ci\nSummary: %s\nLicense: Apache-2.0\nBuildArch: noarch\n' "$id" "$ver" "$desc"
                 printf '%%description\n%s\n%%install\ncp -a %s/. %%{buildroot}/\n%%files\n' "$desc" "$root"
                 (cd "$root" && find . -type f | sed -e 's|^\.||')
             } > "$work/$id.spec"
@@ -49,13 +53,13 @@ for id in $(own_modules); do
             cp "$work"/rpm/RPMS/noarch/"$id"-*.rpm "$out/" ;;
         deb)
             install -d "$root/DEBIAN"
-            printf 'Package: %s\nVersion: 0~ci\nArchitecture: all\nMaintainer: CI <ci@invalid>\nSection: misc\nPriority: optional\nDescription: %s\n' \
-                "$id" "$desc" > "$root/DEBIAN/control"
-            dpkg-deb --root-owner-group -Zxz --build "$root" "$out/${id}_0~ci_all.deb" >/dev/null ;;
+            printf 'Package: %s\nVersion: %s-0ci\nArchitecture: all\nMaintainer: CI <ci@invalid>\nSection: misc\nPriority: optional\nDescription: %s\n' \
+                "$id" "$ver" "$desc" > "$root/DEBIAN/control"
+            dpkg-deb --root-owner-group -Zxz --build "$root" "$out/${id}_$ver-0ci_all.deb" >/dev/null ;;
         arch)
-            printf 'pkgname = %s\npkgbase = %s\npkgver = 0-1\npkgdesc = %s\nurl = https://github.com/djshiye/Elite\nbuilddate = 0\npackager = CI\nsize = 1024\narch = any\nlicense = Apache-2.0\n' \
-                "$id" "$id" "$desc" > "$root/.PKGINFO"
-            (cd "$root" && tar --owner=0 --group=0 -cJf "$out/$id-0-1-any.pkg.tar.xz" .PKGINFO usr) ;;
+            printf 'pkgname = %s\npkgbase = %s\npkgver = %s-0\npkgdesc = %s\nurl = https://github.com/djshiye/Elite\nbuilddate = 0\npackager = CI\nsize = 1024\narch = any\nlicense = Apache-2.0\n' \
+                "$id" "$id" "$ver" "$desc" > "$root/.PKGINFO"
+            (cd "$root" && tar --owner=0 --group=0 -cJf "$out/$id-$ver-0-any.pkg.tar.xz" .PKGINFO usr) ;;
     esac
 done
 ls "$out"

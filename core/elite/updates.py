@@ -12,7 +12,9 @@ check says so (method "file", update_available None) instead of calling Elite up
 from __future__ import annotations
 
 import os
+import re
 import subprocess
+import tempfile
 from dataclasses import asdict, dataclass, field
 
 import gi
@@ -21,7 +23,7 @@ gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
-from . import PACKAGE_NAMES, __version__  # noqa: E402
+from . import PACKAGE_NAMES, SUPPORTED_SHELLS, __version__  # noqa: E402
 
 PK_NAME = "org.freedesktop.PackageKit"
 PK_PATH = "/org/freedesktop/PackageKit"
@@ -33,6 +35,7 @@ PK_FILTER_NONE = 1 << 1
 PK_TRANSACTION_FLAG_ONLY_TRUSTED = 1 << 1
 PK_EXIT_SUCCESS = 1
 PK_EXIT_CANCELLED = 3
+PK_ERROR_NOT_AUTHORIZED = 48
 PK_INFO_INSTALLED = 1
 PK_INFO_AVAILABLE = 2
 PK_INFO_BLOCKED = 9      # PK_INFO_ENUM_BLOCKED (11 is UPDATING)
@@ -67,6 +70,10 @@ class UpdateInfo:
     # Each of Dino's modules is a package of its own (clipperino, ...) that updates on its own:
     # [{"id": "clipperino", "name": "Clipperino", "installed": "2.0.3", "available": "2.0.4"}]
     modules: list[dict] = field(default_factory=list)
+    # Arch: the system's next update brings a GNOME that no Elite out there supports yet ("52"), and what to
+    # say about it. Fedora and Ubuntu change GNOME only with a new release of the system.
+    next_gnome: str | None = None
+    warning: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -74,6 +81,10 @@ class UpdateInfo:
 
 class UpdateError(Exception):
     pass
+
+
+class Cancelled(UpdateError):
+    """The person closed the password dialog, or stopped the update: nothing was changed."""
 
 
 def _os_release() -> dict[str, str]:
@@ -234,14 +245,14 @@ class PackageKit:
             raise UpdateError(f"PackageKit is not answering: {e.message}") from e
 
         loop = GLib.MainLoop.new(None, False)
-        result = {"packages": [], "exit": None, "error": None}
+        result = {"packages": [], "exit": None, "error": None, "code": None}
 
         def on_signal(_c, _s, _p, _i, signal, params):
             v = params.unpack()
             if signal == "Package":
                 result["packages"].append((v[0], v[1]))
             elif signal == "ErrorCode":
-                result["error"] = v[1]
+                result["code"], result["error"] = v
             elif signal == "Finished":
                 result["exit"] = v[0]
                 loop.quit()
@@ -263,8 +274,11 @@ class PackageKit:
         if result["exit"] is None:
             raise UpdateError(f"PackageKit took longer than {timeout_s} seconds")
         if result["exit"] != PK_EXIT_SUCCESS:
-            if result["exit"] == PK_EXIT_CANCELLED:
-                raise UpdateError("The update was cancelled.")
+            # A closed password dialog is not a "cancelled" to PackageKit but a failure with this code. So is polkit not
+            # answering at all, which stays a failure here (pk-transaction.c, "Failed to check for authentication").
+            if result["exit"] == PK_EXIT_CANCELLED or (result["code"] == PK_ERROR_NOT_AUTHORIZED and
+                                                       not str(result["error"]).startswith("Failed to check")):
+                raise Cancelled("The update was cancelled.")
             raise UpdateError(result["error"] or "PackageKit could not finish")
         return result
 
@@ -311,6 +325,41 @@ class PackageKit:
                           UPDATE_TIMEOUT_S, True)
 
 
+def _arch_repository(package: str, field_name: str) -> str:
+    """One line of what pacman's repositories say about a package. checkupdates keeps a fresher list than
+    pacman's own, which only changes when the system updates; whichever is there is asked, fresh one first."""
+    fresh = os.environ.get("CHECKUPDATES_DB") or os.path.join(
+        os.environ.get("TMPDIR") or tempfile.gettempdir(), f"checkup-db-{os.getuid()}")
+    for where in ([["--dbpath", fresh]] if os.path.isdir(fresh) else []) + [[]]:
+        try:
+            res = subprocess.run([_PACMAN, *where, "-Si", package], capture_output=True, text=True, timeout=30,
+                                 stdin=subprocess.DEVNULL, check=False, env={**os.environ, "LC_ALL": "C"})
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        found = re.search(rf"^{re.escape(field_name)}\s*: (.+)$", res.stdout, re.M) if res.returncode == 0 else None
+        if found:
+            return found.group(1)
+    return ""
+
+
+def _arch_next_gnome() -> str | None:
+    """The GNOME a system update would bring, when it is newer than any Elite supports: neither this one nor
+    the one in Elite's repository, which would arrive in the same update."""
+    major = re.match(r"(?:\d+:)?(\d+)", _arch_repository("gnome-shell", "Version"))
+    if not major or int(major.group(1)) <= max(map(int, SUPPORTED_SHELLS)):
+        return None
+    offered = re.search(r"\bgnome-shell>=(?:\d+:)?(\d+)", _arch_repository(PACKAGE_NAMES[0], "Depends On"))
+    if offered and int(offered.group(1)) >= int(major.group(1)):
+        return None
+    return major.group(1)
+
+
+def _wait_for(gnome: str) -> str:
+    return (f"Your next system update brings GNOME {gnome}, and Elite isn’t ready for it yet. If you update now, "
+            f"GNOME turns off every module that doesn’t support GNOME {gnome}. Your settings stay. Wait a few "
+            "days with the system update to keep them on.")
+
+
 def check(*, packagekit: PackageKit | None = None, family: str | None = None) -> UpdateInfo:
     fam = family or _family()
     if fam == "arch":
@@ -333,6 +382,9 @@ def check(*, packagekit: PackageKit | None = None, family: str | None = None) ->
             except (OSError, subprocess.TimeoutExpired):
                 pass
         info.message = _message(info)
+        info.next_gnome = _arch_next_gnome()
+        if info.next_gnome:
+            info.warning = _wait_for(info.next_gnome)
         return info
     pk = packagekit or PackageKit()
     if not pk.available():

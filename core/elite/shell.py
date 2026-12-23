@@ -159,6 +159,12 @@ class ShellExtensions:
                                timeout_ms=timeout_ms)
         return str(result)
 
+    def uninstall(self, uuid: str) -> bool:
+        """Remove an extension from the person's home folder, as GNOME's Extensions app does. False for one that
+        isn't there, or that a package brought."""
+        (ok,) = self._call("UninstallExtension", GLib.Variant("(s)", (uuid,)), "(b)")
+        return bool(ok)
+
     def disable(self, uuid: str) -> bool:
         (ok,) = self._call("DisableExtension", GLib.Variant("(s)", (uuid,)), "(b)")
         return bool(ok)

@@ -250,7 +250,7 @@ def cmd_takeover(args) -> int:
                 _print_json(found)
             elif args.check:
                 print("\n".join(f"{c['name']} {c['version'] or ''}: {c['path']}" for c in found)
-                      or "No separate copies of Elite's extensions in your home folder.")
+                      or "No separate copies of Elite's modules in your home folder.")
             else:
                 lines = [f"{e['at']}  {mid}: {e['from']} -> {e['backup']}"
                          + ("  (put back)" if e.get("restored_at") else "")
@@ -311,7 +311,9 @@ def cmd_setup(args) -> int:
         if unknown:
             return _fail(args, f"There is no module called “{unknown[0]}”. Modules: "
                                f"{', '.join(mgr.registry.ids())}.", EXIT_USAGE)
-    if args.undo:
+    if args.leave:
+        report = setup.leave(ask=_ask_remove if sys.stdin.isatty() and not args.json else None)
+    elif args.undo:
         report = setup.undo()
     else:
         report = setup.run_setup(force=args.force, only=args.module or None)
@@ -328,11 +330,22 @@ def cmd_setup(args) -> int:
                 print(st.red(f"{m.module_id}: {err}"), file=sys.stderr)
         if report.needs_relogin:
             print(st.dim("Log out and back in to finish."))
-        if not args.undo:
+        if not args.undo and not args.leave:
             _announce_takeover()
             _announce_login_glass()
             _keep_versions(_manager(), "note", "notify")
     return EXIT_OK if report.ok else EXIT_FAIL
+
+
+def _ask_remove(names: list[str]) -> bool:
+    listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    try:
+        answer = input(f"{listed} came from extensions.gnome.org. Remove {'it' if len(names) == 1 else 'them'} too? "
+                       "Say no if you had them before Elite. [Y/n] ")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+    return answer.strip().lower() in ("", "y", "yes")
 
 
 def _announce_takeover() -> None:
@@ -440,6 +453,8 @@ def cmd_update(args) -> int:
     from . import updates
     try:
         info = updates.check() if args.check else updates.apply()
+    except updates.Cancelled as e:
+        return _fail(args, f"{e} Nothing was changed.")
     except updates.UpdateError as e:
         return _fail(args, f"The update didn't finish: {e}")
     if args.json:
@@ -448,6 +463,8 @@ def cmd_update(args) -> int:
         print(info.message)
         if info.command and info.method != "packagekit" and not args.check:
             print(f"  {info.command}")
+        if info.warning:
+            print(info.warning)
     return EXIT_OK
 
 
@@ -563,7 +580,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("module")
     sp.set_defaults(func=cmd_remove_user_copy)
     sp = sub.add_parser("takeover", parents=[common],
-                        help="use Elite's copy of its extensions: move separate copies in your home folder "
+                        help="use Elite's copy of its modules: move separate copies in your home folder "
                              "to a backup (runs by itself at login)")
     g = sp.add_mutually_exclusive_group()
     g.add_argument("--login", action="store_true", help="the login run, before GNOME Shell starts (never fails)")
@@ -583,7 +600,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("setup", parents=[common], help="first-login setup (runs by itself at login)")
     sp.add_argument("--force", action="store_true", help="set modules up again, even ones already done")
     sp.add_argument("--module", action="append", metavar="module", help="only this module (repeatable)")
-    sp.add_argument("--undo", action="store_true", help="turn Elite's modules off and restore what they replaced")
+    g = sp.add_mutually_exclusive_group()
+    g.add_argument("--undo", action="store_true", help="turn Elite's modules off and restore what they replaced")
+    g.add_argument("--leave", action="store_true",
+                   help="before you remove Elite: the same, and take away the extensions Elite installed for you")
     sp.set_defaults(func=cmd_setup)
     sp = sub.add_parser("repair", parents=[common], help="find what is broken, and fix it")
     g = sp.add_mutually_exclusive_group()

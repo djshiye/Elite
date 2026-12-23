@@ -85,6 +85,7 @@ def pc(tmp_path, monkeypatch, schemas):  # noqa: F811 - the fixture's value
         monkeypatch.setenv(name, str(tmp_path / folder))
     monkeypatch.setenv("ELITE_SCHEMA_DIR", str(schemas))
     undo = core.undo
+    monkeypatch.setitem(undo._root.MINIMUM, "trayicons", "1.3")     # an Elite that takes all of these
 
     class Pc:
         here, offer, skipped = {"trayicons": "1.4.1-1.fc45"}, ["1.3-1.fc45", "1.4-1.fc45", "1.4.1-1.fc45"], {}
@@ -170,7 +171,8 @@ def test_a_package_back_and_on_again(pc):
     assert pc.asked == [("trayicons", "back", "1.4.1-1.fc45", "1.4-1.fc45")]
     u = b.undo["trayicons"]
     assert (u["installed"], u["skipping"], u["skips"], u["waits"]) == ("1.4", True, "1.4.1", True)
-    assert b.statuses["trayicons"]["waits"] is True and [p["title"] for p in b.restorePoints] == ["Before undoing Tray Icons 1.4.1"]
+    assert spin(until=lambda: b.statuses["trayicons"]["waits"] is True)
+    assert [p["title"] for p in b.restorePoints] == ["Before undoing Tray Icons 1.4.1"]
     assert spin(until=lambda: b.undo["trayicons"]["backTo"] == "1.3") and set(pc.questions) == {"", "done"}    # none before it
     b.seeUndo(False)
 
@@ -235,7 +237,7 @@ def test_one_from_the_home_folder(pc):
     r = settled(b, "done")
     assert time.monotonic() - at < 3 and "working" not in pc.questions and pc.asked == []
     assert (r["title"], r["login"]) == ("Dash to Panel is back to 72", True)
-    assert b.undo["dash-to-panel"]["skips"] == "73" and b.statuses["dash-to-panel"]["waits"] is True
+    assert b.undo["dash-to-panel"]["skips"] == "73" and spin(until=lambda: b.statuses["dash-to-panel"]["waits"] is True)
     press(b, "dash-to-panel", True)
     assert settled(b, "done")["title"] == "Dash to Panel 73 is installed again" and b.undoResult["login"] is False
 

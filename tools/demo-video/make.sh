@@ -45,7 +45,7 @@ ffmpeg -loglevel error -y -i "$M" -c:v libx264 -preset slow -crf 21 -profile:v h
     -bsf:v filter_units=remove_types=6 -movflags +faststart -map_metadata -1 -fflags +bitexact -flags:v +bitexact \
     -an "$OUT/elite-demo.mp4"
 # The README's loop: four highlights joined by short fades
-segs=(0 3.4  13.9 20.2  24.3 28.6  29.4 33.4)
+segs=(0 3.4  14.0 19.7  23.95 27.8  29.25 32.7)
 f="" ; n=$(( ${#segs[@]} / 2 ))
 for ((i = 0; i < n; i++)); do
     f+="[0:v]trim=${segs[2*i]}:${segs[2*i+1]},setpts=PTS-STARTPTS,fps=25,scale=1280:-1:flags=lanczos,format=yuv420p[s$i];"

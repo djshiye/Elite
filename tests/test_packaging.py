@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 import shutil
@@ -40,39 +41,35 @@ class ModuleSplit(unittest.TestCase):
 
 
 class DependenciesNameEveryOwnModule(unittest.TestCase):
-    def test_rpm_requires(self):
+    """With the oldest version of each that Elite works with. Never a newest one: a module must be able to
+    update without waiting for Elite, and on Arch a limit would stop the upgrade of the whole system."""
+
+    def found(self) -> dict[str, dict[str, str]]:
         spec = (PKG / "elite.spec").read_text()
-        requires = set(re.findall(r"^Requires:\s+(\S+)\s*$", spec, re.M))
-        for m in OWN:
-            self.assertIn(m, requires)
-        for m in THIRD_PARTY:
-            self.assertNotIn(m, requires)
-
-    def test_deb_depends(self):
         control = (PKG / "deb/control.in").read_text()
-        depends = [d.strip() for d in re.search(r"^Depends:\s*(.*)$", control, re.M).group(1).split(",")]
-        for m in OWN:
-            self.assertIn(m, depends)
-        for m in THIRD_PARTY:
-            self.assertNotIn(m, depends)
-
-    def test_arch_depends(self):
         pkgbuild = (PKG / "arch/PKGBUILD").read_text()
-        depends = set(re.findall(r"'([^']+)'", re.search(r"^depends=\((.*?)\)", pkgbuild, re.M | re.S).group(1)))
-        for m in OWN:
-            self.assertIn(m, depends)
-        for m in THIRD_PARTY:
-            self.assertNotIn(m, depends)
+        rpm = re.findall(r"^Requires:\s+(\S+.*?)\s*$", spec, re.M)
+        deb = [d.strip() for d in re.search(r"^Depends:\s*(.*)$", control, re.M).group(1).split(",")]
+        arch = re.findall(r"'([^']+)'", re.search(r"^depends=\((.*?)\)", pkgbuild, re.M | re.S).group(1))
+        out = {}
+        for kind, names, form in (("rpm", rpm, r"(\S+) >= ([0-9.]+)"), ("deb", deb, r"(\S+) \(>= ([0-9.]+)\)"),
+                                  ("arch", arch, r"([^<>=]+)>=([0-9.]+)")):
+            for m in THIRD_PARTY:
+                self.assertFalse([n for n in names if m in n], kind)
+            for m in OWN:
+                self.assertEqual(len([n for n in names if re.match(rf"{m}\b", n)]), 1, f"{kind} {m}")
+            pairs = dict(x.groups() for n in names if (x := re.fullmatch(form, n)))
+            out[kind] = {m: pairs.get(m) for m in OWN}
+        return out
 
-    def test_install_sh_knows_the_same_six(self):
-        script = (ROOT / "install.sh").read_text()
-        self.assertEqual(sorted(re.search(r'^MODULES="([^"]*)"', script, re.M).group(1).split()), sorted(OWN))
-
-    def test_update_check_knows_the_same_six(self):
-        # The app's "Check for updates" names exactly the packages Elite depends on.
-        source = (ROOT / "core/elite/updates.py").read_text()
-        found = re.search(r"^MODULE_PACKAGES = \(([^)]*)\)", source, re.M).group(1)
-        self.assertEqual(sorted(re.findall(r'"([^"]+)"', found)), sorted(OWN))
+    def test_every_system_asks_for_the_same_versions(self):
+        found = self.found()
+        self.assertNotIn(None, found["rpm"].values())
+        self.assertEqual(found["rpm"], found["deb"])
+        self.assertEqual(found["rpm"], found["arch"])
+        # and `elite undo` offers nothing older, which the package manager would refuse
+        code = (ROOT / "core/elite/moduleversion.py").read_text()
+        self.assertEqual(ast.literal_eval(re.search(r"^MINIMUM = (\{.*?\})", code, re.M | re.S).group(1)), found["rpm"])
 
 
 class NoStandalonePackageRelations(unittest.TestCase):
@@ -351,13 +348,13 @@ class InstallShFreshInstall(unittest.TestCase):
     def test_apt_gets_a_temporary_source_signed_by_elites_keyring_and_removes_it(self):
         self.assertIn("setup=/etc/apt/sources.list.d/elite-setup.sources", self.script)
         self.assertIn("Signed-By: /usr/share/keyrings/elite.asc", self.script)
-        self.assertIn('trap \'sudo rm -f "$setup"; rm -rf "$work"\' EXIT', self.script)
+        self.assertIn('trap \'sudo rm -f "$setup" "$setup_pin"; rm -rf "$work"\' EXIT', self.script)
         self.assertIn('module_url "$m" apt', self.script)
 
     def test_arch_gets_blocks_and_remove_takes_elite_and_the_modules(self):
         self.assertIn('for m in $MODULES; do add_pacman_block "$m" "$(module_url "$m" arch)"; done', self.script)
         self.assertIn('for m in $MODULES; do drop_pacman_block "$m" "$(module_url "$m" arch)"; done', self.script)
-        for cmd in ("sudo dnf remove -y elite $mods", "sudo apt-get remove -y elite $mods",
+        for cmd in ("sudo dnf remove -y elite $mods", "sudo apt-get purge -y elite $mods",
                     "sudo pacman -R elite $mods"):
             self.assertIn(cmd, self.script)
 

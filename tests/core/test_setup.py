@@ -116,6 +116,154 @@ class Setup(unittest.TestCase):
         self.assertTrue(self.run_setup(force=True).ok)
         self.assertTrue(self.mgr.status("panel").enabled)
 
+    WIN = "windows@test.example"
+
+    def removed_and_installed_again(self):
+        """The package's own file for a first install, an hour from now (records are to the second)."""
+        stamp = self.root / "installed"
+        stamp.touch()
+        later = stamp.stat().st_mtime + 3600
+        os.utime(stamp, (later, later))
+        patcher = mock.patch.object(setup, "INSTALLED", stamp)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def community(self):
+        """The window module as extensions.gnome.org's: not there until setup installs it."""
+        shutil.rmtree(self.root / "sysdata/gnome-shell/extensions" / self.WIN)
+        self.shell.login()
+
+    def on(self):
+        return {s.id for s in self.mgr.statuses() if s.enabled}
+
+    def test_installing_elite_again_sets_up_again_and_keeps_your_choices(self):
+        self.run_setup()
+        self.mgr.disable("tray")
+        self.mgr.enable("windows")
+        self.assertEqual(self.run_setup().modules, [])                # an update: nothing to do
+        self.commands.clear()
+        self.removed_and_installed_again()
+        self.assertEqual(len(setup.pending(self.mgr)), 5)
+        self.assertEqual(len(self.run_setup().modules), 5)
+        self.assertEqual(self.on(), {"glass", "mouse", "panel", "windows"})
+        self.assertEqual(self.commands, [("/usr/bin/true", "apply")])  # the glass look, gone with its package
+        with mock.patch.object(setup, "now_iso", lambda: "2099-01-01T00:00:00+00:00"):
+            self.run_setup()
+        self.assertEqual(self.run_setup().modules, [])                # once
+
+    def test_giving_up_ends_with_a_new_install(self):
+        with State.locked() as st:
+            st.failed["panel"] = {"attempts": 3, "at": "2026-01-01T00:00:00+00:00", "declined": True}
+        self.assertTrue([m for m in self.run_setup().modules if m.skipped])
+        self.assertNotIn("panel", setup.pending(self.mgr))
+        self.removed_and_installed_again()
+        self.assertIn("panel", setup.pending(self.mgr))
+        self.assertFalse([m for m in self.run_setup().modules if m.skipped])
+        self.assertIn("panel", self.on())
+
+    def test_leave_takes_away_what_elite_installed_and_a_new_install_brings_it_back(self):
+        self.community()
+        self.run_setup()
+        self.mgr.enable("windows")
+        self.mgr.disable("tray")
+        folder = self.root / "data/gnome-shell/extensions" / self.WIN
+        self.assertEqual(setup.community_copies(self.mgr), [("windows", "Test Windows", "elite")])
+        report = setup.leave(self.mgr)
+        self.assertTrue(report.ok, report.to_dict())
+        self.assertFalse(folder.exists())
+        self.assertEqual(self.on(), set())
+        self.assertTrue(self.shell.info(DOCK)["enabled"])
+        self.assertTrue(setup.leave(self.mgr).ok)                    # twice changes nothing
+        self.assertEqual(self.run_setup().modules, [])                # Elite still there: stays off
+        self.removed_and_installed_again()
+        self.run_setup()
+        self.assertEqual(self.on(), {"glass", "mouse", "panel", "windows"})
+        self.assertTrue(folder.exists())
+        self.assertEqual(State().load().left["on"], [])
+
+    def test_leave_keeps_what_you_had_before_elite(self):
+        self.community()
+        folder = install_extension(self.root, self.WIN, user=True)
+        self.shell.login()
+        self.keys.enable(self.WIN)
+        self.run_setup()
+        asked = []
+        report = setup.leave(self.mgr, ask=lambda names: asked.append(names) or True)
+        self.assertEqual((asked, folder.exists(), self.on()), ([], True, {"windows"}))
+        self.assertIn("Test Windows stays, as you had it.", [msg for m in report.modules for msg in m.messages])
+
+    def test_leaving_twice_forgets_nothing(self):
+        folder = install_extension(self.root, self.WIN, user=True)
+        self.shell.login()
+        self.keys.enable(self.WIN)
+        self.run_setup()
+        self.mgr.disable("tray")
+        was_on = self.on()
+        setup.leave(self.mgr)
+        setup.leave(self.mgr)                                        # the first removal didn't work out
+        self.assertEqual((folder.exists(), self.on()), (True, {"windows"}))
+        self.removed_and_installed_again()
+        self.run_setup()
+        self.assertEqual(self.on(), was_on)
+
+    def test_a_removal_that_failed_is_turned_back(self):
+        self.community()
+        self.run_setup()
+        self.mgr.enable("windows")
+        self.mgr.disable("tray")
+        was_on = self.on()
+        setup.leave(self.mgr)
+        self.assertTrue(self.run_setup(force=True).ok)               # as install.sh does then
+        self.assertEqual(self.on(), was_on)
+        self.run_setup(force=True, only=["tray"])                    # asked for by name
+        self.assertIn("tray", self.on())
+
+    def test_what_you_switched_after_an_undo_counts(self):
+        self.run_setup()
+        setup.undo(self.mgr)
+        self.mgr.enable("tray")
+        self.mgr.disable("tray")
+        self.removed_and_installed_again()
+        self.run_setup()
+        self.assertNotIn("tray", self.on())
+        self.assertIn("panel", self.on())
+
+    def test_a_copy_you_installed_after_leaving_is_not_taken_away_unasked(self):
+        self.community()
+        self.run_setup()
+        setup.leave(self.mgr)
+        folder = install_extension(self.root, self.WIN, user=True)
+        self.shell.login()
+        self.removed_and_installed_again()
+        self.run_setup()
+        setup.leave(self.mgr)
+        self.assertTrue(folder.exists())
+
+    def test_leave_asks_where_nothing_says_whose_it_is(self):
+        for answer in (None, False, True):
+            with self.subTest(answer=answer):
+                self.setUp()
+                self.community()
+                self.run_setup()
+                self.mgr.enable("windows")
+                with State.locked() as st:
+                    del st.set_up["windows"]["from"]                 # as Elite 0.5 wrote it
+                setup.leave(self.mgr, ask=None if answer is None else lambda names, a=answer: a)
+                there = (self.root / "data/gnome-shell/extensions" / self.WIN).exists()
+                self.assertEqual((there, self.on()), (not answer, set() if answer else {"windows"}))
+
+    def test_leave_without_gnome_running(self):
+        self.community()
+        self.run_setup()
+        self.shell.running = False
+        real = self.root / "somewhere"
+        folder = self.root / "data/gnome-shell/extensions" / self.WIN
+        folder.rename(real)
+        folder.symlink_to(real)
+        self.assertTrue(setup.leave(self.mgr).ok)
+        self.assertFalse(os.path.lexists(folder))
+        self.assertTrue((real / "metadata.json").exists())           # a link goes, never what it points to
+
     def test_what_you_had_before_elite_is_kept(self):
         # Before Elite: the window module on (Elite's default is off), the panel and the glass off.
         self.keys.enable("windows@test.example")

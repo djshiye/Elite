@@ -25,7 +25,8 @@ curl -fsSLO https://raw.githubusercontent.com/djshiye/Elite/main/install.sh
 sh install.sh
 ```
 
-Then **log out and back in**. Elite turns everything on for you, already set up.
+Then **log out and back in** while you are online. GNOME asks you to confirm four extensions: press
+**Install** each time. Elite does the rest, already set up.
 
 Elite is a harness: Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are packages
 of their own, each from its own signed repository, and installing Elite installs all six (and from
@@ -34,13 +35,14 @@ List and Deja Window come from extensions.gnome.org, which Elite sets up for you
 The script adds those signed repositories to your package manager and installs from them, so your
 normal system update keeps everything current. It trusts the signing key only if its
 fingerprint is exactly `D49A 3081 6825 7FDB F9D5 AE14 BD1A C1C6 F56A 7252`.
-Prefer to type each step? See [all the ways to install](docs/INSTALL.md).
+Prefer to type each step? See [all the ways to install](docs/INSTALL.md). Something not right? See
+[Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## See it in action
 
-<img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, taking over existing extensions, changing a Fedora Glass setting live, turning Dash to Panel off and on, searching all settings, switching to light mode, and the Updates page.">
+<img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, changing a Fedora Glass setting live, searching all settings, and switching to light mode.">
 
-<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 40-second demo (MP4, 4.4 MB)</a></p>
+<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 48-second demo (MP4, 5.1 MB)</a></p>
 
 ## What's inside
 
@@ -66,7 +68,7 @@ way back to Elite's defaults. The full settings window is one click away.
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/fedora-glass-phone-dark.png">
   <source media="(max-width: 600px)" srcset="docs/media/fedora-glass-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/fedora-glass-dark.png">
-  <img src="docs/media/fedora-glass-light.png" width="100%" alt="The Fedora Glass page: a preview of the glass panel and quick settings, then the Style and Frost settings.">
+  <img src="docs/media/fedora-glass-light.png" width="100%" alt="The Fedora Glass page: its switch, and a preview of the glass panel and quick settings.">
 </picture>
 
 ### See it before you set it
@@ -75,18 +77,18 @@ Previews redraw as you change things, at real size, like this Dash to Panel task
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/dash-to-panel-dark.png">
-  <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar, then Position, Size and Panel on every screen.">
+  <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar, then its position on the screen.">
 </picture>
 
 ### Search them all at once
 
-Type a word and find the setting, whichever extension it lives in.
+Type a word and find the setting, whichever module it lives in.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/search-phone-dark.png">
   <source media="(max-width: 600px)" srcset="docs/media/search-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/search-dark.png">
-  <img src="docs/media/search-light.png" width="100%" alt="Searching for panel: results from Fedora Glass and Just Perfection, each with its switch or control right there.">
+  <img src="docs/media/search-light.png" width="100%" alt="Searching for panel: Dash to Panel itself, then its matching settings, each with its switch or control right there.">
 </picture>
 
 ### Always up to date, and easy to undo
@@ -105,7 +107,7 @@ with one button. In a terminal, that is `elite repair`.
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/updates-phone-dark.png">
   <source media="(max-width: 600px)" srcset="docs/media/updates-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/updates-dark.png">
-  <img src="docs/media/updates-light.png" width="100%" alt="The Updates page: Elite 0.1.0 is up to date, with the version of each module it includes.">
+  <img src="docs/media/updates-light.png" width="100%" alt="The Updates page: Elite is up to date, with the version of each module you have.">
 </picture>
 
 ### Take your setup to your other computers
@@ -122,9 +124,11 @@ New menu commands from another computer wait until you say yes.
 
 ## Already using some of these?
 
-Elite never leaves two copies of the same extension. When you install it, it takes over any
-of these you already have: it keeps your settings and whether each one was on, and tells you
-once what it did. You can put your own copy back from the app at any time.
+Your settings stay, and so does your choice of what is on or off. Elite never leaves two copies of the
+same extension: Dash to Panel, Just Perfection, Extension List and Deja Window keep running from the
+copy you have. If Spawn, Tray Icons, Clipperino, SoundMix or Wheelguard's extension was in your home
+folder, Elite moves that copy aside for the packaged one, tells you once, and can put it back from the
+app at any time.
 
 It also turns off the extensions these ones replace: ArcMenu (for Spawn), AppIndicator (for
 Tray Icons), Blur my Shell (for Fedora Glass), Ubuntu Dock and Dash to Dock (for Dash to Panel)
@@ -136,25 +140,38 @@ Elite starts with Dino's own settings for every module, so your desktop looks fi
 first login. Changed something and want it back? Each page has **Back to Elite defaults**.
 [How the defaults work](docs/DEFAULTS.md).
 
+That includes the login screen: the first install turns on Fedora Glass's glass login screen. If it has
+any trouble it goes back to GNOME's own by itself, and you can turn it off in the Fedora Glass app.
+
 ## Signed, end to end
 
-Every package and repository index is signed with Dino's own key, on Dino's own PC. The key is
-never online, and every signature is checked again before anything is published.
-[How the signing works](docs/SIGNING.md).
+Elite and the six modules with packages of their own are signed with Dino's key, on Dino's own PC. The
+key is never on GitHub, and every signature is checked again before anything is published.
+[How the signing works](docs/SIGNING.md). The other four come from extensions.gnome.org, which reviews
+what it publishes.
 
 ## Remove
 
-Use your package manager, as for any other app:
-
 ```sh
-sudo dnf remove elite fedora-glass trayicons soundmix clipperino spawn wheelguard        # Fedora
-sudo apt remove elite fedora-glass trayicons soundmix clipperino spawn wheelguard        # Ubuntu
-sudo pacman -R elite fedora-glass trayicons soundmix clipperino spawn wheelguard         # Arch
+sh install.sh --remove
 ```
 
-Removing `elite` alone also works if you want to keep the module packages. Your own settings are
-kept. Log out and back in to finish. (If you still have `install.sh`, `sh install.sh --remove`
-removes Elite and the six module packages it brought.)
+Then log out and back in. It turns Elite's extensions off and what they replaced back on, and removes the extensions
+Elite installed for you, Elite itself and its six module packages. Extensions you had before Elite stay. Your
+settings are kept, so installing Elite again brings your desktop back as it was.
+
+No `install.sh` any more? [Removing Elite](docs/INSTALL.md#removing-elite) has the commands to type.
+
+What you can count on from one version to the next is in [Stability](docs/STABILITY.md).
+
+## Help and news
+
+- [Troubleshooting](docs/TROUBLESHOOTING.md): the usual problems, and the way out of each.
+- [Report a problem or suggest something](https://github.com/djshiye/Elite/issues/new/choose).
+- [What changed in each version](CHANGELOG.md).
+- Found a security problem? Please [report it in private](SECURITY.md).
+
+Elite is in English only for now.
 
 ## Credits
 

@@ -240,6 +240,18 @@
       {"title": "App icons", "keys": ["show-favorites", "show-running-apps", "group-apps", "isolate-workspaces", "isolate-monitors", "appicon-style", "appicon-margin", "appicon-padding", "dot-position", "dot-style-focused", "dot-style-unfocused", "focus-highlight"]},
       {"title": "Behavior", "keys": ["show-window-previews", "show-tooltip", "click-action", "middle-click-action", "scroll-icon-action", "scroll-panel-action", "intellihide", "show-activities-button", "show-showdesktop-hover"]},
       {"title": "Transparency", "keys": ["trans-use-custom-opacity", "trans-panel-opacity", "trans-use-dynamic-opacity", "trans-use-custom-bg", "trans-bg-color"]}
+    ],
+    "moreGroups": [
+      {"title": "Clicks", "keys": ["activate-single-window", "minimize-shift", "shift-click-action", "shift-middle-click-action", "customize-click"]},
+      {"title": "Scrolling", "keys": ["scroll-panel-show-ws-popup", "scroll-icon-delay", "scroll-panel-delay"]},
+      {"title": "Right-click menus", "keys": ["secondarymenu-contains-appmenu", "secondarymenu-contains-showdetails", "context-menu-entries", "panel-context-menu-commands", "panel-context-menu-titles"]},
+      {"title": "Shortcuts", "keys": ["hot-keys", "hotkey-prefix-text", "hotkeys-overlay-combo", "overlay-timeout"]},
+      {"title": "Highlight", "keys": ["focus-highlight-dominant", "focus-highlight-color", "focus-highlight-opacity"]},
+      {"title": "Window previews", "keys": ["leave-timeout", "preview-middle-click-close", "peek-mode", "enter-peek-mode-timeout", "peek-mode-opacity", "preview-use-custom-opacity", "preview-custom-opacity", "window-preview-*"]},
+      {"title": "Show Desktop button", "keys": ["showdesktop-button-width", "show-showdesktop-delay", "show-showdesktop-time", "desktop-line-use-custom-color", "desktop-line-custom-color"]},
+      {"title": "Overview", "keys": ["hide-overview-on-startup", "overview-click-to-exit", "show-apps-override-escape"]},
+      {"title": "More app icons", "keys": ["progress-show-bar", "progress-show-count", "taskbar-locked", "isolate-monitors-with-single-panel"]},
+      {"title": "Sizes and spacing", "keys": ["leftbox-size", "leftbox-padding", "tray-size", "tray-padding", "status-icon-padding"]}
     ]
   },
   "just-perfection": {

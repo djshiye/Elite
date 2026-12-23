@@ -9,11 +9,12 @@ It changes, all at once:
 
 - VERSION (0.1.3 -> 0.1.4), which the RPM, .deb and Arch package versions come from;
 - app/elite_app/__init__.py (__version__) and the app's metainfo <releases>;
+- CHANGELOG.md: what waits under Unreleased, and the lines given here, become the new version's section;
 - packaging/elite.spec %changelog (the .deb and Arch packages keep no changelog of their own);
-- the "Version pinned" column of docs/modules/own-extensions.md and the "Pinned at" column of
-  THIRD_PARTY_NOTICES.md, from each modules/<id>/module.json.
+- the "Copy in vendor/" columns of docs/modules/own-extensions.md and THIRD_PARTY_NOTICES.md, from
+  each modules/<id>/module.json.
 
-Used by tools/auto_update.py when an upstream release is synced, and by hand for any release.
+Used by hand for a release. The GitHub release's notes come from CHANGELOG.md (tools/release_notes.py).
 Standard library only.
 """
 from __future__ import annotations
@@ -59,7 +60,11 @@ def _sub_once(text: str, pattern: str, repl: str, what: str, flags: int = 0) -> 
 def bump(lines: list[str], root: Path = ROOT, today: dt.date | None = None) -> str:
     """Raise the version and write the changelog; returns the new version."""
     today = today or dt.datetime.now(dt.UTC).date()
-    lines = [c for c in (clean_line(x) for x in lines) if c] or ["Module updates"]
+    log = root / "CHANGELOG.md"
+    lines = [c for c in (clean_line(x) for x in lines) if c]
+    spec_lines = [*waiting(log.read_text(encoding="utf-8")), *lines]
+    if not spec_lines:
+        raise ValueError("nothing under Unreleased in CHANGELOG.md, and no --line: what does this release change?")
     vfile = root / "VERSION"
     old = vfile.read_text().strip()
     new = next_version(old)
@@ -75,11 +80,38 @@ def bump(lines: list[str], root: Path = ROOT, today: dt.date | None = None) -> s
                               "<releases> in the metainfo"))
 
     spec = root / "packaging/elite.spec"
-    head = f"* {today.strftime('%a %b %d %Y')} {PACKAGER} - {new}-1\n" + "".join(f"- {x}\n" for x in lines)
+    head = f"* {today.strftime('%a %b %d %Y')} {PACKAGER} - {new}-1\n" + "".join(f"- {x}\n" for x in spec_lines)
     spec.write_text(_sub_once(spec.read_text(), r"^%changelog\n", "%changelog\n" + head.replace("\\", r"\\"),
                               "%changelog in the spec", re.M))
+    changelog(log, new, lines, today)
     refresh_docs(root)
     return new
+
+
+UNRELEASED = re.compile(r"^## \[Unreleased\]\n(.*?)(?=^## \[|^\[[^\]\n]+\]: |\Z)", re.M | re.S)
+
+
+def waiting(text: str) -> list[str]:
+    """The points under Unreleased in CHANGELOG.md, each on one plain line."""
+    m = UNRELEASED.search(text)
+    points = re.findall(r"^- (.*(?:\n[ \t]+\S.*)*)", m.group(1), re.M) if m else []
+    return [c for c in (clean_line(p, 300) for p in points) if c]
+
+
+def changelog(path: Path, version: str, lines: list[str], today: dt.date) -> None:
+    """Give what is under Unreleased the new version's heading, with these lines at its end."""
+    text = path.read_text(encoding="utf-8")
+    m = UNRELEASED.search(text)
+    if m is None:
+        raise ValueError("could not find ## [Unreleased] in CHANGELOG.md")
+    ready, added = m.group(1).strip(), "\n".join(f"- {x}" for x in lines)
+    body = f"{ready}\n\n### Also\n\n{added}" if ready and added else ready or added
+    text = (f"{text[:m.start()]}## [Unreleased]\n\n## [{version}] - {today.isoformat()}\n\n{body}\n\n"
+            f"{text[m.end():].lstrip()}")
+    site = "https://github.com/djshiye/Elite"
+    text = _sub_once(text, r"^\[Unreleased\]: .*$", f"[Unreleased]: {site}/compare/v{version}...main\n"
+                     f"[{version}]: {site}/releases/tag/v{version}", "[Unreleased]: link in CHANGELOG.md", re.M)
+    path.write_text(text, encoding="utf-8")
 
 
 # ---------------------------------------------------------------- version tables in the docs

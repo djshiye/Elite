@@ -15,17 +15,20 @@ KEY="$(realpath packaging/RPM-GPG-KEY-elite)"
 rm -rf "${WORK:?}" && mkdir -p "$WORK" && chmod 755 "$WORK"
 
 # The releases people upgrade from: 0.1.6 shipped every module itself, 0.2.1 lost the four third-party
-# ones. Their checksums are pinned here.
+# ones, 0.5.0 is the last one before 1.0's changes to updates and removal. Their checksums are pinned here.
 case "$KIND" in
   rpm)  NAME=elite.x86_64.rpm
         SUM_016=8da9c79a64f3607d9963bcb4edae3d5a04d730ab5bcb95005481d326149e64d4
-        SUM_021=7e64157eae22f4e9a99962742956082e198ba6351f3dae1ca476d9de2b1bcfa3 ;;
+        SUM_021=7e64157eae22f4e9a99962742956082e198ba6351f3dae1ca476d9de2b1bcfa3
+        SUM_050=05a01c2be18afc7ef072866fcc3919bce310b927347a84af21a1a1876e8ceba1 ;;
   deb)  NAME=elite-gnome51.deb
         SUM_016=b1c13044cc241eee01d2364b14faacd7f89b670561793acaab3d56506fa158b1
-        SUM_021=f704caf0ac51718710989b4b24b6739e4c987ff6e07dbcaf2a019395a629ce8b ;;
+        SUM_021=f704caf0ac51718710989b4b24b6739e4c987ff6e07dbcaf2a019395a629ce8b
+        SUM_050=0568d49e5353bd7beae9140def61d4e9281f3489027268024a5b6058eb94fe68 ;;
   arch) NAME=elite.pkg.tar.xz
         SUM_016=211c4df48f3dc6c7fe05773b765912efe75d218ce6479fe674ab7f413e65fc66
-        SUM_021=57e5eff9973ab7040fd9cf3f83bad6a6a75451af5571a9713e390c132828560b ;;
+        SUM_021=57e5eff9973ab7040fd9cf3f83bad6a6a75451af5571a9713e390c132828560b
+        SUM_050=01329af27f2d2ee30d9c6a69a2173ed7835a807753f3c00d87e00b8f53af1b21 ;;
   *) echo "usage: $0 rpm|deb|arch PACKAGE" >&2; exit 2 ;;
 esac
 fetch() {   # VERSION SHA256
@@ -35,12 +38,19 @@ fetch() {   # VERSION SHA256
 }
 fetch 0.1.6 "$SUM_016"
 fetch 0.2.1 "$SUM_021"
+fetch 0.5.0 "$SUM_050"
 
 install_pkg() {   # the module packages Elite needs come from their own signed repositories
-  case "$KIND" in
-    rpm)  dnf install -y -q --setopt=install_weak_deps=False "$1" ;;
-    deb)  apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$1" ;;
+  local verb=install
+  case "$KIND" in   # the new package may still carry the last release's number: it must replace that one all the same
+    rpm)  rpm -q "$(rpm -qp --nosignature --qf '%{nevra}' "$1")" >/dev/null && verb=reinstall
+          dnf "$verb" -y -q --setopt=install_weak_deps=False "$1" ;;
+    deb)  if [ "$(dpkg-query -W -f='${Version}' elite 2>/dev/null)" = "$(dpkg-deb -f "$1" Version)" ]; then
+            dpkg -i "$1"
+          else
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$1"
+          fi ;;
     arch) pacman -Sy >/dev/null && pacman -U --noconfirm "$1" ;;
   esac > "$WORK/install.log" 2>&1 || { tail -40 "$WORK/install.log"; exit 1; }
   echo "installed: $(elite --version)"
@@ -92,9 +102,6 @@ as lost elite takeover --login
 [ ! -e /home/lost/.local/share/gnome-shell/extensions/dash-to-panel@jderose9.github.com ] \
   || { echo "the test no longer starts from a PC that lost its extensions" >&2; exit 1; }
 
-echo "== the new package"
-install_pkg "$NEW"
-
 # A system bus, and a stand-in for systemd-logind (containers have none).
 mkdir -p /run/dbus && rm -f /run/dbus/system_bus_socket /run/dbus/pid
 BUS=$(dbus-daemon --system --fork --print-pid)
@@ -102,6 +109,23 @@ python3 -m dbusmock --system --template logind > "$WORK/logind.log" 2>&1 &
 MOCK=$!
 sleep 2
 RC=0
+log_in() {   # USER STEP
+  echo "== $1 logs in"
+  as "$1" dbus-run-session -- "$HERE/login.sh" "$2" && return
+  RC=1
+  grep -iE "elite|JS ERROR" "$WORK/run-$1/shell.log" "$WORK/run-$1/session.log" | tail -20 || true
+}
+
+# recent: came with 0.5.0, was set up by it, and then made it their own
+echo "== Elite 0.5.0"
+install_pkg "$WORK/0.5.0/$NAME"
+useradd -m -s /bin/bash recent
+install -d -m 700 -o recent "$WORK/run-recent"
+log_in recent recent-first
+
+echo "== the new package"
+install_pkg "$NEW"
+
 # GDM's login screen is a GNOME session too, under an account of its own: Elite must leave it alone.
 echo "== the login screen"
 useradd -m -u 60578 -s /bin/bash greeter
@@ -114,12 +138,6 @@ if [ -e /home/greeter/.local/state/elite ] || [ -e /home/greeter/.config/dconf ]
 else
   echo "PASS  Elite leaves the login screen's session alone"
 fi
-for u in own lost plain; do
-  echo "== $u logs in"
-  if ! as "$u" dbus-run-session -- "$HERE/login.sh" "$u"; then
-    RC=1
-    grep -iE "elite|JS ERROR" "$WORK/run-$u/shell.log" "$WORK/run-$u/session.log" | tail -20 || true
-  fi
-done
+for u in own lost plain recent; do log_in "$u" "$u"; done
 kill "$MOCK" "$BUS" 2>/dev/null || true
 exit $RC

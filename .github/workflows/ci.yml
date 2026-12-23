@@ -41,6 +41,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends python3-gi dbus libglib2.0-bin
 
+      - name: The copies in vendor/ are the pinned commits, unchanged
+        # Before the tests: they import some of those files, and Python leaves its cache beside them.
+        run: python3 -I tools/vendor.py verify
+
       - name: Unit tests (defaults and packaging, then the core library)
         run: |
           python3 -I -m unittest discover -s tests -v
@@ -69,7 +73,7 @@ jobs:
             echo "app=true" >> "$GITHUB_OUTPUT"; echo "wheelguard=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           changed="$(git diff --name-only "$BASE" HEAD)"
-          if echo "$changed" | grep -qE '^(packaging/|install\.sh|VERSION|core/|tests/smoke/(upgrade-login|login-logout)/|modules/[^/]+/(defaults|module\.json)|\.github/workflows/)'; then
+          if echo "$changed" | grep -qE '^(packaging/|install\.sh|VERSION|core/|tests/smoke/(upgrade-login|login-logout|leave-return)/|modules/[^/]+/(defaults|module\.json)|\.github/workflows/)'; then
             echo "install_test=true" >> "$GITHUB_OUTPUT"
           else
             echo "install_test=false" >> "$GITHUB_OUTPUT"

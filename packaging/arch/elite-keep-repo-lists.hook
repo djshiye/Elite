@@ -1,0 +1,12 @@
+# Elite keeps the last good package lists of its own repositories (see the script).
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Keeping the package lists of Elite's repositories...
+When = PostTransaction
+Exec = /usr/share/elite/keep-repo-lists.sh

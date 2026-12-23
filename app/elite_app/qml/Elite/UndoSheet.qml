@@ -10,6 +10,7 @@ Sheet {
     property string moduleId: ""
     property bool newest: false                 // on to the newest version again
     maxWidth: 480
+    says: false                                 // onPhaseChanged does
     readonly property string name: (Store.module(moduleId) || ({ name: "" })).name
     readonly property var result: Store.undoResult.id === moduleId ? Store.undoResult : ({ title: "", text: "", note: "", detail: "" })
     readonly property string phase: result.id ? Store.undoPhase : ""

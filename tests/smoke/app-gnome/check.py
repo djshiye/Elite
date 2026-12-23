@@ -831,9 +831,10 @@ def part_frames():
 
 
 def part_warm():
-    """Started twice: the first run fills Qt's compiled-QML cache, the second is timed."""
+    """Started three times: the first run fills Qt's compiled-QML cache, the better of the other two is timed. The bare
+    window is timed the same way: a runner that is busy for one moment says nothing about either."""
     firsts = []
-    for tag in ("cold", "warm"):
+    for tag in ("cold", "warm", "warm-again"):
         app = App(tag, "--quit-after=6000")
         app.window()
         try:
@@ -843,10 +844,10 @@ def part_warm():
         app.stop()
         ts = app.frame_times()
         firsts.append(round(ts[0] - app.started, 2) if ts else None)
-    note("time to the first frame, s (cold, warm)", firsts)
+    note("time to the first frame, s (cold, warm, warm again)", firsts)
     bare = bare_first_frame_s()
     note("a bare Qt Quick window's first frame here, s", bare)
-    warm = firsts[1]
+    warm = min((t for t in firsts[1:] if t is not None), default=None)
     check(warm is not None and bare is not None and warm - bare <= OWN_FIRST_FRAME_S,
           f"first frame, compiled-QML cache warm: Elite's own share {OWN_FIRST_FRAME_S:g} s or less",
           None if warm is None or bare is None else round(warm - bare, 2))

@@ -2,9 +2,12 @@
 
 It holds only module ids, Elite versions, timestamps, the extension UUIDs Elite turned off, where
 Elite moved separate copies of its extensions (takeover.py), whether the person answered the
-reminder about the glass login screen (loginglass.py), and which version of each module was here
-before its last update (undo.py). Written atomically, mode 0600 in a 0700
-folder, under a lock so the app, `elite setup` and `elite takeover` can't race.
+reminder about the glass login screen (loginglass.py), which version of each module was here
+before its last update (undo.py), and what was on when Elite was turned off (setup.undo). Written
+atomically, mode 0600 in a 0700 folder, under a lock so the app, `elite setup` and `elite takeover` can't race.
+
+Through all of Elite 1.x the file only gains keys (docs/STABILITY.md): STATE_VERSION stays, a key keeps its
+meaning, and a key this Elite doesn't know is kept as it is. So going back to an older Elite loses nothing.
 """
 
 from __future__ import annotations
@@ -13,11 +16,13 @@ import contextlib
 import fcntl
 import json
 import os
+import shutil
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
 STATE_VERSION = 1
+KEYS = ("set_up", "failed", "replaced", "taken_over", "own_copy", "login_glass", "versions", "left")
 
 
 def state_dir() -> Path:
@@ -31,8 +36,7 @@ def now_iso() -> str:
 
 
 def _empty() -> dict:
-    return {"state_version": STATE_VERSION, "set_up": {}, "failed": {}, "replaced": {}, "taken_over": {},
-            "own_copy": {}, "login_glass": {}, "versions": {}}
+    return {"state_version": STATE_VERSION, **{key: {} for key in KEYS}}
 
 
 class State:
@@ -53,9 +57,18 @@ class State:
             with contextlib.suppress(OSError):
                 self.path.replace(self.path.with_suffix(".json.damaged"))
             data = _empty()
-        if not isinstance(data, dict) or data.get("state_version") != STATE_VERSION:
+        if not isinstance(data, dict):
             data = _empty()
-        for key in ("set_up", "failed", "replaced", "taken_over", "own_copy", "login_glass", "versions"):
+        version = data.get("state_version")
+        if type(version) is int and version > STATE_VERSION:
+            # From a newer Elite with another format: that one's file is kept beside this one, and what is
+            # known here is used. Starting over would forget what each person turned off and what Elite replaced.
+            aside = self.path.with_suffix(f".json.v{version}")
+            with contextlib.suppress(OSError):
+                if not aside.exists():
+                    shutil.copy2(self.path, aside)
+        data["state_version"] = STATE_VERSION
+        for key in KEYS:
             if not isinstance(data.get(key), dict):
                 data[key] = {}
         self.data = data
@@ -128,6 +141,11 @@ class State:
     def versions(self) -> dict:
         """module id -> the version here now, since when, and the one before it (undo.py)."""
         return self.data["versions"]
+
+    @property
+    def left(self) -> dict:
+        """What was on when the person turned Elite off: "on" is a list of module ids (setup.undo)."""
+        return self.data["left"]
 
     def add_replaced(self, module_id: str, uuid: str) -> None:
         lst = self.replaced.setdefault(module_id, [])
