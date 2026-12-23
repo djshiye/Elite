@@ -450,6 +450,8 @@ def cmd_update(args) -> int:
         print(info.message)
         if info.command and info.method != "packagekit" and not args.check:
             print(f"  {info.command}")
+        if info.warning:
+            print(info.warning)
     return EXIT_OK
 
 

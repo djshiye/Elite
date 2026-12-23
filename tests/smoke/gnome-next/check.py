@@ -6,7 +6,8 @@
     check.py fetch DIR [ZIPS]         download the extensions.gnome.org modules' newest versions into DIR
     check.py parts                    the modules to try, one id a line
     check.py session PART LOG OUT     inside the session: how each module in PART ("all" or one id) is doing
-    check.py report VERSION OUT       every result as a table; exit 1 when a module doesn't work
+    check.py report VERSION OUT       every result as a table; exit 1 when a module doesn't work,
+                                      or still doesn't say it supports this GNOME when that is due
 
 Three different things are never mixed up: a module that GNOME loads and that runs ("works"), one that
 GNOME refuses or that stops with an error ("broken"), and one that couldn't be tried at all ("not
@@ -27,7 +28,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
 EGO = "https://extensions.gnome.org"
 MAX_ZIP = 40 * 1024 * 1024
 ACTIVE, ERROR = 1, 3            # GNOME Shell's ExtensionState
@@ -61,6 +63,14 @@ def major(version: str) -> str:
 
 def newer(version: str) -> bool:
     return int(major(version)) > max(int(s) for s in supported())
+
+
+def due(version: str, own: bool) -> bool:
+    """Does a module have to say by now that it supports this GNOME? Dino's own from the beta on, when GNOME
+    stops changing what extensions use; the other four, which only their authors can change, from the
+    release candidate on. docs/GNOME-VERSIONS.md has the calendar."""
+    early = ("alpha",) if own else ("alpha", "beta")
+    return not any(word in version for word in early)
 
 
 # ---------------------------------------------------------------- the extensions.gnome.org modules
@@ -126,11 +136,71 @@ def shell_info(uuid: str) -> dict:
 
 
 def trouble(log: str, uuid: str) -> str:
-    """The first line GNOME Shell wrote about an error of this extension."""
+    """The first error GNOME Shell wrote with this extension in it. An error is its line and the stack
+    below it, up to the next line with a time of its own."""
     lines = log.splitlines()
     for i, line in enumerate(lines):
-        if ("JS ERROR" in line or "Extension " in line and "rror" in line) and any(uuid in x for x in lines[i:i + 12]):
-            return re.sub(r"^\(.*?\): \S+ \*\*: [\d:.]+: ", "", line.strip())[:300]
+        if not ("JS ERROR" in line or "Exception in callback" in line or "Extension " in line and "rror" in line):
+            continue
+        end = next((n for n in range(i + 1, len(lines)) if re.search(r"\d\d:\d\d:\d\d\.\d+: ", lines[n])), len(lines))
+        if any(uuid in x for x in lines[i:end]):
+            return re.sub(r"^\(.*?\): .*?\*\*: [\d:.]+: ", "", line.strip())[:300]
+    return ""
+
+
+def call(method: str, *args: str) -> None:
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.gnome.Shell", "--object-path", "/org/gnome/Shell",
+                    "--method", method, *args], capture_output=True, timeout=30, check=False)
+
+
+def shell_eval(code: str):
+    """The value of a piece of JavaScript in GNOME Shell (session.sh starts it in its unsafe mode)."""
+    r = subprocess.run(["busctl", "--user", "--json=short", "call", "org.gnome.Shell", "/org/gnome/Shell",
+                        "org.gnome.Shell", "Eval", "s", code], capture_output=True, text=True, timeout=30, check=False)
+    try:
+        ok, value = json.loads(r.stdout)["data"]
+        return json.loads(value) if ok else f"error: {value}"
+    except (ValueError, KeyError):
+        return None
+
+
+MENUS = """(() => {
+  const seen = [];
+  for (const [name, button] of Object.entries(Main.panel.statusArea)) {
+    const menu = button?.menu;
+    if (!button?.visible || typeof menu?.open !== 'function' || menu.isDummy)
+      continue;
+    menu.open(false);
+    menu.close(false);
+    seen.push(name);
+  }
+  return seen;
+})()"""
+
+
+def use(log: Path) -> dict:
+    """What anybody does in the first minute, because a module that only starts shows little: an app with a
+    window and a tray icon, the overview, and every menu in the panel once."""
+    with open(log.with_name(f"app-{log.name}"), "wb") as said:
+        app = subprocess.Popen(["/usr/bin/python3", "-I", str(HERE / "app.py")],  # noqa: S603
+                               env={**os.environ, "QT_QPA_PLATFORM": "wayland"}, stdout=subprocess.DEVNULL, stderr=said)
+    time.sleep(5)
+    seen = {"windows": shell_eval("global.get_window_actors().length"), "menus": shell_eval(MENUS)}
+    time.sleep(1)
+    for active in ("true", "false"):
+        call("org.freedesktop.DBus.Properties.Set", "org.gnome.Shell", "OverviewActive", f"<{active}>")
+        time.sleep(2)
+    app.terminate()
+    app.wait(10)
+    time.sleep(1.5)
+    return seen
+
+
+def idle(module: str, seen: dict) -> str:
+    """Tray Icons only notes in the log that it couldn't draw an app's icon, so its place is looked at."""
+    menus = seen["menus"]
+    if module == "trayicons" and isinstance(menus, list) and not any(str(n).startswith("trayicons-") for n in menus):
+        return "The test app's tray icon isn't in the panel."
     return ""
 
 
@@ -144,12 +214,13 @@ def session(part: str, log: Path, out: Path) -> int:
         if all(i.get("state") in (ACTIVE, ERROR) for i in infos.values()):
             break
         time.sleep(0.5)
-    time.sleep(3)                      # what goes wrong a moment after it starts counts too
+    time.sleep(2)
+    seen = use(log)                    # what goes wrong once somebody uses it counts too
     text = log.read_text(encoding="utf-8", errors="replace")
     for m in present:
         i = shell_info(m["uuid"])
         result[m["id"]] = {"state": i.get("state"), "error": str(i.get("error") or "")[:300],
-                           "log": trouble(text, m["uuid"]),
+                           "log": trouble(text, m["uuid"]) or idle(m["id"], seen),
                            "version": str(i.get("version-name") or i.get("version") or "")}
     (out / f"{part}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     print(f"{part}: " + ", ".join(f"{k} no answer" if v["state"] is None else f"{k} state {v['state']:.0f}"
@@ -222,10 +293,15 @@ def report(gnome: str, out: Path) -> int:
             print(f"::warning title={r['name']} was not tested::{r['why']}")
         elif r["result"] == "broken":
             print(f"::error title={r['name']} doesn't work on GNOME {major(gnome)}::{' '.join(r['why'].split())}")
+    late = [r for r in rows if r["result"] == "works" and not r["declares"] and due(gnome, r["own"])]
+    for r in late:
+        who = "It needs a release that says so" if r["own"] else "Only its authors can change that"
+        print(f"::error title={r['name']} doesn't say it supports GNOME {major(gnome)}::It works, but GNOME will turn "
+              f"it off. {who} (docs/GNOME-VERSIONS.md).")
     if all(r["result"] == "not tested" for r in rows):
         print("::error title=Nothing was tested::The test itself didn't work; this says nothing about the modules.")
         return 1
-    return 1 if any(r["result"] == "broken" for r in rows) else 0
+    return 1 if late or any(r["result"] == "broken" for r in rows) else 0
 
 
 def main(argv: list[str]) -> int:

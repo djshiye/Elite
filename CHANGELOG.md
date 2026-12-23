@@ -22,6 +22,8 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 ### Added
 
 - On Arch, Elite says to wait when a system update brings a GNOME that it doesn't support yet.
+- A page that says what to count on when GNOME changes, with the dates for GNOME 52.
+- All ten modules are started together in a real GNOME on Fedora, Ubuntu and Arch every day.
 - A troubleshooting page, a security policy, forms for reporting a problem, and this changelog.
 
 ## [0.5.0] - 2026-12-22
