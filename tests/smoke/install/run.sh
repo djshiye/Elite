@@ -195,6 +195,16 @@ nothing_left() {   # but for the backup of pacman.conf
 
 echo "== remove"
 [ "$MODE$SYSTEM" != sourceubuntu ] || apt-mark unhold elite >/dev/null
+if elite setup --help 2>/dev/null | grep -q -- --leave && grep -q remove_packages "$SAVED/install.sh"; then
+  # The package manager is refused: whatever was turned off must come back, and the script must say it failed.
+  printf '#!/bin/sh\n[ "$1" = -v ]\n' > "$SAVED/bin/sudo"; chmod 755 "$SAVED/bin/sudo"
+  refused() {
+    ! as "PATH=$SAVED/bin:\$PATH sh $SCRIPT --remove" > "$SAVED/said" 2>&1 || return 1
+    cat "$SAVED/said"
+    grep -q "turned on again" "$SAVED/said" && grep -q "Elite was not removed" "$SAVED/said" && all_there
+  }
+  check "a removal that fails says so, and Elite stays as it was" refused
+fi
 check "the remover finishes" as "sh $SCRIPT --remove"
 check "Elite and its six modules are gone" all_gone
 if [ "$SYSTEM" = arch ]; then
