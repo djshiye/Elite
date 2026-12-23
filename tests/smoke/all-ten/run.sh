@@ -132,9 +132,10 @@ if [ -n "$MODULE" ]; then
   cp "$new" "$WORK/packages.new" && new="$WORK/$(basename "$new")" && mv "$WORK/packages.new" "$new"
   old="$(version_of "$MODULE")"
   case "$KIND" in
+    # It has no signature yet: Dino's computer signs it once this check has passed. Its own sums still count.
     # The second line is for a build with the number people already have: it is put in place as well.
     rpm) again dnf install -y --setopt=install_weak_deps=False --allowerasing "$new"
-         quietly rpm -U --replacepkgs --oldpackage "$new" ;;
+         quietly rpm -U --define "_pkgverify_level digest" --replacepkgs --oldpackage "$new" ;;
     deb) again apt-get install -y -qq --no-install-recommends --allow-downgrades --reinstall "$new" ;;
     arch) again pacman -U --noconfirm "$new" ;;
   esac
