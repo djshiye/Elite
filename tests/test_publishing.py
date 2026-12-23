@@ -164,6 +164,8 @@ if a[0] == "api":
         if not os.path.exists(f"{F}/{src}"): sys.exit(1)
         sys.stdout.write(rd(src)); sys.exit(0)
     if "/contents/packaging/" in path: print("PUBLIC KEY"); sys.exit(0)
+    if "/contents/install.sh" in path:      # main's install.sh: tests that retire a key put it in "install.sh"
+        print(rd("install.sh") if os.path.exists(f"{F}/install.sh") else 'RETIRED=""'); sys.exit(0)
     if "/git/ref/tags/" in path: print("commit " + rd("tagsha").strip()); sys.exit(0)
     if "/compare/main..." in path:
         assert path.endswith("..." + rd("tagsha").strip()), path
@@ -421,8 +423,10 @@ class Signer(unittest.TestCase):
                 t.add(site / d, arcname=d)
 
     def test_after_a_change_of_key_the_release_goes_out_and_the_folder_for_gnome_50_ends(self):
-        # docs/SIGNING.md, "Stolen or lost key": everything before was signed by the key that is gone.
+        # docs/SIGNING.md, "Stolen or lost key": everything before was signed by the key that is gone,
+        # and install.sh on main lists that key as retired.
         self._resign_old_bundle("OTHER KEY\n")
+        (self.fake / "install.sh").write_text('FPR="x"\nRETIRED="' + "A" * 24 + '0123456789ABCDEF"\n')
         r = self.run_sign("v0.3.0")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIn("No folder for GNOME 50", r.stdout)
@@ -435,6 +439,18 @@ class Signer(unittest.TestCase):
         self.assertIn("apt/gnome51/InRelease", names)
         self.assertEqual({n for n in names if n.startswith("apt/") and not n.startswith("apt/gnome51")}, set())
 
+    def test_a_signature_by_a_key_that_main_does_not_retire_ends_nothing(self):
+        # Somebody else's key on the index of the release before is not a change of key: only install.sh
+        # on main says which keys are retired.
+        self._resign_old_bundle("OTHER KEY\n")
+        for main_says in (None, 'RETIRED=""\n', 'RETIRED="' + "B" * 40 + '"\n'):
+            if main_says:
+                (self.fake / "install.sh").write_text(main_says)
+            r = self.run_sign("v0.3.0")
+            self.assertNotEqual(r.returncode, 0, main_says)
+            self.assertIn("has no Ubuntu package for apt", r.stderr + r.stdout)
+            self.assertFalse((self.fake / "uploaded").exists())
+
     def test_the_folder_for_gnome_50_stays_ended_in_the_releases_after(self):
         self._resign_old_bundle("SIG\n", drop_frozen=True)
         r = self.run_sign("v0.3.0")
@@ -443,6 +459,13 @@ class Signer(unittest.TestCase):
             names = set(t.getnames())
         self.assertIn("apt/gnome51/elite_0.2.0-1_amd64.deb", names)     # the same key: carried over as ever
         self.assertEqual({n for n in names if n.startswith("apt/") and not n.startswith("apt/gnome51")}, set())
+
+    def test_it_stays_ended_only_when_todays_key_signed_the_folder_for_gnome_51(self):
+        self._resign_old_bundle("BAD\n", drop_frozen=True)
+        r = self.run_sign("v0.3.0")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("has no Ubuntu package for apt", r.stderr + r.stdout)
+        self.assertFalse((self.fake / "uploaded").exists())
 
     def test_the_folder_for_gnome_50_is_not_dropped_for_any_other_reason(self):
         # Its index was changed after signing (not: signed by another key), or the repository before
@@ -1231,7 +1254,7 @@ class PublishingFiles(unittest.TestCase):
             self.assertIn(check, pub)
         # The frozen folder for GNOME 50 may be missing only as a whole (after a change of key): a
         # folder with anything of its own in it is checked like the other.
-        for only_as_a_whole in ('[ "$(ls site/apt)" = gnome51 ]', '[ "$(ls /srv/site/apt)" = gnome51 ]'):
+        for only_as_a_whole in ('[ "$(ls -A site/apt)" = gnome51 ]', '[ "$(ls -A /srv/site/apt)" = gnome51 ]'):
             self.assertEqual(wf.count(only_as_a_whole), 1)
         self.assertLess(pub.index("Never go back"), pub.index("upload-pages-artifact"))
         for job in ("apt", "pacman", "publish", "deploy"):

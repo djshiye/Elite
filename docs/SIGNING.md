@@ -337,8 +337,10 @@ with step 1 the same day.
    **Webhooks** and **Secrets and variables → Actions** should hold only what you put there. Then
    look through each repository for what you did not do: releases, tags, merged pull requests,
    changes under `.github/workflows`, and runs of the **Repository** workflow (it is what publishes
-   the website). Note the newest version each website offers now: your new releases need higher
-   numbers than anything a thief put there.
+   the website). Write two things down for each of the seven, because steps 3 and 5 need them:
+   - **the last version you released yourself**, and
+   - **anything on its website that is not yours**: which version, and from when to when it was
+     there. Your new releases need higher numbers than anything a thief put there.
 
    If the PC that was broken into still runs, turn its seven signers off (`elite-sign disable-auto`,
    and the same for `fedora-glass-sign`, `trayicons-sign`, `soundmix-sign`, `clipperino-sign`,
@@ -359,10 +361,12 @@ with step 1 the same day.
    with in its own folder.
 
    Then revoke the old key, so that it can never sign again by accident. This takes the **old**
-   backup's `elite-signing-key-revoke.rev`, and works without the lost key itself. Open that file in
-   a text editor first: its first lines name the key it is for, which must be the old fingerprint,
-   and GnuPG has put a colon in front of the line `-----BEGIN PGP PUBLIC KEY BLOCK-----` so that
-   nobody uses the file by mistake. Take the colon out, save, and then:
+   backup's `elite-signing-key-revoke.rev`. It works without the old private key, but gpg has to
+   know the old public key: on a PC that never had it, take it from Elite's repository as it is
+   before step 3 (`gpg --import packaging/RPM-GPG-KEY-elite`). Open the `.rev` file in a text editor
+   first: its first lines name the key it is for, which must be the old fingerprint, and GnuPG has
+   put a colon in front of the line `-----BEGIN PGP PUBLIC KEY BLOCK-----` so that nobody uses the
+   file by mistake. Take the colon out, save, and then:
    `gpg --import <folder of the old backup>/elite-signing-key-revoke.rev`
 3. **One pull request in each of the seven repositories**, with:
    - the new public key as `packaging/RPM-GPG-KEY-<name>` (after `setup` it is in
@@ -372,13 +376,30 @@ with step 1 the same day.
      the website page and a few tests. `git grep -il -e <old fingerprint> -e '<its first four groups, with spaces>'`
      finds them;
    - the next version number, higher than anything that repository's website offers now;
-   - in Elite, the two lines at the top of `install.sh`: the new fingerprint goes into `FPR`, and the
-     old one is added to `RETIRED`. `RETIRED` is what makes a PC forget the old key, so it stays for good.
-4. **Have all seven pull requests green before you merge the first. Then release the six modules,
-   and Elite right after.** The signers sign as usual (each refuses unless the public key on `main`
-   is the key it signs with). From the first module's release until Elite's is out, things are
-   broken for everybody, so keep that time short; with all seven ready, count on about an hour (an
-   estimate: this has never been done for real):
+   - in Elite, the three lines at the top of `install.sh`. The new fingerprint goes into `FPR`. The
+     old one is added to `RETIRED`: that is what makes a PC forget the old key, so it stays for
+     good. And `LAST` gets the last version that you released yourself under the old key, for each
+     of the seven, from your notes of step 1: `LAST="elite=0.5.0 fedora-glass=1.9.0 …"`. It is how a
+     PC finds out that it took a package from somebody else. Take care with these seven numbers: one
+     that is too low tells every PC with your own last release that it was broken into, and one that
+     is too high lets a thief's package pass.
+4. **Release the six modules, and Elite right after.** Have all seven pull requests ready before
+   you merge the first. The six module pull requests can be green. Elite's can't be, yet, and that
+   is expected this one time: a check that installs from a website with the new key can't pass
+   before that website's release is signed.
+   - Elite's **Packages** checks and its Install check **source** install the six modules from
+     their websites. Run them again once the six module releases are signed: they must be green
+     before you merge Elite's pull request.
+   - Elite's Install checks **tree**, **old** and **had** also download the key from Elite's
+     website, which is the old key until Elite's own release is signed. They stay red on the pull
+     request. After the release, the Install check **live** must be green: it is the same test
+     against the website.
+   - Everything else must be green as always, the **Key change** checks above all.
+
+   The signers sign as usual (each refuses unless the public key on `main` is the key it signs
+   with). From the first module's release until Elite's is out, things are broken for everybody, so
+   keep that time short; with all seven ready, count on about an hour (an estimate: this has never
+   been done for real):
    - A first install fails on every system: first because a module is signed by a key the install
      command doesn't know yet, and, once Elite's pull request is merged, with "the downloaded key is
      not Elite's signing key" until Elite's release is signed.
@@ -386,8 +407,9 @@ with step 1 the same day.
      `pacman -Syu` stops (see "Until a PC has done that"). The install command can't help them
      before Elite's release is out.
    - Somebody who runs the new install command while one module is still signed by the old key: on
-     Ubuntu and Arch it stops with a message about that repository; on Fedora it goes on and names
-     that module as "still as the key before signed it". Running it again later finishes the move.
+     Ubuntu and Arch the package tool stops with a message about that repository. On Fedora the
+     command moves the rest and ends in red with "Not finished", naming that module. On none of the
+     three does it say "Elite is installed", and running it again later finishes the move.
 
    Two more things are different this one time. Older releases were signed by the old key and are
    left out of the repositories, so "undo an update" has nothing to go back to until the release
@@ -395,7 +417,10 @@ with step 1 the same day.
    end here: they can't be signed again, and a PC with GNOME 50 can't run the install command.
 5. **Tell people**, in Elite's release notes and at the top of the README: run the install command
    once more. Say that on Arch every `pacman -Syu` stops until they have, and that on Ubuntu 26.04
-   Elite gets nothing more (`sh install.sh --remove` takes it away cleanly).
+   Elite gets nothing more (`sh install.sh --remove` takes it away cleanly). **Stolen only:** say
+   what you found in step 1 as well: which versions on which website were not yours, and from when
+   to when. Somebody whose PC updated in that time has to read "A PC that took a package from the
+   old key", whatever the install command says on that PC.
 
 ### What everybody with Elite does
 
@@ -409,12 +434,21 @@ sh install.sh
 It trusts the new key only if its fingerprint is the one in the script. Then it replaces the copy of
 the key that each of the seven packages brought, forgets each retired key everywhere the package
 tools keep one, throws away what the old key signed, and brings all seven up to the releases the new
-key signed. It ends with "Elite's signing key was replaced. This PC now trusts the new key only".
-Running it again is safe.
+key signed. It ends with "Elite's signing key was replaced. This PC now trusts the new key only" and
+"Elite is installed". Running it again is safe.
 
 It takes nothing on trust. It asks for your password first, and if a step is refused or fails it
 stops and says so, without calling the move done. Before it installs anything, and again at the
-end, it looks whether the old key is really gone from each place in the table below.
+end, it looks whether the old key is really gone from each place in the table below. And at the end
+it holds each of the seven against its repository once more. A run that leaves a package behind
+ends in red, with status 1 and without "Elite is installed":
+
+- **"Not finished"** names a package that is still the one from before the key was replaced: its
+  repository has no release of the new key yet, or the PC holds that package back (`apt-mark hold`,
+  dnf's `versionlock`, pacman's `IgnorePkg`). Run the command again later, or after letting go of
+  the hold.
+- **"Not checked"** names a package whose repository gave no list, so there was nothing to hold it
+  against. Run the command again when that site answers.
 
 | | Where the old key is taken from | What it signed, and goes too |
 | --- | --- | --- |
@@ -437,17 +471,29 @@ end, it looks whether the old key is really gone from each place in the table be
 
 A thief who also got onto a website could have offered a package of their own, signed by the old
 key, and a PC that still trusted that key would have installed it with its next update. Such a
-package has a version number that the new key never signed, and no later update replaces it.
+package ran on that PC with full rights. Putting the right package back does not undo what it may
+have done. So if your PC updated while a website offered something that was not Dino's (the
+release notes say which versions, and when), treat the PC as broken into: from another PC, change
+the passwords you used on it and sign it out of your accounts, copy your own files off it, and set
+the system up afresh.
 
-The install command finds it (part 7 of the rehearsal): it puts the repository's own package in its
-place and ends with "Careful: this PC had a version of … that Elite's key of today never signed".
-If you did not install that version yourself, this PC has run somebody else's package with full
-rights, and putting the right package back does not undo what the other one may have done. Treat
-the PC as broken into: from another PC, change the passwords you used on it and sign it out of your
-accounts, copy your own files off it, and set the system up afresh.
+The install command looks for the plain signs of this, before it changes anything (parts 7 and 8
+of the rehearsal), and says what it found twice, at once and in its last lines:
 
-On Fedora the command knows exactly which key signed each installed package. On Ubuntu and Arch
-it goes by the version: a package that is newer than anything its repository offers.
+- **"Careful: a version of … was on this PC that was never one of Elite's releases"** names a
+  package whose version is above the last one Dino released under the old key (`LAST` in the
+  script), or above anything its repository offers. On Fedora it counts only packages that the old
+  key signed, because rpm keeps each package's signature. Ubuntu and Arch keep none, so there it
+  counts on a PC that still trusted the old key when the command began. The command puts the
+  repository's own package in its place.
+- **"Also on this PC, and not a package of Elite's"** names a package that came the same way and
+  that Elite does not have at all. On Fedora that is every package the old key signed; on Ubuntu and
+  Arch, packages named `elite-…`. The command leaves it for you to remove.
+
+Finding nothing is no proof that nothing happened. A package that carried the number of one of
+Dino's own releases looks like that release. On Arch a package of any name could have come from
+one of these repositories. And a package that ran with full rights could have covered its tracks.
+The release notes are what to go by.
 
 ### A PC with a module, but without Elite
 
@@ -466,32 +512,43 @@ is=$(gpg --show-keys --with-colons $d/downloaded | awk -F: '$1 == "pub" { n++ } 
 [ "$is" = "1:$new" ] && cp $d/downloaded $d/key || echo "STOP: this is not the new key, or not that key alone"
 ```
 
+The commands for each system begin by showing the version this PC has now. Hold it against the
+release notes: if it is one that was not Dino's, read "A PC that took a package from the old key".
+The last commands fetch the module from its repository again, whatever version was there before.
+
 On Fedora:
 
 ```sh
+rpm -q $m
 for f in /etc/pki/rpm-gpg/RPM-GPG-KEY-$m /etc/pki/rpm-gpg/RPM-GPG-KEY-djshiye-$m; do
     [ ! -f $f ] || sudo install -m644 $d/key $f
 done
 sudo rpmkeys --delete $old
 sudo rm -rf /var/cache/libdnf5/$m-* /var/cache/PackageKit/*/metadata/$m-* ~/.cache/libdnf5/$m-*
-sudo dnf upgrade --refresh -y $m
+sudo dnf distro-sync --refresh -y $m
+sudo dnf reinstall -y $m
 ```
 
 On Ubuntu:
 
 ```sh
+dpkg-query -W $m
 sudo install -m644 $d/key /usr/share/keyrings/$m.asc
 sudo sh -c 'rm -f /var/lib/apt/lists/djshiye.github.io_*'
-sudo apt-get update && sudo apt-get install -y --only-upgrade $m
+sudo apt-get update
+v=$(apt-cache madison $m | awk -F'|' '/djshiye\.github\.io/ { gsub(/ /, "", $2); print $2; exit }')
+sudo apt-get install -y --reinstall --allow-downgrades $m=$v
 ```
 
 On Arch:
 
 ```sh
+pacman -Q $m
 sudo pacman-key --delete $old
 sudo pacman-key --add $d/key && sudo pacman-key --lsign-key $new
 sudo sh -c "rm -f /var/lib/pacman/sync/$m.db /var/lib/pacman/sync/$m.db.sig /var/cache/pacman/pkg/$m-[0-9]*"
 sudo pacman -Syu --noconfirm
+sudo pacman -S --noconfirm $m/$m
 ```
 
 ### What this does not cover
@@ -502,6 +559,9 @@ sudo pacman -Syu --noconfirm
 - **An older package installed again** brings the old copy of the key back with it. That repository
   is then refused on that PC until the install command runs once more.
 - **Revoking the old key reaches no PC by itself.** The install command is what makes a PC forget it.
+- **What a thief's package did while it was installed.** The install command replaces the package
+  and says what it saw; it can't look into what that package did, and it can't see one that hid
+  itself. See "A PC that took a package from the old key".
 
 The move is by hand on purpose: if a PC took a new key from the website by itself, anyone who got
 into the GitHub account could swap the key and ship their own packages.

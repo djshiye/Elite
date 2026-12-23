@@ -11,7 +11,7 @@
 # The seven packages here are stand-ins that bring what the real ones bring for this: the key file
 # and the repository, at the same paths and with the same settings. They are signed the way
 # packaging/elite-sign signs, and served on this machine under the name djshiye.github.io, so
-# install.sh runs as it is, but for its two lines FPR and RETIRED.
+# install.sh runs as it is, but for its three lines FPR, RETIRED and LAST.
 #   1. a PC installs Elite while key A signs
 #   2. key B takes over and the PC does nothing: nothing signed by B is taken
 #   3. the PC runs the install command again: all seven move to B, and A is forgotten
@@ -19,12 +19,17 @@
 #   5. removing Elite leaves neither key behind
 #   6. once more, the hard way: the thief publishes a "newer" Wheelguard while A is still trusted, the
 #      PC sees that update but does not install it, and when the PC moves to B the thief still holds
-#      Wheelguard's site
-#   7. and the worst case: the PC did install the thief's packages before it moved, a "newer" Wheelguard
-#      and a Spawn with the very number of the new key's release. The install command replaces both,
-#      and says so
+#      Wheelguard's site. The install command moves the rest, and does not call that finished
+#   7. the worst case: the PC did install the thief's packages before it moved: a "newer" Elite that
+#      brings a package Elite never had, a "newer" Wheelguard, and a Spawn with the very number of the
+#      new key's release. The install command replaces them, and names every one
+#   8. the same, as the guide has it: the new key's releases have higher numbers than the thief's, so
+#      a plain update would replace the thief's packages without a word. They are named all the same,
+#      also while Wheelguard's site is away and while the PC holds one package back; and neither of
+#      those two runs is called finished
+#   9. a PC with one module and no Elite, which also took the thief's, moves by hand, with the commands
+#      of the guide, word for word
 # Each stand-in package also brings a note of who made it (/usr/share/elite-keychange/<name>).
-#   8. a PC with one module and no Elite moves by hand, with the commands of the guide, word for word
 # On Fedora the Software app's own updater (PackageKit) is asked as well: it keeps keys of its own.
 # Exit status 0 when every check passes.
 set -uo pipefail
@@ -62,19 +67,20 @@ check() {   # WHAT COMMAND...
 no() { ! "$@"; }
 
 # ---- the seven packages, as their real ones are laid out ----------------------------------------
-site()   { case "$1" in elite) echo Elite ;; soundmix) echo SoundMix ;; *) echo "$1" ;; esac; }
+site()   { case "$1" in elite|elite-tools) echo Elite ;; soundmix) echo SoundMix ;; *) echo "$1" ;; esac; }
 title()  { case "$1" in elite) echo Elite ;; fedora-glass) echo "Fedora Glass" ;; trayicons) echo "Tray Icons" ;;
            soundmix) echo SoundMix ;; clipperino) echo Clipperino ;; spawn) echo Spawn ;; wheelguard) echo Wheelguard ;; esac; }
 folder() {   # where a package's repository is on its site, for this system
   case "$SYSTEM:$1" in
     fedora:clipperino) echo rpm ;; fedora:*) echo rpms ;;
-    ubuntu:elite) echo apt/gnome51 ;; ubuntu:*) echo apt ;;
+    ubuntu:elite|ubuntu:elite-tools) echo apt/gnome51 ;; ubuntu:*) echo apt ;;
     arch:*) echo arch ;;
   esac
 }
 rpm_key() { case "$1" in clipperino) echo djshiye-clipperino ;; *) echo "$1" ;; esac; }
 apt_pin() { case "$1" in fedora-glass|trayicons|spawn) echo 'origin "djshiye.github.io"' ;; *) echo "release o=$(title "$1")" ;; esac; }
 needs()  { [ "$1" != elite ] || echo "$MODULES"; }      # Elite depends on the six
+LAST=""; for n in elite $MODULES; do LAST="$LAST$n=1.0 "; done; LAST="${LAST% }"      # what Dino released under key A
 
 # ---- two keys -----------------------------------------------------------------------------------
 export GNUPGHOME="$T/gnupg"
@@ -91,8 +97,9 @@ echo "new key    (B): $B"
 key_of() { gpg --with-colons --import-options show-only --import "$1" 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }'; }
 
 # ---- building and signing -----------------------------------------------------------------------
-build() {   # NAME VERSION KEY(a|b) OUT-FOLDER: one package that brings that key, signed by it
-  local n="$1" v="$2" k="$3" out="$4" f d dep url
+build() {   # NAME VERSION KEY(a|b) OUT-FOLDER [ALSO-NEEDS]: one package that brings that key, signed by it
+  local n="$1" v="$2" k="$3" out="$4" also="${5:-}" f d dep url bare=""
+  [ "$n" != elite-tools ] || bare=yes      # a package Elite never had: no key and no repository, only its note
   f="$(fpr "$k")"; d="$T/build"; rm -rf "$d"; mkdir -p "$d" "$out"
   url="https://djshiye.github.io/$(site "$n")/$(folder "$n")/"
   case "$SYSTEM" in
@@ -105,12 +112,13 @@ build() {   # NAME VERSION KEY(a|b) OUT-FOLDER: one package that brings that key
       echo "$n $v $k" > "$d/made"
       {
         printf 'Name: %s\nVersion: %s\nRelease: 1\nSummary: stand-in\nLicense: Apache-2.0\nBuildArch: noarch\n' "$n" "$v"
-        for dep in $(needs "$n"); do echo "Requires: $dep"; done
+        for dep in $(needs "$n") $also; do echo "Requires: $dep"; done
         printf '%%description\nA stand-in for the key change rehearsal.\n%%install\n'
-        printf 'install -Dm644 %s %%{buildroot}/etc/pki/rpm-gpg/RPM-GPG-KEY-%s\n' "$d/key" "$(rpm_key "$n")"
-        printf 'install -Dm644 %s %%{buildroot}/etc/yum.repos.d/%s.repo\n' "$d/repo" "$n"
+        [ -n "$bare" ] || printf 'install -Dm644 %s %%{buildroot}/etc/pki/rpm-gpg/RPM-GPG-KEY-%s\n' "$d/key" "$(rpm_key "$n")"
+        [ -n "$bare" ] || printf 'install -Dm644 %s %%{buildroot}/etc/yum.repos.d/%s.repo\n' "$d/repo" "$n"
         printf 'install -Dm644 %s %%{buildroot}/usr/share/elite-keychange/%s\n' "$d/made" "$n"
-        printf '%%files\n%%config(noreplace) /etc/yum.repos.d/%s.repo\n/etc/pki/rpm-gpg/RPM-GPG-KEY-%s\n' "$n" "$(rpm_key "$n")"
+        printf '%%files\n'
+        [ -n "$bare" ] || printf '%%config(noreplace) /etc/yum.repos.d/%s.repo\n/etc/pki/rpm-gpg/RPM-GPG-KEY-%s\n' "$n" "$(rpm_key "$n")"
         printf '/usr/share/elite-keychange/%s\n' "$n"
       } > "$d/x.spec"
       rpmbuild --quiet --define "_topdir $d/top" -bb "$d/x.spec" > "$LOG" 2>&1 || { cat "$LOG"; exit 1; }
@@ -118,22 +126,26 @@ build() {   # NAME VERSION KEY(a|b) OUT-FOLDER: one package that brings that key
       rpmsign --define "_openpgp_sign_id $f" --define "_gpg_name $f" --addsign "$out/$n-$v-1.noarch.rpm" > "$LOG" 2>&1 \
         || { cat "$LOG"; exit 1; } ;;
     ubuntu)
-      mkdir -p "$d/DEBIAN" "$d/usr/share/keyrings" "$d/etc/apt/sources.list.d" "$d/etc/apt/preferences.d" "$d/usr/share/elite-keychange"
+      mkdir -p "$d/DEBIAN" "$d/usr/share/elite-keychange"
       echo "$n $v $k" > "$d/usr/share/elite-keychange/$n"
       printf 'Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: nobody <nobody@example.invalid>\n' "$n" "$v" > "$d/DEBIAN/control"
-      [ -z "$(needs "$n")" ] || echo "Depends: $(needs "$n" | sed 's/ /, /g')" >> "$d/DEBIAN/control"
+      dep="$(needs "$n")${also:+ $also}"; dep="${dep# }"
+      [ -z "$dep" ] || echo "Depends: ${dep// /, }" >> "$d/DEBIAN/control"
       echo "Description: a stand-in for the key change rehearsal" >> "$d/DEBIAN/control"
-      cp "$T/key-$k.asc" "$d/usr/share/keyrings/$n.asc"
-      printf 'Types: deb\nURIs: %s\nSuites: ./\nSigned-By: /usr/share/keyrings/%s.asc\n' "$url" "$n" > "$d/etc/apt/sources.list.d/$n.sources"
-      printf 'Package: *\nPin: %s\nPin-Priority: -1\n\nPackage: %s\nPin: %s\nPin-Priority: 500\n' \
-        "$(apt_pin "$n")" "$([ "$n" = elite ] && echo 'elite elite-*' || echo "$n")" "$(apt_pin "$n")" > "$d/etc/apt/preferences.d/$n.pref"
+      if [ -z "$bare" ]; then
+        mkdir -p "$d/usr/share/keyrings" "$d/etc/apt/sources.list.d" "$d/etc/apt/preferences.d"
+        cp "$T/key-$k.asc" "$d/usr/share/keyrings/$n.asc"
+        printf 'Types: deb\nURIs: %s\nSuites: ./\nSigned-By: /usr/share/keyrings/%s.asc\n' "$url" "$n" > "$d/etc/apt/sources.list.d/$n.sources"
+        printf 'Package: *\nPin: %s\nPin-Priority: -1\n\nPackage: %s\nPin: %s\nPin-Priority: 500\n' \
+          "$(apt_pin "$n")" "$([ "$n" = elite ] && echo 'elite elite-*' || echo "$n")" "$(apt_pin "$n")" > "$d/etc/apt/preferences.d/$n.pref"
+      fi
       dpkg-deb -Zxz --root-owner-group -b "$d" "$out/${n}_${v}_all.deb" > /dev/null ;;
     arch)
       mkdir -p "$d/usr/share/elite-keychange"
       echo "$n $v $k" > "$d/usr/share/elite-keychange/$n"
       printf 'pkgname = %s\npkgbase = %s\npkgver = %s-1\npkgdesc = stand-in\nbuilddate = %s\nsize = 4096\narch = any\n' \
         "$n" "$n" "$v" "$(date +%s)" > "$d/.PKGINFO"
-      for dep in $(needs "$n"); do echo "depend = $dep" >> "$d/.PKGINFO"; done
+      for dep in $(needs "$n") $also; do echo "depend = $dep" >> "$d/.PKGINFO"; done
       if [ "$n" = elite ]; then   # the real package's own copies of the package lists (pacman.conf's second server)
         install -Dm755 "$HERE/packaging/arch/keep-repo-lists.sh" "$d/usr/share/elite/keep-repo-lists.sh"
         install -Dm644 "$HERE/packaging/arch/elite-keep-repo-lists.hook" "$d/usr/share/libalpm/hooks/elite-keep-repo-lists.hook"
@@ -143,25 +155,29 @@ build() {   # NAME VERSION KEY(a|b) OUT-FOLDER: one package that brings that key
   esac
 }
 
+index() {   # PACKAGE FOLDER KEY: that repository's list of what the folder holds, signed by the key
+  local n="$1" r="$2" f
+  f="$(fpr "$3")"
+  case "$SYSTEM" in
+    fedora)
+      createrepo_c --quiet "$r"
+      gpg -q --batch --yes -u "$f" --armor --detach-sign "$r/repodata/repomd.xml" ;;
+    ubuntu)
+      python3 -I "$HERE/packaging/repo_index.py" apt "$r"
+      sed -i -e "s/^Origin: .*/Origin: $(title "$n")/" -e "s/^Label: .*/Label: $(title "$n")/" "$r/Release"
+      gpg -q --batch --yes -u "$f" --digest-algo SHA512 --clearsign -o "$r/InRelease" "$r/Release"
+      gpg -q --batch --yes -u "$f" --digest-algo SHA512 --armor --detach-sign -o "$r/Release.gpg" "$r/Release" ;;
+    arch)
+      python3 -I "$HERE/packaging/repo_index.py" arch "$r" "$n"
+      gpg -q --batch --yes -u "$f" --digest-algo SHA512 --detach-sign -o "$r/$n.db.sig" "$r/$n.db" ;;
+  esac || { echo "could not publish $n"; exit 1; }
+}
 publish() {   # NAME VERSION KEY: the whole site as it is while KEY signs and VERSION is the newest
-  local name="$1" v="$2" k="$3" f n r
-  f="$(fpr "$k")"
+  local name="$1" v="$2" k="$3" n r
   for n in elite $MODULES; do
     r="$T/$name/$(site "$n")/$(folder "$n")"
     build "$n" "$v" "$k" "$r"
-    case "$SYSTEM" in
-      fedora)
-        createrepo_c --quiet "$r"
-        gpg -q --batch --yes -u "$f" --armor --detach-sign "$r/repodata/repomd.xml" ;;
-      ubuntu)
-        python3 -I "$HERE/packaging/repo_index.py" apt "$r"
-        sed -i -e "s/^Origin: .*/Origin: $(title "$n")/" -e "s/^Label: .*/Label: $(title "$n")/" "$r/Release"
-        gpg -q --batch --yes -u "$f" --digest-algo SHA512 --clearsign -o "$r/InRelease" "$r/Release"
-        gpg -q --batch --yes -u "$f" --digest-algo SHA512 --armor --detach-sign -o "$r/Release.gpg" "$r/Release" ;;
-      arch)
-        python3 -I "$HERE/packaging/repo_index.py" arch "$r" "$n"
-        gpg -q --batch --yes -u "$f" --digest-algo SHA512 --detach-sign -o "$r/$n.db.sig" "$r/$n.db" ;;
-    esac || { echo "could not publish $n"; exit 1; }
+    index "$n" "$r" "$k"
   done
   cp "$T/key-$k.asc" "$T/$name/Elite/RPM-GPG-KEY-elite"     # what install.sh downloads, and checks
   chmod -R a+rX "$T/$name"
@@ -180,6 +196,7 @@ publish before 1.0 a
 publish after 2.0 b
 publish thief 3.0 a
 publish forged 2.0 a                           # the thief's as well, with the number of the new key's release
+publish later 4.0 b                            # the new key's releases as the guide has them: above the thief's
 for state in before:stolen after:mixed; do     # the same two, but the thief holds Wheelguard's site
   mkdir "$T/${state#*:}"
   for d in "$T/${state%:*}"/*; do
@@ -187,7 +204,12 @@ for state in before:stolen after:mixed; do     # the same two, but the thief hol
   done
   cp -R "$T/thief/wheelguard" "$T/${state#*:}/"
 done
-cp -R "$T/forged/spawn" "$T/stolen/"           # while A is trusted, the thief also offers that Spawn
+cp -R "$T/forged/spawn" "$T/stolen/"           # while A is trusted, the thief also offers that Spawn,
+r="$T/stolen/Elite/$(folder elite)"            # and an Elite that brings along a package Elite never had
+build elite 3.0 a "$r" elite-tools
+build elite-tools 1.0 a "$r"
+index elite "$r" a
+chmod -R a+rX "$T/stolen"
 switch before
 
 # The site, on this machine: the name, a certificate this system trusts, and a small web server.
@@ -209,9 +231,16 @@ echo "$ADDR djshiye.github.io" >> /etc/hosts
 export no_proxy="djshiye.github.io${no_proxy:+,$no_proxy}"
 cat > "$T/serve.py" <<'PY'
 import functools, http.server, ssl, sys
-addr, root, cert, key, log = sys.argv[1:6]
+addr, root, cert, key, log, away = sys.argv[1:7]
 class Quiet(http.server.SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"      # apt sends several requests down one connection,
+    def send_head(self):               # a part of the site that is away answers as a site that is down does
+        with open(away) as f:
+            gone = f.read().strip()
+        if gone and self.path.startswith(gone):
+            self.send_error(503, "Service Unavailable")
+            return None
+        return super().send_head()
     def send_error(self, code, message=None, explain=None):     # and goes on after a "not found", as on the real site
         body = b"" if self.command == "HEAD" else b"not here\n"
         self.send_response(code, message)
@@ -228,7 +257,8 @@ ctx.load_cert_chain(cert, key)
 server.socket = ctx.wrap_socket(server.socket, server_side=True)
 server.serve_forever()
 PY
-python3 -I "$T/serve.py" "$ADDR" "$T/site" "$T/site.crt" "$T/site.key" "$T/served.log" &
+: > "$T/away"
+python3 -I "$T/serve.py" "$ADDR" "$T/site" "$T/site.crt" "$T/site.key" "$T/served.log" "$T/away" &
 SERVER=$!
 BUS=""
 if [ "$SYSTEM" = fedora ]; then     # a system bus: it starts PackageKit when pkcon asks for it
@@ -263,15 +293,16 @@ chmod 755 "$HOME_DIR/bin/sudo"
 command -v gnome-shell >/dev/null || { printf '#!/bin/sh\necho "GNOME Shell 51.0"\n' > /usr/local/bin/gnome-shell; chmod 755 /usr/local/bin/gnome-shell; }
 [ "$SYSTEM" != arch ] || [ -d /etc/pacman.d/gnupg ] || pacman-key --init > /dev/null 2>&1
 
-# install.sh as it is, but for the key it trusts and the keys it retires.
-script() {   # FILE TRUSTED RETIRED
+# install.sh as it is, but for the key it trusts, the keys it retires, and the last versions under those.
+script() {   # FILE TRUSTED RETIRED LAST
   [ "$(grep -c '^FPR="[0-9A-F]*"$' install.sh)" = 1 ] && [ "$(grep -c '^RETIRED="[0-9A-F ]*"$' install.sh)" = 1 ] \
-    || { echo "install.sh has no FPR and RETIRED lines of its own"; exit 1; }
-  sed -e "s/^FPR=.*/FPR=\"$2\"/" -e "s/^RETIRED=.*/RETIRED=\"$3\"/" install.sh > "$HOME_DIR/$1"
+    && [ "$(grep -c '^LAST="[a-z0-9.= -]*"$' install.sh)" = 1 ] \
+    || { echo "install.sh has no FPR, RETIRED and LAST lines of its own"; exit 1; }
+  sed -e "s/^FPR=.*/FPR=\"$2\"/" -e "s/^RETIRED=.*/RETIRED=\"$3\"/" -e "s/^LAST=.*/LAST=\"$4\"/" install.sh > "$HOME_DIR/$1"
   chown "$WHO:" "$HOME_DIR/$1"
 }
-script install-before.sh "$A" ""
-script install-after.sh "$B" "$A"
+script install-before.sh "$A" "" ""
+script install-after.sh "$B" "$A" "$LAST"
 
 # ---- what the checks look at ---------------------------------------------------------------------
 installed() {   # PACKAGE: its version
@@ -292,7 +323,7 @@ all_are() {   # VERSION ("" = not installed)
 update_system() {
   case "$SYSTEM" in
     fedora) dnf upgrade -y --refresh --setopt=install_weak_deps=False ;;
-    ubuntu) apt-get update -o Acquire::Retries=0 && apt-get upgrade -y ;;
+    ubuntu) apt-get update -o Acquire::Retries=0 && apt-get upgrade -y --with-new-pkgs ;;
     arch)   pacman -Syu --noconfirm ;;
   esac
 }
@@ -347,17 +378,57 @@ fresh_pc() {   # a new PC has nothing from the parts before: apt holds on to the
   esac
 }
 software_app() {   # Fedora: what the Software app's updater is offered now, to $T/software.log
-  pkcon -p refresh force > "$T/software.log" 2>&1
-  pkcon -p get-updates >> "$T/software.log" 2>&1
-  true
+  pkcon -p refresh force > "$T/software.log" 2>&1      # (it ends badly when a repository is refused, and with
+  pkcon -p get-updates >> "$T/software.log" 2>&1       # nothing to update: neither says that it is not there)
+  pkcon -p resolve bash > "$T/software-there.log" 2>&1 || { echo "the Software app's updater does not answer"; cat "$T/software.log" "$T/software-there.log"; return 1; }
 }
+software_offers() { software_app && grep -q "$1" "$T/software.log"; }      # WHAT, as a pattern
+software_offers_no() { software_app && ! grep -q "$1" "$T/software.log"; }
 refused() {   # STEP: the install command with that step of it refused. It has to stop, and must not call it done
   echo "$1" > "$T/refuse"; : > "$T/refused"
   as "PATH=$HOME_DIR/bin:\$PATH sh install-after.sh" > "$T/said" 2>&1; local status=$?
   : > "$T/refuse"
   [ -s "$T/refused" ] && [ "$status" != 0 ] && ! grep -q "Elite is installed" "$T/said" \
-    && ! grep -q "trusts the new key only" "$T/said" || { echo "status $status, refused: $(cat "$T/refused")"; cat "$T/said"; return 1; }
+    || { echo "status $status, refused: $(cat "$T/refused")"; cat "$T/said"; return 1; }
 }
+not_done() {   # the install command, which must end badly and must not call it done; what it said is in $T/said
+  as "sh install-after.sh" > "$T/said" 2>&1; local status=$?
+  [ "$status" != 0 ] && ! grep -q "Elite is installed" "$T/said" || { echo "status $status"; cat "$T/said"; return 1; }
+}
+says() { grep -Eq "$1" "$T/said" || { cat "$T/said"; return 1; }; }      # PATTERN: the install command said so
+quiet() {   # the install command warned of nothing
+  ! grep -Eq "Careful|Also on this PC|Not finished|Not checked" "$T/said" || { cat "$T/said"; return 1; }
+}
+made() { cat "/usr/share/elite-keychange/$1" 2>/dev/null; }      # NAME: "name version key", as its package says
+all_made() {   # VERSION KEY: every one of the seven is that version, as that key's package
+  local p bad=0
+  for p in elite $MODULES; do
+    [ "$(made "$p")" = "$p $1 $2" ] || { echo "$p is '$(made "$p")', not '$p $1 $2'"; bad=1; }
+  done
+  return $bad
+}
+hold() {   # PACKAGE on|off: the PC holds that package back, the way each system has for it
+  case "$SYSTEM:$2" in
+    fedora:on)  dnf versionlock add "$1" ;;
+    fedora:off) dnf versionlock delete "$1" ;;
+    ubuntu:on)  apt-mark hold "$1" ;;
+    ubuntu:off) apt-mark unhold "$1" ;;
+    arch:on)    sed -i "s/^#\{0,1\}IgnorePkg .*/IgnorePkg = $1/" /etc/pacman.conf && grep -qx "IgnorePkg = $1" /etc/pacman.conf ;;
+    arch:off)   sed -i "s/^IgnorePkg = $1\$/#IgnorePkg   =/" /etc/pacman.conf && ! grep -q '^IgnorePkg' /etc/pacman.conf ;;
+  esac
+}
+drop() {   # PACKAGE: taken off this PC, the plain way
+  case "$SYSTEM" in
+    fedora) dnf remove -y "$1" ;;
+    ubuntu) apt-get purge -y "$1" ;;
+    arch)   pacman -R --noconfirm "$1" ;;
+  esac
+}
+case "$SYSTEM" in      # the steps that fetch the package lists and install the packages, to refuse them
+  fedora) fetch_step="dnf install" install_step="dnf upgrade" ;;
+  ubuntu) fetch_step="apt-get update" install_step="apt-get install" ;;
+  arch)   fetch_step="pacman -Syu" install_step="pacman -S " ;;
+esac
 
 echo "== 1. a PC installs Elite while key A signs"
 check "the install command installs Elite and its six modules" install_with install-before.sh
@@ -386,19 +457,23 @@ check "nothing that B signed was taken: all seven are still 1.0" all_are 1.0
 
 echo "== 3. the PC runs the install command again"
 case "$SYSTEM" in fedora) step="rpmkeys --delete" ;; ubuntu) step="install -m644" ;; arch) step="pacman-key --delete" ;; esac
-check "with the password refused at the start, it stops" refused " -v "
-check "and nothing has changed: all seven are 1.0, and A is trusted" all_are 1.0
+check "with the password refused at the start, it stops" refused " true "
+check "and nothing has changed: all seven are 1.0" all_are 1.0
+check "and this PC trusts key A as before" knows "$A"
 check "when the step that takes key A away is refused, it stops and does not call it done" refused "$step"
-check "this PC still trusts key A then, as it must say" knows "$A"
+check "it does not say that the key was replaced" no grep -q "trusts the new key only" "$T/said"
+check "this PC still trusts key A then" knows "$A"
 check "the install command ends well" install_with install-after.sh
 check "it says that the key was replaced" grep -q "signing key was replaced" "$T/said"
-check "all seven are version 2.0" all_are 2.0
+check "it warns of nothing: no package here was anybody else's" quiet
+check "all seven are version 2.0, each the package that B signed" all_made 2.0 b
 check "this PC trusts key B" knows "$B"
 check "this PC no longer trusts key A anywhere" no knows "$A"
 check "it keeps nothing that A signed" no kept_from "$A"
 check "the system update works, without a word about a signature" update_without_a_word
 check "the install command once more ends well" install_with install-after.sh
 check "this time it speaks of no key change" no grep -q "signing key was replaced" "$T/said"
+check "and warns of nothing" quiet
 check "all seven are still version 2.0" all_are 2.0
 
 echo "== 4. somebody who holds key A publishes a newer Elite on the site"
@@ -414,10 +489,7 @@ update_system > "$T/update.log" 2>&1 || :
 check "the system update installs none of it: all seven are still 2.0" all_are 2.0
 check "asked for by name, it is refused too" no by_name
 check "and the reason given is its signature" grep -Eqi 'signature|NO_PUBKEY|not signed' "$T/by-name.log"
-if [ "$SYSTEM" = fedora ]; then
-  software_app
-  check "the Software app's updater is offered none of it" no grep -q '3\.0' "$T/software.log"
-fi
+[ "$SYSTEM" != fedora ] || check "the Software app's updater is offered none of it" software_offers_no '3\.0'
 check "all seven are still 2.0" all_are 2.0
 check "this PC still does not trust key A" no knows "$A"
 switch after
@@ -464,53 +536,104 @@ offered() {   # PACKAGE: the newest version this PC knows of
 thiefs_offered() { [ "$(offered wheelguard)" = 3.0 ] || { echo "offered: $(offered wheelguard)"; cat "$T/look.log"; return 1; }; }
 none_is_3() { local p; for p in elite $MODULES; do [ "$(installed "$p" || :)" != 3.0 ] || { echo "$p is 3.0"; return 1; }; done; }
 check "this PC is now offered the thief's Wheelguard 3.0, and would take it" thiefs_offered
-if [ "$SYSTEM" = fedora ]; then
-  software_app
-  check "and so is the Software app's updater" grep -q 'wheelguard-3\.0' "$T/software.log"
-fi
+[ "$SYSTEM" != fedora ] || check "and so is the Software app's updater" software_offers 'wheelguard-3\.0'
 switch mixed
-as "sh install-after.sh" > "$T/said" 2>&1; status=$?
-echo "      (the install command ended with status $status: $(tail -n 1 "$T/said" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-110))"
+check "when the step that fetches the package lists is refused, it stops and does not call it done" refused "$fetch_step"
+check "the install command does not call this finished" not_done
+echo "      (its last line: $(tail -n 1 "$T/said" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-110))"
+case "$SYSTEM" in      # dnf goes on without that repository; apt and pacman stop, and say which one it is
+  fedora) check "it moves the rest, and names Wheelguard as still a package from before the key was replaced" says "Not finished:.* wheelguard" ;;
+  *)      check "what stopped it names Wheelguard's repository" says "wheelguard" ;;
+esac
 check "nothing of the thief's is installed" none_is_3
 check "this PC no longer trusts key A anywhere" no knows "$A"
 check "it keeps nothing that A signed" no kept_from "$A"
 update_system > "$T/update.log" 2>&1 || :
 check "a system update takes nothing of the thief's either" none_is_3
-if [ "$SYSTEM" = fedora ]; then
-  software_app
-  check "the Software app's updater is no longer offered the thief's Wheelguard" no grep -q '3\.0' "$T/software.log"
-fi
+[ "$SYSTEM" != fedora ] || check "the Software app's updater is no longer offered the thief's Wheelguard" software_offers_no '3\.0'
 switch after
 check "once the site is right again, the install command ends well" install_with install-after.sh
-check "all seven are version 2.0" all_are 2.0
+check "and warns of nothing: nothing of the thief's was ever installed here" quiet
+check "all seven are version 2.0, each the package that B signed" all_made 2.0 b
 check "this PC trusts key B" knows "$B"
 check "this PC does not trust key A" no knows "$A"
 check "the system update works, without a word about a signature" update_without_a_word
 
-echo "== 7. the worst case: this PC installed the thief's Wheelguard before it moved"
+echo "== 7. the worst case: this PC installed the thief's packages before it moved"
 check "Elite and its modules are removed again" install_with install-after.sh --remove
 fresh_pc
 switch before
 check "the install command installs everything again, while key A signs" install_with install-before.sh
 switch stolen
 update_system > "$T/update.log" 2>&1 || :
-made() { cat "/usr/share/elite-keychange/$1" 2>/dev/null; }      # NAME: "name version key", as its package says
-check "the system update has installed the thief's Wheelguard 3.0" test "$(made wheelguard)" = "wheelguard 3.0 a"
-check "and the thief's Spawn 2.0, which has the number of the release to come" test "$(made spawn)" = "spawn 2.0 a"
+took_the_thiefs() {   # what the system update brought while this PC trusted key A
+  [ "$(made elite)" = "elite 3.0 a" ] && [ "$(made elite-tools)" = "elite-tools 1.0 a" ] \
+    && [ "$(made wheelguard)" = "wheelguard 3.0 a" ] && [ "$(made spawn)" = "spawn 2.0 a" ] \
+    || { cat /usr/share/elite-keychange/*; cat "$T/update.log"; return 1; }
+}
+check "the system update has installed the thief's Elite 3.0 with a package Elite never had, Wheelguard 3.0, and a Spawn 2.0" took_the_thiefs
 switch after
 check "the install command ends well" install_with install-after.sh
-check "it says that a version was here that the new key never signed, and names Wheelguard" \
-  grep -Eq "had a version of .*wheelguard.* that Elite's key of today never signed" "$T/said"
-check "the thief's Wheelguard is gone: all seven are version 2.0" all_are 2.0
-check "Wheelguard is the one the new key signed" test "$(made wheelguard)" = "wheelguard 2.0 b"
-check "and so is Spawn, though the thief's had the same number" test "$(made spawn)" = "spawn 2.0 b"
+named() {   # WORDS-BEFORE: that line of what it said names Elite, Spawn and Wheelguard, and none of the other four
+  local line
+  line="$(grep -E "$1" "$T/said")" || { cat "$T/said"; return 1; }
+  grep -q ' elite' <<< "$line" && grep -q ' spawn' <<< "$line" && grep -q ' wheelguard' <<< "$line" \
+    && ! grep -Eq ' (fedora-glass|trayicons|soundmix|clipperino)' <<< "$line" || { echo "$line"; return 1; }
+}
+check "before it changes anything, it says which three were never Elite's releases" named "Careful: this PC has a version of"
+check "and again at the end" named "Careful: a version of"
+check "it names the package that Elite never had" says "Also on this PC, and not a package of Elite's:.* elite-tools"
+check "it says that the key was replaced" says "signing key was replaced"
+check "all seven are version 2.0, each the package that B signed: also Spawn, whose number the thief had copied" all_made 2.0 b
 check "this PC no longer trusts key A anywhere" no knows "$A"
 check "it keeps nothing that A signed" no kept_from "$A"
 check "the system update works, without a word about a signature" update_without_a_word
 check "the install command once more ends well" install_with install-after.sh
-check "this time it warns of nothing" no grep -q "never signed" "$T/said"
+check "this time it speaks of no version that was not Elite's" no grep -q "Careful" "$T/said"
+check "the package that Elite never had is taken off, as it said" drop elite-tools
+check "then the install command ends well and warns of nothing" eval 'install_with install-after.sh && quiet'
 
-echo "== 8. a PC with Clipperino only, moved by hand as the guide says"
+echo "== 8. the same, as the guide has it: the new key's releases have higher numbers than the thief's"
+check "Elite and its modules are removed again" install_with install-after.sh --remove
+fresh_pc
+switch before
+check "the install command installs everything again, while key A signs" install_with install-before.sh
+switch stolen
+update_system > "$T/update.log" 2>&1 || :
+check "the system update has installed the thief's packages again" took_the_thiefs
+check "this PC holds Tray Icons back" hold trayicons on
+switch later
+echo /wheelguard/ > "$T/away"
+check "while Wheelguard's site is away, the install command does not call it done" not_done
+check "it has said which three were never Elite's releases, before it changed anything" named "Careful: this PC has a version of"
+check "this PC no longer trusts key A anywhere" no knows "$A"
+case "$SYSTEM" in      # (On Arch it is pacman that stops, for the whole system: it can't get Wheelguard's list.)
+  fedora) check "it names Wheelguard and Tray Icons as not finished" says "Not finished:.* (trayicons.* wheelguard|wheelguard.* trayicons)" ;;
+  ubuntu) check "it names Wheelguard as not checked, and Tray Icons as not finished" eval 'says "Not checked:.* wheelguard" && says "Not finished:.* trayicons"' ;;
+esac
+: > "$T/away"
+check "with the site back, it still does not call it done while Tray Icons is held back" not_done
+check "it names Tray Icons as still a package from before the key was replaced" says "Not finished:.* trayicons"
+others_moved() {   # all but Tray Icons are the new key's 4.0
+  local p bad=0
+  for p in elite $MODULES; do
+    case "$p" in trayicons) [ "$(made "$p")" = "trayicons 1.0 a" ] ;; *) [ "$(made "$p")" = "$p 4.0 b" ] ;; esac \
+      || { echo "$p is '$(made "$p")'"; bad=1; }
+  done
+  return $bad
+}
+check "the other six are version 4.0, each the package that B signed; Tray Icons is as it was" others_moved
+check "the hold is let go" hold trayicons off
+check "when a step that installs is refused, it stops and does not call it done" refused "$install_step"
+check "the install command ends well" install_with install-after.sh
+check "all seven are version 4.0, each the package that B signed" all_made 4.0 b
+check "this PC does not trust key A" no knows "$A"
+check "it keeps nothing that A signed" no kept_from "$A"
+check "the package that Elite never had is taken off" drop elite-tools
+check "then the install command ends well and warns of nothing" eval 'install_with install-after.sh && quiet'
+check "the system update works, without a word about a signature" update_without_a_word
+
+echo "== 9. a PC with Clipperino only, moved by hand as the guide says"
 check "Elite and its modules are removed again" install_with install-after.sh --remove
 fresh_pc
 switch before
@@ -528,6 +651,9 @@ alone() {   # Clipperino by itself, installed while key A signs
 check "Clipperino 1.0 is installed by itself" alone
 check "it is there" test "$(installed clipperino || :)" = 1.0
 check "this PC trusts key A" knows "$A"
+switch thief
+update_system > "$T/update.log" 2>&1 || :
+check "the system update has installed the thief's Clipperino 3.0" test "$(made clipperino)" = "clipperino 3.0 a"
 switch after
 guide_block() {   # first | Fedora | Ubuntu | Arch: the commands of that part of the guide
   awk -v want="$1" '
@@ -551,7 +677,8 @@ as_written() {   # the guide gives the three values and at least three commands 
 by_hand() { as "sh -eu by-hand.sh" > "$T/said" 2>&1 || { cat "$T/said"; return 1; }; ! grep -q STOP "$T/said"; }
 check "the guide has the commands for this system" as_written
 check "the commands of the guide run through" by_hand
-check "Clipperino is version 2.0" test "$(installed clipperino || :)" = 2.0
+check "they show the version that was here, for the person to hold against the release notes" grep -q '3\.0' "$T/said"
+check "Clipperino is version 2.0, the package that B signed" test "$(made clipperino)" = "clipperino 2.0 b"
 check "this PC trusts key B" knows "$B"
 check "this PC no longer trusts key A anywhere" no knows "$A"
 check "it keeps nothing that A signed" no kept_from "$A"

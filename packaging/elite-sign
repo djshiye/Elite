@@ -417,15 +417,20 @@ bundle_ok() {
 # elite-repo.tar.gz on an older release, which is what the site published), and each one
 # is kept only if your key's signature on it (or, for Ubuntu, on the index that lists
 # its hash) verifies and its name and version belong to one of those releases.
-# Whether a signature was made by a key other than yours: what the release before a change of the
-# signing key looks like (docs/SIGNING.md, "Stolen or lost key"). gpgv then asks for the key it lacks;
-# for a file that was changed after signing it says something else.
-by_another_key() {   # SIGNATURE FILE
-    local said
+# Whether a signature was made by a key that Elite has retired: what the release before a change of
+# the signing key looks like (docs/SIGNING.md, "Stolen or lost key"). gpgv then asks for the key it
+# lacks, by its short name; for a file that was changed after signing it says something else.
+by_a_retired_key() {   # SIGNATURE FILE
+    local said id retired
     said="$(gpgv --status-fd 1 --keyring "$work/main.gpg" "$1" "$2" 2>/dev/null)" || :
-    grep -q '^\[GNUPG:\] NO_PUBKEY ' <<<"$said"
+    id="$(sed -n 's/^\[GNUPG:\] NO_PUBKEY .*\([0-9A-F]\{16\}\)$/\1/p' <<<"$said" | head -n 1)"
+    [ -n "$id" ] || return 1
+    # ...and only a key that install.sh on main lists as retired: a signature by any other key that
+    # this keyring lacks says nothing about a change of key.
+    retired="$(gh api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/install.sh?ref=main" 2>/dev/null \
+        | sed -n 's/^RETIRED="\([0-9A-F ]*\)"$/\1/p' | tr ' ' '\n' | sed -n 's/^.\{24\}\(.\{16\}\)$/\1/p')" || return 1
+    grep -qx "$id" <<<"$retired"
 }
-
 carry_over() {
     local from="" t p n pn pv pa ps h want a sub major kept=0
     [ -n "$older" ] || return 0
@@ -478,15 +483,20 @@ carry_over() {
             mkdir -p "$work/site/$sub"
             [ -e "$work/site/$sub/$n" ] || { cp "$p" "$work/site/$sub/$n"; kept=$((kept + 1)); }
         done
-    elif [ "$sub" = apt ] && [ -f "$a/Release" ] && [ -f "$a/Release.gpg" ] && by_another_key "$a/Release.gpg" "$a/Release"; then
+    elif [ "$sub" = apt ] && [ -f "$a/Release" ] && [ -f "$a/Release.gpg" ] && by_a_retired_key "$a/Release.gpg" "$a/Release"; then
         # The key was replaced since. Nothing here can be vouched for again, and no PC with GNOME 50
         # can move to the new key (install.sh needs GNOME 51): the frozen folder ends with this release.
         frozen_ended=yes
     fi
     done
-    # ...and once it has ended, it stays ended: the release before has the folder for GNOME 51 only.
-    if [ ! -e "$work/old/x/apt/Release" ] && [ -f "$work/old/x/apt/gnome51/Release" ] \
-       && ! ls "$work"/old/x/apt/*.deb >/dev/null 2>&1; then
+    # ...and once it has ended, it stays ended: the release before has the folder for GNOME 51 only,
+    # signed by today's key. (Like every package that is carried over, the folder for GNOME 50 comes
+    # from the repository of the release before: whoever can change that file on GitHub can take
+    # things out of it, though never put in anything that today's key did not sign.)
+    a="$work/old/x/apt/gnome51"
+    if [ ! -e "$work/old/x/apt/Release" ] && ! ls "$work"/old/x/apt/*.deb >/dev/null 2>&1 \
+       && [ -f "$a/Release" ] && [ -f "$a/Release.gpg" ] \
+       && gpgv --keyring "$work/main.gpg" "$a/Release.gpg" "$a/Release" 2>/dev/null; then
         frozen_ended=yes
     fi
     # Arch: each package has its own signature.

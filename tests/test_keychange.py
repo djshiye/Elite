@@ -38,14 +38,25 @@ def one_line(name: str) -> str:
     return m.group(0)
 
 
-class TheTwoLines(unittest.TestCase):
-    def test_the_trusted_key_and_the_retired_ones_are_one_line_each(self):
-        # The rehearsal swaps exactly these two lines, and so does the plan in the guide.
+class TheThreeLines(unittest.TestCase):
+    def test_the_trusted_key_the_retired_ones_and_the_last_versions_are_one_line_each(self):
+        # The rehearsal swaps exactly these three lines, and so does the plan in the guide.
         fpr = re.findall(r'^FPR="([0-9A-F]{40})"$', INSTALL, re.M)
         retired = re.findall(r'^RETIRED="([0-9A-F ]*)"$', INSTALL, re.M)
+        last = re.findall(r'^LAST="([a-z0-9.= -]*)"$', INSTALL, re.M)
         self.assertEqual(len(fpr), 1)
         self.assertEqual(len(retired), 1)
-        self.assertEqual(len(re.findall(r"^(FPR|RETIRED)=", INSTALL, re.M)), 2)
+        self.assertEqual(len(last), 1)
+        self.assertEqual(len(re.findall(r"^(FPR|RETIRED|LAST)=", INSTALL, re.M)), 3)
+        self.assertIn('-e "s/^LAST=.*/LAST=', REHEARSAL)
+        self.assertIn("`LAST`", GUIDE)
+        # No retired key, no last versions. With one: a version for each of the seven, and for nothing
+        # else. (One that is missing would let that package's strange versions pass.)
+        entries = dict(e.split("=", 1) for e in last[0].split())
+        self.assertEqual(len(entries), len(last[0].split()), "a package is named twice")
+        self.assertEqual(sorted(entries), sorted(["elite", *MODULES]) if retired[0].split() else [])
+        for version in entries.values():
+            self.assertRegex(version, r"^\d+(\.\d+)+$")
         for old in retired[0].split():
             self.assertRegex(old, r"^[0-9A-F]{40}$")
             self.assertNotEqual(old, fpr[0], "the key in use can't be a retired one")
@@ -141,7 +152,11 @@ class NothingOnTrust(unittest.TestCase):
 
     def test_the_password_comes_first_and_no_refusal_is_swallowed(self):
         body = function("install_elite")
-        self.assertLess(body.index("sudo -v || fail"), body.index("renew_key_files"))
+        self.assertLess(body.index("sudo true || fail"), body.index("look_before"))
+        self.assertLess(body.index("look_before"), body.index("renew_key_files"))
+        changes = ("sudo install", "sudo rm", "sudo sh", "sudo rpmkeys", "sudo pacman-key --delete")
+        first_change = min(body.index(step) for step in changes)
+        self.assertLess(body.index("look_before"), first_change, "what is here is noted before anything changes")
         for line in body.splitlines():
             if "sudo " in line and "#" not in line.split("sudo ")[0]:
                 self.assertNotRegex(line, r"\|\| (:|true|continue)\b", line.strip())
@@ -265,6 +280,120 @@ class RenewingKeyFiles(unittest.TestCase):
         said, after = self.renew({"elite": "junk"}, "elite")
         self.assertEqual(said, "moved=yes")
         self.assertEqual(after["elite"], (self.dir / "now.asc").read_bytes())
+
+
+def run_sh(script: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["sh", "-c", "set -eu\n" + script], capture_output=True, text=True, check=False,
+                          env={"PATH": os.environ["PATH"]})
+
+
+class AVersionThatWasNeverElites(unittest.TestCase):
+    """What a PC took from whoever else held a retired key, found before anything is changed."""
+
+    OLD = "A" * 24 + "0123456789ABCDEF"
+    LAST = ("elite=0.5.0 fedora-glass=1.9.0 trayicons=1.4.1 soundmix=0.1.2 clipperino=2.1.0 spawn=1.8.3 "
+            "wheelguard=1.15.1")
+
+    def version_here(self, family: str, tool: str, package: str = "spawn") -> str:
+        done = run_sh(f"family={family}\n{tool}\n" + function("version_here") + f"version_here {package}\n")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def test_the_version_as_dino_numbers_it_on_each_system(self):
+        self.assertEqual(self.version_here("fedora", 'rpm() { echo "(none):1.8.3"; }'), "1.8.3")
+        self.assertEqual(self.version_here("fedora", 'rpm() { echo "2:1.0"; }'), "!2:1.0")
+        self.assertEqual(self.version_here("fedora", 'rpm() { echo "package spawn is not installed"; return 1; }'), "")
+        deb = 'dpkg_query() { case "$*" in *Status*) echo %s ;; *) echo %s ;; esac; }\nalias dpkg-query=dpkg_query'
+        # (the real names of today's packages: Elite's is 0.5.0-1+gnome51, a module's 1.8.3-1)
+        self.assertEqual(self.version_here("debian", deb % ("installed", "0.5.0-1+gnome51")), "0.5.0")
+        self.assertEqual(self.version_here("debian", deb % ("installed", "1.8.3-1")), "1.8.3")
+        self.assertEqual(self.version_here("debian", deb % ("installed", "1:0.1-1")), "!1:0.1-1")
+        self.assertEqual(self.version_here("debian", deb % ("not-installed", "")), "")
+        self.assertEqual(self.version_here("arch", 'pacman() { echo "spawn 1.8.3-1"; }'), "1.8.3")
+        self.assertEqual(self.version_here("arch", 'pacman() { echo "spawn 1:1.0-1"; }'), "!1:1.0-1")
+        self.assertEqual(self.version_here("arch", 'pacman() { return 1; }'), "")
+
+    @unittest.skipUnless(shutil.which("dpkg"), "no dpkg")
+    def test_above_the_last_release_under_the_retired_key(self):
+        def above(package: str, version: str) -> bool:
+            done = run_sh(f'family=debian\nLAST="{self.LAST}"\n' + function("newer") + function("above_last")
+                          + f"above_last {package} '{version}'\n")
+            self.assertIn(done.returncode, (0, 1), done.stderr)
+            return done.returncode == 0
+        self.assertTrue(above("elite", "0.5.1"))
+        self.assertTrue(above("elite", "3.0"))
+        self.assertTrue(above("spawn", "1.10.0"), "by number, not by letter")
+        self.assertTrue(above("spawn", "1.8.3a"))
+        self.assertTrue(above("trayicons", "!1:0.1"), "an epoch makes any number an update")
+        self.assertFalse(above("elite", "0.5.0"))
+        self.assertFalse(above("elite", "0.4.0"))
+        self.assertFalse(above("trayicons", "1.4"))
+        self.assertFalse(above("nobody", "9.9"), "no last version, nothing to hold it against")
+
+    ARCH = ('pacman() { case "$2" in elite) echo "elite 3.0-1" ;; spawn) echo "spawn 1.8.3-1" ;; '
+            'wheelguard) echo "wheelguard 1.15.2-1" ;; *) return 1 ;; esac; }\n'
+            'vercmp() { if dpkg --compare-versions "$1" gt "$2"; then echo 1; else echo 0; fi; }\n')
+
+    def look(self, keys: str) -> subprocess.CompletedProcess:
+        return run_sh(f'family=arch\nREPO=x/y\nRETIRED={self.OLD}\nLAST="{self.LAST}"\nstrange=""\n'
+                      'MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"\n'
+                      + one_line("fail") + one_line("warn") + one_line("is_strange") + one_line("note_strange")
+                      + self.ARCH + f"sudo() {{ {keys}; }}\n"
+                      + function("version_here") + function("newer") + function("above_last") + function("look_before")
+                      + 'look_before\necho "strange:$strange"\n')
+
+    @unittest.skipUnless(shutil.which("dpkg"), "no dpkg")
+    def test_it_is_found_on_a_pc_that_still_trusts_the_retired_key(self):
+        done = self.look(f'echo "      {self.OLD}"')
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, "strange: elite wheelguard"), done.stderr)
+        self.assertIn("Careful: this PC has a version of elite wheelguard that was never one of Elite's releases",
+                      done.stderr)
+
+    @unittest.skipUnless(shutil.which("dpkg"), "no dpkg")
+    def test_a_pc_that_has_moved_is_not_told_that_the_new_keys_releases_are_strange(self):
+        done = self.look('echo "      FFFF0000"')
+        self.assertEqual((done.returncode, done.stdout.strip(), done.stderr), (0, "strange:", ""))
+
+    def test_a_list_of_keys_that_can_not_be_read_stops_it(self):
+        done = self.look("return 1")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("could not be read. Nothing was changed.", done.stderr)
+
+    def last_words(self, found: str) -> subprocess.CompletedProcess:
+        return run_sh('REPO=x/y\nstrange="" others="" waits="" unsure=""\n' + found + "\n" + one_line("warn")
+                      + function("last_words") + "last_words\necho went on\n")
+
+    def test_a_run_that_left_something_behind_ends_badly(self):
+        for found, word in (('waits=" spawn"', "Not finished: spawn"), ('unsure=" spawn"', "Not checked: spawn")):
+            done = self.last_words(found)
+            self.assertEqual((done.returncode, done.stdout), (1, ""), found)
+            self.assertIn(word, done.stderr)
+        fine = self.last_words("")
+        self.assertEqual((fine.returncode, fine.stdout.strip(), fine.stderr), (0, "went on", ""))
+        told = self.last_words('strange=" spawn" others=" elite-tools"')
+        self.assertEqual((told.returncode, told.stdout.strip()), (0, "went on"))
+        self.assertIn("Careful: a version of spawn was on this PC", told.stderr)
+        self.assertIn("not a package of Elite's: elite-tools", told.stderr)
+
+    def test_it_is_never_called_done_then(self):
+        self.assertEqual(INSTALL.count('say "Elite is installed.'), 1)
+        self.assertIn('[ -n "$waits$unsure" ] || say "Elite is installed.', INSTALL)
+        self.assertIn('[ -n "$waits$unsure" ] || say "Updates come with your normal system update."', INSTALL)
+        # Both ways to install end with the last words: from the repository, and built here.
+        self.assertRegex(INSTALL, r'install_elite "\$pkg"\n    last_words\n    exit 0\n')
+        self.assertRegex(INSTALL, r"install_elite repo\n.*\nlast_words\n\Z")
+
+    def test_the_guide_gives_the_words_the_command_says(self):
+        for words in ("Not finished", "Not checked", "Also on this PC, and not a package of Elite's",
+                      "was on this PC that was never one of Elite's releases"):
+            self.assertIn(words, INSTALL.replace("$strange ", "… ").replace("of$strange", "of …"))
+            self.assertIn(words, GUIDE)
+
+    def test_no_package_of_elites_has_an_epoch(self):
+        # version_here() counts on it: with an epoch, a package is taken for somebody else's.
+        self.assertNotRegex((ROOT / "packaging/elite.spec").read_text(), r"(?mi)^Epoch:")
+        self.assertNotRegex((ROOT / "packaging/arch/PKGBUILD").read_text(), r"(?m)^epoch=")
+        self.assertNotRegex((ROOT / "packaging/deb/control.in").read_text(), r"(?m)^Version: *\d+:")
 
 
 class TheRehearsalInTheChecks(unittest.TestCase):

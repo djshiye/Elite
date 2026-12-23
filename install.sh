@@ -30,7 +30,16 @@ FPR="D49A308168257FDBF9D5AE14BD1AC1C6F56A7252"
 # from FPR to this list, and running this script once more moves a PC over: it trusts FPR, forgets each
 # key listed here, and brings Elite and the modules up to the packages that the new key signed.
 RETIRED=""
+# With RETIRED goes LAST: for Elite and each module, the last version that Dino released while a key
+# listed there was still in use, as "elite=0.5.0 fedora-glass=1.9.0 …". A PC that trusted that key and
+# has a higher number than this took it from whoever else held the key, and is told so.
+LAST=""
 moved=""      # set once this run has replaced a key, or forgotten one
+# What a run finds while a key is retired, each a list of packages for its last words:
+strange=""    # here in a version that was never one of Elite's releases
+others=""     # not a package of Elite's at all, and here the same way
+waits=""      # still a package from before the key was replaced
+unsure=""     # its repository gave nothing to hold it against
 # Dino's six modules: each is a package of this name, from its own repository on the same site.
 MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
 
@@ -285,7 +294,11 @@ retired_gone() {
                     looked) ;;
                     *looked) at="${at:-$(printf '%s\n' "$seen" | head -n 1)}" ;;
                     *) fail "dnf's copies of the keys could not be read. Run this again." ;;
-                esac ;;
+                esac
+                for n in elite fedora-glass spawn trayicons djshiye-clipperino wheelguard soundmix; do
+                    [ ! -f "/etc/pki/rpm-gpg/RPM-GPG-KEY-$n" ] || ! key_fprs "/etc/pki/rpm-gpg/RPM-GPG-KEY-$n" | grep -qx "$old" \
+                        || at="/etc/pki/rpm-gpg/RPM-GPG-KEY-$n"
+                done ;;
             debian)
                 for n in elite $MODULES; do
                     [ ! -f "/usr/share/keyrings/$n.asc" ] || ! key_fprs "/usr/share/keyrings/$n.asc" | grep -qx "$old" \
@@ -310,11 +323,99 @@ signed_by_retired() {   # PACKAGE...
     done
 }
 
+# The version this PC has of a package, as Dino numbers releases: "1.2.3", without the packaging's own
+# count after it ("-1", "-1.fc45"). One with an epoch comes as "!…": no package of Elite's ever had
+# one, and with one even a lower number counts as an update. Nothing when the package is not here.
+version_here() {   # PACKAGE
+    case "$family" in
+        fedora) vh="$(rpm -q --qf '%{EPOCH}:%{VERSION}' "$1" 2>/dev/null)" || return 0
+                case "$vh" in "(none):"*) echo "${vh#*:}" ;; *) echo "!$vh" ;; esac ;;
+        debian) [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null)" = installed ] || return 0
+                vh="$(dpkg-query -W -f='${Version}' "$1")"
+                case "$vh" in *:*) echo "!$vh" ;; *) echo "${vh%-*}" ;; esac ;;
+        arch)   vh="$(LC_ALL=C pacman -Q "$1" 2>/dev/null | cut -d' ' -f2)"
+                case "$vh" in "") ;; *:*) echo "!$vh" ;; *) echo "${vh%-*}" ;; esac ;;
+    esac
+}
+
+# Whether version A counts as newer than B, by this system's own rules.
+newer() {   # A B
+    case "$family" in
+        fedora) case "$1$2" in *[!A-Za-z0-9._+~^]*) return 0 ;; esac      # (no version of Elite's has other characters)
+                [ "$(rpm --eval "%{lua:print(rpm.vercmp('$1', '$2'))}")" = 1 ] ;;
+        debian) dpkg --compare-versions "$1" gt "$2" ;;
+        arch)   [ "$(vercmp "$1" "$2")" = 1 ] ;;
+    esac
+}
+
+# Whether that version of a package is above the last one Dino released under a retired key ($LAST).
+above_last() {   # PACKAGE VERSION
+    case "$2" in "!"*) return 0 ;; esac
+    for al in $LAST; do
+        [ "${al%%=*}" = "$1" ] || continue
+        newer "$2" "${al#*=}"
+        return
+    done
+    return 1
+}
+
+is_strange()   { case " $strange " in *" $1 "*) return 0 ;; esac; return 1; }
+note_strange() { is_strange "$1" || strange="$strange $1"; }
+
+# Before anything is changed: is a package here that was never Elite's? That is one which a retired key
+# signed (Fedora knows), or which is here while this PC still trusts such a key (Ubuntu and Arch know no
+# more than that), and whose number is above the last that Dino released under that key. The steps
+# below would replace it without a word, because the new key's releases have higher numbers still.
+# So it is found first, and said at once.
+look_before() {
+    trusts_old=""
+    case "$family" in
+        debian)
+            for n in elite $MODULES; do
+                for old in $RETIRED; do
+                    [ ! -f "/usr/share/keyrings/$n.asc" ] || ! key_fprs "/usr/share/keyrings/$n.asc" | grep -qx "$old" \
+                        || trusts_old=yes
+                done
+            done ;;
+        arch)
+            keys="$(sudo pacman-key --list-keys 2>/dev/null)" \
+                || fail "pacman's list of keys could not be read. Nothing was changed."
+            for old in $RETIRED; do
+                case "$keys" in *"$old"*) trusts_old=yes ;; esac
+            done ;;
+    esac
+    for lb in elite $MODULES; do
+        was="$(version_here "$lb")"
+        [ -n "$was" ] || continue
+        if [ "$family" = fedora ]; then
+            [ -n "$(signed_by_retired "$lb")" ] || continue
+        else
+            [ -n "$trusts_old" ] || continue
+        fi
+        ! above_last "$lb" "$was" || note_strange "$lb"
+    done
+    [ -z "$strange" ] || warn "Careful: this PC has a version of$strange that was never one of Elite's releases.
+This goes on and puts the right one in its place; read the last lines when it is done. If it stops before
+then, see \"A PC that took a package from the old key\" in https://github.com/$REPO/blob/main/docs/SIGNING.md"
+}
+
+# Ubuntu: these packages, without the ones you hold back (apt stops when it is told to change one).
+not_held() {   # PACKAGE...
+    held=" $(apt-mark showhold 2>/dev/null | tr '\n' ' ') "
+    for nh in "$@"; do
+        case "$held" in *" $nh "*) ;; *) printf '%s ' "$nh" ;; esac
+    done
+}
+
 # Once a key is retired, Elite and its modules have to be packages that today's key signed, and not
-# only by their number. So each one that is at its repository's newest version is fetched from there
-# again, and one that is newer than anything its repository offers gives way to the repository's own:
-# nobody with today's key made that one, and no update would ever replace it. $strange names it for
-# the end. (A package that only waits for its update, or that you hold back, stays as it is.)
+# only by their number. After the update above, each one is held against its repository once more:
+# - still a package from before the key was replaced (its repository has no release of the new key
+#   yet, or this PC holds it back): named in $waits, and the run does not count as finished;
+# - newer than anything its repository offers: nobody with today's key made that one, and no update
+#   would ever replace it. The repository's own takes its place, and $strange names it;
+# - at the repository's newest version: fetched from there again, because a number can be copied.
+#   (On Ubuntu and Arch that is each time this runs: they keep no record of who signed a package.)
+# A package that you hold back at a version of the new key is yours to hold, and stays.
 only_from_today() {   # PACKAGE...
     again=""
     case "$family" in
@@ -326,41 +427,95 @@ only_from_today() {   # PACKAGE...
             [ -n "$olds" ] || return 0
             # shellcheck disable=SC2086
             sudo dnf distro-sync -y $olds || :
+            # shellcheck disable=SC2086
             olds2="$(signed_by_retired $olds)"
             # shellcheck disable=SC2086
             [ -z "$olds2" ] || sudo dnf reinstall -y $olds2 || :
             for p in $olds; do
-                if [ -n "$(signed_by_retired "$p")" ]; then waits="$waits $p"; else strange="$strange $p"; fi
+                if [ -n "$(signed_by_retired "$p")" ]; then waits="$waits $p"; else note_strange "$p"; fi
             done ;;
         debian)
+            held=" $(apt-mark showhold 2>/dev/null | tr '\n' ' ') "
             for p in "$@"; do
                 have="$(dpkg-query -W -f='${Version}' "$p")"
                 best="$(apt-cache madison "$p" | awk -F'|' '$3 ~ /https:\/\/djshiye\.github\.io\// { gsub(/ /, "", $2); print $2; exit }')"
-                [ -n "$best" ] || continue
-                if dpkg --compare-versions "$have" gt "$best"; then
-                    strange="$strange $p"
+                if [ -z "$best" ]; then
+                    if above_last "$p" "$(version_here "$p")"; then unsure="$unsure $p"; else waits="$waits $p"; fi
                 elif dpkg --compare-versions "$have" lt "$best"; then
-                    continue
+                    if is_strange "$p" || ! above_last "$p" "$(version_here "$p")"; then waits="$waits $p"; fi
+                else
+                    ! dpkg --compare-versions "$have" gt "$best" || note_strange "$p"
+                    case "$held" in
+                        *" $p "*) ! is_strange "$p" || waits="$waits $p" ;;
+                        *) again="$again $p=$best" ;;
+                    esac
                 fi
-                again="$again $p=$best"
             done
             # shellcheck disable=SC2086
-            [ -z "$again" ] || sudo apt-get install -y --reinstall --allow-downgrades $again ;;
+            if [ -n "$again" ] && ! sudo apt-get install -y --reinstall --allow-downgrades $again; then
+                for p in $again; do unsure="$unsure ${p%%=*}"; done
+            fi ;;
         arch)
             for p in "$@"; do
                 have="$(LC_ALL=C pacman -Q "$p" | cut -d' ' -f2)"
                 best="$(LC_ALL=C pacman -Si "$p/$p" 2>/dev/null | awk '$1 == "Version" { print $3 }')"
-                [ -n "$best" ] || continue
+                if [ -z "$best" ]; then
+                    if above_last "$p" "$(version_here "$p")"; then unsure="$unsure $p"; else waits="$waits $p"; fi
+                    continue
+                fi
                 case "$(vercmp "$have" "$best")" in
-                    -*) continue ;;
+                    -*) if is_strange "$p" || ! above_last "$p" "$(version_here "$p")"; then waits="$waits $p"; fi
+                        continue ;;
                     0) ;;
-                    *) strange="$strange $p" ;;
+                    *) note_strange "$p" ;;
                 esac
                 again="$again $p/$p"
             done
             # shellcheck disable=SC2086
-            [ -z "$again" ] || sudo pacman -S $again ;;
+            if [ -n "$again" ] && ! sudo pacman -S $again; then
+                for p in $again; do unsure="$unsure ${p%%/*}"; done
+            fi ;;
     esac
+}
+
+# Packages that Elite does not have, and that came the way a strange version does. Fedora knows which
+# key signed every package on this PC. Ubuntu and Arch can only go by the name: "elite-…" is what
+# Elite's repository may give besides Elite itself, so that is looked for on a PC that still trusted a
+# retired key when this run began.
+find_others() {
+    case "$family" in
+        fedora)
+            for old in $RETIRED; do
+                others="$others$({ rpm -qa --qf '%{NAME} %{RSAHEADER:pgpsig} %{DSAHEADER:pgpsig}\n' 2>/dev/null || :
+                                   rpm -qa --qf '%{NAME} %{OPENPGP:pgpsig}\n' 2>/dev/null || :; } \
+                    | awk -v id="Key ID $(key_id "$old" | tr A-F a-f)" -v ours=" elite $MODULES " \
+                        'index($0, id) && !index(ours, " " $1 " ") && !seen[$1]++ { printf " %s", $1 }')"
+            done ;;
+        debian)
+            [ -n "$trusts_old$strange" ] || return 0
+            others="$(dpkg-query -W -f='${db:Status-Status} ${Package}\n' 'elite-*' 2>/dev/null | awk '$1 == "installed" { printf " %s", $2 }')" ;;
+        arch)
+            [ -n "$trusts_old$strange" ] || return 0
+            others="$(pacman -Qqm 2>/dev/null | awk '/^elite-/ { printf " %s", $0 }')" ;;
+    esac
+}
+
+# The last words of a run while a key is retired. A run that left something behind ends here, with
+# status 1, and was never called done.
+last_words() {
+    [ -z "$strange" ] || warn "Careful: a version of$strange was on this PC that was never one of Elite's releases.
+If you did not build it yourself, whoever holds the key that Elite no longer uses made it, and it has run here
+with full rights. The right package is in its place now, but that undoes nothing the other one did. What to
+do: \"A PC that took a package from the old key\" in https://github.com/$REPO/blob/main/docs/SIGNING.md"
+    [ -z "$others" ] || warn "Also on this PC, and not a package of Elite's:$others
+If you did not install it yourself, it came the same way. Remove it, and read the same part of the guide."
+    [ -n "$waits$unsure" ] || return 0
+    [ -z "$waits" ] || warn "Not finished:$waits is still a package from before the key was replaced. Its repository
+has no release of the new key yet, or this PC holds that package back. It gets no updates like this. Run this
+again later, or after you let go of the hold."
+    [ -z "$unsure" ] || warn "Not checked:$unsure. Its repository gave no list to hold it against, so nothing says
+that it is one of Elite's releases. Run this again when that site answers."
+    exit 1
 }
 
 # Installs Elite and, with it, the six module packages it depends on. The module repositories
@@ -369,8 +524,12 @@ only_from_today() {   # PACKAGE...
 install_elite() {   # "repo": from Elite's repository, or the path of a package built here
     target="$1"
     from="$1"
+    taken=""      # "elite" when Elite comes from its repository, nothing when it was built here
+    [ "$from" != repo ] || taken=elite
     # Your password once, before anything changes: no step below goes on after one that was refused.
-    sudo -v || fail "Your password is needed to install Elite. Nothing was changed."
+    # (By a command: "sudo -v" asks for a password even where the commands themselves need none.)
+    sudo true || fail "Your password is needed to install Elite. Nothing was changed."
+    [ -z "$RETIRED" ] || look_before
     case "$family" in
         fedora)
             renew_key_files /etc/pki/rpm-gpg RPM-GPG-KEY- "" elite fedora-glass spawn trayicons djshiye-clipperino wheelguard soundmix
@@ -409,10 +568,15 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             say "Installing Elite and its modules…"
             # --best: without it dnf leaves an Elite 0.1 as it is and calls that done.
             sudo dnf install -y --best --refresh "$@" "$target"
+            # Built here, and an Elite that a retired key signed is still in its place (dnf leaves a
+            # package of the same or a higher number alone): the one built here takes it.
+            if [ "$from" != repo ] && [ -n "$RETIRED" ] && [ -n "$(signed_by_retired elite)" ]; then
+                sudo dnf reinstall -y "$target" || sudo dnf downgrade -y "$target"
+            fi
             # After a change of key, the modules too: their packages bring the new key's copy. (Each
             # time, not only the first: that run may have stopped half way.)
             # shellcheck disable=SC2046
-            [ -z "$RETIRED$moved" ] || sudo dnf upgrade -y --refresh elite $(installed_modules) ;;
+            [ -z "$RETIRED$moved" ] || sudo dnf upgrade -y --refresh $taken $(installed_modules) ;;
         debian)
             # shellcheck disable=SC2086
             renew_key_files /usr/share/keyrings "" .asc elite $MODULES
@@ -442,10 +606,18 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             } | sudo tee "$setup" >/dev/null
             say "Installing Elite and its modules…"
             sudo apt-get update
-            if [ "$target" = repo ]; then sudo apt-get install -y elite; else sudo apt-get install -y "$target"; fi
-            # After a change of key, the modules too: their packages bring the new key's copy.
+            if [ "$target" = repo ]; then
+                sudo apt-get install -y elite
+            elif [ -n "$RETIRED" ]; then
+                # Built here: it takes the place of an Elite of the same or a higher number, too.
+                sudo apt-get install -y --reinstall --allow-downgrades "$target"
+            else
+                sudo apt-get install -y "$target"
+            fi
+            # After a change of key, the modules too: their packages bring the new key's copy. (One that
+            # you hold back is left alone here, and named at the end.)
             # shellcheck disable=SC2046
-            [ -z "$RETIRED$moved" ] || sudo apt-get install -y --only-upgrade elite $(installed_modules) ;;
+            [ -z "$RETIRED$moved" ] || sudo apt-get install -y --only-upgrade $(not_held $taken $(installed_modules)) ;;
         arch)
             if [ -n "$RETIRED" ]; then
                 keys="$(sudo pacman-key --list-keys 2>/dev/null)" \
@@ -457,6 +629,9 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
                     # shellcheck disable=SC2016
                     sudo sh -c 'rm -f "/var/lib/pacman/sync/$1.db" "/var/lib/pacman/sync/$1.db.sig" /var/cache/pacman/pkg/"$1"-[0-9]*.pkg.tar*' sh "$n"
                 done
+                # (And a downloaded package of any other name that begins with "elite-": Elite's
+                # repository is where such a one would have come from.)
+                sudo sh -c 'rm -f /var/cache/pacman/pkg/elite-*.pkg.tar*'
                 sudo rm -rf /var/lib/elite/arch
                 for old in $RETIRED; do
                     case "$keys" in *"$old"*) ;; *) continue ;; esac
@@ -476,25 +651,22 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             else
                 # shellcheck disable=SC2086
                 sudo pacman -Syu --needed $MODULES
-                sudo pacman -U --needed "$target"
+                # (With a key retired, the one built here takes the place of an Elite of the same number, too.)
+                if [ -n "$RETIRED" ]; then sudo pacman -U "$target"; else sudo pacman -U --needed "$target"; fi
             fi ;;
     esac
-    strange="" waits=""
     if [ -n "$RETIRED" ]; then
         retired_gone
-        # The modules, and Elite too unless it was built here.
+        # Held against the repositories: the modules, and Elite unless it was built here. (Fedora knows
+        # who signed a package, so there Elite is looked at in any case.)
         ours="$(installed_modules)"
-        [ "$from" != repo ] || ours="elite $ours"
+        [ -z "$taken" ] && [ "$family" != fedora ] || ours="elite $ours"
         # shellcheck disable=SC2086
         only_from_today $ours
+        find_others
     fi
     [ -z "$moved" ] || say "Elite's signing key was replaced. This PC now trusts the new key only: $FPR"
-    [ -z "$waits" ] || say "Still as the key before signed it, until its repository has a newer one:$waits"
-    say "Elite is installed. Log out and back in: your extensions and settings will be ready."
-    [ -z "$strange" ] || warn "Careful: this PC had a version of$strange that Elite's key of today never signed.
-The repository's own has taken its place. If you did not put that version there yourself, whoever holds
-the key that Elite no longer uses did, and their package has run on this PC with full rights. See
-\"A PC that took a package from the old key\" in https://github.com/$REPO/blob/main/docs/SIGNING.md"
+    [ -n "$waits$unsure" ] || say "Elite is installed. Log out and back in: your extensions and settings will be ready."
 }
 
 # ---- build here -----------------------------------------------------------------------------
@@ -523,6 +695,7 @@ if [ "${1:-}" = --from-source ]; then
     # them trusted, and that key is the one in this checkout (checked against the fingerprint).
     get_key "$here/packaging/RPM-GPG-KEY-elite"
     install_elite "$pkg"
+    last_words
     exit 0
 fi
 [ -z "${1:-}" ] || fail "unknown option $1 (use --from-source or --remove)"
@@ -551,4 +724,5 @@ if [ "$family" = debian ]; then
 fi
 get_key ""
 install_elite repo
-say "Updates come with your normal system update."
+[ -n "$waits$unsure" ] || say "Updates come with your normal system update."
+last_words
