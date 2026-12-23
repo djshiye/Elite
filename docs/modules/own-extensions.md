@@ -1,12 +1,14 @@
 # Dino's own extensions in Elite
 
-Six of Elite's modules come from Dino's own repositories. Each repository stays the place
-where the extension is developed and released ("upstream"). Elite copies in only the files it
-needs, under `vendor/<id>/`, pinned to one exact upstream commit in `modules/<id>/module.json`.
-To change one of these extensions, change it upstream, then sync Elite. Never edit
-`vendor/` by hand: the tree hash check catches it.
+Six of Elite's modules come from Dino's own repositories. Each one is developed and released there, as a
+signed package of its own that Elite's package depends on. To change one of these extensions, change it
+there: its next release reaches people without a new Elite ([AUTO-UPDATES.md](../AUTO-UPDATES.md)).
 
-| Module | Upstream | Version pinned | What it is | License |
+This repository also keeps a copy of each under `vendor/<id>/`, at the commit in `modules/<id>/module.json`. The
+copies are for Elite's checks and are never shipped, so the versions below can be older than the ones people
+have. Never edit `vendor/` by hand: CI compares it with its hash.
+
+| Module | Upstream | Copy in `vendor/` | What it is | License |
 |---|---|---|---|---|
 | Fedora Glass | [djshiye/fedora-glass](https://github.com/djshiye/fedora-glass) | 1.7.15 (main, 0c4f080) | Python app (PySide6) + Shell extension + GDM login extension + GTK/Shell theme | MIT, Apache-2.0, GPL-3.0, GPL-2.0, CC-BY-SA-4.0 |
 | Spawn | [djshiye/spawn](https://github.com/djshiye/spawn) | 1.8.0 (main, eeff2b9) | Shell extension, TypeScript | GPL-2.0-or-later |
@@ -17,14 +19,12 @@ To change one of these extensions, change it upstream, then sync Elite. Never ed
 
 ## GNOME versions
 
-Elite targets GNOME 50 and 51:
+Elite supports GNOME 51. All six run on it. (Support for GNOME 50 ended on 19 December 2026.)
 
-- Fedora Glass, Clipperino, Wheelguard: 50, 51
-- Spawn: 49, 50, 51
-- Tray Icons: 46 to 51
-- SoundMix: 51 only. The GNOME 50 packages (Ubuntu 26.04, Fedora 44) leave it out.
+## What each one is made of
 
-## How each one is built and installed
+Each module's own package installs these. (`build` and `install` are the steps in `modules/<id>/recipe.py`, which
+`tools/vendor.py build` still runs on the copies for tests.)
 
 | Module | `build` (extension tree) | `install` (system files) | Settings live in |
 |---|---|---|---|
@@ -35,12 +35,8 @@ Elite targets GNOME 50 and 51:
 | Wheelguard | `build-aux/gnome-extension/` | same files as its RPM: app under /usr/share/wheelguard, launchers, daemon, user service + preset, udev rules, polkit helper, desktop files, autostart | `~/.config/wheelguard/config.json` |
 | SoundMix | `extension/soundmix@djshiye.github.io/` | same files as its own package: `soundmixd` (engine) and `soundmix-mixer` (window), built offline from the crates vendored in `cargo-vendor/`; its D-Bus activation file and systemd user unit (started on demand, never at boot); desktop file and icon. Not its first-login switch-on: `elite setup` does that | GSettings `org.gnome.shell.extensions.soundmix` |
 
-Extension directories ship without `schemas/`. Their schemas are installed to the system
-schemas folder, so Elite's defaults override applies. All three compile together with
-`glib-compile-schemas --strict`; Spawn's release schema has no `dev-mode` key.
-
-Elite's own packages bring the updates, so the upstream DNF repository files and signing
-keys (Wheelguard, Fedora Glass) are not installed.
+The packages install their schemas in the system schemas folder, not inside the extension's, so Elite's defaults
+override applies. Each package brings its own repository file, so it updates on its own.
 
 ## What they replace
 
@@ -66,17 +62,16 @@ Elite turns these off while the module is on (`replaces` in module.json):
   same one for its popup until 0.1.1; its default is now Super+Shift+A, which Elite also sets
   (`modules/soundmix/defaults.ini`). A shortcut change takes effect at the next login.
 - SoundMix's engine needs an audio server that speaks the PulseAudio protocol (PipeWire's or
-  PulseAudio). Packaging lists it per distro, with the QML modules its mixer window loads.
+  PulseAudio). Its own package asks for one, and for the QML modules its mixer window loads.
 - Wheelguard needs its udev rules active before a mouse is seen: unplug and replug the mouse,
   or log out and in, after the first install.
 - Fedora Glass needs `gnome-shell-extension-user-theme` (or the distro's name for it) and
-  PySide6; Wheelguard needs PySide6 and python-evdev. Packaging lists them per distro.
+  PySide6; Wheelguard needs PySide6 and python-evdev. Their own packages ask for them.
 
-## Updating
+## Refreshing a copy
 
 Each pin is a full commit id plus hashes of the copied tree and the license file
 (`tools/vendor.py sync <id>`, `verify`, `audit`). Spawn's sync runs its release build
 (`prepare()` in its recipe, npm with install scripts off) and vendors only the compiled
 extension. SoundMix's sync runs `cargo vendor --locked`, which checks every crate against the
-checksum in SoundMix's Cargo.lock and puts them in `vendor/soundmix/cargo-vendor/`, so packages build
-its two programs with no network. A changed upstream license stops sync until a person accepts it.
+checksum in SoundMix's Cargo.lock and puts them in `vendor/soundmix/cargo-vendor/`. A changed upstream license stops sync until a person accepts it.

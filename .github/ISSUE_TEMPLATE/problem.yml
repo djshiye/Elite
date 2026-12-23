@@ -1,0 +1,64 @@
+name: Something doesn't work
+description: Elite or one of its modules doesn't look or work right
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. **Check and repair** in the app's menu (or `elite repair`) fixes many problems by itself, and [Troubleshooting](https://github.com/djshiye/Elite/blob/main/docs/TROUBLESHOOTING.md) has the usual ones.
+        For a **security** problem, please use [Report a vulnerability](https://github.com/djshiye/Elite/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options:
+        - I'm not sure
+        - Installing, updating or removing Elite
+        - The Elite app
+        - Fedora Glass
+        - Dash to Panel
+        - Just Perfection
+        - Spawn
+        - Tray Icons
+        - Clipperino
+        - SoundMix
+        - Wheelguard
+        - Extension List
+        - Deja Window
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your system
+      options:
+        - Fedora 45
+        - Ubuntu 26.10
+        - Arch
+        - Something else (please say what above)
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Elite's report
+      description: |
+        In the app: menu, **Check and repair…**, **Copy report**. In a terminal: `elite repair --report`.
+        It holds versions, which modules are on, and errors. It leaves out your settings and your home folder's name. Please read it before you paste it. If Elite isn't installed yet, paste what the terminal said.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Drag a picture or a screen recording here if it helps to see it.
+    validations:
+      required: false

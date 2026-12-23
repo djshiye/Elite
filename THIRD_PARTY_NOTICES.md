@@ -2,17 +2,21 @@
 
 Elite's own code is licensed under the Apache License 2.0 (see `LICENSE`).
 
-Elite also ships the GNOME Shell extensions below, unmodified, from their
-upstream projects. Each one stays a separate program under its own license,
-and Elite's code never imports theirs: it only talks to them through GNOME
-Shell's D-Bus API and GSettings. Their complete source is in `vendor/<id>/`,
-with each project's own license file. Exactly which upstream commit each copy
-comes from is recorded in `modules/<id>/module.json` (`upstream.ref`) and can
-be re-checked with `python3 tools/vendor.py audit`.
+The Elite packages contain Elite's own code and nothing else. The ten extensions
+that Elite sets up reach your PC separately, each under its own license: Dino's six
+as packages of their own, and the four below from extensions.gnome.org, exactly as
+their authors publish them there. Elite's code never imports theirs: it only talks
+to them through GNOME Shell's D-Bus API and GSettings.
+
+This repository does hold copies of all ten, in `vendor/<id>/`, for Elite's own
+checks and tests. They are not in any Elite package since 0.2.0. Each copy has its
+project's own license file, and is one upstream commit, recorded in
+`modules/<id>/module.json` (`upstream.ref`). `python3 tools/vendor.py audit` checks
+each copy against its project again.
 
 Thank you to the authors and contributors of these projects.
 
-| Extension | Authors | License | Upstream | Pinned at |
+| Extension | Authors | License | Upstream | Copy in `vendor/` |
 |---|---|---|---|---|
 | Dash to Panel | Jason DeRose (@jderose9), Charles Gagnon (@charlesg99) and contributors | GPL-2.0-or-later (`vendor/dash-to-panel/COPYING`) | https://github.com/home-sweet-gnome/dash-to-panel | v74 |
 | Just Perfection | Javad Rahmatzadeh (@jrahmatzadeh) and contributors | GPL-3.0-only (`vendor/just-perfection/LICENSE`) | https://gitlab.gnome.org/jrahmatzadeh/just-perfection | 38.0 |
@@ -29,40 +33,40 @@ Upstream credits carried along with the code:
 - Extension List bundles gnome-shell-sass (`vendor/extension-list/*/res/style/gnome-shell-sass/COPYING`)
   and credits gnome-shell-extension-extensions (petres) for the idea.
 
-What Elite leaves out of the vendored copies: git and CI metadata, nested
-`.gitignore` files, generated binaries that the build recreates
-(`gschemas.compiled`, `*.gresource`, `*.mo`), Dash to Panel's design and
-screenshot media under `media/` (except the logo SVG the extension uses), and
-Deja Window's store-listing logo `src/icons/deja-window.png`. None of these
-are needed to build or run the extensions.
+What the copies leave out: git and CI metadata, nested `.gitignore` files,
+generated binaries (`gschemas.compiled`, `*.gresource`, `*.mo`), Dash to Panel's
+design and screenshot media under `media/` (except the logo SVG the extension
+uses), and Deja Window's store-listing logo `src/icons/deja-window.png`.
 
-What Elite changes: the vendored copies stay exactly as upstream ships them.
-Where Elite needs a fix that upstream does not have yet, the change is a patch
-in `modules/<id>/patches/`, under that extension's license, applied to the
-built copy and offered upstream. Current patches:
-
-- Deja Window, `modules/deja-window/patches/0001-fit-restore-to-work-area.patch`
-  (2026-12-11): a restored window is shrunk and moved to fit inside the
-  current monitor's work area.
+What Elite changes: nothing in the extensions people get, and nothing in the
+copies. One patch is kept for the tests that build a copy
+(`modules/deja-window/patches/0001-fit-restore-to-work-area.patch`, under Deja
+Window's license): it keeps a restored window inside its monitor's work area.
+**It is not in the Deja Window that people get.** Only Elite 0.1.0 to 0.1.6 shipped it.
 
 ## Code built into Dino's own modules
+
+These parts are in the modules' own packages, not in Elite's. They are listed here
+because `vendor/` holds their source too.
 
 - Wheelguard's service (`/usr/libexec/wheelguard-daemon`, a Rust program since
   Wheelguard 1.15) is linked with the Rust `libc` crate 0.2.191 by The Rust
   Project Developers, MIT OR Apache-2.0
   (`vendor/wheelguard/rust/vendor/libc/LICENSE-MIT`, `LICENSE-APACHE`),
   vendored by Wheelguard and built offline from that copy.
-- SoundMix's engine (`/usr/bin/soundmixd`) and mixer window (`/usr/bin/soundmix-mixer`),
-  in the GNOME 51 packages only, are built from the Rust crates named in SoundMix's
+- SoundMix's engine (`/usr/bin/soundmixd`) and mixer window (`/usr/bin/soundmix-mixer`)
+  are built from the Rust crates named in SoundMix's
   `Cargo.lock`, vendored in `vendor/soundmix/cargo-vendor/` (one folder per crate,
   each with its own license files) and built offline from that copy. All are under
   permissive licenses: MIT, Apache-2.0 (some with the LLVM exception), Unlicense,
   Zlib and Unicode-3.0, most as "MIT OR Apache-2.0". The mixer window links the
   system's Qt 6 (LGPL-3.0-only) dynamically, through cxx-qt.
 
-## Written offer / where to get the source
+## Where to get the source
 
-Every Elite package is built from this repository. The corresponding source
-for each extension above is the matching `vendor/<id>/` directory at the
-release tag the package was built from, and the upstream project at the
-commit recorded in `modules/<id>/module.json`.
+- **Elite:** this repository, at the release's tag.
+- **Each of Dino's six modules:** its own repository, at its release's tag.
+- **The four above:** their upstream projects, linked in the table.
+- **Elite 0.1.0 to 0.1.6**, which carried the extensions themselves: this repository at
+  that release's tag, with each extension's source in `vendor/<id>/` and Elite's patch, if
+  any, in `modules/<id>/patches/`.

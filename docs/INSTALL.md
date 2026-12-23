@@ -118,10 +118,19 @@ first: it is the version that adds those repositories.
 
 ## What happens at your first login
 
+The login screen may already look different: the first install of Elite turns on Fedora Glass's **glass
+login screen**. It is on trial until you log in through it once, and goes back to GNOME's own by itself if
+it has trouble. To turn it off, open the Fedora Glass app, **Lock and login**.
+
+**Be online for this login.** Elite downloads four extensions from extensions.gnome.org, and GNOME asks you
+to confirm each one: press **Install** four times. If you are offline, Elite tries again at your next login. If
+you press Cancel, it doesn't ask again: the extension's page in the Elite app has an **Install** button.
+
 Once per person, Elite:
 
-1. installs Dash to Panel, Just Perfection, Extension List and Deja Window from extensions.gnome.org
-   (the other six came as packages), and turns on its extensions, keeping every other extension you had on;
+1. installs Dash to Panel, Just Perfection, Extension List and Deja Window from extensions.gnome.org, unless
+   you have them already (the other six came as packages), and turns on its extensions, keeping every other
+   extension you had on;
 2. on Ubuntu, turns off Ubuntu Dock and Ubuntu AppIndicators, which would clash with Dash to
    Panel and Tray Icons (the Elite app can turn them back on);
 3. copies the Fedora Glass and Wheelguard settings into `~/.config`, only if you have none;
@@ -129,8 +138,8 @@ Once per person, Elite:
    login screen back on (pacman turns it off during the switch). One click and your password
    bring it back.
 
-Every extension's settings arrive as **defaults**. Anything you already changed stays as you
-set it, and "Reset" in a settings page goes back to Elite's value.
+Every extension starts with Elite's settings. Anything you already changed stays as you set it, and
+**Back to Elite defaults** in the app goes back to Elite's values.
 
 ## Updating and removing
 

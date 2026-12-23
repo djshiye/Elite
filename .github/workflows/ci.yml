@@ -41,6 +41,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends python3-gi dbus libglib2.0-bin
 
+      - name: The copies in vendor/ are the pinned commits, unchanged
+        # Before the tests: they import some of those files, and Python leaves its cache beside them.
+        run: python3 -I tools/vendor.py verify
+
       - name: Unit tests (defaults and packaging, then the core library)
         run: |
           python3 -I -m unittest discover -s tests -v
