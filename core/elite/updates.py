@@ -33,6 +33,7 @@ PK_FILTER_NONE = 1 << 1
 PK_TRANSACTION_FLAG_ONLY_TRUSTED = 1 << 1
 PK_EXIT_SUCCESS = 1
 PK_EXIT_CANCELLED = 3
+PK_ERROR_NOT_AUTHORIZED = 48
 PK_INFO_INSTALLED = 1
 PK_INFO_AVAILABLE = 2
 PK_INFO_BLOCKED = 9      # PK_INFO_ENUM_BLOCKED (11 is UPDATING)
@@ -74,6 +75,10 @@ class UpdateInfo:
 
 class UpdateError(Exception):
     pass
+
+
+class Cancelled(UpdateError):
+    """The person closed the password dialog, or stopped the update: nothing was changed."""
 
 
 def _os_release() -> dict[str, str]:
@@ -234,14 +239,14 @@ class PackageKit:
             raise UpdateError(f"PackageKit is not answering: {e.message}") from e
 
         loop = GLib.MainLoop.new(None, False)
-        result = {"packages": [], "exit": None, "error": None}
+        result = {"packages": [], "exit": None, "error": None, "code": None}
 
         def on_signal(_c, _s, _p, _i, signal, params):
             v = params.unpack()
             if signal == "Package":
                 result["packages"].append((v[0], v[1]))
             elif signal == "ErrorCode":
-                result["error"] = v[1]
+                result["code"], result["error"] = v
             elif signal == "Finished":
                 result["exit"] = v[0]
                 loop.quit()
@@ -263,8 +268,11 @@ class PackageKit:
         if result["exit"] is None:
             raise UpdateError(f"PackageKit took longer than {timeout_s} seconds")
         if result["exit"] != PK_EXIT_SUCCESS:
-            if result["exit"] == PK_EXIT_CANCELLED:
-                raise UpdateError("The update was cancelled.")
+            # A closed password dialog is not a "cancelled" to PackageKit but a failure with this code. So is polkit not
+            # answering at all, which stays a failure here (pk-transaction.c, "Failed to check for authentication").
+            if result["exit"] == PK_EXIT_CANCELLED or (result["code"] == PK_ERROR_NOT_AUTHORIZED and
+                                                       not str(result["error"]).startswith("Failed to check")):
+                raise Cancelled("The update was cancelled.")
             raise UpdateError(result["error"] or "PackageKit could not finish")
         return result
 
