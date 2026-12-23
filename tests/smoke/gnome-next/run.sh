@@ -8,9 +8,10 @@
 # Elite supports there is nothing to learn yet, and this ends at once with status 0; --now tries the
 # modules on it anyway (to test this test). Otherwise Dino's six modules come from their own signed
 # repositories (every signature checked against Elite's key) and the other four from
-# extensions.gnome.org, GNOME's version check is off, and each module runs alone in a fresh headless GNOME Shell,
-# then all together. check.py says what counts as working. GNOME_NEXT_ZIPS: a folder with the four as
-# UUID.zip, instead of downloading them.
+# extensions.gnome.org, GNOME's version check is off, and each module runs alone in a fresh headless GNOME
+# Shell, then all together. Each session is used a little: an app opens with a window and a tray icon, every
+# menu in the panel opens once, and so does the overview. check.py says what counts as working.
+# GNOME_NEXT_ZIPS: a folder with the four as UUID.zip, instead of downloading them.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
@@ -27,7 +28,7 @@ if ! $CHECK newer "$GNOME" && [ "${1:-}" != --now ]; then
   exit 0
 fi
 add gnome-shell gnome-extensions-app python3-dbusmock dbus-daemon dbus-tools dconf glib2 procps-ng util-linux systemd \
-  mesa-dri-drivers mesa-libEGL shadow-utils gsettings-desktop-schemas
+  mesa-dri-drivers mesa-libEGL shadow-utils gsettings-desktop-schemas python3-pyside6
 GNOME="$(gnome-shell --version)"
 rm -rf "$WORK" && mkdir -p "$WORK/zips"
 
@@ -62,7 +63,7 @@ MOCK=$!
 sleep 2
 for part in $($CHECK parts) all; do
   install -d -m 700 -o gnomenext "$WORK/run-$part"
-  as_user env XDG_RUNTIME_DIR="$WORK/run-$part" timeout 90 dbus-run-session -- bash "$HERE/session.sh" "$part" "$WORK" \
+  as_user env XDG_RUNTIME_DIR="$WORK/run-$part" timeout 120 dbus-run-session -- bash "$HERE/session.sh" "$part" "$WORK" \
     2> "$WORK/session-$part.log" \
     || echo "$part: the session didn't finish"
 done

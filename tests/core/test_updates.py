@@ -72,6 +72,38 @@ class Arch(unittest.TestCase):
             result = updates.apply(family="arch")
             self.assertEqual(result.message, "On Arch, update Elite with the rest of the system: sudo pacman -Syu")
 
+    def next_gnome(self, shell, elite):
+        """check() where pacman's repositories have these versions of gnome-shell and Elite's dependency."""
+        def fake(cmd, **_kw):
+            if "-Si" not in cmd:
+                return subprocess.CompletedProcess(cmd, 1 if cmd[0] == "/usr/bin/pacman" else 2, stdout="", stderr="")
+            text = {"gnome-shell": shell, "elite": elite}[cmd[-1]]
+            return subprocess.CompletedProcess(cmd, 0 if text else 1, stdout=text, stderr="")
+        with mock.patch.object(updates.os, "access", return_value=True), \
+                mock.patch.object(updates.subprocess, "run", side_effect=fake), \
+                mock.patch.object(updates, "SUPPORTED_SHELLS", ("51",)):
+            return updates.check(family="arch")
+
+    def test_warns_before_a_gnome_elite_is_not_ready_for(self):
+        def shell(v):
+            return f"Repository      : extra\nName            : gnome-shell\nVersion         : {v}\n"
+
+        def elite(v):
+            return f"Name            : elite\nDepends On      : spawn  gnome-shell>={v}  unzip\n"
+        info = self.next_gnome(shell("1:52.0-1"), elite("51"))
+        self.assertEqual(info.next_gnome, "52")
+        self.assertIn("GNOME 52", info.warning)
+        self.assertIn("Your settings stay", info.warning)
+        self.assertEqual(info.to_dict()["next_gnome"], "52")
+        self.assertEqual(self.next_gnome(shell("1:52.0-1"), "").next_gnome, "52")
+        for quiet in ((shell("1:51.3-1"), elite("51")),       # the GNOME they have
+                      (shell("1:52.0-1"), elite("52")),       # the same update brings an Elite that is ready
+                      (shell("1:52.0-1"), elite("1:52")),
+                      ("", elite("51"))):                     # pacman can't say
+            with self.subTest(quiet):
+                info = self.next_gnome(*quiet)
+                self.assertEqual((info.next_gnome, info.warning), (None, ""))
+
     def test_pacman_missing_or_failing_changes_nothing(self):
         with mock.patch.object(updates.os, "access", return_value=False):
             self.assertFalse(updates._arch_foreign())

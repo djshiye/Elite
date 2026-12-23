@@ -77,11 +77,39 @@ class Verdict(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("a\\|b c", said)
 
+    def test_a_missing_declaration_fails_once_it_is_due(self):
+        env = {k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"}
+        for own, passes in ((True, ("52.alpha",)), (False, ("52.alpha", "52.beta"))):
+            mods = [{**MODS[0], "own": own}]
+            for version in ("52.alpha", "52.beta", "52.rc", "52.0", "52.1"):
+                with self.subTest(own=own, version=version), tempfile.TemporaryDirectory() as tmp, \
+                        mock.patch.object(check, "modules", lambda mods=mods: mods), \
+                        mock.patch.dict(os.environ, env, clear=True), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    for part in ("a", "all"):
+                        (Path(tmp) / f"{part}.json").write_text(json.dumps({"a": OK}))
+                    (Path(tmp) / "declares.json").write_text(json.dumps({"a": ["51"]}))
+                    self.assertEqual(check.report(f"GNOME Shell {version}", Path(tmp)), int(version not in passes))
+                    self.assertEqual("doesn't say it supports" in out.getvalue(), version not in passes)
+
     def test_errors_are_found_in_the_shells_log(self):
         log = ("(gnome-shell:9): Gjs-CRITICAL **: 10:00:00.1: JS ERROR: TypeError: x is undefined\n"
                "enable@file:///home/u/.local/share/gnome-shell/extensions/a@x/extension.js:3:1\n")
         self.assertEqual(check.trouble(log, "a@x"), "JS ERROR: TypeError: x is undefined")
         self.assertEqual(check.trouble(log, "b@x"), "")
+
+    def test_an_error_ends_where_the_next_line_of_the_log_begins(self):
+        frames = "".join(f"_f{n}@resource:///org/gnome/shell/ui/panel.js:{n}:1\n" for n in range(20))
+        log = ("(gnome-shell:9): Gjs-CRITICAL **: 10:00:00.1: JS ERROR: Exception in callback for x: Error: far\n"
+               f"{frames}enable@file:///usr/share/gnome-shell/extensions/a@x/extension.js:3:1\n"
+               "(gnome-shell:9): Gjs-WARNING **: 10:00:00.2: b@x says hello\n")
+        self.assertTrue(check.trouble(log, "a@x").endswith("Error: far"))
+        self.assertEqual(check.trouble(log, "b@x"), "")
+
+    def test_a_missing_tray_icon_is_noticed(self):
+        self.assertTrue(check.idle("trayicons", {"menus": ["dateMenu"]}))
+        for module, menus in (("trayicons", ["trayicons-0"]), ("spawn", ["dateMenu"]), ("trayicons", None)):
+            self.assertEqual(check.idle(module, {"menus": menus}), "")
 
     def test_downloads_only_from_gnome(self):
         with self.assertRaises(ValueError):
