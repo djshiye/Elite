@@ -1,12 +1,12 @@
 #!/bin/sh
 # The glass login screen out of the box: run once, as root, by the package's scripts at the first install
-# of Elite (never at an update). It asks Fedora Glass's own helper to turn the glass on, with the same
-# checks and the same trial as Fedora Glass's button: the boot guard goes back to GNOME's plain login
+# of Elite (never at an update). It asks Everglass's own helper to turn the glass on, with the same
+# checks and the same trial as Everglass's button: the boot guard goes back to GNOME's plain login
 # screen by itself if the new one doesn't come up or nobody gets in through it.
 #
 # It does nothing where the glass is on already, was ever turned off by that guard, or can't be on (no
 # GDM, a GNOME it doesn't know), nor outside a running system (an image or container being built).
-# The picture is the system's own background: root never reads anyone's files. An Apply in Fedora Glass
+# The picture is the system's own background: root never reads anyone's files. An Apply in Everglass
 # brings the person's wallpaper and colours. It never fails the installation.
 root="${1:-}"          # only the tests pass a folder
 helper="$root/usr/libexec/fedora-glass-login"

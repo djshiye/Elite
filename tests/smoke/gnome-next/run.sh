@@ -50,7 +50,7 @@ for z in "$WORK"/zips/*.zip; do
   [ -e "$z" ] || continue
   as_user gnome-extensions install --force "$z" || echo "$(basename "$z"): not installed"
 done
-# Fedora Glass writes its extension into the home folder itself.
+# Everglass writes its extension into the home folder itself.
 as_user timeout 60 dbus-run-session -- fedora-glass apply > "$WORK/fedora-glass.log" 2>&1 \
   || { echo "fedora-glass apply failed"; tail -n 20 "$WORK/fedora-glass.log"; }
 as_user $CHECK declares "$WORK/declares.json"

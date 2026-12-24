@@ -4,7 +4,7 @@
   home folder aside, so its own copy runs (elite.takeover); settings and on/off choices stay. The app
   says so once, lists each copy with its old and new version, and can put any of them back.
 - The glass login screen on Arch: switching from the fedora-glass package may have turned it off.
-  Turn On runs Fedora Glass's own code (elite.loginglass): one password prompt, Fedora Glass's safety.
+  Turn On runs Everglass's own code (elite.loginglass): one password prompt, Everglass's safety.
 """
 
 from __future__ import annotations
@@ -39,13 +39,13 @@ def versions_text(entry: dict) -> str:
 # ---- the glass login screen on Arch ------------------------------------------------------------
 LOGIN_GLASS_TITLE = "Turn the glass login screen back on?"
 LOGIN_GLASS_WHY = "If you had it on, switching to Elite turned it off."
-LOGIN_GLASS_HOW = "Turn it on with the look you last applied in Fedora Glass."
+LOGIN_GLASS_HOW = "Turn it on with the look you last applied in Everglass."
 LOGIN_GLASS_TIP = ("Asks for your password, then turns on the glass login screen. You’ll see it the next time "
                    "you restart.")
-LOGIN_GLASS_WAITING = "Fedora Glass is asking for your password…"
-LOGIN_GLASS_FALLBACK = ("Fedora Glass couldn’t do it from here, so it is open now. On its Lock page, click "
+LOGIN_GLASS_WAITING = "Everglass is asking for your password…"
+LOGIN_GLASS_FALLBACK = ("Everglass couldn’t do it from here, so it is open now. On its Lock page, click "
                         "Turn on glass login screen.")
-LOGIN_GLASS_LATER = "You can turn it on any time in Fedora Glass, on its Lock page."
+LOGIN_GLASS_LATER = "You can turn it on any time in Everglass, on its Lock page."
 
 
 def login_glass_card(pending: dict | None) -> dict | None:
@@ -61,7 +61,7 @@ def login_glass_outcome(result) -> dict:
     """The card's next state after Turn On: {phase, note, warn, message, fallback}.
 
     phase "on": done (message says what happens next); "failed": nothing changed and it says why (warn);
-    "": ask again with a note (a closed password prompt, say). fallback: open Fedora Glass's own page.
+    "": ask again with a note (a closed password prompt, say). fallback: open Everglass's own page.
     """
     if isinstance(result, BaseException):
         return {"phase": "failed", "note": f"Nothing was changed: {result}", "warn": True, "message": "",

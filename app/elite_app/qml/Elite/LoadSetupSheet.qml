@@ -26,7 +26,7 @@ Sheet {
         if (off.length) parts.push(qsTr("%1 turned off").arg(Store.joinNames(off, 2)))
         return parts.join(", ")
     }
-    // The modules whose colours and shapes won't be the setup's, because Fedora Glass works them out itself.
+    // The modules whose colours and shapes won't be the setup's, because Everglass works them out itself.
     readonly property string glass: plan ? Store.joinNames(plan.glass, 2) : ""
     // How many of those differ from the setup now, and the same in words.
     readonly property int stay: plan ? plan.stay : 0
@@ -68,7 +68,7 @@ Sheet {
         visible: sheet.nothing
         width: parent.width
         text: Theme.tidy(sheet.point !== "" ? qsTr("Your settings are the same as they were then, and the same modules are on.")
-                         : sheet.stay > 0 ? qsTr("The only difference is %1, and Fedora Glass sets those itself on this computer. Loading it would change nothing.").arg(sheet.stays)
+                         : sheet.stay > 0 ? qsTr("The only difference is %1, and Everglass sets those itself on this computer. Loading it would change nothing.").arg(sheet.stays)
                                           : qsTr("Every setting in it is already the same here, and the same modules are on. Loading it would change nothing."))
     }
     // Menu entries that would run commands (Dash to Panel's menus, Spawn's lists), each with the name
@@ -133,12 +133,12 @@ Sheet {
             if (!sheet.plan) return ""
             var point = sheet.point !== "", s = ""
             if (sheet.changed.length === 0)
-                s = qsTr("The only difference is %1. Fedora Glass works those out again, to fit how your desktop looks now.").arg(sheet.stays)
+                s = qsTr("The only difference is %1. Everglass works those out again, to fit how your desktop looks now.").arg(sheet.stays)
             else {
                 s = point ? qsTr("Your settings go back to how they were.") : qsTr("Each module in the setup ends up as it was on the computer it came from.")
                 if (sheet.glass !== "")
-                    s += " " + (point ? qsTr("Fedora Glass works out its colours and shapes for %1 again, to fit how your desktop looks now.")
-                                      : qsTr("Fedora Glass works out its colours and shapes for %1 on this computer itself.")).arg(sheet.glass)
+                    s += " " + (point ? qsTr("Everglass works out its colours and shapes for %1 again, to fit how your desktop looks now.")
+                                      : qsTr("Everglass works out its colours and shapes for %1 on this computer itself.")).arg(sheet.glass)
             }
             s += " " + (point ? qsTr("Module versions stay as they are. You can undo this right after.") : qsTr("You can undo this right after."))
             if (Store.followers !== "") s += " " + qsTr("The same happens on %1.").arg(Store.followers)

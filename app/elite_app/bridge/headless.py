@@ -93,7 +93,7 @@ class Computer:
                     turn=turn, written=written, before_change=before_change, screens=bool(self.screens.connected))
 
     def finish(self) -> None:
-        """Before the process ends: every change is written, and Fedora Glass's own command has put its on."""
+        """Before the process ends: every change is written, and Everglass's own command has put its on."""
         from gi.repository import Gio, GLib
         for _mid, store in self._files():
             store.applier.catch_up()                # it may have been turned on just now

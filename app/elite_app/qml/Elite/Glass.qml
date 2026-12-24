@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 
-// Fedora Glass's material, for preview stages only: the wallpaper behind it, blurred by the
+// Everglass's material, for preview stages only: the wallpaper behind it, blurred by the
 // frost setting, a tint, a surface wash, and a rim of light. Static (no live blur under
 // content): the blur runs once when a setting changes, on a small region.
 Item {
@@ -14,7 +14,7 @@ Item {
     property real rim: 0.9
     property real vibrancy: 0.85
     property bool darkScheme: true
-    property bool solid: false             // Fedora Glass off, or reduce transparency
+    property bool solid: false             // Everglass off, or reduce transparency
     property bool topRadiusOnly: false
     property bool squareBottom: false
 

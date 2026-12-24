@@ -1,4 +1,4 @@
-"""Elite and Fedora Glass's own command, which turns Fedora Glass on and writes its colours and shapes into Dash to
+"""Elite and Everglass's own command, which turns Everglass on and writes its colours and shapes into Dash to
 Panel and Spawn: changes, the switch, setups, Undo, restore points and closing (bridge/store.py, applier.py)."""
 
 from __future__ import annotations
@@ -23,8 +23,8 @@ GLASS, DOTS, CORNERS = "fedora-glass", ("dash-to-panel", "dot-size"), ("spawn", 
 
 
 class Desktop:
-    """Elite on a desktop where Fedora Glass's command takes a moment. It works its look out from its settings as they
-    are when it starts, and at its end Dash to Panel and Spawn have that look, and Fedora Glass is on."""
+    """Elite on a desktop where Everglass's command takes a moment. It works its look out from its settings as they
+    are when it starts, and at its end Dash to Panel and Spawn have that look, and Everglass is on."""
     def __init__(self, folder, monkeypatch, on=True, takes=0.3, service=True):
         monkeypatch.setattr(Applier, "PAUSE_MS", 100)
         program = folder / "bin/fedora-glass"
@@ -157,7 +157,7 @@ def test_the_command_waits_until_the_service_has_started(desktop, fails):
     assert d.b.setValue(GLASS, "frost", 0.9) == d.b.setEnabled(GLASS, True) == ""
     assert not spin(lambda: d.applier.running, 0.4) and d.on is True                   # as asked, meanwhile
     assert d.quiet() == (0 if fails else 1) and d.on is not fails
-    assert d.b.toasts == (["Couldn’t turn Fedora Glass on: The service failed to start."] if fails else [])
+    assert d.b.toasts == (["Couldn’t turn Everglass on: The service failed to start."] if fails else [])
 
 
 @pytest.mark.parametrize("service", [True, False])
@@ -193,7 +193,7 @@ def test_a_setup_from_another_computer_leaves_fedora_glasss_own_colours_to_it(de
     d = desktop()
     d.own_look()
     assert d.b.setValue("dash-to-panel", "panel-sizes", 40) == ""
-    doc = d.b._setup_now()["modules"]                         # a saved file has them, for one without Fedora Glass
+    doc = d.b._setup_now()["modules"]                         # a saved file has them, for one without Everglass
     assert doc["dash-to-panel"]["settings"] == {"dot-size": 5, "panel-sizes": 40}
     assert doc["spawn"]["settings"]["menu-border-radius"] == 4
     theirs = {"dash_to_panel": {"on": True, "settings": {"panel-sizes": 44, "dot-size": 4}},
@@ -439,7 +439,7 @@ def test_what_you_change_while_it_is_turned_off_stays(desktop):
     assert d.b.setEnabled(GLASS, False) == d.b.setValue(*DOTS, 5) == d.b.setValue(GLASS, "radius", 12) == ""
     assert d.quiet() == 1 and d.on is False and d.look == (5, 9)                     # that change waits
     assert d.b.setEnabled(GLASS, True) == "" and d.quiet() == 2 and d.look == (3, 12)
-    # On again at once, and nothing of Fedora Glass itself changed meanwhile: they stay too.
+    # On again at once, and nothing of Everglass itself changed meanwhile: they stay too.
     assert d.b.setValue(GLASS, "radius", 9) == "" and spin(lambda: d.applier.running)
     assert d.b.setEnabled(GLASS, False) == d.b.setValue(*DOTS, 4) == d.b.setEnabled(GLASS, True) == ""
     assert d.quiet() == 3 and d.on is True and d.look == (4, 9)
@@ -448,7 +448,7 @@ def test_what_you_change_while_it_is_turned_off_stays(desktop):
 @pytest.mark.parametrize("service", [True, False])
 def test_when_it_couldnt_be_turned_on_nothing_waits_for_a_later_day(desktop, service):
     d = desktop(on=False, service=service)
-    d.shell.fail, said = True, "Couldn’t turn Fedora Glass on: The service failed to start."
+    d.shell.fail, said = True, "Couldn’t turn Everglass on: The service failed to start."
     assert d.b.readSetup(d.file(fedora_glass=dict(d.b._setup_now()["modules"][GLASS], on=True))) == ""
     assert d.b.loadSetup() == ("" if service else said)
     assert d.quiet() == 0 and d.b.toasts == ([said] if service else [])
@@ -519,7 +519,7 @@ def test_a_restore_points_look_is_put_on_though_turning_fedora_glass_off_then_fa
     assert d.b.useRestorePoint(d.b.restorePoints[0]["name"]) == d.b.loadSetup() == ""
     d.shell.fail = True
     assert d.b.setEnabled(GLASS, False) == "" and d.quiet() == 1 and d.on is True and d.look == (3, 20)
-    assert d.b.toasts[-1] == "Couldn’t turn Fedora Glass off: The service failed to start."
+    assert d.b.toasts[-1] == "Couldn’t turn Everglass off: The service failed to start."
 
 
 def test_a_restore_point_from_when_it_was_off_brings_back_your_own_colours(desktop):

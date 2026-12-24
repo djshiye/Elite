@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "id": "fedora-glass",
-  "name": "Fedora Glass",
+  "name": "Everglass",
   "summary": "Liquid glass for the whole desktop: panel, menus, overview and apps.",
   "category": "appearance",
   "origin": "own",

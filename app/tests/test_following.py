@@ -15,7 +15,7 @@ from elite_app.bridge import following, samefolder, samesetup, samewords, setupf
 from ._bridge_fixtures import LAPTOP, Laptop, spin
 from .test_bridge_store import env, make, schemas  # noqa: F401 - pytest fixtures
 
-DOTS = "dash-to-panel", "dot-size"          # one that Fedora Glass works out itself while it is on
+DOTS = "dash-to-panel", "dot-size"          # one that Everglass works out itself while it is on
 
 
 @pytest.fixture
@@ -224,11 +224,11 @@ def test_changes_go_out_and_come_in_while_the_app_is_open(joined):
     laptop.says("fedora-glass", "frost", 0.8)                     # the folder is watched: it is here a moment later
     until(app, lambda: app.values["fedora-glass"]["frost"] == 0.8)
     assert app.toasts_same == ["“Frost” now matches laptop"]
-    assert app.same["last"]["title"] == "“Frost” in Fedora Glass, from laptop" and app.same["last"]["when"].startswith("today at ")
+    assert app.same["last"]["title"] == "“Frost” in Everglass, from laptop" and app.same["last"]["when"].startswith("today at ")
     laptop.says("trayicons", "icon-size", 20)
     until(app, lambda: app.values["trayicons"]["icon-size"] == 20)
     assert app.same["last"]["title"] == "2 settings, from laptop"
-    assert app.same["last"]["names"] == ["Fedora Glass", "Tray Icons"]
+    assert app.same["last"]["names"] == ["Everglass", "Tray Icons"]
     app.sameUndo()                                                # both came in close together: one Undo for them
     until(app, lambda: app.values["fedora-glass"]["frost"] == 0.7)
     assert app.values["trayicons"]["icon-size"] == 30 and app.same["last"] == {}
@@ -267,8 +267,8 @@ def test_undo_when_fedora_glass_went_off_or_on(joined):
     until(app, lambda: app.statuses["fedora-glass"]["on"])
     app._stores["dash-to-panel"].settings.set_int("dot-size", 1)       # its command
     settle(app)
-    assert app.toasts_same == ["Fedora Glass turned on, as on laptop"]
-    assert app.same["last"]["title"] == "Fedora Glass turned on, from laptop" and app.same["last"]["names"] == []
+    assert app.toasts_same == ["Everglass turned on, as on laptop"]
+    assert app.same["last"]["title"] == "Everglass turned on, from laptop" and app.same["last"]["names"] == []
     app.sameUndo()
     until(app, lambda: not app.statuses["fedora-glass"]["on"] and app.values["dash-to-panel"]["dot-size"] == 4)
 
@@ -337,7 +337,7 @@ def test_a_name_that_says_nothing_is_never_said(joined, monkeypatch):
     laptop.says("fedora-glass", "frost", 0.9)
     until(app, lambda: app.values["fedora-glass"]["frost"] == 0.9)
     assert app.toasts_same == ["“Frost” now matches your other computer"] and app.same["names"] == "your other computer"
-    assert app.same["last"]["title"] == "“Frost” in Fedora Glass, from your other computer"
+    assert app.same["last"]["title"] == "“Frost” in Everglass, from your other computer"
     assert app.same["computers"][0]["name"] == "fedora"                              # the list has it as it is
 
 

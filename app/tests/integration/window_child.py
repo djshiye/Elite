@@ -195,7 +195,7 @@ def main() -> int:
         """A note longer than the window is wide, and its action pressed with a real click (click() says when
         that is outside the window)."""
         toast = of_type(card, "Toast", shown_only=False)[0]
-        text = "Fedora Glass, Dash to Panel and 3 more: " + "the setting couldn’t go back to where it was. " * 8
+        text = "Everglass, Dash to Panel and 3 more: " + "the setting couldn’t go back to where it was. " * 8
         toast.setProperty("actionText", "Undo")
         toast.setProperty("text", text)
 
@@ -330,6 +330,15 @@ def main() -> int:
             then()
         page("overview", change)
 
+    # ---- a module is found by the name it had before ------------------------------------------------
+    def old_name(then):
+        def look():
+            out["oldName"] = "Everglass" in texts_on_overview()     # the page that is open: what the search found
+            card.setProperty("searchText", "")
+            QTimer.singleShot(SETTLE, then)
+        card.setProperty("searchText", "fedora glass")
+        QTimer.singleShot(SETTLE * 4, look)
+
     # ---- cards --------------------------------------------------------------------------------------
     def cards(then):
         def look():
@@ -420,7 +429,7 @@ def main() -> int:
                              "toasts": toasts(),
                              "sheetGone": not with_text(win.contentItem(), "Load this setup?")}
             bridge.message.emit("Wheelguard is on.")             # modules that took their time to start say so
-            bridge.message.emit("Fedora Glass is on.")
+            bridge.message.emit("Everglass is on.")
             QTimer.singleShot(SETTLE, late)
 
         def late():
@@ -439,7 +448,7 @@ def main() -> int:
         open_menu(look)
 
     def load_partly(then):
-        """Dash to Panel can't save anything; Fedora Glass's settings are loaded all the same."""
+        """Dash to Panel can't save anything; Everglass's settings are loaded all the same."""
         dtp = bridge._models["dash-to-panel"]
 
         def full(_key):
@@ -476,7 +485,7 @@ def main() -> int:
         doc["modules"]["spawn"]["settings"]["application-shortcuts"] = list(now) + [
             {"id": "sh -c 'touch /tmp/x <b>this</b>' <!-- and this", "name": "Files"}] + [
             {"id": f"true {n}", "name": "True"} for n in range(45)]
-        doc["modules"]["dash-to-panel"]["settings"]["dot-size"] = 4      # Fedora Glass is on: its to work out here
+        doc["modules"]["dash-to-panel"]["settings"]["dot-size"] = 4      # Everglass is on: its to work out here
         path.write_text(json.dumps(doc), encoding="utf-8")
         then()
 
@@ -500,7 +509,7 @@ def main() -> int:
                                "warningShown": bool(warn and warn.isVisible()),
                                "description": iface.text(QAccessible.Text.Description) if iface else None,
                                "button": [button.property("text"), button.property("kind")] if button else None,
-                               "stays": sentences("Fedora Glass works out")}
+                               "stays": sentences("Everglass works out")}
             key(win, Qt.Key.Key_Escape)
             QTimer.singleShot(SETTLE * 2, lambda: (out.__setitem__("frostAfterCancel",
                                                                    bridge.property("values")["fedora-glass"]["frost"]), then()))
@@ -559,7 +568,7 @@ def main() -> int:
                      lambda: QTimer.singleShot(SETTLE * 2, opened))
 
         def opened():
-            out["whatsNew"] = {"title": shown("What’s new in Fedora Glass"), "focus": focus(),
+            out["whatsNew"] = {"title": shown("What’s new in Everglass"), "focus": focus(),
                                "asked": sorted(bridge.property("news"))}
             key(win, Qt.Key.Key_Escape)
             QTimer.singleShot(SETTLE * 2, lambda: (out["whatsNew"].__setitem__("back", focus()), then()))
@@ -595,13 +604,13 @@ def main() -> int:
         open_menu(pick)
 
     def restore_look(then):
-        """All that differs from the point is what Fedora Glass has worked out since."""
+        """All that differs from the point is what Everglass has worked out since."""
         def back():
             click(win, menu_item("goBack-0"))
             QTimer.singleShot(SETTLE * 3, confirm)
 
         def confirm():
-            out["restoreLook"] = {"title": shown("Go back to these settings?"), "says": sentences("Fedora Glass works")}
+            out["restoreLook"] = {"title": shown("Go back to these settings?"), "says": sentences("Everglass works")}
             click(win, menu_item("load-setup-confirm"))
             QTimer.singleShot(SETTLE * 3, lambda: (out["restoreLook"].__setitem__("toasts", toasts()), then()))
         bridge.setValue("dash-to-panel", "dot-size", 4)
@@ -634,7 +643,7 @@ def main() -> int:
     elif scenario == "marks":
         steps += [marks, overview_words, module_pages]
     elif scenario == "changes":
-        steps += [changes]
+        steps += [changes, old_name]
     elif scenario == "update-card":
         steps += [cards, update_button]
     elif scenario == "takeover-dismiss":

@@ -176,7 +176,7 @@ def test_two_computers_follow_each_other(two):
     laptop.press(*SHEET, "sameUse-0")
     laptop.until(lambda: laptop.ask("asked"))
     assert laptop.ask("title") == "Whose setup should they share?"
-    assert laptop.ask("texts", "samePlan") == ["Fedora Glass", "Sets Frost", "Just Perfection", "Sets Panel size",
+    assert laptop.ask("texts", "samePlan") == ["Everglass", "Sets Frost", "Just Perfection", "Sets Panel size",
                                                "Puts Animation back to Elite’s default"]
     assert laptop.get(Home.JP, "panel-size") == "64"
     laptop.press("sameTheirs")

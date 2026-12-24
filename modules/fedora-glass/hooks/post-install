@@ -1,6 +1,6 @@
 #!/bin/sh
-# Fedora Glass, after Elite is installed or upgraded. Every step may fail without failing the
-# package. Same steps as Fedora Glass's own packages, with no package manager specifics.
+# Everglass, after Elite is installed or upgraded. Every step may fail without failing the
+# package. Same steps as Everglass's own packages, with no package manager specifics.
 
 # The dark/light watcher on for everyone's sessions.
 systemctl --global enable liquid-glass-watch.service >/dev/null 2>&1 || :

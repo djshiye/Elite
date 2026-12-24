@@ -29,7 +29,7 @@ NEXT = Path("/var/tmp/elite-undo-next")             # a stand-in for the site, w
 SITES = {"soundmix": "SoundMix"}
 # (The first ones with an earlier version are used. fedora-glass is last: its package changes its name.)
 MODULES = ("trayicons", "spawn", "soundmix", "clipperino", "wheelguard", "fedora-glass")
-NAMES = {"trayicons": "Tray Icons", "spawn": "Spawn", "fedora-glass": "Fedora Glass", "soundmix": "SoundMix",
+NAMES = {"trayicons": "Tray Icons", "spawn": "Spawn", "fedora-glass": "Everglass", "soundmix": "SoundMix",
          "clipperino": "Clipperino", "wheelguard": "Wheelguard"}
 failures = []
 

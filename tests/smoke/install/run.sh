@@ -9,7 +9,7 @@
 #   tests/smoke/install/run.sh tree           this checkout's install.sh, and the published packages
 #   tests/smoke/install/run.sh source         this checkout's install.sh --from-source (what is committed)
 #   tests/smoke/install/run.sh old            Elite 0.1.5, then this checkout's install.sh over it
-#   tests/smoke/install/run.sh had            Fedora Glass on its own, then this checkout's install.sh
+#   tests/smoke/install/run.sh had            Everglass on its own, then this checkout's install.sh
 # Exit status 0 when every check passes.
 set -uo pipefail
 MODE="${1:?live, tree, source, old or had}"
@@ -139,9 +139,9 @@ case "$MODE/$SYSTEM" in
   old/ubuntu) check "Elite 0.1.5 is here" first Elite v0.1.5 elite-gnome51.deb bf14cf305fec9d2fdfcc66dfea14fd27e60d6551bcee13dbd3d48776aa139189 ;;
   old/arch)   check "Elite 0.1.5 is here" first Elite v0.1.5 elite.pkg.tar.xz 968f262e8457f3a0e41dacc24a01140987a8e66731cb1c773f375976a72927f3 ;;
   # On Ubuntu it brings a source with a key of its own, and pins everything else on that site away.
-  had/fedora) check "Fedora Glass is here" first fedora-glass v1.9.0 fedora-glass.noarch.rpm c7faf1d193c6c18966bebd7c4692ab8a689fb9ab97e291f610253e4057a7579f ;;
-  had/ubuntu) check "Fedora Glass is here" first fedora-glass v1.9.0 fedora-glass.deb e2d40cd0f8fb8c47b6ee07bdfd6c1113ee3e12e1d851d62e3cd047e1495d973d ;;
-  had/arch)   check "Fedora Glass is here" first fedora-glass v1.9.0 fedora-glass.pkg.tar.xz 0d7c115575f55f6ede92695462c5122e42c765276701f5bf9cc69071b708aa33 ;;
+  had/fedora) check "Everglass is here" first fedora-glass v1.9.0 fedora-glass.noarch.rpm c7faf1d193c6c18966bebd7c4692ab8a689fb9ab97e291f610253e4057a7579f ;;
+  had/ubuntu) check "Everglass is here" first fedora-glass v1.9.0 fedora-glass.deb e2d40cd0f8fb8c47b6ee07bdfd6c1113ee3e12e1d851d62e3cd047e1495d973d ;;
+  had/arch)   check "Everglass is here" first fedora-glass v1.9.0 fedora-glass.pkg.tar.xz 0d7c115575f55f6ede92695462c5122e42c765276701f5bf9cc69071b708aa33 ;;
 esac
 
 echo "== install"

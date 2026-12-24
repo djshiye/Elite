@@ -3,7 +3,7 @@ import QtQuick.Shapes
 import "glyphs.js" as Glyphs
 
 // Dash to Panel preview: the panel at its real size and position, with its app icons, running
-// dots and colour, in glass when Fedora Glass is on. The middle of the panel is left out.
+// dots and colour, in glass when Everglass is on. The middle of the panel is left out.
 StageFrame {
     id: st
     atRealSize: true

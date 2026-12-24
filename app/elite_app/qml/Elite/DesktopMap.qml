@@ -9,7 +9,7 @@ import "glyphs.js" as Glyphs
 // parts read at 1x: a 48 px panel on a 1920 px screen would otherwise be a 12 px strip with 6 px
 // icons. A map large enough is at true scale. Everything in it comes from the settings that shape
 // the desktop: the wallpaper GNOME shows (read only, never copied), Dash to
-// Panel's panel where it really is and as thick as it really is, Fedora Glass's frost, tint and
+// Panel's panel where it really is and as thick as it really is, Everglass's frost, tint and
 // corners on the panel, menus and windows, and which panel icons are on. Labels name each part
 // by what it does. The sidebar is the legend: pointing at a module there lights its part here,
 // and pointing here lights the module there. For the keyboard and screen readers the map is one
@@ -72,7 +72,7 @@ FocusScope {
         return /^#[0-9a-f]{3,8}$/i.test(String(s || "")) ? Qt.color(s) : fallback
     }
 
-    // Fedora Glass, as fedoraglass.palette computes it.
+    // Everglass, as fedoraglass.palette computes it.
     readonly property bool fgOn: isOn("fedora-glass")
     readonly property real frost: Math.max(0, Math.min(1, num(val("fedora-glass", "frost"), 0)))
     readonly property bool fgReduce: fgOn && val("fedora-glass", "reduce_transparency") === true
@@ -85,7 +85,7 @@ FocusScope {
     readonly property bool lightShell: fgOn && String(val("fedora-glass", "scheme")) === "light"
     readonly property real winRadius: fgOn ? fgRadius : 12
     readonly property var appSurf: { rev; return surfaces(Theme.dark) }     // app windows follow the colour scheme
-    readonly property var shellSurf: { rev; return surfaces(!lightShell) }  // the Shell is dark unless Fedora Glass says light
+    readonly property var shellSurf: { rev; return surfaces(!lightShell) }  // the Shell is dark unless Everglass says light
     function surfaces(dark) {
         if (!fgOn)   // GNOME's own look
             return dark ? { chrome: "#2e2e32", window: "#222226", popover: "#36363a", edge: "#24ffffff", fg: "#ffffff" }
@@ -104,7 +104,7 @@ FocusScope {
                  edge: dark ? "#2bffffff" : "#1a000000", fg: dark ? "#f4f5f9" : "#1a1b20" }
     }
 
-    // Dash to Panel's own colours (Fedora Glass writes them when it is on), or GNOME's top bar.
+    // Dash to Panel's own colours (Everglass writes them when it is on), or GNOME's top bar.
     readonly property color panelFill: {
         rev
         if (!geo.dtp) return glassPanel ? shellSurf.chrome : "#000000"
@@ -259,7 +259,7 @@ FocusScope {
                     w: Math.round(area.w * 0.42), h: Math.round(area.h * 0.5) }
         var ghost = { x: win.x + Math.round(area.w * 0.12), y: win.y + Math.round(area.h * 0.11), w: win.w, h: win.h, ghost: true }
 
-        // Fedora Glass: the panel's open middle, and the window.
+        // Everglass: the panel's open middle, and the window.
         var freeFrom = dtp ? appsTo : u, freeTo = dtp ? e : (L - clockLen) / 2
         var mid = slot(freeFrom + 8, Math.max(8, freeTo - freeFrom - 16))
         if (inst("fedora-glass")) {
@@ -478,7 +478,7 @@ FocusScope {
     onHoverModuleChanged: if (hoverModule === "") restTimer.restart()
     Timer { id: restTimer; interval: 260 }
 
-    // ---- glass, as Fedora Glass draws it: the wallpaper behind, blurred, then the surface ------
+    // ---- glass, as Everglass draws it: the wallpaper behind, blurred, then the surface ------
     component MapGlass: Item {
         id: mg
         property Item backdrop
@@ -604,7 +604,7 @@ FocusScope {
                 }
             }
 
-            // A window, plain, as Fedora Glass draws windows (or GNOME, when it is off).
+            // A window, plain, as Everglass draws windows (or GNOME, when it is off).
             Item {
                 id: win
                 readonly property var r: map.geo.win
@@ -742,7 +742,7 @@ FocusScope {
             }
 
             // Spawn's menu, while Spawn is pointed at: its own size, colours and corners, with
-            // Fedora Glass behind it when glass menus are on.
+            // Everglass behind it when glass menus are on.
             Item {
                 id: spawnMenu
                 readonly property var r: map.geo.menu
@@ -858,7 +858,7 @@ FocusScope {
                     blurPx: map.glassPanel ? map.frostBlur : 0
                     fill: map.panelFill
                 }
-                Rectangle {   // Fedora Glass's rim of light, on the edge that faces the desktop
+                Rectangle {   // Everglass's rim of light, on the edge that faces the desktop
                     visible: map.glassPanel && !map.fgReduce
                     readonly property bool v: map.geo.vertical
                     x: !v ? 0 : (map.geo.edge === "LEFT" ? parent.width - scene.px : 0)

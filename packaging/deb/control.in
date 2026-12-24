@@ -8,7 +8,7 @@ Section: gnome
 Priority: optional
 Homepage: https://github.com/djshiye/Elite
 Description: Dino's GNOME desktop: the app and command that set up his extensions
- Installing Elite brings Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn
+ Installing Elite brings Everglass, Tray Icons, SoundMix, Clipperino, Spawn
  and Wheelguard, each as its own package from its own repository, so each
  updates on its own. Elite sets up Dash to Panel, Just Perfection, Extension
  List and Deja Window for you from extensions.gnome.org, and its app turns each

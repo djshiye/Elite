@@ -14,7 +14,7 @@ extension folder, so they carry over. Which extensions are on or off carries ove
 are the same, and `elite setup` keeps a module as the person had it (see setup.py).
 
 Left alone:
-  - a module whose own app puts its extension in the home folder (Fedora Glass): that copy is how
+  - a module whose own app puts its extension in the home folder (Everglass): that copy is how
     it works, and `elite setup` has the app refresh it from Elite's version;
   - the third-party modules (Dash to Panel, Just Perfection, Extension List, Deja Window): since
     Elite 0.2.0 `elite setup` installs them in the home folder from extensions.gnome.org, so that

@@ -210,7 +210,7 @@ class Bridge(QObject):
         self._chooser = None              # native.portal.FileChooser, made on first use
         self._setup_pending: dict | None = None     # a checked setup file, waiting for Load
         self._setup_before: dict | None = None      # the setup as it was before the last load (Undo)
-        self._late_look: dict[tuple[str, str], object] = {}      # settings that wait for Fedora Glass's command (_settle)
+        self._late_look: dict[tuple[str, str], object] = {}      # settings that wait for Everglass's command (_settle)
         self._overtaken: set[tuple[str, str]] = set()            # those of them that it works out itself, if it runs again
         self._setup_busy = False
         self._findings: list[dict] = []             # what Check and repair found, as elite.repair says it
@@ -246,7 +246,7 @@ class Bridge(QObject):
             self._show_statuses()               # "checking"
 
     def close(self) -> None:
-        """The app ends, its window gone already: what was asked a moment ago is still done. If Fedora Glass's command
+        """The app ends, its window gone already: what was asked a moment ago is still done. If Everglass's command
         has to run, or a service to start or stop, that takes a second."""
         until = time.monotonic() + CLOSE_LIMIT_S
         self._finish_work(until)
@@ -472,7 +472,7 @@ class Bridge(QObject):
 
     def _written(self, mid: str, key: str) -> None:
         """The person changed a setting here. What was done last counts: a colour of Dash to Panel or Spawn stays so,
-        whatever Fedora Glass's command still puts there; after a change of Fedora Glass itself, its look does."""
+        whatever Everglass's command still puts there; after a change of Everglass itself, its look does."""
         self._sync_value(mid, key)
         self._same.meant(mid, key)
         if mid == setupfile.GLASS:
@@ -882,12 +882,12 @@ class Bridge(QObject):
 
     @property
     def _glass(self):
-        """Runs Fedora Glass's own command (backends/applier.py). None: its settings have no file here."""
+        """Runs Everglass's own command (backends/applier.py). None: its settings have no file here."""
         store = self._stores.get(setupfile.GLASS)
         return store.applier if isinstance(store, JsonStore) else None
 
     def _glass_at_work(self) -> bool:
-        """Fedora Glass's command runs, or is about to, or may be once it is turned on or off."""
+        """Everglass's command runs, or is about to, or may be once it is turned on or off."""
         glass = self._glass
         return setupfile.GLASS in self._switching or (glass is not None and glass.busy)
 
@@ -1864,7 +1864,7 @@ class Bridge(QObject):
         "file" (from anywhere), a restore "point" of this computer, or "undo" (this computer a moment ago)."""
         self._know()
         plan_mods, skipped, unknown, cmds, stay, look = [], 0, [], [], {}, {}
-        due = kind == "undo" and doc["due"]         # Fedora Glass's look wasn't on the desktop yet: still its own to do
+        due = kind == "undo" and doc["due"]         # Everglass's look wasn't on the desktop yet: still its own to do
         kept = self._glass_after(doc) if kind != "undo" or due else {}
         now = self._values_soon()
         for mid, m in doc["modules"].items():
@@ -1937,7 +1937,7 @@ class Bridge(QObject):
             look.update(doc["own"])
         return {"doc": doc, "kind": kind, "computer": doc["computer"], "saved": doc["saved"], "elite": doc["elite"],
                 "modules": plan_mods, "skipped": skipped, "unknown": unknown, "commands": lines,
-                # Settings that Fedora Glass writes too. look: what goes there once it is at rest. stay: how many are its
+                # Settings that Everglass writes too. look: what goes there once it is at rest. stay: how many are its
                 # own to work out, and not as in doc now. glass: the modules this is about, when it works them out anew
                 # or they differ. again: its command has to run, though none of its own settings changes. due: also
                 # when it is off now, once it is on. off: it works nothing out after this.
@@ -1945,7 +1945,7 @@ class Bridge(QObject):
                 "again": bool(kept) and (bool(glass and glass["turn"] == "on") or (kind == "point" and bool(stay)))}
 
     def _glass_after(self, doc: dict) -> dict[str, frozenset[str]]:
-        """The settings of other modules that Fedora Glass works out by itself on this computer, if it is on after
+        """The settings of other modules that Everglass works out by itself on this computer, if it is on after
         loading doc: another computer's, or another day's, aren't to be put there."""
         here, wants = self._statuses.get(setupfile.GLASS, {}), doc["modules"].get(setupfile.GLASS) or {}
         store = self._stores.get(setupfile.GLASS)
@@ -2068,21 +2068,21 @@ class Bridge(QObject):
         self._wait_for_glass(plan["look"])
         return errors + self._settle()
 
-    # ---- what was done last counts, though Fedora Glass's command ends a moment later
+    # ---- what was done last counts, though Everglass's command ends a moment later
     def _wait_for_glass(self, look: dict) -> None:
         """Colours and shapes of Dash to Panel and Spawn, asked for while the command may still write its own."""
         self._late_look.update(look)
         self._overtaken -= look.keys()
 
     def _overtake(self) -> None:
-        """Fedora Glass has something new to put on. What was asked for before that is its own to work out again, but
+        """Everglass has something new to put on. What was asked for before that is its own to work out again, but
         only if its command does run: it doesn't when it is turned off first, or its settings go back to what they were."""
         store = self._stores[setupfile.GLASS]
         keeps = setupfile.glass_keeps(True, store.stored("targets") if isinstance(store, JsonStore) else None)
         self._overtaken = {of for of in self._late_look if of[1] in keeps.get(of[0], ())}
 
     def whole_glass_look(self) -> None:
-        """Fedora Glass was turned on as it is on another computer: its look is worked out for this desktop."""
+        """Everglass was turned on as it is on another computer: its look is worked out for this desktop."""
         if self._glass is not None:
             self._glass.put_on()
             self._overtake()
@@ -2092,7 +2092,7 @@ class Bridge(QObject):
         self._overtaken = set()
 
     def _settle(self) -> list[str]:
-        """The colours and shapes a person or a setup gave Dash to Panel and Spawn while Fedora Glass's command was at
+        """The colours and shapes a person or a setup gave Dash to Panel and Spawn while Everglass's command was at
         work, once it is at rest: before that, it would write its own over them. Returns what went wrong."""
         return [] if self._glass_at_work() else self._put_late_look()
 

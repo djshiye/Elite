@@ -24,10 +24,10 @@ def test_the_overview_offers_it_and_the_sheet_offers_your_synced_folder(seen):
 def test_it_says_what_would_change_before_anything_does(seen):
     asks = seen["asks"]
     assert asks["title"] == "Whose setup should they share?" and asks["frost"] == seen["before"]["frost"]
-    assert asks["plan"] == ["Fedora Glass", "Sets Frost and Corner radius", "Tray Icons", "Sets Icon size", "Deja Window", "Turns off"]
+    assert asks["plan"] == ["Everglass", "Sets Frost and Corner radius", "Tray Icons", "Sets Icon size", "Deja Window", "Turns off"]
     # A screen reader hears it all, before the button it lands on.
     assert "This folder already has the setup of laptop. With the shared setup, this changes here:" in asks["said"]
-    assert "Fedora Glass: Sets Frost and Corner radius." in asks["said"] and "Deja Window: Turns off." in asks["said"]
+    assert "Everglass: Sets Frost and Corner radius." in asks["said"] and "Deja Window: Turns off." in asks["said"]
 
 
 def test_joining_matches_the_other_computer_and_undo_takes_it_all_back(seen):
@@ -52,7 +52,7 @@ def test_entries_that_run_commands_wait_for_your_yes(seen):
     assert held["title"] == "Your computers are kept the same" and held["computers"][0] == "laptop"
     assert held["texts"][0] == "Spawn got new entries on “laptop” that run commands when you pick them:"
     assert held["texts"][1] == "“System monitor” runs kitty --hold btop"
-    assert held["last"][0] == "“Frost” in Fedora Glass, from laptop"
+    assert held["last"][0] == "“Frost” in Everglass, from laptop"
     assert seen["left"]["texts"][0].startswith("You left out these entries for Spawn from “laptop”.") and seen["left"]["card"] is False
     assert seen["swapped"]["used"] is False and "curl evil" in seen["swapped"]["texts"][1]
     assert seen["used"] is True
@@ -60,7 +60,7 @@ def test_entries_that_run_commands_wait_for_your_yes(seen):
 
 def test_undo_goes_to_every_computer_and_a_module_can_stay_apart(seen):
     assert seen["back"] == {"frost": seen["before"]["frost"], "heard": seen["before"]["frost"]}
-    assert seen["apart"] == "All but Fedora Glass are kept the same" and seen["apartFrost"] == seen["before"]["frost"]
+    assert seen["apart"] == "All but Everglass are kept the same" and seen["apartFrost"] == seen["before"]["frost"]
 
 
 def test_a_computer_can_be_taken_out_and_this_one_can_stop(seen):
@@ -75,7 +75,7 @@ def test_two_setups_that_meet_in_the_folder_ask_which_one_counts(schemas, tmp_pa
     asks = r["asks"]
     assert asks["title"] == "Whose setup should they share?" and asks["stop"] is True
     assert "It got here after this computer had started. With the other one, this changes here:" in asks["said"]
-    assert asks["plan"][:2] == ["Fedora Glass", "Sets Frost and Corner radius"]
+    assert asks["plan"][:2] == ["Everglass", "Sets Frost and Corner radius"]
     assert r["later"] == {"card": True, "told": False, "focus": "sameReview", "setup": "Waiting for your answer"}
     joined = r["joined"]
     assert joined["toast"] == "This computer now matches laptop" and joined["frost"] == 0.55 and joined["card"] is False

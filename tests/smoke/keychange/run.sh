@@ -73,7 +73,7 @@ no() { ! "$@"; }
 
 # ---- the seven packages, as their real ones are laid out ----------------------------------------
 site()   { case "$1" in elite|elite-tools) echo Elite ;; soundmix) echo SoundMix ;; *) echo "$1" ;; esac; }
-title()  { case "$1" in elite) echo Elite ;; fedora-glass) echo "Fedora Glass" ;; trayicons) echo "Tray Icons" ;;
+title()  { case "$1" in elite) echo Elite ;; fedora-glass) echo "Everglass" ;; trayicons) echo "Tray Icons" ;;
            soundmix) echo SoundMix ;; clipperino) echo Clipperino ;; spawn) echo Spawn ;; wheelguard) echo Wheelguard ;; esac; }
 folder() {   # where a package's repository is on its site, for this system
   case "$SYSTEM:$1" in

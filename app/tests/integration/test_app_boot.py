@@ -176,7 +176,7 @@ echo "first $?"
 
 @pytest.mark.parametrize("asked", ["change", "switch"])
 def test_what_was_asked_right_before_quitting_is_still_done(schemas, tmp_path, asked):
-    """Fedora Glass's command, and the switch that has to come after it. Nobody sees Elite wait for that: its window
+    """Everglass's command, and the switch that has to come after it. Nobody sees Elite wait for that: its window
     is gone, and its name on the bus is free, so that opening Elite again opens it."""
     log, ran = tmp_path / "app.log", tmp_path / "ran"
     out = subprocess.run(["dbus-run-session", "--", "sh", "-c", 'exec "$0" -I "$1" "$2" "$3" 2>"$4"', sys.executable,

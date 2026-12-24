@@ -68,7 +68,7 @@ def test_rules_must_name_known_keys():
 
 
 def test_a_settings_file_set_aside_as_damaged_is_not_replaced(tmp_path):
-    # Fedora Glass renames a damaged settings.json to settings.json.damaged and waits for a repair.
+    # Everglass renames a damaged settings.json to settings.json.damaged and waits for a repair.
     f = tmp_path / "settings.json"
     (tmp_path / "settings.json.damaged").write_text("{ not json")
     from elite_app.registry import JsonKey
