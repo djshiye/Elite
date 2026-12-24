@@ -277,6 +277,33 @@ class Versions(unittest.TestCase):
         from elite.updates import MODULE_PACKAGES
         self.assertEqual(mv.MODULES, MODULE_PACKAGES)
 
+    def test_a_package_that_was_renamed(self):
+        self.assertEqual(mv.packages("fedora-glass"), ("everglass", "fedora-glass"))
+        self.assertEqual(mv.packages("spawn"), ("spawn",))
+        self.assertEqual([mv.module_of(p) for p in ("everglass", "fedora-glass", "spawn", "bash")],
+                         ["fedora-glass", "fedora-glass", "spawn", "bash"])
+        self.assertTrue(mv.allowed("fedora-glass", "1.9.2-1"))
+        self.assertTrue(mv.allowed("everglass", "2.0.0-1.fc45"))
+        self.assertFalse(mv.allowed("everglass", "1.9.2-1"))             # that one is another package
+
+    def test_back_and_newest_go_by_the_name_the_package_has_here(self):
+        for names, name in ((("fedora-glass",), "fedora-glass"), (("everglass",), "everglass"),
+                            (("everglass", "fedora-glass"), "everglass")):
+            with self.subTest(names=names):
+                pm = FakeManager(self, REPO3, NEW)
+                asked = []
+                pm.installed = lambda p, pm=pm, names=names: pm.now if p in names else ""
+
+                def noting(real, asked=asked):
+                    return lambda package, *more: (asked.append(package), real(package, *more))[1]
+                for step in ("refresh", "available", "install", "skip", "upgrade", "in_the_way"):
+                    setattr(pm, step, noting(getattr(pm, step)))
+                with mock.patch.object(mv, "skipped",
+                                       lambda fam=None, pm=pm: {"fedora-glass": pm.skips} if pm.skips else {}):
+                    self.assertEqual(mv.back(pm, "fedora-glass", NEW, MID)["skips"], [NEW])
+                    self.assertEqual(mv.newest(pm, "fedora-glass"), {"installed": NEW, "skips": []})
+                self.assertEqual(set(asked), {name})
+
     def test_which_family(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "os-release"
@@ -338,6 +365,28 @@ class Files(unittest.TestCase):
         pm.unskip("trayicons")
         self.assertEqual(mv.skipped("fedora"), {"wheelguard": ["1.15.1-1.fc45"]})
         self.assertEqual(stat.S_IMODE(mv.VERSIONLOCK.stat().st_mode), 0o644)
+
+    def test_what_is_skipped_counts_for_the_module_under_either_name(self):
+        for pm, path, text in ((mv.Dnf(), mv.VERSIONLOCK, ""), (mv.Apt(), mv.APT_PREF, None),
+                               (mv.Pacman(), mv.PACMAN_CONF, self.CONF)):
+            with self.subTest(family=pm.family):
+                if text is not None:
+                    path.write_text(text)
+                pm.skip("fedora-glass", ["1.9.2-1"], "1.9.1-1")            # from before the change of name
+                pm.skip("everglass", ["2.0.1-1"], "2.0.0-1")
+                self.assertEqual(mv.skipped(pm.family), {"fedora-glass": ["1.9.2-1", "2.0.1-1"]})
+                self.assertEqual(set(mv._skipped(pm.family)), {"fedora-glass", "everglass"})
+                pm.skip("trayicons", ["1.4.1-1"], "1.4-1")
+                mv._unskip(pm, "fedora-glass")
+                self.assertEqual(mv.skipped(pm.family), {"trayicons": ["1.4.1-1"]})
+
+    def test_pacman_finds_a_renamed_package_in_the_section_it_has(self):
+        for sections, package, section in (("core\nfedora-glass\n", "everglass", "fedora-glass"),
+                                           ("core\nfedora-glass\neverglass\n", "everglass", "everglass"),
+                                           ("core\neverglass\n", "fedora-glass", "everglass"),
+                                           ("core\nspawn\n", "spawn", "spawn"), ("core\n", "spawn", "spawn")):
+            self.asked["--repo-list"] = sections
+            self.assertEqual(mv.Pacman()._repository(package), section, (sections, package))
 
     def test_dnf_locks_of_ones_own_stay_to_the_letter(self):
         pm = mv.Dnf()

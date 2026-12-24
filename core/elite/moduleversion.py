@@ -16,7 +16,7 @@ and for the package manager itself:
 Going back and forth is all or nothing: if a step fails, what is skipped stays as it was. What counts is the
 version that is installed at the end, not whether the package manager complained. It does little and trusts nobody:
 
-* MODULE is one of the six packages below. FROM must be what is installed, so what you agreed to is what
+* MODULE is one of the six modules below. FROM must be what is installed, so what you agreed to is what
   happens, and TO must be older. It takes no option, file name or address from its caller.
 * The system's own package manager does the work, from the module's own repository, and checks Dino's
   signature as it does for every update. It may not remove any other package.
@@ -54,6 +54,9 @@ HELPER = "/usr/libexec/elite-module-version"
 MINIMUM = {"clipperino": "2.1.0", "fedora-glass": "1.7.20", "soundmix": "0.1.2", "spawn": "1.8.2",
            "trayicons": "1.4.1", "wheelguard": "1.15.1"}
 MODULES = tuple(MINIMUM)
+# A module's package can get another name while the module keeps its id, by which everything of Elite's knows it: the
+# new name, and the first version under it. No going back past that one: the versions before it are another package.
+RENAMED = {"fedora-glass": ("everglass", "2.0.0")}
 # 1.4.1-1.fc45 (rpm), 2.0.4-1+gnome51 (deb), 1.4.1-1 (Arch): how the modules' packages are numbered.
 _VERSION = re.compile(r"(\d{1,9}(?:\.\d{1,9}){0,5})-(\d{1,9})(?:\.[a-z0-9]{1,16}){0,3}(?:\+[a-z0-9.]{1,16})?", re.ASCII)
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8", "HOME": "/root",
@@ -95,9 +98,22 @@ def is_version(version) -> bool:
     return isinstance(version, str) and _VERSION.fullmatch(version) is not None
 
 
-def allowed(module: str, version: str) -> bool:
+def packages(module: str) -> tuple[str, ...]:
+    """The names a module's package can have, the newest first. Both can be installed at once: then the one with the
+    old name is empty and only brings the other."""
+    return (RENAMED[module][0], module) if module in RENAMED else (module,)
+
+
+def module_of(package: str) -> str:
+    """The module a package belongs to. Any other package is itself."""
+    return next((m for m, (name, _) in RENAMED.items() if name == package), package)
+
+
+def allowed(package: str, version: str) -> bool:
     """Whether Elite's package takes this version. The package manager refuses an older one."""
-    return order(version)[0] >= order(f"{MINIMUM[module]}-1")[0]
+    module = module_of(package)
+    oldest = MINIMUM[module] if package == module else RENAMED[module][1]
+    return order(version)[0] >= order(f"{oldest}-1")[0]
 
 
 def upstream(version: str) -> str:
@@ -168,9 +184,8 @@ def _skips(entry: dict) -> list[str]:
     return comment.removeprefix(_DNF_COMMENT).split(",") if mine else []
 
 
-def skipped(fam: str | None = None) -> dict[str, list[str]]:
-    """The versions of each module that the package manager is told to leave out, oldest first."""
-    fam = family() if fam is None else fam
+def _skipped(fam: str) -> dict[str, list[str]]:
+    """The versions of each package that the package manager is told to leave out, oldest first."""
     pairs: list[tuple[str, str]] = []
     with contextlib.suppress(OSError, ValueError):
         if fam == "fedora":
@@ -180,10 +195,18 @@ def skipped(fam: str | None = None) -> dict[str, list[str]]:
         elif fam == "arch":
             pairs = [(m, v) for m, vs in _ARCH_LINES.findall(_read(PACMAN_CONF)) for v in vs.split(",")]
     out: dict[str, list[str]] = {}
-    for mid, version in pairs:
-        if mid in MODULES and is_version(version):
-            out.setdefault(mid, []).append(version)
-    return {mid: sorted(set(vs), key=order) for mid, vs in out.items()}
+    for package, version in pairs:
+        if module_of(package) in MODULES and is_version(version):
+            out.setdefault(package, []).append(version)
+    return {package: sorted(set(vs), key=order) for package, vs in out.items()}
+
+
+def skipped(fam: str | None = None) -> dict[str, list[str]]:
+    """The same for each module, whatever its package is called."""
+    out: dict[str, set[str]] = {}
+    for package, versions in _skipped(family() if fam is None else fam).items():
+        out.setdefault(module_of(package), set()).update(versions)
+    return {module: sorted(versions, key=order) for module, versions in out.items()}
 
 
 # -- running the package manager ------------------------------------------------------------------------
@@ -517,7 +540,7 @@ class Apt:
                      message="Your package manager couldn’t install it.")
 
     def _rewrite(self, module: str, versions: list[str]) -> None:
-        now = {m: vs for m, vs in skipped("debian").items() if m != module}
+        now = {m: vs for m, vs in _skipped("debian").items() if m != module}
         if versions:
             now[module] = versions
         if not now:
@@ -585,16 +608,23 @@ Exec = {HELPER} tidy
     def available(self, module: str) -> list[str] | None:
         return None                      # its index can't say: install() finds out
 
+    def _repository(self, module: str) -> str:
+        """The section of pacman.conf for this package. The one from before its name changed serves the new one too,
+        and pacman.conf keeps it."""
+        there = _ask(["/usr/bin/pacman-conf", "--repo-list"]).split()
+        return next((name for name in (module, *packages(module_of(module))) if name in there), module)
+
     def newest(self, module: str) -> str:
         """The newest version pacman knows of in the module's own repository."""
         m = re.search(r"^Repository +: (\S+)$.*?^Version +: (\S+)$",
-                      _ask([self.PACMAN, "-Si", f"{module}/{module}"]), re.M | re.S)
+                      _ask([self.PACMAN, "-Si", f"{self._repository(module)}/{module}"]), re.M | re.S)
         return m.group(2) if m and is_version(m.group(2)) else ""
 
     def address(self, module: str, version: str) -> str:
         """Where the module's own repository keeps this version: the newest one's file name, with its number."""
-        server = _ask(["/usr/bin/pacman-conf", f"--repo={module}", "Server"]).split()
-        name = _ask([self.PACMAN, "-Sddp", "--print-format", "%f", f"{module}/{module}"]).split()
+        repository = self._repository(module)
+        server = _ask(["/usr/bin/pacman-conf", f"--repo={repository}", "Server"]).split()
+        name = _ask([self.PACMAN, "-Sddp", "--print-format", "%f", f"{repository}/{module}"]).split()
         tail = re.fullmatch(re.escape(module) + r"-.+-(any|x86_64|aarch64)(\.pkg\.tar\.(?:xz|zst))", "".join(name[-1:]))
         if not server or not server[0].startswith("https://") or tail is None:
             raise Failed("missing", "Its repository isn’t set up in pacman.conf.")
@@ -666,13 +696,14 @@ Exec = {HELPER} tidy
     def tidy(self) -> list[str]:
         out = []
         for module, versions in skipped("arch").items():
-            newest, installed = self.newest(module), self.installed(module)
+            package = _package(self, module)
+            newest, installed = self.newest(package), self.installed(package)
             last = order(versions[-1])
             if not installed or (is_version(installed) and order(installed) >= last):
-                self.unskip(module)                     # gone, or past it already
+                _unskip(self, module)                   # gone, or past it already
             elif newest and order(newest) > last:
-                self.unskip(module)
-                out.append(f"{module} {newest} is out: your next pacman -Syu installs it.")
+                _unskip(self, module)
+                out.append(f"{package} {newest} is out: your next pacman -Syu installs it.")
         self.unhook()
         return out
 
@@ -693,8 +724,18 @@ def _module(module: str) -> str:
     return module
 
 
+def _package(pm, module: str) -> str:
+    """The name of the package that has the module on this computer."""
+    return next((p for p in packages(module) if pm.installed(p)), module)
+
+
+def _unskip(pm, module: str) -> None:
+    for package in packages(module):
+        pm.unskip(package)
+
+
 @contextlib.contextmanager
-def _or_as_before(pm, module: str):
+def _or_as_before(pm, package: str):
     """What is skipped goes back to how it was if anything in here fails. The copies for that are made first: a full
     disk is one of the things that can go wrong. It can take minutes until something fails, and dnf's list and
     pacman.conf are the person's as well: whatever somebody else has changed there meanwhile stays."""
@@ -714,7 +755,7 @@ def _or_as_before(pm, module: str):
             if path in (VERSIONLOCK, PACMAN_CONF) and now != _written.get(path, text):
                 with contextlib.suppress(OSError):    # its room on the disk
                     os.unlink(spare.pop(path, ""))
-                pm.put_back(module, before)
+                pm.put_back(package, before)
             elif path in spare:
                 os.replace(spare.pop(path), _real(path))
             else:                                    # there was none. A link to where it would be stays
@@ -726,17 +767,17 @@ def _or_as_before(pm, module: str):
                 os.unlink(tmp)
 
 
-def _until(pm, module: str, change: Callable[[], None], there: Callable[[str], bool]) -> str:
+def _until(pm, package: str, change: Callable[[], None], there: Callable[[str], bool]) -> str:
     """The version that is installed after the change. A package manager also ends with an error when all is done: a
     script of the replaced version failed, or another package of the system is broken. So what is installed counts."""
     try:
         change()
     except Failed:
-        now = pm.installed(module)
+        now = pm.installed(package)
         if is_version(now) and there(now):
             return now
         raise
-    return pm.installed(module)
+    return pm.installed(package)
 
 
 def back(pm, module: str, was: str, version: str) -> dict:
@@ -744,31 +785,32 @@ def back(pm, module: str, was: str, version: str) -> dict:
     _module(module)
     if not is_version(version) or not is_version(was):
         raise Failed("refused", "That isn’t a version.")
-    pm.refresh(module)
-    installed = pm.installed(module)
+    package = _package(pm, module)
+    pm.refresh(package)
+    installed = pm.installed(package)
     if not is_version(installed):
         raise Failed("refused", "That module isn’t installed as a package.")
     if installed != was:
         raise Failed("changed", f"{upstream(installed)} is installed by now.", f"expected {was}, found {installed}")
     if order(version) >= order(installed):
         raise Failed("refused", "That version isn’t older than the one you have.")
-    listed = pm.available(module)
+    listed = pm.available(package)
     if listed is not None and version not in listed:
         raise Failed("missing", GONE)
     # Everything after it, up to the newest one that was turned down: this one, or one skipped already.
     before = skipped(pm.family).get(module, [])
     last = max(order(v) for v in [installed, *before])
     skip = {v for v in [installed, *before, *(listed or [])] if is_version(v) and order(version) < order(v) <= last}
-    with _or_as_before(pm, module):
-        pm.skip(module, sorted(skip, key=order), version)
+    with _or_as_before(pm, package):
+        pm.skip(package, sorted(skip, key=order), version)
         if missing := skip - set(skipped(pm.family).get(module, [])):
             raise Failed("failed", "Your package manager wouldn’t skip the newer version.",
                          "not skipped: " + ", ".join(sorted(missing)))
-        if rule := pm.in_the_way(module, skip):
+        if rule := pm.in_the_way(package, skip):
             raise Failed("own-rule", rule)
-        if (now := pm.installed(module)) != was:     # its site can take minutes to answer
+        if (now := pm.installed(package)) != was:     # its site can take minutes to answer
             raise Failed("changed", f"{upstream(now)} is installed by now.", f"expected {was}, found {now}")
-        now = _until(pm, module, lambda: pm.install(module, version), lambda now: now == version)
+        now = _until(pm, package, lambda: pm.install(package, version), lambda now: now == version)
         if now != version:
             raise Failed("failed", "Your package manager didn’t put it back.", f"asked for {version}, found {now}")
     return {"installed": version, "skips": sorted(skip, key=order)}
@@ -777,24 +819,25 @@ def back(pm, module: str, was: str, version: str) -> dict:
 def newest(pm, module: str) -> dict:
     """No longer skipped, and the newest version installed that its repository has."""
     _module(module)
-    installed = pm.installed(module)
+    package = _package(pm, module)
+    installed = pm.installed(package)
     if not is_version(installed):
         raise Failed("refused", "That module isn’t installed as a package.")
     before = skipped(pm.family).get(module, [])
-    pm.refresh(module)
-    with _or_as_before(pm, module):
+    pm.refresh(package)
+    with _or_as_before(pm, package):
         if before:
-            pm.unskip(module)
-            if rule := pm.in_the_way(module, set()):
+            _unskip(pm, module)
+            if rule := pm.in_the_way(package, set()):
                 raise Failed("own-rule", rule)
         # Not always the one you went back from: that may have been withdrawn.
-        listed = pm.available(module)
-        goal = max(filter(is_version, [pm.newest(module)] if listed is None else listed), key=order, default="")
+        listed = pm.available(package)
+        goal = max(filter(is_version, [pm.newest(package)] if listed is None else listed), key=order, default="")
         if not goal:
             raise Failed("download", "Its repository couldn’t be read. Check your connection and try again.")
         now = installed
         if order(goal) > order(installed):
-            now = _until(pm, module, lambda: pm.upgrade(module, goal), lambda now: order(now) >= order(goal))
+            now = _until(pm, package, lambda: pm.upgrade(package, goal), lambda now: order(now) >= order(goal))
             if not is_version(now) or order(now) < order(goal):
                 raise Failed("failed", "Your package manager didn’t install it.", f"asked for {goal}, found {now}")
         elif before:
@@ -842,7 +885,7 @@ def _forget() -> None:
         try:
             pm = manager()
             for module in skipped(pm.family):
-                pm.unskip(module)
+                _unskip(pm, module)
             if isinstance(pm, Pacman):
                 pm.unhook()
         except (Failed, OSError, ValueError) as e:

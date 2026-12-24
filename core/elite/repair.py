@@ -147,8 +147,9 @@ def _turn_login_step_on() -> str:
 # -- looking ------------------------------------------------------------------------------------------------
 
 def _reinstall(package: str) -> str:
-    fam, there = _family(), _m.package_versions([package], whole=True).get(package)
-    if fam == "arch" and there and package in moduleversion.skipped(fam):
+    module = moduleversion.module_of(package)
+    fam, there = _family(), _m.package_versions([module], whole=True).get(module)
+    if fam == "arch" and there and module in moduleversion.skipped(fam):
         try:                                         # its newest version is the one you went back from
             return f"sudo pacman -U {moduleversion.Pacman().address(package, there)}"
         except moduleversion.Failed:
@@ -202,7 +203,7 @@ def _broken(mgr: Manager, m, s) -> Finding:
     if s.own_copy:
         return Finding("files-damaged", title, "This is your own copy. Fixing it moves that copy to Elite’s backup "
                        "folder and uses Elite’s. Your settings stay.", FIX, m.id)
-    package = m.id if m.id in MODULE_PACKAGES else "elite"
+    package = _m.package_name(m.id) if m.id in MODULE_PACKAGES else "elite"
     return Finding("files-damaged", title,
                    f"Installing the {package} package again brings them back. Your settings stay.",
                    MANUAL, m.id, _reinstall(package))
@@ -220,7 +221,7 @@ def _module_findings(mgr: Manager, m, s, up: bool, pending: set[str]) -> list[Fi
         elif m.extension is not None and m.extension.installed_by == "app" and _m.package_version(m.id):
             out.append(Finding("not-set-up", f"{m.name} isn’t set up", "Sets it up again.", FIX, m.id))
         else:
-            package = m.id if m.id in MODULE_PACKAGES else "elite"
+            package = _m.package_name(m.id) if m.id in MODULE_PACKAGES else "elite"
             out.append(Finding("files-missing", f"{m.name}’s files are missing",
                                f"Installing the {package} package again brings them back.", MANUAL, m.id,
                                _reinstall(package)))

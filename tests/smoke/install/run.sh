@@ -60,6 +60,8 @@ case "$MODE" in
 esac
 
 installed() {   # PACKAGE: its version
+  # (From 2.0.0 on, fedora-glass is called everglass.)
+  [ "$1" != fedora-glass ] || ! installed everglass || return 0
   case "$SYSTEM" in
     fedora) rpm -q --qf '%{VERSION}\n' "$1" 2>/dev/null ;;
     ubuntu) dpkg-query -W -f='${db:Status-Status} ${Version}\n' "$1" 2>/dev/null | sed -n 's/^installed \([^-+]*\).*/\1/p' | grep . ;;
@@ -83,12 +85,14 @@ lists() {   # where the package manager's repositories are written down
   esac
 }
 signatures_needed() {   # Elite's and each module's repository is there, and nothing unsigned is taken from it
-  local m text
+  local m n text
   for m in elite $MODULES; do
+    n="$m"      # (Its list of repositories has the package's name. pacman.conf keeps the section it had.)
+    [ "$m" != fedora-glass ] || ! installed everglass >/dev/null || n=everglass
     case "$SYSTEM" in
-      fedora) text="$(cat "/etc/yum.repos.d/$m.repo")" || return 1
+      fedora) text="$(cat "/etc/yum.repos.d/$n.repo")" || return 1
               grep -qx 'gpgcheck=1' <<< "$text" && grep -qx 'repo_gpgcheck=1' <<< "$text" ;;
-      ubuntu) grep -q '^Signed-By: /' "/etc/apt/sources.list.d/$m.sources" ;;
+      ubuntu) grep -q '^Signed-By: /' "/etc/apt/sources.list.d/$n.sources" ;;
       arch)   [ "$(pacman-conf --repo="$m" SigLevel | sort | tr '\n' ' ')" = "DatabaseRequired DatabaseTrustedOnly PackageRequired PackageTrustedOnly " ] ;;
     esac || { echo "$m"; return 1; }
   done

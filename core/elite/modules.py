@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import SUPPORTED_SHELLS
+from . import SUPPORTED_SHELLS, moduleversion
 from . import registry as _registry
 from .services import ServiceError, UserServices
 from .shell import (
@@ -754,11 +754,26 @@ def _run_lines(argv: list[str]) -> list[str]:
 
 def package_versions(names, *, whole: bool = False) -> dict[str, str | None]:
     """The upstream version of each installed distro package (dpkg, rpm or pacman), None where not installed;
+    a module's package counts under the module's id, whatever it is called by now (moduleversion.RENAMED);
     whole: as the package manager has it, with its release (1.4.1-1.fc45), without an epoch.
     One look for all of them, cached until the package database changes: the app asks at every status
     refresh, and its start-up waits for the first."""
     names = [n for n in dict.fromkeys(names) if _PKG_NAME.fullmatch(n)]
-    stamp = _pkg_stamp()
+    now = _installed_packages([p for n in names for p in moduleversion.packages(n)])
+    out = {n: next((now[p] for p in moduleversion.packages(n) if now[p]), None) for n in names}
+    return {n: v if whole or v is None else v.rsplit("-", 1)[0] for n, v in out.items()}
+
+
+def package_name(module_id: str) -> str:
+    """What a module's package is called on this computer. (None is here: the old name, which brings the new.)"""
+    names = moduleversion.packages(module_id)
+    now = _installed_packages(names) if len(names) > 1 else {}
+    return next((p for p in names if now.get(p)), module_id)
+
+
+def _installed_packages(names) -> dict[str, str | None]:
+    """The whole version of each of these packages, None where it isn't installed."""
+    names, stamp = list(dict.fromkeys(names)), _pkg_stamp()
     todo = [n for n in names if _pkg_cache.get(n, (None,))[0] != stamp]
     if todo:
         # A folder or program can be there without being the system's package manager (Ubuntu and
@@ -779,7 +794,7 @@ def package_versions(names, *, whole: bool = False) -> dict[str, str | None]:
                     found[parts[0]] = parts[1]
         for n in todo:
             _pkg_cache[n] = (stamp, found.get(n))
-    return {n: v if whole or v is None else v.rsplit("-", 1)[0] for n, v in ((n, _pkg_cache[n][1]) for n in names)}
+    return {n: _pkg_cache[n][1] for n in names}
 
 
 def package_version(name: str) -> str | None:

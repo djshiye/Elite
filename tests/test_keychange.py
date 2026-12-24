@@ -20,6 +20,7 @@ INSTALL = (ROOT / "install.sh").read_text()
 REHEARSAL = (ROOT / "tests/smoke/keychange/run.sh").read_text()
 GUIDE = (ROOT / "docs/SIGNING.md").read_text()
 MODULES = "fedora-glass trayicons soundmix clipperino spawn wheelguard".split()
+PACKAGES = [*MODULES, "everglass"]        # the name fedora-glass has from 2.0.0 on
 # Where each package puts its copy of the key on Fedora (Clipperino's has another name).
 RPM_KEYS = ["elite", "fedora-glass", "spawn", "trayicons", "djshiye-clipperino", "wheelguard", "soundmix"]
 
@@ -168,12 +169,12 @@ class NothingOnTrust(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             cache = Path(d, "libdnf5")
             hex16 = "0123456789abcdef"
-            for name in ("elite", "liquid-glass", "elite-setup", "elite-setup-spawn", "fedora", "spawnx", *MODULES):
+            for name in ("elite", "liquid-glass", "elite-setup", "elite-setup-spawn", "fedora", "spawnx", *PACKAGES):
                 Path(cache, f"{name}-{hex16}", "pubring").mkdir(parents=True)
                 for key in ("0123456789ABCDEF", "FEDCBA9876543210"):
                     Path(cache, f"{name}-{hex16}", "pubring", f"{key}.pub").write_text("key")
             Path(cache, "elite-notes").mkdir()
-            script = ('set -eu\nsudo() { :; }\nMODULES="' + " ".join(MODULES) + '"\n'
+            script = ('set -eu\nsudo() { :; }\nPACKAGES="' + " ".join(PACKAGES) + '"\n'
                       + one_line("key_id") + one_line("dnf_cache_of_yours") + function("forget_dnf_lists")
                       + f"forget_dnf_lists {self.OLD}\n")
             subprocess.run(["sh", "-c", script], check=True, capture_output=True,
@@ -357,7 +358,8 @@ class AVersionThatWasNeverElites(unittest.TestCase):
                     '        pacman-key) ' + keys + ' ;;\n    esac\n}\n')
             done = run_sh(f'family=arch\nREPO=x/y\nFPR={self.NOW}\nRETIRED={self.OLD}\nLAST="{self.LAST}"\n'
                           f'NOTED={record}\nELITE={elite}\nstrange="" others="" mustgo=""\n'
-                          'MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"\n'
+                          f'MODULES="{" ".join(MODULES)}"\nPACKAGES="{" ".join(PACKAGES)}"\n'
+                          + one_line("origin_of")
                           + one_line("fail") + one_line("warn") + one_line("is_strange") + one_line("note_strange")
                           + one_line("must_go") + one_line("note_other") + self.ARCH + sudo
                           + function("full_version") + function("version_here") + function("newer")
@@ -425,8 +427,8 @@ class AVersionThatWasNeverElites(unittest.TestCase):
         # Fedora by the package's signature, Ubuntu by the copy of the key that the package brought (one old
         # copy no longer makes the other six suspect), Arch only while today's key is not trusted yet.
         self.assertIn('fedora) [ -n "$(signed_by_retired "$lb")" ] || continue ;;', look)
-        self.assertIn('debian) [ ! -f "/usr/share/keyrings/$lb.asc" ] '
-                      '|| [ "$(key_fprs "/usr/share/keyrings/$lb.asc")" != "$FPR" ] || continue ;;', look)
+        self.assertIn('debian) own="/usr/share/keyrings/$(origin_of "$lb").asc"\n', look)
+        self.assertIn('[ ! -f "$own" ] || [ "$(key_fprs "$own")" != "$FPR" ] || continue ;;', look)
         self.assertIn('case "$keys" in *"$FPR"*) ;; *) judged="$trusts_old" ;; esac', look)
         self.assertIn('arch)   [ -n "$judged" ] || continue ;;', look)
         # ...and all of it before the first change that the install makes.

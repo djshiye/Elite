@@ -19,6 +19,19 @@ class ModuleUpdates(unittest.TestCase):
         # Not installed as a package: the version Elite was built with.
         self.assertNotIn(got["clipperino"]["installed"], ("", "None"))
 
+    def test_a_renamed_package_is_still_the_module(self):
+        with mock.patch("elite.modules.package_versions", return_value={"fedora-glass": "2.0.0"}):
+            for both in ([("fedora-glass", "2.0.1-1"), ("everglass", "2.0.2-1")],
+                         [("everglass", "2.0.2-1"), ("fedora-glass", "2.0.1-1")]):
+                got = updates.module_updates(both)
+                self.assertEqual([(m["id"], m["installed"], m["available"]) for m in got],
+                                 [("fedora-glass", "2.0.0", "2.0.2")])
+        self.assertTrue(updates.is_elite_package("everglass"))
+        self.assertFalse(updates.is_elite_package("evergreen"))
+        with mock.patch("elite.modules.package_name", lambda m: {"fedora-glass": "everglass"}.get(m, m)):
+            self.assertIn(" everglass ", updates._manual_command("fedora"))
+            self.assertNotIn("fedora-glass", updates._manual_command("fedora"))
+
 
 class FromRepository(unittest.TestCase):
     def test_package_ids_from_the_real_backends(self):

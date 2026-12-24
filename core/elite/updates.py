@@ -23,7 +23,7 @@ gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
-from . import PACKAGE_NAMES, SUPPORTED_SHELLS, __version__  # noqa: E402
+from . import PACKAGE_NAMES, SUPPORTED_SHELLS, __version__, moduleversion  # noqa: E402
 
 PK_NAME = "org.freedesktop.PackageKit"
 PK_PATH = "/org/freedesktop/PackageKit"
@@ -115,9 +115,10 @@ def _family() -> str:
 
 
 def _manual_command(family: str) -> str | None:
+    from .modules import package_name
     return {
         "arch": "sudo pacman -Syu",
-        "fedora": "sudo dnf upgrade --refresh elite " + " ".join(MODULE_PACKAGES),
+        "fedora": "sudo dnf upgrade --refresh elite " + " ".join(map(package_name, MODULE_PACKAGES)),
         "debian": "sudo apt update && sudo apt upgrade",
     }.get(family)
 
@@ -158,13 +159,14 @@ def _arch_foreign() -> bool:
 # Since Elite 0.2.0 each of Dino's own modules is a package of its own, named as the module, from
 # that module's own repository: these update by themselves as each module releases. (The other
 # four come from extensions.gnome.org, and GNOME keeps those up to date.) A test keeps this list
-# the same as the registry's "own" modules.
+# the same as the registry's "own" modules. These are the modules' ids; a package that was renamed since has
+# another name (moduleversion.RENAMED).
 MODULE_PACKAGES = ("clipperino", "fedora-glass", "soundmix", "spawn", "trayicons", "wheelguard")
 
 
 def is_elite_package(name: str) -> bool:
     """elite itself, or one of the module packages Elite installs."""
-    return name in PACKAGE_NAMES or name in MODULE_PACKAGES
+    return name in PACKAGE_NAMES or moduleversion.module_of(name) in MODULE_PACKAGES
 
 
 def _upstream_version(version: str) -> str:
@@ -187,16 +189,17 @@ def _module_names() -> dict[str, tuple[str, str]]:
 def module_updates(names_versions: list[tuple[str, str]]) -> list[dict]:
     """The module packages among the updates, as {"id", "name", "installed", "available"}."""
     known = None
-    out = []
+    out: dict[str, dict] = {}
     for name, version in names_versions:
-        if name not in MODULE_PACKAGES:
+        mid = moduleversion.module_of(name)
+        # (Of a renamed one's two packages, the one with the new name counts.)
+        if mid not in MODULE_PACKAGES or (mid in out and name == mid):
             continue
-        mid = name
         if known is None:
             known = _module_names()
         title, installed = known.get(mid, (mid.replace("-", " ").title(), ""))
-        out.append({"id": mid, "name": title, "installed": installed, "available": _upstream_version(version)})
-    return sorted(out, key=lambda m: m["name"].lower())
+        out[mid] = {"id": mid, "name": title, "installed": installed, "available": _upstream_version(version)}
+    return sorted(out.values(), key=lambda m: m["name"].lower())
 
 
 def _elite_version(package_ids: list[str]) -> str | None:

@@ -433,7 +433,8 @@ def look(reg, *, here: dict[str, dict] | None = None, state_path: Path | None = 
     state = State(state_path).load()
     packages = [mid for mid in MODULE_PACKAGES if mid in here]
     changeable = bool(packages) and _can_change_packages()
-    offer = _on_offer(fam, packagekit, packages) if changeable and ask else {}
+    called = {mid: _m.package_name(mid) for mid in packages}
+    offer = _on_offer(fam, packagekit, list(called.values())) if changeable and ask else {}
     skipped = _root.skipped(fam) if packages else {}
     out = []
     for m in reg.modules:
@@ -445,7 +446,9 @@ def look(reg, *, here: dict[str, dict] | None = None, state_path: Path | None = 
         u = Undo(m.id, m.name, now["version"], now["label"], password=m.id in MODULE_PACKAGES)
         if u.password:
             # The version before counts too where nobody could say what there is: then only the root step finds out.
-            offered = set(offer[m.id]) if m.id in offer else {was, *(_in_pacman_cache(m.id) if fam == "arch" else ())}
+            package = called[m.id]
+            offered = set(offer[package]) if package in offer else \
+                {was, *(_in_pacman_cache(package) if fam == "arch" else ())}
             shells = before.get("shells")
             if isinstance(shells, list) and shells and gnome not in shells:
                 # It was made for another GNOME, and so were those before it.
@@ -453,9 +456,9 @@ def look(reg, *, here: dict[str, dict] | None = None, state_path: Path | None = 
             if not changeable or (m.extension is not None and not m.per_user
                                   and user_extension_dir(m.extension.uuid).is_dir()):
                 offered = set()                       # (or GNOME runs that separate copy, whatever package is here)
-            _package(u, was, offered, skipped.get(m.id, []))
+            _package(u, was, offered, skipped.get(m.id, []), package)
             if u.skipping and fam == "arch":
-                newest = _root.Pacman().newest(m.id)
+                newest = _root.Pacman().newest(package)
                 if newest and _newer(m.id, newest, skipped[m.id][-1]):
                     u.newer = _root.upstream(newest)
         else:
@@ -484,10 +487,10 @@ def _names(versions: Iterable[str]) -> Callable[[str], str]:
     return lambda v: "{}-{}".format(".".join(map(str, _root.order(v)[0])), _root.order(v)[1]) if v else ""
 
 
-def _package(u: Undo, was: str, offered: Iterable[str], skipped: list[str]) -> None:
+def _package(u: Undo, was: str, offered: Iterable[str], skipped: list[str], package: str) -> None:
     if not _root.is_version(u.now):
         return
-    earlier = [v for v in offered if _newer(u.id, u.now, v) and _root.allowed(u.id, v)]
+    earlier = [v for v in offered if _newer(u.id, u.now, v) and _root.allowed(package, v)]
     if earlier:
         u.target = was if was in earlier else max(earlier, key=_root.order)
     u.skipping = bool(skipped) and _newer(u.id, skipped[-1], u.now)

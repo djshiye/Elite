@@ -8,6 +8,12 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ## [Unreleased]
 
+### Changed
+
+- Elite is ready for Fedora Glass's next version, 2.0.0, whose package has a new name: **everglass**. It comes with
+  your normal system updates, and your look and settings stay. Updates, going back a version, Check and repair,
+  installing and removing Elite know the package under both names.
+
 ## [0.9.0] - 2026-12-23
 
 ### Fixed

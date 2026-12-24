@@ -416,6 +416,16 @@ class InstalledRelease(unittest.TestCase):
         with mock.patch.object(modules, "_PACMAN_LOCAL", local), \
                 mock.patch.object(modules.subprocess, "run", side_effect=AssertionError("no program")):
             self.assertEqual(modules.package_versions(["spawn", "soundmix"]), {"spawn": "1.8.3", "soundmix": None})
+            # A renamed package counts for its module. The old name can stay beside it, as an empty package.
+            for name, version, called in (("fedora-glass", "1.9.2-1", "fedora-glass"),
+                                          ("everglass", "2.0.1-1", "everglass"),
+                                          ("fedora-glass", "2.0.0-1", "everglass")):
+                (local / f"{name}-{version}").mkdir()
+                (local / f"{name}-{version}" / "desc").write_text(f"%NAME%\n{name}\n\n%VERSION%\n{version}\n")
+                modules._pkg_cache.clear()
+                self.assertEqual(modules.package_name("fedora-glass"), called)
+                self.assertEqual(modules.package_versions(["fedora-glass"]),
+                                 {"fedora-glass": "2.0.1" if called == "everglass" else "1.9.2"})
         # An empty pacman folder on Ubuntu or Fedora (pacman is packaged there) must not hide dpkg or rpm.
         empty = Path(tempfile.mkdtemp())
         modules._pkg_cache.clear()
