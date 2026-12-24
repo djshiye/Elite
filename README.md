@@ -42,7 +42,7 @@ Prefer to type each step? See [all the ways to install](docs/INSTALL.md). Someth
 
 <img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, changing an Everglass setting live, searching all settings, and switching to light mode.">
 
-<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 48-second demo (MP4, 5.1 MB)</a></p>
+<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 48-second demo (MP4, 5.2 MB)</a></p>
 
 ## What's inside
 
