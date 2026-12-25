@@ -158,6 +158,8 @@ fi
 %doc %{_docdir}/%{name}
 
 %changelog
+* Fri Dec 25 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.1-1
+- Elite is ready for Fedora Glass's next version, 2.0.0, whose package has a new name: everglass. It comes with your normal system updates, and your look and settings stay. Updates, going back a version, Check and repair, installing and removing Elite know the package under both names.
 * Wed Dec 23 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.0-1
 - Updating a very old Elite (0.1.0 to 0.1.5) works on every system: run install.sh again.
 - On Ubuntu, install.sh works when you already have one of the modules, and when you run it twice.
