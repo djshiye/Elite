@@ -8,6 +8,8 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-25
+
 ### Changed
 
 - Elite is ready for Fedora Glass's next version, 2.0.0, whose package has a new name: **everglass**. It comes with
@@ -198,7 +200,8 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 - The first release: nine GNOME extensions, the Elite app to run them, and Dino's settings as the defaults, for
   Fedora, Ubuntu and Arch.
 
-[Unreleased]: https://github.com/djshiye/Elite/compare/v0.9.0...main
+[Unreleased]: https://github.com/djshiye/Elite/compare/v0.9.1...main
+[0.9.1]: https://github.com/djshiye/Elite/releases/tag/v0.9.1
 [0.9.0]: https://github.com/djshiye/Elite/releases/tag/v0.9.0
 [0.5.0]: https://github.com/djshiye/Elite/releases/tag/v0.5.0
 [0.4.0]: https://github.com/djshiye/Elite/releases/tag/v0.4.0
