@@ -4,7 +4,7 @@
     "group": "Look",
     "order": 1,
     "tile": ["#4BA8FF", "#1F6FE5"],
-    "appName": "Fedora Glass",
+    "appName": "Everglass",
     "percentDoubles": true,
     "rows": {
       "scheme": {"control": "pictures", "pictures": {"auto": "style-system", "dark": "style-dark", "light": "style-light"}},

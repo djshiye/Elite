@@ -51,7 +51,7 @@ class Desk:
             restorepoints.same(value, d) for d in (self.default(mid, key), model.own_default(key)))
 
     def glass(self) -> dict[str, frozenset[str]]:
-        """The settings of other modules that Fedora Glass works out by itself here while it is on."""
+        """The settings of other modules that Everglass works out by itself here while it is on."""
         if setupfile.GLASS not in self.models or not self.status(setupfile.GLASS)[0]:
             return {}
         store = self.models[setupfile.GLASS].store

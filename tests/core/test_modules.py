@@ -45,7 +45,7 @@ class Status(Base):
         self.assertTrue(st["panel"].installed)
         self.assertFalse(st["panel"].enabled)
         self.assertEqual(st["panel"].disk_version, "1.0")
-        # Fedora Glass-like module: its app installs the extension per user, not done yet.
+        # Everglass-like module: its app installs the extension per user, not done yet.
         self.assertEqual(st["glass"].state, "not-installed")
         self.assertFalse(st["glass"].shadowed)
         self.assertIs(st["mouse"].service_active, False)
@@ -140,7 +140,7 @@ class EnableDisable(Base):
         self.assertEqual([i.code for i in issues], ["relogin"])
 
     def test_already_listed_but_installed_during_this_session_waits_for_login(self):
-        # What Fedora Glass's app does at first login: installs its extension and lists it as enabled itself.
+        # What Everglass's app does at first login: installs its extension and lists it as enabled itself.
         self.shell.known.discard("windows@test.example")
         self.keys.enable("windows@test.example")
         res = self.mgr.enable("windows")

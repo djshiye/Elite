@@ -1,6 +1,6 @@
 # Installing Elite
 
-Elite is a harness: installing it brings Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn
+Elite is a harness: installing it brings Everglass, Tray Icons, SoundMix, Clipperino, Spawn
 and Wheelguard, each as its own package from its own signed repository (so each updates on its
 own), plus the Elite app to manage them. Dash to Panel, Just Perfection, Extension List and Deja
 Window are installed for you at your first login, from extensions.gnome.org.
@@ -54,8 +54,8 @@ k=$(mktemp) && curl -fsSLo "$k" https://djshiye.github.io/Elite/RPM-GPG-KEY-elit
 sudo install -Dm644 "$k" /etc/pki/rpm-gpg/RPM-GPG-KEY-elite && sudo rpm --import "$k" &&
 printf '[elite-setup]\nname=Elite\nbaseurl=https://djshiye.github.io/Elite/rpms/\nincludepkgs=elite elite-*\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite\nmetadata_expire=1h\n' | sudo tee /etc/yum.repos.d/elite-setup.repo >/dev/null &&
 sudo dnf install --refresh $(for m in fedora-glass:rpms trayicons:rpms SoundMix:rpms clipperino:rpm spawn:rpms wheelguard:rpms; do
-  s=${m%%:*}; d=${m##*:}; id=$(echo "$s" | tr A-Z a-z)
-  printf -- '--repofrompath=elite-setup-%s,https://djshiye.github.io/%s/%s/ --setopt=elite-setup-%s.gpgcheck=1 --setopt=elite-setup-%s.repo_gpgcheck=1 --setopt=elite-setup-%s.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite --setopt=elite-setup-%s.includepkgs=%s ' "$id" "$s" "$d" "$id" "$id" "$id" "$id" "$id"
+  s=${m%%:*}; d=${m##*:}; id=$(echo "$s" | tr A-Z a-z); p=$id; [ $p != fedora-glass ] || p=fedora-glass,everglass
+  printf -- '--repofrompath=elite-setup-%s,https://djshiye.github.io/%s/%s/ --setopt=elite-setup-%s.gpgcheck=1 --setopt=elite-setup-%s.repo_gpgcheck=1 --setopt=elite-setup-%s.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite --setopt=elite-setup-%s.includepkgs=%s ' "$id" "$s" "$d" "$id" "$id" "$id" "$id" "$p"
 done) elite
 sudo rm -f /etc/yum.repos.d/elite-setup.repo
 ```
@@ -109,7 +109,7 @@ six module packages come from their own signed repositories, which the script ad
 
 ## Coming from the separate extensions, or from Elite 0.1
 
-If you already have Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn or Wheelguard installed
+If you already have Everglass, Tray Icons, SoundMix, Clipperino, Spawn or Wheelguard installed
 on their own, nothing changes: they are the very packages Elite installs, and their own repositories
 keep updating them. Installing Elite just makes them required, so removing one removes Elite too.
 
@@ -126,9 +126,9 @@ modules' repositories yet. Run [`install.sh`](#the-quick-way) once: it takes any
 
 ## What happens at your first login
 
-The login screen may already look different: the first install of Elite turns on Fedora Glass's **glass
+The login screen may already look different: the first install of Elite turns on Everglass's **glass
 login screen**. It is on trial until you log in through it once, and goes back to GNOME's own by itself if
-it has trouble. To turn it off, open the Fedora Glass app, **Lock and login**.
+it has trouble. To turn it off, open the Everglass app, **Lock and login**.
 
 **Be online for this login.** Elite downloads four extensions from extensions.gnome.org, and GNOME asks you
 to confirm each one: press **Install** four times. If you are offline, Elite tries again at your next login. If
@@ -141,8 +141,8 @@ Once per person, Elite:
    extension you had on;
 2. on Ubuntu, turns off Ubuntu Dock and Ubuntu AppIndicators, which would clash with Dash to
    Panel and Tray Icons (the Elite app can turn them back on);
-3. copies the Fedora Glass and Wheelguard settings into `~/.config`, only if you have none;
-4. on Arch, if you had the separate Fedora Glass package, asks once whether to turn the glass
+3. copies the Everglass and Wheelguard settings into `~/.config`, only if you have none;
+4. on Arch, if you had the separate Everglass package, asks once whether to turn the glass
    login screen back on (pacman turns it off during the switch). One click and your password
    bring it back.
 
@@ -183,9 +183,9 @@ By hand it is nearly the same in two steps. The first one is for you, so run it 
 
 ```sh
 elite setup --leave
-sudo dnf remove elite fedora-glass trayicons soundmix clipperino spawn wheelguard      # Fedora
-sudo apt purge elite fedora-glass trayicons soundmix clipperino spawn wheelguard       # Ubuntu
-sudo pacman -R elite fedora-glass trayicons soundmix clipperino spawn wheelguard       # Arch
+sudo dnf remove elite everglass trayicons soundmix clipperino spawn wheelguard                 # Fedora
+sudo apt purge elite everglass fedora-glass trayicons soundmix clipperino spawn wheelguard     # Ubuntu
+sudo pacman -R elite everglass fedora-glass trayicons soundmix clipperino spawn wheelguard     # Arch
 ```
 
 On Arch, then also delete the `[elite]` block and the six module blocks from `/etc/pacman.conf`, and run

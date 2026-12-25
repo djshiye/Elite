@@ -44,9 +44,9 @@ os.environ.update(ELITE_DEMO="1", ELITE_DEMO_TAKEOVER="1", ELITE_DEMO_SCHEME="da
                   ELITE_DEMO_STATES="extension-list=on",
                   # What people have on the day of the recording: the newest release of each of Dino's modules, which
                   # can be newer than modules/. Look them up again before every recording.
-                  ELITE_DEMO_VERSIONS="fedora-glass=1.9.0;trayicons=1.4.1;soundmix=0.1.2;clipperino=2.1.0;"
-                                      "spawn=1.8.3;wheelguard=1.15.1;just-perfection=38;deja-window=",
-                  ELITE_DEMO_UNDO="spawn=updated:1.8.2:1.8.3",
+                  ELITE_DEMO_VERSIONS="fedora-glass=2.0.0;trayicons=1.4.1;soundmix=0.1.2;clipperino=2.1.0;"
+                                      "spawn=1.9.0;wheelguard=1.15.1;just-perfection=38;deja-window=",
+                  ELITE_DEMO_UNDO="spawn=updated:1.8.3:1.9.0",
                   QSG_RENDER_LOOP="basic", QT_QPA_PLATFORM="xcb")
 
 from elite_app import demo  # noqa: E402

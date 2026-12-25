@@ -71,7 +71,7 @@ def run(r):
     r.camera(None, 1.0, s=0.9)
 
     # ---- 4. a setting, live ---------------------------------------------------------------------------------
-    r.click(r.find("Fedora Glass", right=SIDEBAR_RIGHT), s=0.8, after=0.5)
+    r.click(r.find("Everglass", right=SIDEBAR_RIGHT), s=0.8, after=0.5)
     r.caption("Change any setting", "It applies at once, and one click puts it back.", 5.2)
     r.move(r.pt(1250, 640), s=0.5)
     sl = sliders(r)[0]

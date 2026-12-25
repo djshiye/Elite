@@ -56,7 +56,7 @@ def _parts(b, changes: list) -> tuple[list[tuple[str, str]], list[str]]:
     for mid, key, _before, now in changes:
         if key == samesetup.ON:
             turns.append(f"{b._module_name(mid)} turned {'on' if now else 'off'}")
-        elif now is not None:                    # None: Fedora Glass, turned on, works it out
+        elif now is not None:                    # None: Everglass, turned on, works it out
             sets.append((b._module_name(mid), _title(b, mid, key)))
     return list(dict.fromkeys(sets)), turns
 

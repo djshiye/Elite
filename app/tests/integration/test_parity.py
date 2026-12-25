@@ -45,7 +45,7 @@ def test_what_the_gtk_app_did_by_hand(schemas, tmp_path):  # noqa: F811
     # The takeover sheet closed with Escape counts as seen, as the GTK dialog's closing did.
     assert r["takeoverSeenBefore"] is False and r["takeoverOpen"] is True
     assert r["takeoverSeenAfterEscape"] is True and r["overlayAfterEscape"] == ""
-    # While Fedora Glass asks for the password, No thanks waits; then the card says it once, no toast.
+    # While Everglass asks for the password, No thanks waits; then the card says it once, no toast.
     assert r["loginGlassPhaseDuring"] == "working"
     assert r["loginGlassButtonsDuring"] == {"No thanks": False, "Turn on": True}
     assert r["loginGlassAfter"] == "on" and "The glass login screen is on" in r["loginGlassTitles"]

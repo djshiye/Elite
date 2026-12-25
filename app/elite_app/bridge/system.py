@@ -1,6 +1,6 @@
-"""SystemLook: GNOME's settings and Fedora Glass's tokens, read only, handed to QML.
+"""SystemLook: GNOME's settings and Everglass's tokens, read only, handed to QML.
 
-Nothing here writes anything, starts a process or opens a socket. Files outside the app (Fedora Glass's
+Nothing here writes anything, starts a process or opens a socket. Files outside the app (Everglass's
 JSON, the wallpaper) are only looked at after a stat shows an ordinary file of a sane size, so a named pipe
 or a device can never make us hang.
 """
@@ -128,7 +128,7 @@ def clean_tokens(data: dict) -> dict:
 
 
 class SystemLook(QObject):
-    """Read-only view of GNOME's look and Fedora Glass's tokens, kept live."""
+    """Read-only view of GNOME's look and Everglass's tokens, kept live."""
 
     changed = Signal(str)
 
@@ -265,12 +265,12 @@ class SystemLook(QObject):
         self._set("fedoraGlass", on)
         self._reload_files()
 
-    # ---- Fedora Glass files --------------------------------------------------------------------
+    # ---- Everglass files --------------------------------------------------------------------
 
     def _reload_files(self) -> None:
-        """Re-read Fedora Glass's settings.json and token file; set glass and glassTokens."""
+        """Re-read Everglass's settings.json and token file; set glass and glassTokens."""
         on = self._v["fedoraGlass"]
-        blur = True  # Fedora Glass's default when the file or key is missing or unusable
+        blur = True  # Everglass's default when the file or key is missing or unusable
         if on:
             data, problem = read_json_object(self._glass_dir / "settings.json", MAX_SETTINGS_BYTES)
             if problem:

@@ -18,7 +18,8 @@ MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
 # From 2.0.0 on, fedora-glass is called everglass. On Ubuntu and Arch an empty package can keep the old name.
 case "$KIND" in
   rpm)  ! rpm -q everglass >/dev/null 2>&1 || MODULES="everglass ${MODULES#* }" ;;
-  deb)  [ "$(dpkg-query -W -f '${db:Status-Status}' everglass 2>/dev/null)" != installed ] || MODULES="everglass $MODULES" ;;
+  # (apt-get download takes the newest one, the empty one, also while the last full one of the old name is installed.)
+  deb)  ! apt-cache show everglass >/dev/null 2>&1 || MODULES="everglass $MODULES" ;;
   arch) ! pacman -Q everglass >/dev/null 2>&1 || MODULES="everglass $MODULES" ;;
 esac
 WORK=/tmp/elite-leave-return

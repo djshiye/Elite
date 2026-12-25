@@ -3,17 +3,17 @@ import QtQuick
 
 // Elite's design tokens. One place for colour, type, spacing, radii, depth and motion.
 //
-// Colour comes from Fedora Glass's tokens (~/.config/liquid-glass/tokens.json) when Fedora
-// Glass is in use, so Elite matches the rest of the desktop; otherwise from the built-in
-// palette below, which is the same neutral palette Fedora Glass uses at frost 0.
+// Colour comes from Everglass's tokens (~/.config/liquid-glass/tokens.json) when
+// Everglass is in use, so Elite matches the rest of the desktop; otherwise from the built-in
+// palette below, which is the same neutral palette Everglass uses at frost 0.
 // Every text colour is checked against the surface it sits on and nudged until it reads
 // at 4.5:1 (WCAG AA); every control colour at 3:1.
 QtObject {
     id: theme
 
-    // ---- inputs (set by the app from GNOME and Fedora Glass) -----------------------------
+    // ---- inputs (set by the app from GNOME and Everglass) -----------------------------
     property bool dark: true
-    property var tokens: null                 // Fedora Glass tokens object, or null
+    property var tokens: null                 // Everglass tokens object, or null
     property bool glass: true                 // something blurs the desktop behind the window
     property bool reduceTransparency: false
     property bool highContrast: false
@@ -76,7 +76,7 @@ QtObject {
         return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t)
     }
     function alpha(c, a) { c = _hex(c); return Qt.rgba(c.r, c.g, c.b, a) }
-    // Move lightness away from the background until the ratio is met (as Fedora Glass does).
+    // Move lightness away from the background until the ratio is met (as Everglass does).
     function ensure(c, bg, ratio) {
         c = _hex(c); bg = over(bg, dark ? "#000000" : "#ffffff")
         var flat = over(c, bg)

@@ -18,8 +18,8 @@ by setting. So:
 * The newest change to a setting wins on every computer, in whatever order the files arrive. "Newest" doesn't trust
   the clocks alone: a change made after seeing another one is always later than it.
 * Only a choice travels. A module's on or off goes out when you switch it in Elite, never because GNOME stopped it. A
-  setting that shows another value because another screen was plugged in hasn't changed, and the colours that Fedora
-  Glass works out for one desktop are that desktop's own. A computer whose settings are all gone at once asks you
+  setting that shows another value because another screen was plugged in hasn't changed, and the colours that
+  Everglass works out for one desktop are that desktop's own. A computer whose settings are all gone at once asks you
   instead of telling the others.
 * Two setups are never mixed. Computers that share one are a "group", named by when and where it began. One that finds
   an older group in the folder asks you whose setup they share, also when the sync app brought those files only after
@@ -70,7 +70,7 @@ def new_state(folder: str, own_id: str = "") -> dict:
     None until it started; `others`: every one in the folder as it was last seen; `sent`: the time in its own file, as
     it wrote it last.
     About the settings: `mine`: the newest it knows of each; `raw`: every screen's own values at the last look; `kept`:
-    those that are Fedora Glass's own to work out here; `left`: the values it left behind when you turned it off.
+    those that are Everglass's own to work out here; `left`: the values it left behind when you turned it off.
     About you: the held changes you said `yes` or `no` to; the modules kept `apart` here; `last`: the last change that
     came in, for Undo; `ask`: why it waits for you ("met", "wiped"), or "". `taking`: what is coming in right now."""
     return {"folder": folder, "id": own_id or new_id(), "group": None, "others": [], "sent": 0,
@@ -206,7 +206,7 @@ def note(state: dict, now: dict, at: int) -> int:
             if where in left:
                 if _as_left(state, where, value):
                     continue
-                del left[where]                  # you chose another one, be it the one from before Fedora Glass
+                del left[where]                  # you chose another one, be it the one from before Everglass
             elif (have is None and default) or (have is not None and restorepoints.same(have["v"], value)):
                 continue
             elif have is not None and have.get("d") and default:
@@ -219,7 +219,7 @@ def note(state: dict, now: dict, at: int) -> int:
 
 
 def _as_left(state: dict, where: tuple[str, str], value) -> bool:
-    """Whether a setting is still as Fedora Glass left it when it was turned off."""
+    """Whether a setting is still as Everglass left it when it was turned off."""
     return where in state["left"] and restorepoints.same(state["left"][where], value)
 
 
@@ -240,7 +240,7 @@ def wiped(state: dict, now: dict, desk, meant=()) -> bool:
 
 
 def _glass(state: dict, theirs: dict, desk) -> dict[str, frozenset[str]]:
-    """The settings of Dash to Panel and Spawn that Fedora Glass works out by itself here, once this look is done. It
+    """The settings of Dash to Panel and Spawn that Everglass works out by itself here, once this look is done. It
     does while it is on, and one that only stopped here (GNOME's doing, not yours) goes on later."""
     mid = setupfile.GLASS
     mine, e = state["mine"].get((mid, ON)), theirs.get((mid, ON))
@@ -254,7 +254,7 @@ def _glass(state: dict, theirs: dict, desk) -> dict[str, frozenset[str]]:
 
 
 def _set_aside(state: dict, now: dict, theirs: dict, desk) -> None:
-    """Move Fedora Glass's own settings from each module's "values" to its "glass": they were nobody's choice, so they
+    """Move Everglass's own settings from each module's "values" to its "glass": they were nobody's choice, so they
     neither go out nor come in. Once it is off they aren't its own any more, and stay as it left them until you or
     another computer changes one."""
     own, kept, left = _glass(state, theirs, desk), state["kept"], state["left"]
@@ -294,7 +294,7 @@ def take(state: dict, theirs: dict, now: dict, desk) -> tuple[dict, dict]:
             continue
         if key not in m["values"]:
             if key in m["glass"]:
-                mine[where] = e                  # Fedora Glass has another one here: no news once it is turned off
+                mine[where] = e                  # Everglass has another one here: no news once it is turned off
             continue                             # else a setting this Elite doesn't have
         if restorepoints.same(e["v"], m["values"][key]):
             mine[where] = e
@@ -344,7 +344,7 @@ def _load(desk, mid: str, values: dict) -> str:
 def _bring(state: dict, taken: dict, held: dict, desk, now: dict, at: int, who: list[str], as_left: set) -> dict:
     """Bring `taken` in and remember it. What doesn't take (a combination the module refuses) is held with the reason,
     and tried again at the next look. A module that won't turn on is not: its own page says why. as_left: what was still
-    as Fedora Glass had left it."""
+    as Everglass had left it."""
     if not taken:
         return {}
     raws = {(mid, key): desk.raw(mid, key) for mid, key in taken if key in now[mid]["raw"]}
@@ -369,7 +369,7 @@ def _bring(state: dict, taken: dict, held: dict, desk, now: dict, at: int, who: 
         state["mine"][mid, key] = e
     state["taking"] = {}
     if changes:
-        # Turned on, Fedora Glass may put its own over these: Undo brings them back.
+        # Turned on, Everglass may put its own over these: Undo brings them back.
         glass = [[mid, key, v, None] for mid, m in now.items() for key, v in m["glass"].items()
                  if [setupfile.GLASS, ON, False, True] in changes]
         state["last"] = _together(state["last"], {
@@ -393,7 +393,7 @@ def _took(state: dict, now: dict, desk) -> None:
 def _together(last: dict | None, new: dict, as_left: set) -> dict | None:
     """One "last change" for what comes in close together (a slider moved on the other computer), with what was here
     before the first of them, or before the first since you changed it yourself. None when it all went back to that. A
-    change to None: to whatever Fedora Glass makes it, and as_left says where that is still what is here."""
+    change to None: to whatever Everglass makes it, and as_left says where that is still what is here."""
     if last is None or not 0 <= new["t"] - last["since"] < TOGETHER_MS:
         return new
     changes = {(mid, key): [mid, key, before, took] for mid, key, before, took in last["changes"]}
@@ -405,7 +405,7 @@ def _together(last: dict | None, new: dict, as_left: set) -> dict | None:
         else:
             raws[mid, key] = fresh.get((mid, key))
         changes[mid, key] = [mid, key, before, took]
-    # Fedora Glass on and off again is still a change: your own colours are gone with it, and Undo brings them back.
+    # Everglass on and off again is still a change: your own colours are gone with it, and Undo brings them back.
     glass = [setupfile.GLASS, ON] if any(c[3] is None for c in changes.values()) else None
     left = [c for c in changes.values() if c[:2] == glass or not restorepoints.same(c[2], c[3])]
     return {"since": last["since"], "t": new["t"], "from": sorted({*last["from"], *new["from"]}), "changes": left,
@@ -520,14 +520,14 @@ def preview(state: dict, docs: list[dict], desk) -> tuple[dict, dict]:
 
 
 def glass_look(desk) -> dict:
-    """What Fedora Glass worked out here, as it is now: {(module id, key): value}."""
+    """What Everglass worked out here, as it is now: {(module id, key): value}."""
     now = desk.now()
     return {(mid, key): now[mid]["values"][key] for mid, keys in desk.glass().items() if mid in now
             for key in keys & now[mid]["values"].keys()}
 
 
 def turned(state: dict, docs: list[dict], mid: str, on: bool, now_ms: int, left: dict) -> None:
-    """You switched a module on or off in Elite. left: for Fedora Glass, turned off, its glass_look at that moment. That
+    """You switched a module on or off in Elite. left: for Everglass, turned off, its glass_look at that moment. That
     is no change of yours, and what you change from there on is."""
     if state["ask"]:
         return

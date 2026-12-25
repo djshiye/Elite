@@ -59,7 +59,7 @@ GNOME 51 as well.
 | Module | On GNOME 52's code today |
 | --- | --- |
 | Clipperino, SoundMix, Tray Icons, Wheelguard | broke; mended in their repositories, reaches people with their next release |
-| Fedora Glass, Spawn, Extension List, Deja Window, Just Perfection | work |
+| Everglass, Spawn, Extension List, Deja Window, Just Perfection | work |
 | Dash to Panel | breaks. Only its authors can mend it |
 
 If Dash to Panel isn't ready in March, people on GNOME 52 have GNOME's own top bar and dash until it is.
@@ -68,7 +68,7 @@ If Dash to Panel isn't ready in March, people on GNOME 52 have GNOME's own top b
 
 In each of the six module repositories, by the beta:
 
-1. Add `"52"` to `shell-version` in its `metadata.json` (Fedora Glass has two), once the weekly test says it works.
+1. Add `"52"` to `shell-version` in its `metadata.json` (Everglass has two), once the weekly test says it works.
 2. Release it. The packages are the same for both GNOME versions, so this can go out long before March.
 
 In Elite, by GNOME 52's release:

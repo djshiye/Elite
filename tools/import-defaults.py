@@ -48,7 +48,7 @@ DROP_KEYS = {
 }
 
 BASE = "/org/gnome/shell/extensions/"
-# Elite module id -> its settings path under BASE (Fedora Glass kept its old name there).
+# Elite module id -> its settings path under BASE (Everglass kept its old name there).
 MODULE_PATHS = {
     "dash-to-panel": "dash-to-panel",
     "just-perfection": "just-perfection",

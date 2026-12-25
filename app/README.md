@@ -21,8 +21,8 @@ settings, go back to your Elite setup, and install updates.
   type, range and choices). Commands it would add to Dash to Panel's or Spawn's menus are listed first,
   each one whole and with what is invisible in it written out; a file that adds more than fit in such a
   list isn't loaded. Settings that hold history (apps seen, window titles, the monitor's serial number)
-  never go into a file. While Fedora Glass is on, the colours and shapes it gives Dash to Panel and Spawn
-  don't come from the file: each computer's Fedora Glass works out its own, from its style and accent, and
+  never go into a file. While Everglass is on, the colours and shapes it gives Dash to Panel and Spawn
+  don't come from the file: each computer's Everglass works out its own, from its style and accent, and
   the sheet says so. Undo brings back everything as it was, your own colours too. The setup as it was
   before a load is also kept in `~/.local/state/elite/setups/`.
 - **The same setup on every computer**: *Keep your computers the same…* asks for a folder you
@@ -30,7 +30,7 @@ settings, go back to your Elite setup, and install updates.
   newest change of each setting wins, whatever their clocks say. The first time, you choose whose
   setup they share, and the sheet shows what that changes here. What came in is said in one line
   with Undo, new commands for the menus of Dash to Panel and Spawn wait for your yes, and a computer
-  whose settings are suddenly gone asks before the others follow it. While Fedora Glass is on, each
+  whose settings are suddenly gone asks before the others follow it. While Everglass is on, each
   computer works out its own colours for the panel and the menu, as with a setup file. Any module can
   stay out of it.
 - **Updates**: shows what is new for Elite and for each module, and installs it through the
@@ -48,17 +48,17 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | Which modules exist | the harness's manifests: `/usr/share/elite/registry.json`, or `modules/<id>/module.json` in a checkout (see `elite_app/registry.py`) |
 | On and off | GNOME Shell's own `org.gnome.Shell.Extensions` D-Bus service, falling back to the `enabled-extensions` / `disabled-extensions` keys; user services with `systemctl --user` (`backends/shell.py`) |
 | Extension settings | the extension's GSettings schema, read live, so every key keeps its real type, range and choices. For Dino's own modules, Elite's defaults are schema overrides, so "changed" means "has a user value". For the four from extensions.gnome.org Elite's values are written per user, and "changed" means different from them. Reset brings back Elite's value either way (`backends/store.py`) |
-| Fedora Glass and Wheelguard settings | their JSON config files, written atomically, keeping keys the app doesn't know, under Fedora Glass's own lock (`backends/store.py`) |
-| Fedora Glass's own command | `fedora-glass apply` puts a change on the desktop (`backends/applier.py`). It also turns Fedora Glass on, so a change made while it is off waits (noted in `~/.local/state/elite/`) and is put on once it is on. And it writes its colours and shapes into Dash to Panel and Spawn, so one runs at a time, and what has to come after it waits for its end: switching Fedora Glass off, your own colours and Undo's. What was done last counts, however quickly. Closing Elite right after a click finishes that first, without its window |
+| Everglass and Wheelguard settings | their JSON config files, written atomically, keeping keys the app doesn't know, under Everglass's own lock (`backends/store.py`) |
+| Everglass's own command | `fedora-glass apply` puts a change on the desktop (`backends/applier.py`). It also turns Everglass on, so a change made while it is off waits (noted in `~/.local/state/elite/`) and is put on once it is on. And it writes its colours and shapes into Dash to Panel and Spawn, so one runs at a time, and what has to come after it waits for its end: switching Everglass off, your own colours and Undo's. What was done last counts, however quickly. Closing Elite right after a click finishes that first, without its window |
 | Look of each module (colour, icon, grouping, hidden internal keys) | `elite_app/data/presentation.json` |
 | Setup files | `bridge/setupfile.py` (the format and its checks), GNOME's file chooser through the desktop portal (`native/portal.py`); without a portal, setups are saved to and found in Documents |
-| Restore points | `bridge/restorepoints.py`: a setup file in `~/.local/state/elite/restore-points/` before each update (the ten newest are kept), made by Update now and by `elite-app --restore-point` at login; going back is loading it, with Undo. While Fedora Glass is on it works out its colours and shapes again: the ones in the point may be for the light style, and the desktop dark by now |
+| Restore points | `bridge/restorepoints.py`: a setup file in `~/.local/state/elite/restore-points/` before each update (the ten newest are kept), made by Update now and by `elite-app --restore-point` at login; going back is loading it, with Undo. While Everglass is on it works out its colours and shapes again: the ones in the point may be for the light style, and the desktop dark by now |
 | The same setup on every computer | `bridge/samesetup.py` decides what is newest and what waits for you (no files, no Qt), `bridge/samefolder.py` reads and writes the folder and is the step systemd runs while the app is closed (`elite-app --same-setup`, `elite-same-setup.path` and `.timer`), `bridge/following.py` looks while the app is open; both use `bridge/desk.py` to read and write the settings. A restore point is kept before the first change |
 | Check and repair | `elite.repair` (also `elite repair`): `diagnose()` in the background after the app starts and after GNOME reports a change; nothing is fixed until the button is pressed |
 | What's new | `bridge/whatsnew.py`: release notes from each project's own page on GitHub or GitLab, only when the person opens them, drawn as plain text |
 | Updates | `elite.updates.check()` / `apply()` in the background (PackageKit; on Arch, the pacman command); without the library, `elite update --check --json` (`backends/updates.py`) |
 | Undoing a module's update | `elite.undo` (also `elite undo`) does it. `bridge/undoing.py` keeps what can be undone and how the change under way goes: the question names both versions, and the core does exactly that, or nothing if another one is installed by then, and the app asks anew. Closing the window doesn't stop a change; a notification then says how it went |
-| Screens | Qt Quick (`elite_app/qml/`), drawn by the app itself to follow GNOME's look: dark or light style, accent colour, text size, reduced motion, high contrast, button layout, and Fedora Glass's own colours and corner radius when it is on (`bridge/system.py`) |
+| Screens | Qt Quick (`elite_app/qml/`), drawn by the app itself to follow GNOME's look: dark or light style, accent colour, text size, reduced motion, high contrast, button layout, and Everglass's own colours and corner radius when it is on (`bridge/system.py`) |
 | Bridge from Python to the screens | `bridge/store.py` (one object, `Elite.Native/EliteBridge`), with the settings rows in `bridge/modules.py` and wording from `data/presentation.json` over `data/presentation.generated.json` (made by `tools/presentation_pass.py` from the extensions' own sources) |
 | Window | a frameless card with its own shadow; on Wayland the window geometry is set to the card, so GNOME tiles and snaps the card itself (`native/`) |
 | One window | `Gio.Application`: a second launch, `gapplication` or a notification reaches the running app, which raises its window |

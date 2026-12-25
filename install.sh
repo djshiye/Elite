@@ -7,7 +7,7 @@
 #
 # Running it again is safe: it brings an older Elite up to date (any version, 0.1 too).
 #
-# Elite is a harness: Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are
+# Elite is a harness: Everglass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are
 # packages of their own, each from its own signed repository, and installing Elite installs all
 # six. (Dash to Panel, Just Perfection, Extension List and Deja Window are set up for you from
 # extensions.gnome.org at your first login.) Each module package brings its own repository, so
@@ -371,7 +371,7 @@ newer() {   # A B
 above_last() {   # PACKAGE VERSION
     case "$2" in "!"*) return 0 ;; esac
     for al in $LAST; do
-        [ "${al%%=*}" = "$1" ] || continue
+        [ "$(origin_of "${al%%=*}")" = "$(origin_of "$1")" ] || continue     # (either name, the same numbers)
         newer "$2" "${al#*=}"
         return
     done
@@ -719,6 +719,9 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             elif [ -n "$RETIRED" ]; then
                 # Built here: it takes the place of an Elite of the same or a higher number, too.
                 sudo apt-get install -y --reinstall --allow-downgrades "$target"
+            elif [ "$(dpkg-query -W -f='${db:Status-Status} ${Version}' elite 2>/dev/null)" = "installed $(dpkg-deb -f "$target" Version)" ]; then
+                # Built here, with the number of the one that is installed: apt can call that a downgrade.
+                sudo apt-get install -y --allow-downgrades "$target"
             else
                 sudo apt-get install -y "$target"
             fi

@@ -10,7 +10,7 @@ changes only for Elite's own features.
 
 | Module | Package | Comes from | Updates when |
 |---|---|---|---|
-| Fedora Glass | `fedora-glass` | djshiye.github.io/fedora-glass | Dino publishes a Fedora Glass release |
+| Everglass (Fedora Glass before its 2.0.0) | `everglass` | djshiye.github.io/fedora-glass | Dino publishes an Everglass release |
 | Tray Icons | `trayicons` | djshiye.github.io/trayicons | a Tray Icons release |
 | SoundMix | `soundmix` | djshiye.github.io/SoundMix | a SoundMix release |
 | Clipperino | `clipperino` | djshiye.github.io/clipperino | a Clipperino release |
@@ -18,7 +18,8 @@ changes only for Elite's own features.
 | Wheelguard | `wheelguard` | djshiye.github.io/wheelguard | a Wheelguard release |
 | Dash to Panel, Just Perfection, Extension List, Deja Window | none: GNOME extensions | extensions.gnome.org | their authors publish there; GNOME updates them |
 
-`elite` depends on the six packages by name. Each module package brings its own repository
+`elite` depends on the six packages by name. (It asks for Everglass by its first name, `fedora-glass`, which its
+package still answers to: on Ubuntu and Arch through a small second package that only brings `everglass`.) Each module package brings its own repository
 file (`/etc/yum.repos.d/<name>.repo`, an apt source and pin, or a pacman block) and its own
 copy of the signing key. Every repository is signed with the same key as Elite
 (fingerprint `D49A 3081 6825 7FDB F9D5  AE14 BD1A C1C6 F56A 7252`). Each repository lets only

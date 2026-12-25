@@ -83,10 +83,10 @@ it stays, [report it](#report-a-problem).
 
 ## The login screen looks wrong
 
-The first install turns on Fedora Glass's glass login screen. It is on trial until you log in through it once, and
+The first install turns on Everglass's glass login screen. It is on trial until you log in through it once, and
 turns itself off at the next start if it had trouble. To turn it off yourself:
 
-- in the **Fedora Glass** app, under **Lock and login**;
+- in the **Everglass** app, under **Lock and login**;
 - or, if you can't log in, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F3</kbd> at the login screen, log in there, and
   run `sudo fedora-glass login-screen off`.
 

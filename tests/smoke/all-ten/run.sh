@@ -48,7 +48,7 @@ if [ -n "$MODULE" ]; then
   grep -qx "$MODULE" <<< "$OWN" || { echo "$MODULE isn't one of Dino's modules" >&2; exit 2; }
   [ -d "$FOLDER" ] || { echo "no folder $FOLDER" >&2; exit 2; }
 fi
-# A module's package, by the name it has here: Fedora Glass's is called everglass from 2.0.0 on. The old name
+# A module's package, by the name it has here: Everglass's is called everglass from 2.0.0 on. The old name
 # then only brings the new one, and can be there as well.
 names() { case "$1" in fedora-glass) echo everglass fedora-glass ;; *) echo "$1" ;; esac; }
 is_here() {
@@ -166,7 +166,7 @@ if [ -n "$MODULE" ]; then
   $CHECK same "$(version_of "$MODULE")" "$(basename "$new")"
   # Nothing else may have gone away for it.
   for p in elite $OWN; do version_of "$p" >/dev/null || { echo "installing the new $MODULE removed $p"; exit 1; }; done
-  # Fedora Glass keeps its extension in the home folder and brings it up to date itself.
+  # Everglass keeps its extension in the home folder and brings it up to date itself.
   [ "$MODULE" != fedora-glass ] || as_user timeout 60 dbus-run-session -- fedora-glass apply > "$WORK/fedora-glass.log" 2>&1 \
     || { echo "fedora-glass apply failed"; tail -n 20 "$WORK/fedora-glass.log"; exit 1; }
   login after look "$MODULE"

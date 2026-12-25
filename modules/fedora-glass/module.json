@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "id": "fedora-glass",
-  "name": "Fedora Glass",
+  "name": "Everglass",
   "summary": "Real glass for the whole desktop: panel, menus, quick settings, windows, overview and lock screen, tuned from liquid to frosted in its own app.",
   "category": "appearance",
   "origin": "own",

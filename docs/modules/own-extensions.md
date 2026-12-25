@@ -10,7 +10,7 @@ have. Never edit `vendor/` by hand: CI compares it with its hash.
 
 | Module | Upstream | Copy in `vendor/` | What it is | License |
 |---|---|---|---|---|
-| Fedora Glass | [djshiye/fedora-glass](https://github.com/djshiye/fedora-glass) | 1.7.15 (main, 0c4f080) | Python app (PySide6) + Shell extension + GDM login extension + GTK/Shell theme | MIT, Apache-2.0, GPL-3.0, GPL-2.0, CC-BY-SA-4.0 |
+| Everglass | [djshiye/fedora-glass](https://github.com/djshiye/fedora-glass) | 1.7.15 (main, 0c4f080) | Python app (PySide6) + Shell extension + GDM login extension + GTK/Shell theme | MIT, Apache-2.0, GPL-3.0, GPL-2.0, CC-BY-SA-4.0 |
 | Spawn | [djshiye/spawn](https://github.com/djshiye/spawn) | 1.8.0 (main, eeff2b9) | Shell extension, TypeScript | GPL-2.0-or-later |
 | Tray Icons | [djshiye/trayicons](https://github.com/djshiye/trayicons) | 1.4 (main, 42bb4c2) | Shell extension, GJS | GPL-2.0-or-later |
 | Clipperino | [djshiye/clipperino](https://github.com/djshiye/clipperino) | 2.0.3 | Shell extension, GJS | MIT |
@@ -28,7 +28,7 @@ Each module's own package installs these. (`build` and `install` are the steps i
 
 | Module | `build` (extension tree) | `install` (system files) | Settings live in |
 |---|---|---|---|
-| Fedora Glass | nothing: the app installs its extension per user when it applies the look (`fedora-glass apply`, run once by `elite setup`) | Fedora Glass's own `packaging/install-tree.sh`: app under /usr/share/fedora-glass, launchers, polkit policy, login-screen helpers, user and system units, cursor themes | `~/.config/liquid-glass/settings.json` |
+| Everglass | nothing: the app installs its extension per user when it applies the look (`fedora-glass apply`, run once by `elite setup`) | Everglass's own `packaging/install-tree.sh`: app under /usr/share/fedora-glass, launchers, polkit policy, login-screen helpers, user and system units, cursor themes | `~/.config/liquid-glass/settings.json` |
 | Spawn | Spawn's release build (`build/`, compiled when synced, so packaging is offline) | none | GSettings `org.gnome.shell.extensions.spawn` |
 | Tray Icons | `trayicons@djshiye.github.io/` as is | none | GSettings `org.gnome.shell.extensions.trayicons` |
 | Clipperino | `extension/` as is | app icon | GSettings `org.gnome.shell.extensions.clipperino` |
@@ -45,7 +45,7 @@ Elite turns these off while the module is on (`replaces` in module.json):
 - Spawn replaces ArcMenu (`arcmenu@arcmenu.com`). Spawn imports an ArcMenu setup in one click.
 - Tray Icons replaces AppIndicator support (`appindicatorsupport@rgcjonas.gmail.com`,
   `ubuntu-appindicators@ubuntu.com`). Both serve the same tray D-Bus name, so only one may run.
-- Fedora Glass replaces Blur my Shell (`blur-my-shell@aunetx`). Both draw blur behind the
+- Everglass replaces Blur my Shell (`blur-my-shell@aunetx`). Both draw blur behind the
   panel and popups.
 
 - Clipperino replaces Clipboard Indicator (`clipboard-indicator@tudmotu.com`). Both want
@@ -53,7 +53,7 @@ Elite turns these off while the module is on (`replaces` in module.json):
 
 ## Known interactions
 
-- Fedora Glass styles Dash to Panel, Spawn, Tray Icons and Wheelguard's popups, and quiets
+- Everglass styles Dash to Panel, Spawn, Tray Icons and Wheelguard's popups, and quiets
   Dash to Panel's and Just Perfection's startup animation (it sets Just Perfection's
   `startup-status`). Order does not matter: it follows them as they turn on and off.
 - Tray Icons and Spawn pass clicks between Spawn's menu and the tray.
@@ -65,7 +65,7 @@ Elite turns these off while the module is on (`replaces` in module.json):
   PulseAudio). Its own package asks for one, and for the QML modules its mixer window loads.
 - Wheelguard needs its udev rules active before a mouse is seen: unplug and replug the mouse,
   or log out and in, after the first install.
-- Fedora Glass needs `gnome-shell-extension-user-theme` (or the distro's name for it) and
+- Everglass needs `gnome-shell-extension-user-theme` (or the distro's name for it) and
   PySide6; Wheelguard needs PySide6 and python-evdev. Their own packages ask for them.
 
 ## Refreshing a copy

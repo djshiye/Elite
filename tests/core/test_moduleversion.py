@@ -284,6 +284,7 @@ class Versions(unittest.TestCase):
                          ["fedora-glass", "fedora-glass", "spawn", "bash"])
         self.assertTrue(mv.allowed("fedora-glass", "1.9.2-1"))
         self.assertTrue(mv.allowed("everglass", "2.0.0-1.fc45"))
+        self.assertFalse(mv.allowed("everglass", "2.0.0-0.fc45"))        # the last one under the old name
         self.assertFalse(mv.allowed("everglass", "1.9.2-1"))             # that one is another package
 
     def test_back_and_newest_go_by_the_name_the_package_has_here(self):

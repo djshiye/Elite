@@ -20,8 +20,8 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">clipperino</annotate>
   </action>
   <action id="io.github.djshiye.Elite.module-version.fedora-glass">
-    <description>Change the version of Fedora Glass</description>
-    <message>Elite needs your password to change the version of Fedora Glass</message>
+    <description>Change the version of Everglass</description>
+    <message>Elite needs your password to change the version of Everglass</message>
     <icon_name>io.github.djshiye.Elite</icon_name>
     <defaults>
       <allow_any>no</allow_any>

@@ -372,7 +372,7 @@ class Manager:
                                     "It starts again the next time you log in.")
                 return res
             was_on = self._is_on(uuid, up, {uuid: info} if up else None)
-            # Installed after the Shell started (Fedora Glass's app does this at first login, and already lists
+            # Installed after the Shell started (Everglass's app does this at first login, and already lists
             # it as enabled): GNOME only loads it at the next login, whatever the enabled list says.
             unknown_to_shell = up and not info
             now = self._turn_on(uuid, up)

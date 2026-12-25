@@ -1,4 +1,4 @@
-"""Child process for test_app_boot.py: the real app in demo mode, with a stand-in for Fedora Glass's command, quits
+"""Child process for test_app_boot.py: the real app in demo mode, with a stand-in for Everglass's command, quits
 right after a change ("change") or while that command runs and a switch waits for its end ("switch"). Prints as one
 JSON line (after 'RESULT ') what there was to see while it closed. Not a test itself."""
 import json

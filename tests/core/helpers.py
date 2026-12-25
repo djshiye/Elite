@@ -43,7 +43,7 @@ from gi.repository import Gio  # noqa: E402
 from elite import loginglass, registry, setup  # noqa: E402
 from elite.shell import ExtensionKeys, ExtensionState, ExtensionType, read_metadata  # noqa: E402
 
-# Never read the real pacman log or package list, or ask the real Fedora Glass helper (an Arch PC running
+# Never read the real pacman log or package list, or ask the real Everglass helper (an Arch PC running
 # the tests): places that aren't there. Tests that need them point these at fixtures.
 REAL_HELPER = loginglass.HELPER
 loginglass.PACMAN_LOG = _TMP / "no-pacman.log"

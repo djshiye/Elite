@@ -2,7 +2,7 @@
 
 The Elite packages in the dnf, apt and pacman repositories, and each repository's own
 index, are signed with Dino's own OpenPGP key. The same key signs the repositories of Dino's six
-modules (Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard), each of which
+modules (Everglass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard), each of which
 publishes its own package: Elite depends on them, so one key is what your PC trusts for all of it.
 (The other four modules come from extensions.gnome.org, with its own checks, not from these
 repositories.) The signing happens on Dino's PC. The private key
@@ -111,8 +111,8 @@ Not protected:
 
 ## One-time setup (Dino's PC)
 
-Elite uses the same key as Fedora Glass and Tray Icons, so nothing new is made. On the PC that
-already signs Fedora Glass:
+Elite uses the same key as Everglass and Tray Icons, so nothing new is made. On the PC that
+already signs Everglass:
 
 ```sh
 sudo dnf install rpm-sign createrepo_c gh
@@ -306,7 +306,7 @@ To turn it off: `elite-sign disable-auto`. To sign a release by hand:
 
 ## Stolen or lost key
 
-One key signs Elite and its six modules (Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and
+One key signs Elite and its six modules (Everglass, Tray Icons, SoundMix, Clipperino, Spawn and
 Wheelguard), so this plan is for all seven repositories at once. It is rehearsed:
 `tests/smoke/keychange/run.sh` plays it through on Fedora, Ubuntu and Arch with two throwaway keys,
 stand-in packages and a stand-in website, each time `install.sh` or this guide changes (the **Key
@@ -379,7 +379,8 @@ with step 1 the same day.
    - in Elite, the three lines at the top of `install.sh`. The new fingerprint goes into `FPR`. The
      old one is added to `RETIRED`: that is what makes a PC forget the old key, so it stays for
      good. And `LAST` gets the last version that you released yourself under the old key, for each
-     of the seven, from your notes of step 1: `LAST="elite=0.5.0 fedora-glass=1.9.0 …"`. It is how a
+     of the seven, from your notes of step 1: `LAST="elite=0.5.0 fedora-glass=2.0.0 …"`
+     (`fedora-glass` stands for `everglass` too). It is how a
      PC finds out that it took a package from somebody else. Take care with these seven numbers: one
      that is too low tells every PC with your own last release that it was broken into, and one that
      is too high lets a thief's package pass.

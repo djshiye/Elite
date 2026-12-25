@@ -3,7 +3,7 @@
 - ``GSettingsStore``: GNOME Shell extensions. Reads the extension's own schema, so every
   key the extension has is editable here with its real type, range and choices, and a
   change reaches the running extension at once (it is the same dconf key).
-- ``JsonStore``: modules that are apps with a JSON config file (Fedora Glass,
+- ``JsonStore``: modules that are apps with a JSON config file (Everglass,
   Wheelguard). Writes are atomic, keep keys the app doesn't know, and optionally take the
   module's own lock file and run its "apply" command afterwards.
 

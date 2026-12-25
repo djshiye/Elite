@@ -66,7 +66,7 @@ def test_schema_given_as_a_source_path():
 
 def test_integration_branch_manifests_parse():
     """The manifests the integration work ships (fedora-glass: extension + app + watcher service)."""
-    fg = {"manifest_version": 1, "id": "fedora-glass", "name": "Fedora Glass", "summary": "s",
+    fg = {"manifest_version": 1, "id": "fedora-glass", "name": "Everglass", "summary": "s",
           "extension": {"uuid": "liquid-glass@djshiye.github.io", "schemas": [], "prefs": False, "installed_by": "app"},
           "app": {"desktop_id": "io.github.djshiye.LiquidGlass.desktop"},
           "service": {"unit": "liquid-glass-watch.service", "scope": "user"},

@@ -166,7 +166,7 @@ def test_missing_schema_is_skipped_with_a_note(env, monkeypatch):
     assert look.fedoraGlass is False
 
 
-# ---- Fedora Glass ---------------------------------------------------------------------------------
+# ---- Everglass ---------------------------------------------------------------------------------
 
 
 def test_fedora_glass_on_and_off(env):
@@ -175,7 +175,7 @@ def test_fedora_glass_on_and_off(env):
     seen = record(look)
     enable_glass()
     assert spin(lambda: look.fedoraGlass)
-    assert look.glass is True  # no settings.json: Fedora Glass's default
+    assert look.glass is True  # no settings.json: Everglass's default
     setting(SHELL, "enabled-extensions", [])
     assert spin(lambda: not look.fedoraGlass)
     assert look.glass is False
@@ -325,7 +325,7 @@ def test_live_reload_after_rewrite(env):
     seen = record(look)
     tmp = d / "tmp"
     tmp.write_text(tokens(dark=False, window="#22222222"))
-    tmp.replace(d / "tokens-light.json")  # an atomic rewrite, as Fedora Glass does
+    tmp.replace(d / "tokens-light.json")  # an atomic rewrite, as Everglass does
     assert spin(lambda: look.glassTokens["window"] == "#22222222")
     assert ("glassTokens", look.glassTokens) in seen
 

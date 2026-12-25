@@ -11,7 +11,7 @@ children of it.
   since Elite 0.2.0 the third-party extensions, whose schemas live in their own folder after
   extensions.gnome.org installs them) cannot be overridden, so `apply_relocatable` loads them
   into the user's dconf, key by key, only where the user has no value of their own.
-* `defaults.files` are app settings files (Fedora Glass, Wheelguard). `install_files` copies
+* `defaults.files` are app settings files (Everglass, Wheelguard). `install_files` copies
   each into $XDG_CONFIG_HOME only where the user has none.
 
 Nothing here overwrites a setting the user already has. This file imports no GObject at the

@@ -7,8 +7,8 @@ Elite matches. The file is small JSON:
      "modules": {"fedora-glass": {"on": true, "settings": {"frost": 0.4}}, ...}}
 
 Only settings that differ from Elite's defaults are written, so loading a file means: every module
-in it goes back to Elite's defaults, then gets the file's settings and its on or off. Only what Fedora
-Glass works out by itself on each computer (GLASS_KEYS) stays as it is while it is on. Modules the
+in it goes back to Elite's defaults, then gets the file's settings and its on or off. Only what
+Everglass works out by itself on each computer (GLASS_KEYS) stays as it is while it is on. Modules the
 file doesn't name are left alone, and so is any setting this Elite doesn't show (an older or newer
 Elite, or an unknown module): those are counted and said, never guessed at.
 
@@ -45,9 +45,9 @@ STATE_KEYS = {
     "just-perfection": {"support-notifier-showed-version"},
 }
 
-# Settings of other modules that Fedora Glass writes while it is on, worked out from its own look and from this
+# Settings of other modules that Everglass writes while it is on, worked out from its own look and from this
 # computer's style, accent and wallpaper (dtp_values and arcmenu_values in its render/shell.py). They belong to
-# that look on this computer: another one's Fedora Glass works out its own.
+# that look on this computer: another one's Everglass works out its own.
 GLASS = "fedora-glass"
 GLASS_KEYS = {
     "dash-to-panel": frozenset({
@@ -105,7 +105,7 @@ def is_state(mid: str, key: str) -> bool:
 
 
 def glass_keeps(on: bool, parts) -> dict[str, frozenset[str]]:
-    """The settings of each other module that Fedora Glass keeps while it is on. parts: its own switches, by
+    """The settings of each other module that Everglass keeps while it is on. parts: its own switches, by
     module: one it leaves alone ("dash-to-panel": false) is the person's, like any other setting."""
     parts = parts if isinstance(parts, dict) else {}
     return {mid: keys for mid, keys in GLASS_KEYS.items() if on and parts.get(mid) is not False}
