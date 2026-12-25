@@ -27,9 +27,10 @@ HELPER = "/usr/libexec/elite-module-version"
 RULES = Path("/etc/polkit-1/rules.d/00-elite-undo-test.rules")
 NEXT = Path("/var/tmp/elite-undo-next")             # a stand-in for the site, with a release after the newest one
 SITES = {"soundmix": "SoundMix"}
-# (The first ones with an earlier version are used. fedora-glass is last: its package changes its name.)
-MODULES = ("trayicons", "spawn", "soundmix", "clipperino", "wheelguard", "fedora-glass")
-NAMES = {"trayicons": "Tray Icons", "spawn": "Spawn", "fedora-glass": "Everglass", "soundmix": "SoundMix",
+# (The first ones with an earlier version are used. Not fedora-glass: its package is called everglass from 2.0.0 on, and
+# Elite doesn't go back past that.)
+MODULES = ("trayicons", "spawn", "soundmix", "clipperino", "wheelguard")
+NAMES = {"trayicons": "Tray Icons", "spawn": "Spawn", "soundmix": "SoundMix",
          "clipperino": "Clipperino", "wheelguard": "Wheelguard"}
 failures = []
 
@@ -259,6 +260,7 @@ class Arch:
             sh("bsdtar", "-cJf", file, "-C", root, ".PKGINFO")
             sh("repo-add", "-q", NEXT / f"{module}.db.tar.gz", file)
         conf = Path("/etc/pacman.conf")
+        self.site = conf.read_text()
         text, n = re.subn(rf"^\[{module}\]\n(?:[^\[\n].*\n)+", f"[{module}]\nSigLevel = Never\nServer = file://{NEXT}\n",
                           conf.read_text(), flags=re.M)
         assert n == 1, text
@@ -272,6 +274,12 @@ class Arch:
         sh("pacman", "-S", "--noconfirm", "elite-undo-other")       # any change ends the skip once 99.0 is known
         self.then = self.system_update_brings(module)
         sh("pacman", "-S", "--noconfirm", "--needed", module)
+
+    def site_back(self, module):
+        """The module's own repository again, in place of the stand-in."""
+        Path("/etc/pacman.conf").write_text(self.site)
+        Path(f"/var/lib/pacman/sync/{module}.db").unlink(missing_ok=True)
+        sh("pacman", "-Sy")
 
     def remove_elite(self):
         sh("pacman", "-R", "--noconfirm", "elite")
@@ -401,6 +409,9 @@ def main():
 
     # Elite gone while something is skipped.
     other = next((m for m in MODULES if m != module and len(published(pm, m)) > 1), None)
+    if not other and isinstance(pm, Arch):           # nothing is skipped any more: the same one once more
+        pm.site_back(module)
+        other = module
     if other:
         newest = published(pm, other)
         pm.older(other, newest[-2])
@@ -408,6 +419,7 @@ def main():
         pm.update(other)
         code, said, _ = elite("undo", other)
         check(f"{NAMES[other]} went back as well", code == 0 and pm.traces(other) != [], (code, said))
+    check("something is skipped as Elite goes", pm.traces(other or module) != [])
     pm.remove_elite()
     left = pm.traces(module) + (pm.traces(other) if other else [])
     check("taking Elite away takes that away too", left == [], left)
