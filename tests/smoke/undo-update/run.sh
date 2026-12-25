@@ -16,7 +16,9 @@ case " $ID ${ID_LIKE:-} " in
     # A module's package sets its repository up at its first install only. Over CI's stand-ins it isn't the first:
     # this makes up for it. apt then has to read them once, as the system does every day.
     for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
-      for f in "sources.list.d/$m.sources" "preferences.d/$m.pref"; do
+      n="$m"                 # (its files have the package's name, which is everglass for fedora-glass from 2.0.0 on)
+      [ ! -e "/usr/share/$m/apt/everglass.sources" ] || n=everglass
+      for f in "sources.list.d/$n.sources" "preferences.d/$n.pref"; do
         [ -e "/etc/apt/$f" ] || install -Dm644 "/usr/share/$m/apt/${f#*/}" "/etc/apt/$f"
       done
     done

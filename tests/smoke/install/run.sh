@@ -88,7 +88,8 @@ signatures_needed() {   # Elite's and each module's repository is there, and not
   local m n text
   for m in elite $MODULES; do
     n="$m"      # (Its list of repositories has the package's name. pacman.conf keeps the section it had.)
-    [ "$m" != fedora-glass ] || ! installed everglass >/dev/null || n=everglass
+    # (On Ubuntu the last package of the old name, 2.0.0-0, brings the list with the new one already.)
+    [ "$m" != fedora-glass ] || { ! installed everglass >/dev/null && [ ! -e /etc/apt/sources.list.d/everglass.sources ]; } || n=everglass
     case "$SYSTEM" in
       fedora) text="$(cat "/etc/yum.repos.d/$n.repo")" || return 1
               grep -qx 'gpgcheck=1' <<< "$text" && grep -qx 'repo_gpgcheck=1' <<< "$text" ;;
@@ -153,14 +154,14 @@ case "$MODE" in
     check "the system updates" update_system
     echo "== $FAILED failed"; exit $((FAILED > 0)) ;;
 esac
-# Built here, it may have the number of the published one, which apt would put in its place.
-[ "$MODE$SYSTEM" != sourceubuntu ] || apt-mark hold elite >/dev/null
-
 echo "== the installer once more"
 lists > "$SAVED/installed"
 check "it finishes" as "$INSTALL"
 ready "again"
 check "it changed no repository" sh -c "$(declare -f lists); SYSTEM=$SYSTEM; lists | diff $SAVED/installed -"
+
+# Built here, it may have the number of the published one, which apt would put in its place.
+[ "$MODE$SYSTEM" != sourceubuntu ] || apt-mark hold elite >/dev/null
 
 echo "== an update while one module's repository is away"
 # Fedora and Arch: the page is gone (404), and the site doesn't answer. Ubuntu: the site doesn't answer; apt

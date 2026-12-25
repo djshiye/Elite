@@ -18,6 +18,7 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 - On Ubuntu, Elite no longer says it "was installed from a package file" when it is simply up to date.
 - Everglass's move to its new package takes two updates on Fedora and Ubuntu. Updating in Elite does both at once.
+- On Ubuntu, building Elite yourself with `--from-source` a second time no longer stops at "Packages were downgraded".
 
 ## [0.9.1] - 2026-12-25
 

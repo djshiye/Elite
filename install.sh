@@ -719,6 +719,9 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             elif [ -n "$RETIRED" ]; then
                 # Built here: it takes the place of an Elite of the same or a higher number, too.
                 sudo apt-get install -y --reinstall --allow-downgrades "$target"
+            elif [ "$(dpkg-query -W -f='${db:Status-Status} ${Version}' elite 2>/dev/null)" = "installed $(dpkg-deb -f "$target" Version)" ]; then
+                # Built here, with the number of the one that is installed: apt can call that a downgrade.
+                sudo apt-get install -y --allow-downgrades "$target"
             else
                 sudo apt-get install -y "$target"
             fi
