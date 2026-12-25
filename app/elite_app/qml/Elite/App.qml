@@ -5,14 +5,14 @@ import QtQuick.Templates as T
 // behind the window), the toolbar and the current page, and the dialog and toast layers.
 // The production window (Window.qml) puts this in a frameless card with its shadow; the
 // renders put it on a desktop (Desktop.qml). The inputs are what the app reads from GNOME
-// and Fedora Glass. It has no review or test hooks: the prototype's tools attach those from
+// and Everglass. It has no review or test hooks: the prototype's tools attach those from
 // outside (../Probe.qml), so this file ships as it is.
 Item {
     id: app
-    // ---- from GNOME and Fedora Glass ----------------------------------------------------------
+    // ---- from GNOME and Everglass ----------------------------------------------------------
     property bool dark: true
-    property bool fedoraGlass: true             // Fedora Glass in use: take its tokens
-    // Fedora Glass's tokens for the current scheme, set from outside: the bridge reads
+    property bool fedoraGlass: true             // Everglass in use: take its tokens
+    // Everglass's tokens for the current scheme, set from outside: the bridge reads
     // ~/.config/liquid-glass/tokens.json as data; the render and run tools use data/tokens.js.
     property var glassTokens: null
     property string accentName: "blue"

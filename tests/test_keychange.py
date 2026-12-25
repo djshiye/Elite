@@ -317,8 +317,8 @@ class AVersionThatWasNeverElites(unittest.TestCase):
     @unittest.skipUnless(shutil.which("dpkg"), "no dpkg")
     def test_above_the_last_release_under_the_retired_key(self):
         def above(package: str, version: str) -> bool:
-            done = run_sh(f'family=debian\nLAST="{self.LAST}"\n' + function("newer") + function("above_last")
-                          + f"above_last {package} '{version}'\n")
+            done = run_sh(f'family=debian\nLAST="{self.LAST}"\n' + function("newer") + one_line("origin_of")
+                          + function("above_last") + f"above_last {package} '{version}'\n")
             self.assertIn(done.returncode, (0, 1), done.stderr)
             return done.returncode == 0
         self.assertTrue(above("elite", "0.5.1"))
@@ -329,6 +329,8 @@ class AVersionThatWasNeverElites(unittest.TestCase):
         self.assertFalse(above("elite", "0.5.0"))
         self.assertFalse(above("elite", "0.4.0"))
         self.assertFalse(above("trayicons", "1.4"))
+        self.assertTrue(above("everglass", "99.0"), "held against the number under its first name")
+        self.assertFalse(above("everglass", "1.0"))
         self.assertFalse(above("nobody", "9.9"), "no last version, nothing to hold it against")
 
     # An Arch PC: Elite 3.0 and Wheelguard 1.15.2 are above the last releases, Spawn is the last one. Elite's

@@ -158,7 +158,7 @@ class DemoShell(GObject.Object):
 
     # ELITE_DEMO_LOGIN_GLASS=1: the reminder about the glass login screen after the switch on Arch. Turn On
     # then works after a moment; =cancel, =fail and =fallback show the other answers, and
-    # =stopped the notice after Fedora Glass's safety check turned it off.
+    # =stopped the notice after Everglass's safety check turned it off.
     def login_glass_pending(self):
         if not os.environ.get("ELITE_DEMO_LOGIN_GLASS") or self._glass_answered:
             return None
@@ -182,7 +182,7 @@ class DemoShell(GObject.Object):
                     "message": "Nothing was changed: it could not be set up, so the normal login screen stays"}
         if how == "fallback":
             return {"ok": False, "state": "", "fallback": True, "failed": True,
-                    "message": "Fedora Glass couldn't do it from here. In Fedora Glass, open the Lock page and click "
+                    "message": "Everglass couldn't do it from here. In Everglass, open the Lock page and click "
                                "Turn on glass login screen."}
         self._glass_answered = True
         return {"ok": True, "state": "trial", "fallback": False, "failed": False,

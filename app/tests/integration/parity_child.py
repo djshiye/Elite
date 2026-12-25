@@ -183,7 +183,7 @@ def main() -> int:
         def open_well():
             wells = of_type(card.property("currentPage"), "ColorWell")
             if not wells:
-                out["colour"] = {"error": "no colour setting on Fedora Glass's All settings"}
+                out["colour"] = {"error": "no colour setting on Everglass's All settings"}
                 then()
                 return
             out["colourBefore"] = bridge.property("values")["fedora-glass"]["tint"]

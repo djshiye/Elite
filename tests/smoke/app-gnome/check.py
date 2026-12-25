@@ -9,7 +9,7 @@ virtual pointer and keyboard. Prints one line per check, then a JSON summary; ex
            GNOME live (dark and light, all nine accents, text size, animations), one window per
            desktop, a notification's page, Close
     setup  Elite's first-login setup: every part after it runs with the nine modules on in GNOME Shell
-    glass  Fedora Glass's blur behind the card, turned off and on again from Elite's own switch
+    glass  Everglass's blur behind the card, turned off and on again from Elite's own switch
     frames the frame times of the page changes, in two fresh launches
     warm   start-up again with Qt's compiled-QML cache warm: time to the first frame, beside a bare
            Qt Quick window's in the same session
@@ -712,7 +712,7 @@ GLASS_UUID = "liquid-glass@djshiye.github.io"
 
 
 def window_glass(pid):
-    """Fedora Glass's glass behind the app's window, as the extension holds it: the extension's state
+    """Everglass's glass behind the app's window, as the extension holds it: the extension's state
     (1 is running), whether the window has glass and shows it, and the glass's box in the window's buffer."""
     return on_window(pid, f"const e = Main.extensionManager.lookup('{GLASS_UUID}');"
                           " const f = w.get_frame_rect(), b = w.get_buffer_rect();"
@@ -727,7 +727,7 @@ def window_glass(pid):
 
 def glass_on_card(g):
     """The glass is shown and covers Mutter's frame, the card, exactly: its box less the same pad on
-    every side (Fedora Glass's pane is padded for its blur) is the frame, so the shadow gets no glass."""
+    every side (Everglass's pane is padded for its blur) is the frame, so the shadow gets no glass."""
     if not g.get("shown") or not g.get("box"):
         return False
     bx, by, bw, bh = g["box"]
@@ -746,21 +746,21 @@ def glass_until(pid, test, timeout=10.0):
 
 
 def part_glass():
-    """Fedora Glass, running in GNOME Shell since setup, draws its glass behind Elite's card and nowhere
+    """Everglass, running in GNOME Shell since setup, draws its glass behind Elite's card and nowhere
     else, and Elite's own switch for it ("Behind app windows") turns it off and on again, live."""
     app = App("glass", env={"ELITE_TEST_CONTROLS": "1"})
     w, s = started(app, "glass")
     if w is None:
         return
     g = window_glass(app.pid)
-    if not check(g.get("state") == 1, "Fedora Glass is running in GNOME Shell", g.get("state")):
+    if not check(g.get("state") == 1, "Everglass is running in GNOME Shell", g.get("state")):
         app.stop()
         return
     settled(app, is_card)
     g = glass_until(app.pid, glass_on_card)
     check(glass_on_card(g) and app.look().get("glass") is True, "its glass is behind the card, and only the card",
           f"glass {g.get('box')} in buffer {g.get('buffer')}, frame {g.get('frame')}, shown {g.get('shown')}")
-    # The switch, on the Fedora Glass page: scrolled to with the mouse wheel, as a person would.
+    # The switch, on the Everglass page: scrolled to with the mouse wheel, as a person would.
     key = "setting-blur_app_windows"
     app.press("row:fedora-glass")
     app.until(lambda s: s["app"]["shownPage"] == "fedora-glass")
@@ -778,7 +778,7 @@ def part_glass():
         scroll_down(w["buffer"][0] + m + (w["frame"][2] * 0.6), w["buffer"][1] + s["geometry"][3] / 2, 2)
         ok, w, s = settled(app, on_screen, timeout=0.6)
     note("the switch, in the window", [(s.get("controls") or {}).get(key), s.get("geometry")])
-    if not check(ok, "Elite's switch for it is on the Fedora Glass page", sorted(s.get("controls") or {})[:12]):
+    if not check(ok, "Elite's switch for it is on the Everglass page", sorted(s.get("controls") or {})[:12]):
         app.stop()
         return
     for on in (False, True):

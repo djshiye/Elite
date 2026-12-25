@@ -74,7 +74,7 @@ Requires:       adwaita-sans-fonts
 Requires:       hicolor-icon-theme
 
 %description
-Elite is Dino's GNOME setup, one command and one app. Installing it brings Fedora Glass,
+Elite is Dino's GNOME setup, one command and one app. Installing it brings Everglass,
 Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard, each as its own package from its own
 repository, so each updates on its own. Elite sets up Dash to Panel, Just Perfection,
 Extension List and Deja Window for you from extensions.gnome.org, and its app turns each

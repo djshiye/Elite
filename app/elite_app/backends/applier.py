@@ -1,8 +1,8 @@
 """When a module's own command runs: the one that puts its settings on the desktop.
 
-Only Fedora Glass has one, ``fedora-glass apply``. Three things about it decide how Elite runs it:
+Only Everglass has one, ``fedora-glass apply``. Three things about it decide how Elite runs it:
 
-- It turns Fedora Glass on. Nobody asks for that by changing a setting of a module that is off, so there a change
+- It turns Everglass on. Nobody asks for that by changing a setting of a module that is off, so there a change
   waits, in a note on disk too (Elite may be closed first), and is put on once the module is on.
 - It writes over the colours and shapes a person may have given Dash to Panel or Spawn since. So it never runs
   with nothing to put on.
@@ -65,7 +65,7 @@ class Applier:
             return
         try:
             if note.stat().st_mtime_ns < _put_on_at(settings_file):
-                note.unlink()               # on the desktop already: Fedora Glass's own app did that since
+                note.unlink()               # on the desktop already: Everglass's own app did that since
                 return
         except OSError:
             return
@@ -193,7 +193,7 @@ class Applier:
 
 
 def _put_on_at(settings_file: Path) -> int:
-    """When Fedora Glass put these settings on last, in nanoseconds. It saves them each time it does, so that is the
+    """When Everglass put these settings on last, in nanoseconds. It saves them each time it does, so that is the
     file's own time. But its app saves a few without putting them on, and keeps the time from before that beside the
     file (its settings.py, applied_at)."""
     saved = settings_file.stat().st_mtime_ns

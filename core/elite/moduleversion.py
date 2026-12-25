@@ -113,7 +113,7 @@ def allowed(package: str, version: str) -> bool:
     """Whether Elite's package takes this version. The package manager refuses an older one."""
     module = module_of(package)
     oldest = MINIMUM[module] if package == module else RENAMED[module][1]
-    return order(version)[0] >= order(f"{oldest}-1")[0]
+    return order(version) >= order(f"{oldest}-1")      # (2.0.0-0 was the last one of the package before its new name)
 
 
 def upstream(version: str) -> str:

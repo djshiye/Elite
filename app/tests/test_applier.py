@@ -1,4 +1,4 @@
-"""When Fedora Glass's own command runs after a change, and when it doesn't (elite_app/backends/applier.py)."""
+"""When Everglass's own command runs after a change, and when it doesn't (elite_app/backends/applier.py)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def short_pause(monkeypatch):
 
 
 class Desk:
-    """Fedora Glass as Elite's applier sees it: a settings file, a command that logs its start and end, a switch."""
+    """Everglass as Elite's applier sees it: a settings file, a command that logs its start and end, a switch."""
     def __init__(self, folder: Path, does: str = "", on: bool = True):
         self.settings, self.note, self.log = folder / "settings.json", folder / "state/waits.json", folder / "log"
         self.on, self.said, self.starts, self.rests = on, [], 0, 0

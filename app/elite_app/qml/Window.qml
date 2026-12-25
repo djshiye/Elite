@@ -7,14 +7,14 @@ import "Elite"
 // hosts App. Start it with tools/run_window.py, which does what the app's launcher will do:
 // - Wayland, with Qt's private QWaylandNativeInterface::setWindowMargins found: the call is made
 //   before the first show, so the xdg window geometry is the card ("geometryCall"). GNOME then
-//   tiles, snaps and maximizes the card itself, and Fedora Glass sees the card as the frame. The
+//   tiles, snaps and maximizes the card itself, and Everglass sees the card as the frame. The
 //   input region is the card and its resize grip, so clicks on the shadow reach the window below.
 // - Otherwise (XWayland, or the symbol is gone): the shadow is part of the window, as in
-//   Wheelguard, and Fedora Glass finds the card through its CLIENT_CARDS entry.
+//   Wheelguard, and Everglass finds the card through its CLIENT_CARDS entry.
 // Maximized, full screen or tiled (Qt's tiling states, read by the launcher), the card fills the
 // window: no margin, no shadow, square corners. The size is set once, by the launcher, to fit the
 // screen; it is never bound to the margin, because from then on GNOME owns it.
-// Numbers: shadow margin 20 px; card radius = Fedora Glass window_radius when its tokens exist
+// Numbers: shadow margin 20 px; card radius = Everglass window_radius when its tokens exist
 // (15 on Dino's desktop), else 16; resize edges in the shadow margin, reaching 4 px into the card.
 Window {
     id: win

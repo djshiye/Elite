@@ -1,6 +1,6 @@
 import QtQuick
 
-// Fedora Glass preview: a quick-settings menu and the panel, in glass made from the settings
+// Everglass preview: a quick-settings menu and the panel, in glass made from the settings
 // on this page (frost, tint, tint strength, corner radius, rim light, panel style and margin).
 StageFrame {
     id: st
@@ -17,7 +17,7 @@ StageFrame {
     readonly property real r: Number(v("radius"))
     readonly property color ink: darkScheme ? "#f4f5f9" : "#1a1b20"
     onText: qsTr("Preview. Your desktop shows the real glass, with light bending at the rim.")
-    offText: qsTr("Fedora Glass is off, so the desktop shows plain surfaces. Settings are kept.")
+    offText: qsTr("Everglass is off, so the desktop shows plain surfaces. Settings are kept.")
 
     Glass {
         id: menu

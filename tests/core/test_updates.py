@@ -58,6 +58,69 @@ class FromRepository(unittest.TestCase):
                 self.assertIs(updates.from_repository(pid), expected)
 
 
+class Kit(updates.PackageKit):
+    """PackageKit with one list of waiting updates after the other."""
+    def __init__(self, waiting=(), known=(), fails=False):
+        super().__init__()
+        self.waiting, self.known, self.fails, self.installed = list(waiting), list(known), fails, []
+
+    def available(self):
+        return True
+
+    def refresh(self):
+        pass
+
+    def elite_updates(self):
+        return self.waiting[0] if self.waiting else []
+
+    def update(self, package_ids):
+        if self.fails and self.installed:
+            raise updates.UpdateError("offline")
+        self.installed.append(self.waiting.pop(0))
+
+    def _transaction(self, *_args):
+        return {"packages": self.known}
+
+
+class FromARepository(unittest.TestCase):
+    """As PackageKit 1.3 answers on Ubuntu 26.10, where Elite's repository, which names no suite, is "local" too."""
+    HERE = (updates.PK_INFO_INSTALLED, "elite;0.9.1-1+gnome51;amd64;manual:local")
+
+    def test_ubuntu_with_the_newest_elite_is_up_to_date(self):
+        pk = Kit(known=[self.HERE, (updates.PK_INFO_AVAILABLE, "elite;0.9.0-1+gnome51;amd64;local")])
+        for ask in (updates.check, updates.apply):
+            info = ask(packagekit=pk, family="debian")
+            self.assertEqual((info.method, info.update_available, info.message),
+                             ("packagekit", False, "Elite is up to date."))
+
+    def test_an_elite_from_a_file_has_no_other_version(self):
+        info = updates.check(packagekit=Kit(known=[self.HERE]), family="debian")
+        self.assertEqual((info.method, info.message), ("file", updates.FROM_FILE))
+
+
+class ANewNameTakesTwoSteps(unittest.TestCase):
+    """As the live repositories answer: fedora-glass 2.0.0-0 brings the repository that has everglass 2.0.0-1."""
+    FIRST = ["fedora-glass;2.0.0-0;all;local", "spawn;1.9.1-1;all;local"]
+    SECOND = ["fedora-glass;2.0.0-1;all;local", "everglass;2.0.0-1;all;local"]
+
+    def test_both_are_done_at_once(self):
+        pk = Kit([self.FIRST, self.SECOND])
+        info = updates.apply(packagekit=pk, family="debian")
+        self.assertEqual(pk.installed, [self.FIRST, self.SECOND])
+        self.assertEqual([(m["id"], m["available"]) for m in info.modules],
+                         [("fedora-glass", "2.0.0"), ("spawn", "1.9.1")])
+
+    def test_the_first_counts_when_the_second_cant_be_done_now(self):
+        pk = Kit([self.FIRST, self.SECOND], fails=True)
+        info = updates.apply(packagekit=pk, family="debian")
+        self.assertEqual((pk.installed, info.update_available), ([self.FIRST], False))
+
+    def test_only_for_a_module_that_was_renamed(self):
+        pk = Kit([["spawn;1.9.1-1;all;local"], ["trayicons;1.4.2-1;all;local"]])
+        updates.apply(packagekit=pk, family="debian")
+        self.assertEqual(len(pk.installed), 1)
+
+
 class Arch(unittest.TestCase):
     def run_pacman(self, returncode, stdout):
         return mock.patch.object(updates.subprocess, "run", return_value=subprocess.CompletedProcess(

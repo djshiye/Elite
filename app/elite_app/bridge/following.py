@@ -25,7 +25,7 @@ SETTLE_MS = 1500        # after the last change here: a slider being moved is on
 ARRIVED_MS = 700        # after the last file that came in
 EVERY_S = 300           # a shared disk doesn't say when something on it changed
 CLOSE_S = 4             # the app closes: how long the folder may take to answer
-GLASS_MS = 100          # Fedora Glass's command runs: how soon to see whether it has ended
+GLASS_MS = 100          # Everglass's command runs: how soon to see whether it has ended
 
 
 class _Work:
@@ -227,7 +227,7 @@ class Following:
             try:
                 if session.state is not None:
                     if self.b._glass_at_work():  # Elite closes, and the command doesn't end
-                        raise TimeoutError("Fedora Glass’s command is still at work.")
+                        raise TimeoutError("Everglass’s command is still at work.")
                     with self.b.at_once():
                         desk = self.desk(session.keep)
                         session.tell(self._turned)
@@ -250,7 +250,7 @@ class Following:
                     samefolder.keep_turned(self.state_dir, self._turned)
                 self._ended(None, session, result, after)
             self._work = _Work(lambda: write(session, error is None), written)
-        # What Fedora Glass's command writes is nobody's choice: each step comes after it.
+        # What Everglass's command writes is nobody's choice: each step comes after it.
         self._work = _Work(read, stepped, wait=lambda: self.b._glass_at_work() and not self._closing)
 
     def _ended(self, err, session=None, result=None, after=None) -> None:

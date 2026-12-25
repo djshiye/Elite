@@ -375,12 +375,12 @@ def cmd_login_glass(args) -> int:
         if args.json:
             _print_json({"ok": True})
         else:
-            print("Elite won't remind you about the glass login screen again. Fedora Glass's Lock page can turn "
+            print("Elite won't remind you about the glass login screen again. Everglass's Lock page can turn "
                   "it on any time.")
         return EXIT_OK
     if args.on:
         if not args.json:
-            print("Turning on the glass login screen with Fedora Glass. It asks for your password.", flush=True)
+            print("Turning on the glass login screen with Everglass. It asks for your password.", flush=True)
         res = loginglass.turn_on()
         if args.json:
             _print_json(res.to_dict())
@@ -594,7 +594,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="on Arch, after the switch from the fedora-glass package: turn the glass login "
                              "screen back on")
     g = sp.add_mutually_exclusive_group()
-    g.add_argument("--on", action="store_true", help="turn it on with Fedora Glass (asks for your password)")
+    g.add_argument("--on", action="store_true", help="turn it on with Everglass (asks for your password)")
     g.add_argument("--dismiss", action="store_true", help="don't remind me again")
     sp.set_defaults(func=cmd_login_glass)
     sp = sub.add_parser("setup", parents=[common], help="first-login setup (runs by itself at login)")

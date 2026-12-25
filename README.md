@@ -28,7 +28,7 @@ sh install.sh
 Then **log out and back in** while you are online. GNOME asks you to confirm four extensions: press
 **Install** each time. Elite does the rest, already set up.
 
-Elite is a harness: Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are packages
+Elite is a harness: Everglass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are packages
 of their own, each from its own signed repository, and installing Elite installs all six (and from
 then on `dnf`, `apt` or `pacman` updates each on its own). Dash to Panel, Just Perfection, Extension
 List and Deja Window come from extensions.gnome.org, which Elite sets up for you at your first login.
@@ -40,13 +40,13 @@ Prefer to type each step? See [all the ways to install](docs/INSTALL.md). Someth
 
 ## See it in action
 
-<img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, changing a Fedora Glass setting live, searching all settings, and switching to light mode.">
+<img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, changing an Everglass setting live, searching all settings, and switching to light mode.">
 
-<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 48-second demo (MP4, 5.1 MB)</a></p>
+<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 48-second demo (MP4, 5.2 MB)</a></p>
 
 ## What's inside
 
-- <img src="docs/media/icons/fedora-glass.png" width="20" height="20" alt="">&nbsp; [**Fedora Glass**](https://github.com/djshiye/fedora-glass): Real glass across the whole desktop, from the panel and menus to windows, the overview and the lock screen.
+- <img src="docs/media/icons/fedora-glass.png" width="20" height="20" alt="">&nbsp; [**Everglass**](https://github.com/djshiye/fedora-glass): Real glass across the whole desktop, from the panel and menus to windows, the overview and the lock screen. It was called Fedora Glass before.
 - <img src="docs/media/icons/just-perfection.png" width="20" height="20" alt="">&nbsp; [**Just Perfection**](https://gitlab.gnome.org/jrahmatzadeh/just-perfection): Tweaks and hides parts of GNOME Shell you don't want.
 - <img src="docs/media/icons/dash-to-panel.png" width="20" height="20" alt="">&nbsp; [**Dash to Panel**](https://github.com/home-sweet-gnome/dash-to-panel): Merges the dash and top bar into one taskbar.
 - <img src="docs/media/icons/spawn.png" width="20" height="20" alt="">&nbsp; [**Spawn**](https://github.com/djshiye/spawn): A fast, tidy app menu with search. Brings your ArcMenu setup over in one click.
@@ -68,7 +68,7 @@ way back to Elite's defaults. The full settings window is one click away.
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/fedora-glass-phone-dark.png">
   <source media="(max-width: 600px)" srcset="docs/media/fedora-glass-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/fedora-glass-dark.png">
-  <img src="docs/media/fedora-glass-light.png" width="100%" alt="The Fedora Glass page: its switch, and a preview of the glass panel and quick settings.">
+  <img src="docs/media/fedora-glass-light.png" width="100%" alt="The Everglass page: its switch, and a preview of the glass panel and quick settings.">
 </picture>
 
 ### See it before you set it
@@ -131,7 +131,7 @@ folder, Elite moves that copy aside for the packaged one, tells you once, and ca
 app at any time.
 
 It also turns off the extensions these ones replace: ArcMenu (for Spawn), AppIndicator (for
-Tray Icons), Blur my Shell (for Fedora Glass), Ubuntu Dock and Dash to Dock (for Dash to Panel)
+Tray Icons), Blur my Shell (for Everglass), Ubuntu Dock and Dash to Dock (for Dash to Panel)
 and Clipboard Indicator (for Clipperino). Turning one back on is your call.
 
 ## Out of the box
@@ -140,8 +140,8 @@ Elite starts with Dino's own settings for every module, so your desktop looks fi
 first login. Changed something and want it back? Each page has **Back to Elite defaults**.
 [How the defaults work](docs/DEFAULTS.md).
 
-That includes the login screen: the first install turns on Fedora Glass's glass login screen. If it has
-any trouble it goes back to GNOME's own by itself, and you can turn it off in the Fedora Glass app.
+That includes the login screen: the first install turns on Everglass's glass login screen. If it has
+any trouble it goes back to GNOME's own by itself, and you can turn it off in the Everglass app.
 
 ## Signed, end to end
 
@@ -182,7 +182,7 @@ you to their authors.
 - [Just Perfection](https://gitlab.gnome.org/jrahmatzadeh/just-perfection) by Javad Rahmatzadeh and contributors (GPL-3.0-only)
 - [Extension List](https://github.com/tuberry/extension-list) by tuberry (GPL-3.0-or-later)
 - [Deja Window](https://github.com/ihpled/deja-window) by ihpled and contributors (GPL-3.0)
-- [Fedora Glass](https://github.com/djshiye/fedora-glass) (MIT, with some parts under other licenses), [Spawn](https://github.com/djshiye/spawn) (GPL-2.0-or-later), [Tray Icons](https://github.com/djshiye/trayicons) (GPL-2.0-or-later), [Clipperino](https://github.com/djshiye/clipperino) (MIT), [Wheelguard](https://github.com/djshiye/wheelguard) (MIT) and [SoundMix](https://github.com/djshiye/SoundMix) (Apache-2.0) by Dino
+- [Everglass](https://github.com/djshiye/fedora-glass) (MIT, with some parts under other licenses), [Spawn](https://github.com/djshiye/spawn) (GPL-2.0-or-later), [Tray Icons](https://github.com/djshiye/trayicons) (GPL-2.0-or-later), [Clipperino](https://github.com/djshiye/clipperino) (MIT), [Wheelguard](https://github.com/djshiye/wheelguard) (MIT) and [SoundMix](https://github.com/djshiye/SoundMix) (Apache-2.0) by Dino
 
 Full details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Elite's own code is
 under the [Apache License 2.0](LICENSE).

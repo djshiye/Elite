@@ -7,7 +7,7 @@ repository, which the Elite package depends on; the four third-party ones come f
 
 | Module | Id | What it is | From |
 | --- | --- | --- | --- |
-| Fedora Glass | `fedora-glass` | App + shell extension (glass look) | Dino: package `fedora-glass` |
+| Everglass | `fedora-glass` | App + shell extension (glass look) | Dino: package `everglass` (`fedora-glass` before 2.0.0) |
 | Spawn | `spawn` | Shell extension (app menu) | Dino: package `spawn` |
 | Tray Icons | `trayicons` | Shell extension (status icons) | Dino: package `trayicons` |
 | Clipperino | `clipperino` | Shell extension (clipboard history) | Dino: package `clipperino` |
@@ -29,7 +29,7 @@ There are two ways to put ten extensions into one unit.
 1. **One host extension that loads the others inside itself.** Rejected. Every extension is written to be
    its own extension: it subclasses GNOME's `Extension` class, finds its files, settings, translations and
    preferences window through its own UUID and folder, and other extensions find it by UUID (Spawn and
-   Fedora Glass both look up Dash to Panel that way). Loading them inside a host breaks all of that, means
+   Everglass both look up Dash to Panel that way). Loading them inside a host breaks all of that, means
    patching four upstream projects we don't control on every update, and makes one crash take down all
    ten. It would also mix GPL code into an Apache-2.0 extension.
 2. **A bundle of real extensions, managed together.** Chosen. Each extension is installed exactly as its
@@ -70,7 +70,7 @@ Four third-party extensions, per user
 ```
 
 Everything Elite installs is root-owned and read-only. At run time Elite talks to GNOME Shell and GSettings
-as the logged-in user. The only privileged actions are the ones Fedora Glass and Wheelguard already perform
+as the logged-in user. The only privileged actions are the ones Everglass and Wheelguard already perform
 through their own polkit policies, package updates, which go through the system package manager, and one of
 Elite's own: undoing a module's update, with a small helper that asks for the password every time (section 8).
 (The four third-party extensions live in the home folder, so installing or undoing them needs no root.)
@@ -157,7 +157,7 @@ registry, never from the user's home.
 | `upstream.tag_pattern` | no | Regular expression that finds new release tags; `{major}` stands for a GNOME major in variant modules. |
 | `upstream.license_file`, `upstream.license_sha256` | no | The upstream license file and its hash. `tools/vendor.py` flags an update that changes it, so a license change is never merged unnoticed. Variants may carry their own `license_sha256`. |
 | `shell_versions` | yes | GNOME Shell majors the module supports. Must include at least one major Elite supports (section 7); a package for a major the module leaves out does not carry it. |
-| `extension` | no² | `uuid`, `schemas` (GSettings schema ids, may be empty), `prefs` (whether it has a preferences window) and optional `installed_by`: `package` (default: the Elite package installs it system-wide) or `app` (the module's app installs it in the user's home folder through `setup_command`, as Fedora Glass does; Elite then treats that copy as the real one). |
+| `extension` | no² | `uuid`, `schemas` (GSettings schema ids, may be empty), `prefs` (whether it has a preferences window) and optional `installed_by`: `package` (default: the Elite package installs it system-wide) or `app` (the module's app installs it in the user's home folder through `setup_command`, as Everglass does; Elite then treats that copy as the real one). |
 | `app` | no² | `desktop_id` of the module's app, e.g. `io.github.djshiye.LiquidGlass.desktop`. |
 | `service` | no² | `unit` and `scope`. Only `"user"` scope is allowed: Elite never starts system services. |
 | `settings_ui` | yes | What the app's Settings button opens: `extension-prefs` (the extension's own window), `app` (launches `app.desktop_id`) or `none`. |
@@ -165,7 +165,7 @@ registry, never from the user's home.
 | `defaults.files` | no | `[{"src": "defaults/settings.json", "dest": "liquid-glass/settings.json"}]`: `src` relative to the module folder, `dest` relative to `$XDG_CONFIG_HOME`. Copied at first login only when the user has no such file. |
 | `enabled_by_default` | yes | Whether first-login setup turns the module on. |
 | `replaces` | no | Extension UUIDs that clash with this module. Elite turns them off while the module is on, remembers that it did, and turns them back on when the module is turned off. |
-| `setup_command` | no | Absolute argv (no shell) run once per user, unprivileged, by `elite setup`, after defaults are in place, e.g. Fedora Glass applying its theme. 120-second limit. |
+| `setup_command` | no | Absolute argv (no shell) run once per user, unprivileged, by `elite setup`, after defaults are in place, e.g. Everglass applying its theme. 120-second limit. |
 
 ¹ Unless `upstream.variants` is used. ² At least one of `extension`, `app`, `service`.
 
@@ -221,7 +221,7 @@ records it in the state file. Only Elite's copy loads, from that very login.
   are the same, so settings and on/off choices carry over. `elite setup` keeps a module off when the
   person had it off (in `disabled-extensions`, or a taken-over copy that wasn't on); `--force` ignores that.
 - Left alone: the four third-party modules (since 0.2.0 the copy in the home folder is the one Elite uses),
-  a module whose own app installs its extension per user (Fedora Glass, `installed_by: app`),
+  a module whose own app installs its extension per user (Everglass, `installed_by: app`),
   a copy for which Elite has no installed copy, and a copy the person chose to keep (below).
 - The person is told once. `elite setup`, run by autostart once GNOME Shell is up, sends one notification
   as the Elite app ("Elite took over 5 extensions you already had"); clicking it opens the app. The app's
@@ -239,19 +239,19 @@ is a dependency, and the standalone package is the same package, so installing E
 screen needs root, so Elite asks once:
 
 - `elite setup` reads pacman's log (`/var/log/pacman.log`, readable by anyone). When the transaction that
-  installed Elite also removed `fedora-glass`, and Fedora Glass's helper (`fedora-glass-login status`, no
+  installed Elite also removed `fedora-glass`, and Everglass's helper (`fedora-glass-login status`, no
   root) says the glass login screen is off and can be turned on, it sends one notification, and the app's
   overview shows a card with **Turn on** and **No thanks**. Without a pacman log (Fedora, Ubuntu) nothing
   happens.
-- **Turn on** runs Fedora Glass's own code without a window (`core/elite/glass_login_on.py`: its `Backend`
+- **Turn on** runs Everglass's own code without a window (`core/elite/glass_login_on.py`: its `Backend`
   with `start=False`), so the look, the copy of the wallpaper, the password prompt and the trial are those
-  of Fedora Glass's own button. If that code can't run, the app opens Fedora Glass at its Lock page.
-  `tests/core/test_loginglass.py` checks the names it relies on against Fedora Glass's source.
-- The same notice and card also say when Fedora Glass's safety check turned the glass off (with the reason, once
+  of Everglass's own button. If that code can't run, the app opens Everglass at its Lock page.
+  `tests/core/test_loginglass.py` checks the names it relies on against Everglass's source.
+- The same notice and card also say when Everglass's safety check turned the glass off (with the reason, once
   each time it happens), and offer the glass once on PCs where it was never on. Nothing turns it back on
   without the person.
 - **Out of the box:** the first install of Elite (never an update) runs `packaging/login-glass-first-install.sh` as
-  root, which asks Fedora Glass's helper to turn the glass on, with its usual checks and trial.
+  root, which asks Everglass's helper to turn the glass on, with its usual checks and trial.
   `tests/smoke/login-logout` starts that login screen, logs in and out, and brings it back.
 - The answer is kept in the state file (`login_glass`). Finding the glass already on counts as an answer,
   so turning it off on purpose later never brings the reminder back.
@@ -306,7 +306,7 @@ Elite has no server for this and sends nothing itself.
 - *Two setups are never mixed.* Computers that share one are a group, named by when and where it began. One that finds
   an older group in the folder asks whose setup they share, also when the sync app brought those files only after it
   had started a group of its own.
-- *What Fedora Glass works out stays on its own computer.* While it is on, the colours and shapes it gives Dash to
+- *What Everglass works out stays on its own computer.* While it is on, the colours and shapes it gives Dash to
   Panel and Spawn (`GLASS_KEYS` in `setupfile.py`) neither go out nor come in. Switched off, they stay as it left them until
   someone chooses another one.
 - *What comes in is checked like a setup file someone sent you*: real files only, with a limit for each (512 kB) and
@@ -350,7 +350,7 @@ settings stay, what was on (`left`, or GNOME's own list) comes back, and what th
   (GNOME then reads that folder instead, and the override is ignored).
 - **Relocatable sections** (settings stored under dynamic paths, e.g. per-folder entries) can't be set by
   overrides. `elite setup` loads them into dconf, only where the user has nothing there yet.
-- **Apps with their own config files** (Fedora Glass, Wheelguard): `defaults.files` are copied into the
+- **Apps with their own config files** (Everglass, Wheelguard): `defaults.files` are copied into the
   user's config folder at first setup, only if absent.
 - **Which modules are on:** `enabled_by_default`, applied per user by `elite setup`.
 - The repository is public, so defaults carry settings only: no history, window titles, paths with a
@@ -551,7 +551,7 @@ this repository. Elite changes no module: a fix goes to the module's own project
 | Area | Owner (project thread) |
 | --- | --- |
 | This document, `schema/`, `core/elite/` (except `defaults.py`), `tools/install.py`, `tools/registry.py`, core tests | Core harness |
-| `modules/` and `vendor/` for Fedora Glass, Spawn, Tray Icons, Clipperino, Wheelguard, SoundMix | Dino's own extensions |
+| `modules/` and `vendor/` for Everglass, Spawn, Tray Icons, Clipperino, Wheelguard, SoundMix | Dino's own extensions |
 | `modules/` and `vendor/` for the four third-party modules, `tools/vendor.py` | Third-party extensions |
 | `app/` | Control app |
 | `packaging/`, `core/elite/defaults.py`, `defaults.ini` contents, autostart entry, release CI | Packaging and defaults |

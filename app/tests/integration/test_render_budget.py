@@ -24,7 +24,7 @@ CHILD = Path(__file__).with_name("budget_child.py")
 # 146 on the Overview, Updates and the module pages, 140 on the launch, and 75 to 107 on All settings, which
 # makes only the rows near the view (it drew 82 to 390 when it made every row, in view or not).
 MOST_BATCHES = 175
-# Extra render passes in one frame: 23 on the launch (the desktop map's glass), 15 or 16 on Fedora Glass's
+# Extra render passes in one frame: 23 on the launch (the desktop map's glass), 15 or 16 on Everglass's
 # page with the demo's frost (0.4), 9 on Dash to Panel's and Tray Icons', 2 on Wheelguard's, 0 elsewhere.
 MOST_PASSES = {"start": 27, "page": 19}
 
@@ -90,7 +90,7 @@ def test_every_page_keeps_to_the_render_budget(schemas, tmp_path):  # noqa: F811
 
     # Blur only on glass. With the demo's frost the stages' glass blurs; at Elite's default it runs no blur
     # passes (they would change no pixel: test_glass.py). The desktop map's glass blurs a little even at
-    # frost 0, as Fedora Glass's own glass does (4 px, palette.frost_blur).
+    # frost 0, as Everglass's own glass does (4 px, palette.frost_blur).
     demo, default = r["effects_demo"], r["effects_default"]
     assert demo.get("other", [0, 0])[1] == 0 and default.get("other", [0, 0])[1] == 0, (demo, default)
     assert demo["Glass"][1] == demo["Glass"][0] >= 4, demo

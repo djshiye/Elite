@@ -140,7 +140,7 @@ class Laptop:
 
 
 class Home:
-    """A home folder with GNOME's settings in a file, and Just Perfection and Fedora Glass installed: what
+    """A home folder with GNOME's settings in a file, and Just Perfection and Everglass installed: what
     `elite-app --<option>` sees when systemd runs it."""
 
     UUID = "just-perfection-desktop@just-perfection"
@@ -167,7 +167,7 @@ class Home:
         (glass / "metadata.json").write_text(json.dumps({"uuid": glass.name, "version": 1, "shell-version": ["51"]}))
         (path / "data/applications").mkdir()
         (path / "data/applications/io.github.djshiye.LiquidGlass.desktop").write_text(
-            "[Desktop Entry]\nType=Application\nName=Fedora Glass\nExec=true\n")
+            "[Desktop Entry]\nType=Application\nName=Everglass\nExec=true\n")
         self.keyfile = path / "config/glib-2.0/settings/keyfile"
         self.keyfile.parent.mkdir(parents=True)
         self.set("org/gnome/shell", "enabled-extensions", f"['{self.UUID}']")

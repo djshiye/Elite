@@ -690,6 +690,7 @@ QtObject {
     // What a search finds: [{ module, named, hits: [{ section, spec }] }]. A module whose own name has every word
     // (named) is found itself, and its settings then only by what they say: "panel" finds Dash to Panel once, not
     // each of its 173 settings. Otherwise a module's name helps to pick among settings: "wheelguard click".
+    // Its id counts as its name: Everglass is still found by the one it had before, Fedora Glass.
     // Settings match by their name, description, key (as gsettings names it) and section. Those with the words
     // in their name come first, in each module and among the modules.
     function search(q) {
@@ -697,7 +698,7 @@ QtObject {
         var out = []
         if (!words.length) return out
         for (var i = 0; i < modules.length; i++) {
-            var m = modules[i], name = m.name.toLowerCase(), named = hasWords(name, words), first = [], rest = []
+            var m = modules[i], name = (m.name + " " + m.id.replace(/-/g, " ")).toLowerCase(), named = hasWords(name, words), first = [], rest = []
             for (var s = 0; s < m.sections.length; s++) {
                 var sec = m.sections[s]
                 for (var r = 0; r < sec.rows.length; r++) {

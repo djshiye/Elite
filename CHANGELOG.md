@@ -1,12 +1,23 @@
 # Changelog
 
 What changed in each version of Elite, in words for the people who use it. Dates are the day a version was
-published. Fedora Glass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard have versions and release
+published. Everglass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard have versions and release
 notes of their own: **What's new** on the app's Updates page shows them.
 
 Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on GitHub are taken from this file.
 
 ## [Unreleased]
+
+### Changed
+
+- **Fedora Glass is now called Everglass**, and Elite calls it that everywhere. It is the same module: your look, your
+  settings, saved setups and restore points stay. Searching for the old name still finds it.
+- New pictures and a new demo video, on a more colourful background.
+
+### Fixed
+
+- On Ubuntu, Elite no longer says it "was installed from a package file" when it is simply up to date.
+- Everglass's move to its new package takes two updates on Fedora and Ubuntu. Updating in Elite does both at once.
 
 ## [0.9.1] - 2026-12-25
 

@@ -262,7 +262,7 @@ class Due(unittest.TestCase):
 
 
 class FirstInstall(unittest.TestCase):
-    """packaging/login-glass-first-install.sh against a stand-in for Fedora Glass's helper."""
+    """packaging/login-glass-first-install.sh against a stand-in for Everglass's helper."""
 
     def run_it(self, booted=True, **status):
         root = fresh_dirs()
@@ -368,7 +368,7 @@ class TurnOn(unittest.TestCase):
 
 
 class FakeBackend:
-    """Stands in for Fedora Glass's Backend: the names glass_login_on uses, nothing more."""
+    """Stands in for Everglass's Backend: the names glass_login_on uses, nothing more."""
 
     def __init__(self, state="off", can=True, busy_steps=3, after="trial"):
         self.glassLoginState, self.glassLoginCanTurnOn = state, can
@@ -412,7 +412,7 @@ class GlassLoginOn(unittest.TestCase):
         self.assertEqual((code, out["state"]), (0, "busy"))
 
     def test_says_when_fedora_glass_code_cant_be_used(self):
-        for where in ("relative/path", str(fresh_dirs())):      # no Fedora Glass there (nor PySide6, in CI)
+        for where in ("relative/path", str(fresh_dirs())):      # no Everglass there (nor PySide6, in CI)
             p = subprocess.run([sys.executable, "-I", "-B", glass_login_on.__file__, where], capture_output=True,
                                text=True, timeout=60, check=False)
             self.assertEqual(p.returncode, 2)
@@ -420,7 +420,7 @@ class GlassLoginOn(unittest.TestCase):
 
 
 class FedoraGlassContract(unittest.TestCase):
-    """The bundled Fedora Glass still has what Elite uses: a newer one that renamed any of it fails here,
+    """The bundled Everglass still has what Elite uses: a newer one that renamed any of it fails here,
     before it ships."""
 
     FG = REPO / "vendor" / "fedora-glass"
@@ -476,7 +476,7 @@ class Command(unittest.TestCase):
         ok = loginglass.TurnOnResult(True, "trial", "The glass login screen is on trial.")
         with mock.patch.object(loginglass, "turn_on", return_value=ok):
             self.assertEqual(self.run_cli("login-glass", "--on")[:2],
-                             (0, "Turning on the glass login screen with Fedora Glass. It asks for your password.\n"
+                             (0, "Turning on the glass login screen with Everglass. It asks for your password.\n"
                                  "The glass login screen is on trial.\n"))
         no = loginglass.TurnOnResult(False, "off", "Not changed: the password wasn't given.")
         with mock.patch.object(loginglass, "turn_on", return_value=no):

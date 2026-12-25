@@ -97,7 +97,7 @@ def test_a_setup_saved_from_the_menu_loads_back_through_its_sheet_and_undo_bring
     assert loaded["frost"] == r["frostBefore"] and loaded["extensionList"] is False and loaded["sheetGone"]
     assert loaded["toasts"] == ["Setup loaded: 1 setting changed, Extension List turned off"]
     # What modules say once they have started goes under it: Undo, pressed next, is still there.
-    assert loaded["late"] == ["Setup loaded: 1 setting changed, Extension List turned off\nWheelguard is on.\nFedora Glass is on."]
+    assert loaded["late"] == ["Setup loaded: 1 setting changed, Extension List turned off\nWheelguard is on.\nEverglass is on."]
     assert r["undone"] == {"frost": 0.9, "extensionList": True}
     # What could be loaded of it can be undone too.
     partly = r["partly"]
@@ -123,7 +123,7 @@ def test_repair_whats_new_and_restore_points_work_with_real_clicks_and_keep_the_
     assert back["undoSays"] == ["There’s nothing to undo."]       # an Undo that can't says why, and stays to be read
     look = r["restoreLook"]
     assert look["title"] and look["toasts"] == ["Went back"]
-    assert look["says"] == ["The only difference is 1 colour or shape of Dash to Panel. Fedora Glass works those out again, to fit "
+    assert look["says"] == ["The only difference is 1 colour or shape of Dash to Panel. Everglass works those out again, to fit "
                             "how your desktop looks now. Module versions stay as they are. You can undo this right after."]
 
 
@@ -229,6 +229,8 @@ def test_the_overviews_changes_list_names_each_changed_setting_until_it_is_reset
     assert sorted(r["listed"]) == sorted([lock, look_ahead])
     assert r["afterReset"] == [look_ahead]
     assert r["values"]["pre_ms"] == 90 and r["values"]["lock_ms"] != 450
+    # Everglass was called Fedora Glass before: a search for that still finds it.
+    assert r["oldName"]
 
 
 def test_the_overview_offers_the_ready_update_and_its_button_opens_updates(schemas, tmp_path):  # noqa: F811
@@ -261,8 +263,8 @@ def test_a_setup_that_adds_commands_says_so_first_to_eyes_and_screen_readers(sch
     assert line in c["description"] and "The file is " in c["description"]
     # Every one of them, in a list that opens at its top and scrolls.
     assert all(f"“True” runs true {n}" in c["focusName"] for n in range(45)) and r["scrolls"] == [0, True]
-    # And what the file can't set here: Fedora Glass is on, and works out this computer's own.
-    assert c["stays"] == ["Each module in the setup ends up as it was on the computer it came from. Fedora Glass works out its "
+    # And what the file can't set here: Everglass is on, and works out this computer's own.
+    assert c["stays"] == ["Each module in the setup ends up as it was on the computer it came from. Everglass works out its "
                           "colours and shapes for Dash to Panel and Spawn on this computer itself. You can undo this right after."]
     assert c["button"] == ["Load, with commands", "secondary"]
     assert r["messages"] == []

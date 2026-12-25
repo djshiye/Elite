@@ -489,7 +489,7 @@ def test_login_glass(env, monkeypatch, how, phase, note, warn):
     assert (b.loginGlassPhase, b.loginGlassNote, b.loginGlassWarn) == (phase, note, warn)
     if phase == "on":       # the card says so, until Done: no toast repeats it
         assert b.loginGlassMessage.startswith("The glass login screen is on trial") and b.loginGlassMessage not in b.toasts
-    # Fedora Glass couldn't do it from here: it is opened, so its own Lock page button can.
+    # Everglass couldn't do it from here: it is opened, so its own Lock page button can.
     assert getattr(b.shell, "opened_fedora_glass", False) is (how == "fallback")
 
 

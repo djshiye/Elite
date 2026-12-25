@@ -1,7 +1,7 @@
 # Elite's out-of-box settings
 
 Each module's settings live in `modules/<id>/defaults.ini` (GNOME settings, in `dconf dump`
-format) and `modules/<id>/defaults/*.json` (Fedora Glass and Wheelguard's own files). They are
+format) and `modules/<id>/defaults/*.json` (Everglass and Wheelguard's own files). They are
 Dino's real settings, taken from their desktop.
 
 ## Refresh them from your desktop

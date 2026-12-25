@@ -84,7 +84,7 @@ class Computer:
         return ""
 
     def glow(self):
-        """Fedora Glass puts its look on: this computer's own."""
+        """Everglass puts its look on: this computer's own."""
         self.values["dash-to-panel"].update({"dot-size": 5, "dot-color-1": f"#{self.name}"})
 
     def before_change(self):
@@ -382,7 +382,7 @@ def test_the_colours_fedora_glass_works_out_stay_on_their_own_computer(share):
 
 
 def glassy(share):
-    """Two that share a setup in which someone chose the dots, and then turned Fedora Glass on. Its look is on both."""
+    """Two that share a setup in which someone chose the dots, and then turned Everglass on. Its look is on both."""
     a, b = (Computer(n, modules=GLASS) for n in ("studio", "laptop"))
     a.switch["fedora-glass"] = b.switch["fedora-glass"] = False
     a.values[DOTS]["dot-size"] = 1
@@ -414,7 +414,7 @@ def test_turning_fedora_glass_off_and_on_again_leaves_each_look_as_it_is(share):
 
 @pytest.mark.parametrize("keep", ["mine", "theirs"])
 def test_old_colours_dont_come_in_when_fedora_glass_is_turned_off(share, keep):
-    """A computer joins with Fedora Glass on. What the others had chosen before is no news to it, then or later."""
+    """A computer joins with Everglass on. What the others had chosen before is no news to it, then or later."""
     a, c = (Computer(n, modules=GLASS) for n in ("studio", "tv"))
     a.switch["fedora-glass"] = False
     a.values[DOTS].update({"dot-size": 1, "dot-color-1": "#aaaaaa"})
@@ -532,7 +532,7 @@ def test_undo_brings_your_colours_back_when_fedora_glass_went_on_and_off_there(s
 
 @pytest.mark.parametrize("here, there", [(False, True), (True, False), (False, False)])
 def test_joining_with_and_without_fedora_glass(share, here, there):
-    """keep "mine": the others show this computer's panel, also where Fedora Glass had worked it out for them."""
+    """keep "mine": the others show this computer's panel, also where Everglass had worked it out for them."""
     a, b = (Computer(n, modules=GLASS) for n in ("studio", "laptop"))
     a.switch["fedora-glass"], b.switch["fedora-glass"] = there, here
     [p.glow() for p in (a, b) if p.switch["fedora-glass"]]
@@ -989,7 +989,7 @@ def test_many_computers_with_wrong_clocks_and_files_that_arrive_in_any_order_end
         own = ("dot-size", "dot-color-1")
         shown = [{(mid, k): v for mid, vals in p.values.items() for k, v in vals.items() if k not in own} for p in pcs]
         assert all(x == shown[0] for x in shown) and all(p.switch == pcs[0].switch for p in pcs), seed
-        if not pcs[0].switch["fedora-glass"]:    # the last one someone chose, or still as Fedora Glass left it there
+        if not pcs[0].switch["fedora-glass"]:    # the last one someone chose, or still as Everglass left it there
             for p, k in itertools.product(pcs, own):
                 e = p.state["mine"].get((DOTS, k), {"v": DEFAULTS[DOTS][k]})
                 assert p.values[DOTS][k] in (e["v"], p.state["left"].get((DOTS, k))), seed
