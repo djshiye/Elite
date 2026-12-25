@@ -8,15 +8,24 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ## [Unreleased]
 
-## [0.9.1] - 2026-12-25
-
 ### Changed
 
 - **Fedora Glass is now called Everglass**, and Elite calls it that everywhere. It is the same module: your look, your
   settings, saved setups and restore points stay. Searching for the old name still finds it.
-- Its package has a new name too since its version 2.0.0, **everglass**. It came with your normal system updates.
-  Updates, going back a version, Check and repair, installing and removing Elite know the package under both names.
 - New pictures and a new demo video, on a more colourful background.
+
+### Fixed
+
+- On Ubuntu, Elite no longer says it "was installed from a package file" when it is simply up to date.
+- Everglass's move to its new package takes two updates on Fedora and Ubuntu. Updating in Elite does both at once.
+
+## [0.9.1] - 2026-12-25
+
+### Changed
+
+- Elite is ready for Fedora Glass's next version, 2.0.0, whose package has a new name: **everglass**. It comes with
+  your normal system updates, and your look and settings stay. Updates, going back a version, Check and repair,
+  installing and removing Elite know the package under both names.
 
 ## [0.9.0] - 2026-12-23
 

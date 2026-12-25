@@ -302,10 +302,12 @@ class PackageKit:
         None when PackageKit doesn't know the package."""
         res = self._transaction("Resolve", GLib.Variant("(tas)", (PK_FILTER_NONE, list(PACKAGE_NAMES))),
                                 CHECK_TIMEOUT_S, False)
-        ids = [pid for _info, pid in res["packages"] if pid.split(";")[0] in PACKAGE_NAMES]
+        ids = [(info & PK_INFO_MASK, pid) for info, pid in res["packages"] if pid.split(";")[0] in PACKAGE_NAMES]
         if not ids:
             return None
-        return any(from_repository(pid) for pid in ids)
+        # (With apt, "local" is also what a repository without a suite is called, as Elite's and its modules' are.
+        # But a version that could be installed is always a repository's: a file is only known once it is installed.)
+        return any(info == PK_INFO_AVAILABLE or from_repository(pid) for info, pid in ids)
 
     def versions(self, names) -> dict[str, list[str]]:
         """Every version of each module's package that the module's own repository has and that may be installed.
@@ -429,12 +431,30 @@ def apply(*, packagekit: PackageKit | None = None, family: str | None = None) ->
             return UpdateInfo("file", __version__, None, message=FROM_FILE)
         return UpdateInfo("packagekit", __version__, False, message="Elite is up to date.")
     pk.update(ids)
+    ids += _second_step(pk, ids)
     new = _elite_version(ids)
     mods = module_updates([(i.split(";")[0], _version_from_id(i)) for i in ids])
     what = ([f"Elite {new}"] if new else []) + [f"{m['name']} {m['available']}" for m in mods]
     done = f"{_and(what)} {'is' if len(what) == 1 else 'are'} installed." if what else "Elite's updates are installed."
     return UpdateInfo("packagekit", __version__, False, available=new, modules=mods,
                       message=f"{done} Log out and back in to finish.")
+
+
+def _second_step(pk: PackageKit, done: list[str]) -> list[str]:
+    """A module whose package gets another name (moduleversion.RENAMED) needs two updates on Fedora and Ubuntu: the
+    first brings the repository that has the new name. Both are done at once here, so nobody is offered the version
+    they just installed. What was installed besides. If it can't be done now, the next update does it."""
+    if not {pid.split(";")[0] for pid in done} & set(moduleversion.RENAMED):
+        return []
+    _refresh(pk)
+    try:
+        more = [pid for pid in pk.elite_updates()
+                if moduleversion.module_of(pid.split(";")[0]) in moduleversion.RENAMED]
+        if more:
+            pk.update(more)
+        return more
+    except UpdateError:
+        return []
 
 
 def _refresh(pk: PackageKit) -> None:
