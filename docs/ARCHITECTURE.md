@@ -437,6 +437,10 @@ replaced, on this computer.
   status: dnf and apt also end with an error when a removal script of the bad version fails or another package is half
   installed. It works in a process and a session of its own, with none of the caller's environment, limits or signals,
   so closing the app or Ctrl-Z in a terminal never leaves the package manager half-way with its lock held.
+- *A package with a new name.* A module keeps its id for good: saved setups, shared folders, restore points and
+  Elite's own records know it by that. Its package can be renamed, as `fedora-glass` is from its version 2.0.0 on
+  (`everglass`). `RENAMED` in `core/elite/moduleversion.py` is the one list of that, and `install.sh` has its own
+  (`PACKAGES`). The name that is installed counts. Going back never crosses the change of name.
 - *Skipping* is two entries in dnf's `versionlock.toml` (everything after the version you went back to, up to the bad
   one, for whichever Fedora it was built), a pin for each version in `/etc/apt/preferences.d/00-elite-skip.pref`, or,
   on Arch, `IgnorePkg` with a pacman hook that ends it once a newer version is out (pacman can only skip by name; its

@@ -342,7 +342,7 @@ class InstallShFreshInstall(unittest.TestCase):
     def test_dnf_gets_each_repository_for_this_install_only_and_checked_with_the_key(self):
         for needle in ('"--repofrompath=$r,$(module_url "$m" rpm)/"', '"--setopt=$r.gpgcheck=1"',
                        '"--setopt=$r.repo_gpgcheck=1"', '"--setopt=$r.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite"',
-                       '"--setopt=$r.includepkgs=$m"'):
+                       '"--setopt=$r.includepkgs=$names"'):
             self.assertIn(needle, self.script)
 
     def test_apt_gets_a_temporary_source_signed_by_elites_keyring_and_removes_it(self):
@@ -353,7 +353,8 @@ class InstallShFreshInstall(unittest.TestCase):
 
     def test_arch_gets_blocks_and_remove_takes_elite_and_the_modules(self):
         self.assertIn('for m in $MODULES; do add_pacman_block "$m" "$(module_url "$m" arch)"; done', self.script)
-        self.assertIn('for m in $MODULES; do drop_pacman_block "$m" "$(module_url "$m" arch)"; done', self.script)
+        self.assertIn('for m in $PACKAGES; do drop_pacman_block "$m" "$(module_url "$(origin_of "$m")" arch)"; done',
+                      self.script)
         for cmd in ("sudo dnf remove -y elite $mods", "sudo apt-get purge -y elite $mods",
                     "sudo pacman -R elite $mods"):
             self.assertIn(cmd, self.script)

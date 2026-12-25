@@ -45,6 +45,11 @@ mustgo=""     # found to be nobody's release, and still to be replaced
 NOTED=/var/lib/elite/key-change
 # Dino's six modules: each is a package of this name, from its own repository on the same site.
 MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
+# The same, and the names that one of them has besides. From its version 2.0.0 on, fedora-glass is called
+# everglass: its repository has it under both names, and the old one only brings the new.
+PACKAGES="$MODULES everglass"
+# The name of a package's repository and of its copy of the key: the one it began with.
+origin_of() { case "$1" in everglass) echo fedora-glass ;; *) echo "$1" ;; esac; }
 
 say()  { printf '\033[1m%s\033[0m\n' "$*"; }
 warn() { printf '\033[31m%s\033[0m\n' "$*" >&2; }
@@ -82,9 +87,9 @@ module_url() {
     echo "https://djshiye.github.io/$site/$kind"
 }
 
-# Which of the six module packages this PC has installed, for --remove.
+# Which of the module packages this PC has installed, for --remove.
 installed_modules() {
-    for m in $MODULES; do
+    for m in $PACKAGES; do
         case "$family" in
             fedora) rpm -q "$m" >/dev/null 2>&1 || continue ;;
             debian) [ "$(dpkg-query -W -f='${db:Status-Status}' "$m" 2>/dev/null)" = installed ] || continue ;;
@@ -164,7 +169,7 @@ forget_dnf_lists() {   # KEY...
     # shellcheck disable=SC2016
     lists='for d in "$@"; do
             [ -n "$d" ] && cd "$d" 2>/dev/null || continue
-            for n in elite liquid-glass '"$MODULES"'; do rm -rf ./"$n"-????????????????; done
+            for n in elite liquid-glass '"$PACKAGES"'; do rm -rf ./"$n"-????????????????; done
             rm -rf ./elite-setup-*
             for id in '"$ids"'; do rm -f ./*/pubring/"$id".pub; done
         done'
@@ -217,7 +222,7 @@ if [ "${1:-}" = --remove ]; then
             # the repositories' replaces= could offer to bring them back at a later pacman -Syu.
             # Only the exact blocks written are removed.
             drop_pacman_block elite "$SITE/arch"
-            for m in $MODULES; do drop_pacman_block "$m" "$(module_url "$m" arch)"; done
+            for m in $PACKAGES; do drop_pacman_block "$m" "$(module_url "$(origin_of "$m")" arch)"; done
             # A repository that you changed stays, and needs the key.
             if ! grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://djshiye\.github\.io/' /etc/pacman.conf; then
                 for k in $FPR $RETIRED; do sudo pacman-key --delete "$k" >/dev/null 2>&1 || :; done
@@ -390,7 +395,7 @@ find_others() {
             for old in $RETIRED; do
                 for fo in $({ rpm -qa --qf '%{NAME} %{RSAHEADER:pgpsig} %{DSAHEADER:pgpsig}\n' 2>/dev/null || :
                               rpm -qa --qf '%{NAME} %{OPENPGP:pgpsig}\n' 2>/dev/null || :; } \
-                            | awk -v id="Key ID $(key_id "$old" | tr A-F a-f)" -v ours=" elite $MODULES " \
+                            | awk -v id="Key ID $(key_id "$old" | tr A-F a-f)" -v ours=" elite $PACKAGES " \
                                 'index($0, id) && !index(ours, " " $1 " ") { print $1 }'); do
                     note_other "$fo"
                 done
@@ -410,10 +415,10 @@ find_others() {
         arch)
             [ -n "$trusts_old" ] || return 0
             lists="$(LC_ALL=C pacman -Sl 2>/dev/null || :)"
-            for fo in $(printf '%s\n' "$lists" | awk -v ours=" elite $MODULES " \
+            for fo in $(printf '%s\n' "$lists" | awk -v ours=" elite $PACKAGES " \
                     'index(ours, " " $1 " ") && $4 ~ /^\[installed/ && !index(ours, " " $2 " ") { print $2 }'); do
                 # (A name that a repository of your system has too is that repository's package, not theirs.)
-                printf '%s\n' "$lists" | awk -v ours=" elite $MODULES " -v name="$fo" \
+                printf '%s\n' "$lists" | awk -v ours=" elite $PACKAGES " -v name="$fo" \
                     '$2 == name && !index(ours, " " $1 " ") { found = 1 } END { exit !found }' || note_other "$fo"
             done ;;
     esac
@@ -457,13 +462,14 @@ EOF
             done
             case "$keys" in *"$FPR"*) ;; *) judged="$trusts_old" ;; esac ;;
     esac
-    for lb in elite $MODULES; do
+    for lb in elite $PACKAGES; do
         was="$(version_here "$lb")"
         [ -n "$was" ] || continue
         case "$family" in
             fedora) [ -n "$(signed_by_retired "$lb")" ] || continue ;;
             # (Its own copy of the key is exactly today's: a package that today's key signed brought it.)
-            debian) [ ! -f "/usr/share/keyrings/$lb.asc" ] || [ "$(key_fprs "/usr/share/keyrings/$lb.asc")" != "$FPR" ] || continue ;;
+            debian) own="/usr/share/keyrings/$(origin_of "$lb").asc"
+                    [ ! -f "$own" ] || [ "$(key_fprs "$own")" != "$FPR" ] || continue ;;
             arch)   [ -n "$judged" ] || continue ;;
         esac
         above_last "$lb" "$was" || continue
@@ -569,7 +575,7 @@ only_from_today() {   # PACKAGE...
         arch)
             for p in "$@"; do
                 have="$(LC_ALL=C pacman -Q "$p" | cut -d' ' -f2)"
-                best="$(LC_ALL=C pacman -Si "$p/$p" 2>/dev/null | awk '$1 == "Version" { print $3 }')"
+                best="$(LC_ALL=C pacman -Si "$(origin_of "$p")/$p" 2>/dev/null | awk '$1 == "Version" { print $3 }')"
                 if [ -z "$best" ]; then
                     if above_last "$p" "$(version_here "$p")" && ! must_go "$p"; then unsure="$unsure $p"; else waits="$waits $p"; fi
                     continue
@@ -580,11 +586,11 @@ only_from_today() {   # PACKAGE...
                     0) ;;
                     *) note_strange "$p" ;;
                 esac
-                again="$again $p/$p"
+                again="$again $(origin_of "$p")/$p"
             done
             # shellcheck disable=SC2086
             if [ -n "$again" ] && ! sudo pacman -S $again; then
-                for p in $again; do unsure="$unsure ${p%%/*}"; done
+                for p in $again; do unsure="$unsure ${p##*/}"; done
             fi ;;
     esac
 }
@@ -648,12 +654,16 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             sudo install -Dm644 "$key" /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
             sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
             # One temporary repository for each module, for this command only (dnf's --repofrompath),
-            # checked against the same key, and offering only the module it is for.
+            # checked against the same key, and offering only the module it is for (under each of its names).
             set --
             for m in $MODULES; do
                 r="elite-setup-$m"
+                names="$m"
+                for n in $PACKAGES; do
+                    [ "$n" = "$m" ] || [ "$(origin_of "$n")" != "$m" ] || names="$names,$n"
+                done
                 set -- "$@" "--repofrompath=$r,$(module_url "$m" rpm)/" "--setopt=$r.gpgcheck=1" "--setopt=$r.repo_gpgcheck=1" \
-                    "--setopt=$r.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite" "--setopt=$r.includepkgs=$m"
+                    "--setopt=$r.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite" "--setopt=$r.includepkgs=$names"
             done
             if [ "$target" = repo ]; then
                 # A temporary repository for Elite itself too. The package brings its own elite.repo.
@@ -691,7 +701,7 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             # away from apt, Elite and the other modules too. (zz: your own pins for them come first.)
             setup_pin=/etc/apt/preferences.d/zz-elite-setup.pref
             trap 'sudo rm -f "$setup" "$setup_pin"; rm -rf "$work"' EXIT
-            printf 'Package: elite %s\nPin: origin "djshiye.github.io"\nPin-Priority: 500\n' "$MODULES" \
+            printf 'Package: elite %s\nPin: origin "djshiye.github.io"\nPin-Priority: 500\n' "$PACKAGES" \
                 | sudo tee "$setup_pin" >/dev/null
             {
                 if [ "$target" = repo ] && ! apt_has "$SITE/$apt_dir"; then
@@ -729,7 +739,7 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
                 # What the key before signed and this PC kept: the package lists, Elite's own copies of
                 # them, and the packages pacman has downloaded. (Each time, not only the first: that run
                 # may have stopped half way.)
-                for n in elite $MODULES; do
+                for n in elite $PACKAGES; do
                     # shellcheck disable=SC2016
                     sudo sh -c 'rm -f "/var/lib/pacman/sync/$1.db" "/var/lib/pacman/sync/$1.db.sig" /var/cache/pacman/pkg/"$1"-[0-9]*.pkg.tar*' sh "$n"
                 done

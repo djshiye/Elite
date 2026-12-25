@@ -24,8 +24,10 @@ case "$kind" in
         set --
         for m in $MODULES; do
             r="ci-$m"
+            only="$m"
+            [ "$m" != fedora-glass ] || only="$m,everglass"     # its name from 2.0.0 on
             set -- "$@" "--repofrompath=$r,$(url "$m" rpm)/" "--setopt=$r.gpgcheck=1" "--setopt=$r.repo_gpgcheck=1" \
-                "--setopt=$r.gpgkey=file://$KEY" "--setopt=$r.includepkgs=$m"
+                "--setopt=$r.gpgkey=file://$KEY" "--setopt=$r.includepkgs=$only"
         done
         # Elite's own live repository (from the package under test) stays out of it: it is not what is
         # tested here, and the Elite 0.1 it still serves until 0.2.0 is published obsoletes the modules.
@@ -42,7 +44,11 @@ case "$kind" in
         # shellcheck disable=SC2086
         DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $MODULES
         # Each module package brings its own source for its repository; this one is no longer needed.
-        rm -f "$list" ;;
+        rm -f "$list"
+        # From 2.0.0 on, fedora-glass is called everglass: its next update brings the new name.
+        apt-get update -qq
+        # shellcheck disable=SC2086
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --only-upgrade $MODULES ;;
     arch)
         pacman-key --init >/dev/null 2>&1 || :
         pacman-key --add "$KEY" >/dev/null

@@ -27,7 +27,8 @@ HELPER = "/usr/libexec/elite-module-version"
 RULES = Path("/etc/polkit-1/rules.d/00-elite-undo-test.rules")
 NEXT = Path("/var/tmp/elite-undo-next")             # a stand-in for the site, with a release after the newest one
 SITES = {"soundmix": "SoundMix"}
-MODULES = ("trayicons", "spawn", "fedora-glass", "soundmix", "clipperino", "wheelguard")
+# (The first ones with an earlier version are used. fedora-glass is last: its package changes its name.)
+MODULES = ("trayicons", "spawn", "soundmix", "clipperino", "wheelguard", "fedora-glass")
 NAMES = {"trayicons": "Tray Icons", "spawn": "Spawn", "fedora-glass": "Fedora Glass", "soundmix": "SoundMix",
          "clipperino": "Clipperino", "wheelguard": "Wheelguard"}
 failures = []

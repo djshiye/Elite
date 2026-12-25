@@ -15,6 +15,12 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 KIND="${1:?rpm, deb or arch}"
 ELITE="$(realpath "${2:?the package of Elite}")"
 MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
+# From 2.0.0 on, fedora-glass is called everglass. On Ubuntu and Arch an empty package can keep the old name.
+case "$KIND" in
+  rpm)  ! rpm -q everglass >/dev/null 2>&1 || MODULES="everglass ${MODULES#* }" ;;
+  deb)  [ "$(dpkg-query -W -f '${db:Status-Status}' everglass 2>/dev/null)" != installed ] || MODULES="everglass $MODULES" ;;
+  arch) ! pacman -Q everglass >/dev/null 2>&1 || MODULES="everglass $MODULES" ;;
+esac
 WORK=/tmp/elite-leave-return
 rm -rf "${WORK:?}" && mkdir -p "$WORK/packages" && chmod 755 "$WORK"
 export DEBIAN_FRONTEND=noninteractive
