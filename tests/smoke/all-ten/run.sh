@@ -58,8 +58,10 @@ is_here() {
 package() { for n in $(names "$1"); do if is_here "$n"; then echo "$n"; return; fi; done; echo "$1"; }
 MAJOR="$(gnome-shell --version | grep -o '[0-9]*' | head -n 1)"
 
+GLASS="$(sh "$ROOT/packaging/everglass-site.sh")"      # its address changes when its repository is renamed
 repo() {   # NAME: its repository's address, without the kind of package
   case "$1" in elite) echo https://djshiye.github.io/Elite ;; soundmix) echo https://djshiye.github.io/SoundMix ;;
+    fedora-glass) echo "https://djshiye.github.io/$GLASS" ;;
     *) echo "https://djshiye.github.io/$1" ;; esac
 }
 case "$KIND" in

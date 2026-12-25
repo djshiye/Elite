@@ -10,7 +10,7 @@ changes only for Elite's own features.
 
 | Module | Package | Comes from | Updates when |
 |---|---|---|---|
-| Everglass (Fedora Glass before its 2.0.0) | `everglass` | djshiye.github.io/fedora-glass | Dino publishes an Everglass release |
+| Everglass (Fedora Glass before its 2.0.0) | `everglass` | djshiye.github.io/fedora-glass, soon djshiye.github.io/everglass | Dino publishes an Everglass release |
 | Tray Icons | `trayicons` | djshiye.github.io/trayicons | a Tray Icons release |
 | SoundMix | `soundmix` | djshiye.github.io/SoundMix | a SoundMix release |
 | Clipperino | `clipperino` | djshiye.github.io/clipperino | a Clipperino release |

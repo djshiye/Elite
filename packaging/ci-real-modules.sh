@@ -11,10 +11,12 @@ kind="${1:-}"
 MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
 KEY="$(realpath packaging/RPM-GPG-KEY-elite)"
 FPR=D49A308168257FDBF9D5AE14BD1AC1C6F56A7252
+glass="$(sh packaging/everglass-site.sh)"       # its address changes when its repository is renamed
 
 url() {   # MODULE KIND: the repository, as install.sh's module_url gives it
     site="$1" k="$2"
     [ "$site" != soundmix ] || site=SoundMix
+    [ "$site" != fedora-glass ] || site="$glass"
     [ "$k" != rpm ] || [ "$1" = clipperino ] || k=rpms
     echo "https://djshiye.github.io/$site/$k"
 }

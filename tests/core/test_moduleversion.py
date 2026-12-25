@@ -530,6 +530,11 @@ class Files(unittest.TestCase):
         self.asked["trayicons"] = madison
         with mock.patch.object(mv.Apt, "_source", return_value=source):
             self.assertEqual(mv.Apt().available("trayicons"), ["1.4.1-1", "1.4-1"])
+            # Everglass's source names a list of its two addresses, in a file of its package.
+            mirrors = "mirror+file:/usr/share/fedora-glass/apt/everglass-mirrors.list"
+            source.write_text(f"Types: deb\nURIs: {mirrors}\nSuites: ./\n")
+            self.asked["trayicons"] = madison + f" trayicons | 1.5-1 | {mirrors} ./ Packages\n"
+            self.assertEqual(mv.Apt().available("trayicons"), ["1.5-1"])
             source.write_text("Types: deb\nURIs: https://example.net/\n")       # nothing seen isn't "gone"
             with self.assertRaises(mv.Failed) as cm:
                 mv.Apt().available("trayicons")
@@ -821,13 +826,39 @@ class Commands(unittest.TestCase):
         def answers(server, name):
             self.answers = {"Server": (0, server), "-Sddp": (0, name)}
         answers("https://djshiye.github.io/trayicons/arch", "trayicons-1.4.1-1-any.pkg.tar.xz")
-        self.assertEqual(mv.Pacman().address("trayicons", "1.4-1"), self.ADDRESS)
+        self.assertEqual(mv.Pacman().addresses("trayicons", "1.4-1"), [self.ADDRESS])
+        # Everglass's repository has two addresses, and Elite's own copy of the list holds no packages.
+        answers("https://djshiye.github.io/fedora-glass/arch\nhttps://djshiye.github.io/everglass/arch\n"
+                "file:///var/lib/elite/arch/fedora-glass", "everglass-2.0.2-1-any.pkg.tar.xz")
+        self.assertEqual(mv.Pacman().addresses("everglass", "2.0.1-1"),
+                         [f"https://djshiye.github.io/{n}/arch/everglass-2.0.1-1-any.pkg.tar.xz"
+                          for n in ("fedora-glass", "everglass")])
         for server, name in (("http://djshiye.github.io/x", "trayicons-1.4.1-1-any.pkg.tar.xz"), ("", ""),
                              ("https://x.example", "bash-5.3-1-x86_64.pkg.tar.xz"),
                              ("https://x.example", "trayicons-1.4.1-1-any.pkg.tar.xz/../../x")):
             answers(server, name)
             with self.subTest(server=server, name=name):
-                self.assertEqual(self.failed(mv.Pacman().address, "trayicons", "1.4-1"), "missing")
+                self.assertEqual(self.failed(mv.Pacman().addresses, "trayicons", "1.4-1"), "missing")
+
+    def test_pacman_takes_the_address_that_answers(self):
+        self.answers = {"Server": (0, "https://a.example/arch\nhttps://b.example/arch"),
+                        "-Sddp": (0, "trayicons-1.4.1-1-any.pkg.tar.xz")}
+        said = {"a": (1, "error: 404 Not Found"), "b": (0, "trayicons 1.4-1\n")}
+
+        def run(argv, *, timeout=None, errors=None):
+            if "-Uddp" not in argv:
+                return self.run_(argv, timeout=timeout)
+            self.ran.append(argv)
+            return said[argv[-1].split("//")[1][0]]
+        with mock.patch.object(mv, "_run", run):
+            mv.Pacman().install("trayicons", "1.4-1")
+            self.assertEqual(self.ran[-1][3:], ["-U", "--noconfirm", "https://b.example/arch/trayicons-1.4-1-any.pkg.tar.xz"])
+            # Only a file that isn't there sends it on: never a refused signature.
+            said["a"] = (1, "error: invalid or corrupted package (PGP signature)")
+            self.ran.clear()
+            self.failed(mv.Pacman().install, "trayicons", "1.4-1")
+            self.assertEqual(len([a for a in self.ran if "-Uddp" in a]), 1)
+            self.assertNotIn("--noconfirm", [arg for argv in self.ran for arg in argv])
 
     def test_pacman_asks_only_the_modules_own_repository(self):
         self.answers["-Si"] = (0, "Repository : trayicons\nName : trayicons\nVersion : 1.4.1-1\n")

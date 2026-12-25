@@ -8,6 +8,13 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ## [Unreleased]
 
+### Changed
+
+- Elite is ready for Everglass's new address. Everglass's updates will come from `djshiye.github.io/everglass` instead of
+  `djshiye.github.io/fedora-glass`. Installing, updating, going back a version and removing work with whichever of the
+  two answers, and every package must still be signed with the same key.
+- A computer that missed the change gets Everglass's updates back when you run `install.sh` once more.
+
 ## [0.9.2] - 2026-12-25
 
 ### Changed

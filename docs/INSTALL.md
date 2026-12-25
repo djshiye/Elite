@@ -41,7 +41,8 @@ installing one package from a freshly synced repository without it.
 
 The same steps as the script, if you prefer to type them. Elite depends on the six module
 packages, so your package manager has to know their repositories for the install. Each snippet
-below adds them for this one command.
+below adds them for this one command. Everglass's address is changing from `fedora-glass` to `everglass`:
+the snippets take the one that answers.
 
 Already have one of the six modules on Ubuntu? Then use the script: it leaves out the repositories your PC
 has already, which `apt` refuses to see twice.
@@ -53,8 +54,9 @@ k=$(mktemp) && curl -fsSLo "$k" https://djshiye.github.io/Elite/RPM-GPG-KEY-elit
 { [ "$(gpg --show-keys --with-colons "$k" | awk -F: '$1 == "pub" { getline; print $10 }')" = D49A308168257FDBF9D5AE14BD1AC1C6F56A7252 ] || { echo "Stopped: not the Elite key."; false; }; } &&
 sudo install -Dm644 "$k" /etc/pki/rpm-gpg/RPM-GPG-KEY-elite && sudo rpm --import "$k" &&
 printf '[elite-setup]\nname=Elite\nbaseurl=https://djshiye.github.io/Elite/rpms/\nincludepkgs=elite elite-*\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite\nmetadata_expire=1h\n' | sudo tee /etc/yum.repos.d/elite-setup.repo >/dev/null &&
-sudo dnf install --refresh $(for m in fedora-glass:rpms trayicons:rpms SoundMix:rpms clipperino:rpm spawn:rpms wheelguard:rpms; do
-  s=${m%%:*}; d=${m##*:}; id=$(echo "$s" | tr A-Z a-z); p=$id; [ $p != fedora-glass ] || p=fedora-glass,everglass
+{ g=everglass; curl -fsLo /dev/null https://djshiye.github.io/$g/RPM-GPG-KEY-fedora-glass || g=fedora-glass; } &&
+sudo dnf install --refresh $(for m in $g:rpms trayicons:rpms SoundMix:rpms clipperino:rpm spawn:rpms wheelguard:rpms; do
+  s=${m%%:*}; d=${m##*:}; id=$(echo "$s" | tr A-Z a-z); p=$id; [ $p != $g ] || p=fedora-glass,everglass
   printf -- '--repofrompath=elite-setup-%s,https://djshiye.github.io/%s/%s/ --setopt=elite-setup-%s.gpgcheck=1 --setopt=elite-setup-%s.repo_gpgcheck=1 --setopt=elite-setup-%s.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite --setopt=elite-setup-%s.includepkgs=%s ' "$id" "$s" "$d" "$id" "$id" "$id" "$id" "$p"
 done) elite
 sudo rm -f /etc/yum.repos.d/elite-setup.repo
@@ -68,7 +70,8 @@ Ubuntu 26.10 (GNOME 51) uses the repository at `/apt/gnome51/`.
 k=$(mktemp) && wget -qO "$k" https://djshiye.github.io/Elite/RPM-GPG-KEY-elite &&
 { [ "$(gpg --show-keys --with-colons "$k" | awk -F: '$1 == "pub" { getline; print $10 }')" = D49A308168257FDBF9D5AE14BD1AC1C6F56A7252 ] || { echo "Stopped: not the Elite key."; false; }; } &&
 sudo install -Dm644 "$k" /usr/share/keyrings/elite.asc &&
-{ for u in Elite/apt/gnome51 fedora-glass/apt trayicons/apt SoundMix/apt clipperino/apt spawn/apt wheelguard/apt; do
+{ g=everglass; wget -qO /dev/null https://djshiye.github.io/$g/RPM-GPG-KEY-fedora-glass || g=fedora-glass; } &&
+{ for u in Elite/apt/gnome51 $g/apt trayicons/apt SoundMix/apt clipperino/apt spawn/apt wheelguard/apt; do
   printf 'Types: deb\nURIs: https://djshiye.github.io/%s/\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n\n' "$u"
 done; } | sudo tee /etc/apt/sources.list.d/elite-setup.sources >/dev/null &&
 sudo apt update && sudo apt install elite
@@ -83,12 +86,13 @@ k=$(mktemp) && curl -fsSLo "$k" https://djshiye.github.io/Elite/RPM-GPG-KEY-elit
 sudo pacman-key --add "$k" &&
 sudo pacman-key --lsign-key D49A308168257FDBF9D5AE14BD1AC1C6F56A7252 &&
 for r in elite:Elite fedora-glass:fedora-glass trayicons:trayicons soundmix:SoundMix clipperino:clipperino spawn:spawn wheelguard:wheelguard; do
-  grep -q "^\[${r%%:*}\]" /etc/pacman.conf || printf '\n[%s]\nSigLevel = Required DatabaseRequired\nServer = https://djshiye.github.io/%s/arch\nServer = file:///var/lib/elite/arch/%s\n' "${r%%:*}" "${r##*:}" "${r%%:*}" | sudo tee -a /etc/pacman.conf >/dev/null
+  too=; [ "$r" != fedora-glass:fedora-glass ] || too='Server = https://djshiye.github.io/everglass/arch\n'
+  grep -q "^\[${r%%:*}\]" /etc/pacman.conf || printf "\n[%s]\nSigLevel = Required DatabaseRequired\nServer = https://djshiye.github.io/%s/arch\n${too}Server = file:///var/lib/elite/arch/%s\n" "${r%%:*}" "${r##*:}" "${r%%:*}" | sudo tee -a /etc/pacman.conf >/dev/null
 done &&
 sudo pacman -Syu elite
 ```
 
-The second `Server` of each block is your PC's own signed copy of the last good package list, which Elite keeps.
+The last `Server` of each block is your PC's own signed copy of the last good package list, which Elite keeps.
 Without it, `pacman -Syu` stops for your whole system when one of these repositories can't be reached.
 
 If dnf asks you to accept the key, check that it shows `D49A308168257FDBF9D5AE14BD1AC1C6F56A7252`
