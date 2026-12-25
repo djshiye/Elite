@@ -8,6 +8,8 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-25
+
 ### Changed
 
 - **Fedora Glass is now called Everglass**, and Elite calls it that everywhere. It is the same module: your look, your
@@ -212,7 +214,8 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 - The first release: nine GNOME extensions, the Elite app to run them, and Dino's settings as the defaults, for
   Fedora, Ubuntu and Arch.
 
-[Unreleased]: https://github.com/djshiye/Elite/compare/v0.9.1...main
+[Unreleased]: https://github.com/djshiye/Elite/compare/v0.9.2...main
+[0.9.2]: https://github.com/djshiye/Elite/releases/tag/v0.9.2
 [0.9.1]: https://github.com/djshiye/Elite/releases/tag/v0.9.1
 [0.9.0]: https://github.com/djshiye/Elite/releases/tag/v0.9.0
 [0.5.0]: https://github.com/djshiye/Elite/releases/tag/v0.5.0

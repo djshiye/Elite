@@ -158,6 +158,12 @@ fi
 %doc %{_docdir}/%{name}
 
 %changelog
+* Fri Dec 25 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.2-1
+- Fedora Glass is now called Everglass, and Elite calls it that everywhere. It is the same module: your look, your settings, saved setups and restore points stay. Searching for the old name still finds it.
+- New pictures and a new demo video, on a more colourful background.
+- On Ubuntu, Elite no longer says it was installed from a package file when it is simply up to date.
+- Everglass's move to its new package takes two updates on Fedora and Ubuntu. Updating in Elite does both at once.
+- On Ubuntu, building Elite yourself with --from-source a second time no longer stops at Packages were downgraded.
 * Fri Dec 25 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.1-1
 - Elite is ready for Fedora Glass's next version, 2.0.0, whose package has a new name: everglass. It comes with your normal system updates, and your look and settings stay. Updates, going back a version, Check and repair, installing and removing Elite know the package under both names.
 * Wed Dec 23 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.0-1
