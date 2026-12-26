@@ -13,7 +13,8 @@ account stands for typing the password), `check.py` goes through this:
   that isn't a module's.
 - An update, then `elite undo`: the version before is back, and nothing else on the system has changed.
 - System updates, GNOME's Software (through PackageKit) and Elite leave the skipped version out. They did offer it
-  before. On Fedora the same release built for the next Fedora is left out too.
+  before. On Fedora the same release built for the next Fedora is left out too, and so is an update that is undone
+  within seconds, while PackageKit ignores what dnf tells it.
 - `elite undo --newest`: the newest version again, nothing is skipped any more, and your own version locks or pins
   are as they were, to the letter.
 - Back again, then a newer release: it comes with the next system update.

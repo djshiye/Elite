@@ -262,6 +262,22 @@ def _own_pace() -> None:
         Path("/proc/self/oom_score_adj").write_text("0", encoding="ascii")
 
 
+def _software_reads_again() -> None:
+    """Has PackageKit, which GNOME's Software and Elite's own Updates page ask, read what is installed and what is
+    skipped anew. dnf tells it about every change by itself, but on Fedora it ignores that within five seconds of the
+    last one and never makes up for it: it would go on offering the version that was just undone. A refresh always
+    counts. One that isn't running reads everything as it starts, and apt's side of it does so each time.
+    Nobody waits for it, and it doesn't matter for what was done whether it works."""
+    with contextlib.suppress(Failed, OSError):
+        _, out = _run(["/usr/bin/gdbus", "call", "--system", "--timeout", "5", "--dest", "org.freedesktop.DBus",
+                       "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.NameHasOwner",
+                       "org.freedesktop.PackageKit"], timeout=10, errors=subprocess.DEVNULL)
+        if out.strip() == "(true,)":
+            subprocess.Popen(["/usr/bin/timeout", "300", "/usr/bin/pkcon", "--plain", "--noninteractive", "refresh"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/",
+                             env=ENV, start_new_session=True)
+
+
 def _why(out: str, message: str) -> Failed:
     """A package manager's output as a reason."""
     detail = out.strip()[-4000:]
@@ -952,5 +968,7 @@ def main(argv: list[str]) -> int:
             Failed("failed", "Something went wrong while changing the version.", str(e))
         print(json.dumps({"ok": False, "code": f.code, "message": f.message, "detail": f.detail}))
         return 1
+    if pm.family == "fedora":
+        _software_reads_again()
     print(json.dumps({"ok": True, **out}))
     return 0

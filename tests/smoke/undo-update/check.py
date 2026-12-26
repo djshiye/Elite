@@ -305,6 +305,24 @@ def settled(ask, expected, at_least=0.0, at_most=45.0):
         time.sleep(1)
 
 
+def undone_at_once(pm, module, before, bad):
+    """Fedora: an update undone within seconds. PackageKit has just read everything anew, from before the update, and
+    ignores for five seconds what dnf tells it: about the update, and about the undoing. Left alone, it would offer
+    the bad version for as long as it runs."""
+    pm.older(module, before)
+    elite("undo")
+    sh("pkcon", "-p", "refresh", "force")
+    first = updates_page_offers(module)
+    pm.update(module)
+    code, said, _ = elite("undo", module)
+    assert code == 0 and pm.installed(module) == before, said
+    brings = settled(lambda: updates_page_offers(module), "", at_least=12, at_most=20)
+    check("an update undone within seconds isn't offered again either", (first, brings) == (upstream(bad), ""),
+          (first, brings))
+    code, said, _ = elite("undo", "--newest", module)
+    assert code == 0 and pm.installed(module) == bad, said
+
+
 def refuses(pm, module, installed, older):
     """What only the root step can refuse: this is the same step without the password."""
     def ask(*args):
@@ -381,6 +399,8 @@ def main():
     check("and nothing is skipped any more", pm.traces(module) == [], pm.traces(module))
     check("the person's own rules are as they were", pm.RULES.read_text() == own_rules, pm.RULES.read_text())
 
+    if isinstance(pm, Fedora):
+        undone_at_once(pm, module, before, bad)
     code, said, _ = elite("undo", module)
     assert code == 0 and pm.installed(module) == before, said
     if isinstance(pm, Fedora):
