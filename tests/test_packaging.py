@@ -102,36 +102,59 @@ class NoStandalonePackageRelations(unittest.TestCase):
             self.assertNotIn("guarded", text, f)
 
 
-class BridgeFilesFrom016AreGone(unittest.TestCase):
-    def test_the_files_do_not_exist(self):
-        self.assertFalse((PKG / "elite-modules.repo").exists())
-        self.assertFalse((PKG / "deb/elite-modules.sources").exists())
-        for f in ("elite-hooks", "elite-guard", "deb/prerm"):
-            self.assertFalse((PKG / f).exists(), f)
-        self.assertNotIn("elite-modules", (PKG / "elite.spec").read_text())
-        self.assertNotIn("elite-modules.sources", (PKG / "deb/build-deb.sh").read_text())
+class EverbarsRepository(unittest.TestCase):
+    """The next Elite depends on Everbar's package, so this one tells each system where it is."""
 
-    def test_arch_keeps_the_pacman_blocks(self):
+    SITE = "https://djshiye.github.io/Everbar/"
+
+    def test_fedora(self):
+        text = (PKG / "elite-modules.repo").read_text()
+        self.assertEqual([ln for ln in text.splitlines() if ln.startswith("[")], ["[elite-bridge-everbar]"])
+        for line in (f"baseurl={self.SITE}rpms/", "includepkgs=everbar", "gpgcheck=1", "repo_gpgcheck=1",
+                     "gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite"):
+            self.assertIn(line, text.splitlines())
+        self.assertIn("/yum.repos.d/elite-modules.repo\n", (PKG / "elite.spec").read_text())
+
+    def test_arch(self):
         install = (PKG / "arch/elite.install").read_text()
-        for site in ("fedora-glass", "trayicons", "SoundMix", "clipperino", "spawn", "wheelguard"):
+        for site in ("fedora-glass", "trayicons", "SoundMix", "clipperino", "spawn", "wheelguard", "Everbar"):
             self.assertIn(site, install)
         self.assertIn("SigLevel = Required DatabaseRequired", install)
         self.assertIn("post_upgrade", install)
 
-    def test_the_deb_postinst_takes_the_bridge_source_away(self):
+    def test_ubuntu(self):
+        """Elite's source for it, and its pin, are there until Everbar's package brings its own: apt reads none of its
+        lists while two sources name one repository with two key files."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            sources = tmp / "etc/apt/sources.list.d"
-            sources.mkdir(parents=True)
-            (sources / "elite-modules.sources").write_text("Types: deb\n")
-            (sources / "other.sources").write_text("Types: deb\n")
-            text = (PKG / "deb/postinst").read_text().replace("/etc/apt/", f"{tmp}/etc/apt/")
-            text = text.replace("/var/lib/elite", f"{tmp}/var/lib/elite")
-            script = tmp / "postinst"
-            script.write_text(text)
-            subprocess.run(["sh", str(script), "configure", "0.1.6-1+gnome51"], check=True, capture_output=True)
-            self.assertFalse((sources / "elite-modules.sources").exists())
-            self.assertTrue((sources / "other.sources").exists())
+            ours, theirs = tmp / "usr/share/elite/apt", tmp / "usr/share/everbar/apt"
+            ours.mkdir(parents=True)
+            for f in ("elite-modules.sources", "elite-modules.pref"):
+                shutil.copy(PKG / "deb" / f, ours)
+            etc = tmp / "etc/apt"
+            placed = (etc / "sources.list.d/elite-modules.sources", etc / "preferences.d/elite-modules.pref")
+            script = tmp / "script"
+
+            def run(name, *argv):
+                text = (PKG / "deb" / name).read_text()
+                for path in ("/etc/apt/", "/var/lib/elite", "/usr/share/elite/", "/usr/share/everbar/"):
+                    text = text.replace(path, f"{tmp}{path}")
+                script.write_text(text)
+                subprocess.run(["sh", str(script), *argv], check=True, capture_output=True)
+                return [p.exists() for p in placed]
+
+            self.assertEqual(run("postinst", "configure", "0.9.3-1+gnome51"), [True, True])
+            self.assertIn(f"URIs: {self.SITE}apt/\n", placed[0].read_text())
+            self.assertIn("Signed-By: /usr/share/keyrings/elite.asc\n", placed[0].read_text())
+            self.assertIn("Package: everbar\n", placed[1].read_text())
+            theirs.mkdir(parents=True)
+            (theirs / "everbar.sources").write_text("Types: deb\n")
+            self.assertEqual(run("postinst", "triggered", f"{tmp}/usr/share/everbar/apt"), [False, False])
+            self.assertEqual(run("postinst", "configure", "0.9.4-1+gnome51"), [False, False])
+            shutil.rmtree(theirs)                                                     # Everbar was removed again
+            self.assertEqual(run("postinst", "triggered", f"{tmp}/usr/share/everbar/apt"), [True, True])
+            self.assertEqual(run("postrm", "remove"), [False, False])
+        self.assertIn("interest-noawait /usr/share/everbar/apt\n", (PKG / "deb/triggers").read_text())
 
 
 @unittest.skipUnless(shutil.which("glib-compile-schemas"), "needs glib-compile-schemas")

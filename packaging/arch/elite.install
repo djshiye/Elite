@@ -15,7 +15,7 @@ _elite_module_repos() {
     awk '
         BEGIN {
             split("elite:Elite fedora-glass:fedora-glass trayicons:trayicons soundmix:SoundMix " \
-                  "clipperino:clipperino spawn:spawn wheelguard:wheelguard", pairs, " ")
+                  "clipperino:clipperino spawn:spawn wheelguard:wheelguard everbar:Everbar", pairs, " ")
             for (i = 1; i in pairs; i++) { split(pairs[i], p, ":"); names[i] = p[1]; site[p[1]] = p[2] }
         }
         # Everglass has two addresses, and pacman takes the one that answers: its repository on GitHub is being

@@ -209,7 +209,7 @@ jobs:
           # No module in it: its six come as packages of their own, and no standalone package is replaced
           # (/usr/libexec has one program of Elite's own, for undoing a module's update)
           if dpkg-deb -c out/*.deb | grep -vE ' \./usr/libexec/(elite-module-version)?$' \
-            | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/|elite-modules'; then exit 1; fi
+            | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/'; then exit 1; fi
           [ -z "$(dpkg-deb -f out/*.deb Breaks Replaces Conflicts Provides)" ]
           for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
             dpkg-deb -f out/*.deb Depends | tr ',' '\n' | sed 's/^ *//' | grep -qxE "$m \(>= [0-9.]+\)"

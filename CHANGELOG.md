@@ -8,6 +8,12 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ## [Unreleased]
 
+### Changed
+
+- Elite is ready for **Everbar**, one extension of Dino's own that will do the work of Dash to Panel, Just Perfection,
+  Deja Window and Extension List. This version only tells your system where Everbar's signed packages are, so that the
+  next Elite can bring it. Nothing changes on your desktop yet.
+
 ### Fixed
 
 - On Fedora, GNOME's Software could go on offering a version you had just gone back from, when you undid an update within

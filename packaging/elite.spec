@@ -101,6 +101,8 @@ install -pm644 LICENSE %{buildroot}%{_licensedir}/%{name}/
 # a new key arrives with an update. (Each module package brings its own repository file and
 # uses this same key.)
 install -Dpm644 packaging/elite.repo %{buildroot}%{_sysconfdir}/yum.repos.d/elite.repo
+# Everbar's repository, so that the next Elite can install it from there.
+install -Dpm644 packaging/elite-modules.repo %{buildroot}%{_sysconfdir}/yum.repos.d/elite-modules.repo
 install -Dpm644 packaging/RPM-GPG-KEY-elite %{buildroot}%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-elite
 # The file list: every file the tree holds, plus the folders that are Elite's own. Docs and
 # licence are listed by hand in %%files.

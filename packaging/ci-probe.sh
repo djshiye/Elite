@@ -61,13 +61,13 @@ echo "ok: elite depends on all six module packages"
 if command -v rpm >/dev/null 2>&1 && rpm -q elite >/dev/null 2>&1; then
     grep -qx 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite' /etc/yum.repos.d/elite.repo
     test -s /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
-    # The 0.1.6 bridge file is gone.
-    test ! -e /etc/yum.repos.d/elite-modules.repo
+    # Everbar's repository, for the next Elite.
+    grep -qx 'includepkgs=everbar' /etc/yum.repos.d/elite-modules.repo
 elif command -v dpkg >/dev/null 2>&1 && dpkg -s elite >/dev/null 2>&1; then
     grep -qx 'Signed-By: /usr/share/keyrings/elite.asc' /etc/apt/sources.list.d/elite.sources
     test -f /etc/apt/preferences.d/elite.pref
     test -s /usr/share/keyrings/elite.asc
-    test ! -e /etc/apt/sources.list.d/elite-modules.sources
+    grep -qx 'URIs: https://djshiye.github.io/Everbar/apt/' /etc/apt/sources.list.d/elite-modules.sources
 fi
 echo "ok: the signed update source is in place"
 # Every PySide6 module the installed Python code imports must load.

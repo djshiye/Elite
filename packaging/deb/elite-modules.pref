@@ -1,0 +1,5 @@
+# Goes with elite-modules.sources. The packages of Elite's modules let apt take nothing from this site but themselves.
+# Without this, apt would leave Everbar out too.
+Package: everbar
+Pin: origin "djshiye.github.io"
+Pin-Priority: 500
