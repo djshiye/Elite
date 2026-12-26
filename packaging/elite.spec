@@ -158,6 +158,9 @@ fi
 %doc %{_docdir}/%{name}
 
 %changelog
+* Sat Dec 26 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.3-1
+- Elite is ready for Everglass's new address. Everglass's updates will come from djshiye.github.io/everglass instead of djshiye.github.io/fedora-glass. Installing, updating, going back a version and removing work with whichever of the two answers, and every package must still be signed with the sam...
+- A computer that missed the change gets Everglass's updates back when you run install.sh once more.
 * Fri Dec 25 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.2-1
 - Fedora Glass is now called Everglass, and Elite calls it that everywhere. It is the same module: your look, your settings, saved setups and restore points stay. Searching for the old name still finds it.
 - New pictures and a new demo video, on a more colourful background.
