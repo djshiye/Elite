@@ -152,6 +152,9 @@ class Manager:
         try:
             return self.registry.get(module_id)
         except KeyError:
+            if now := self.registry.predecessor(module_id):
+                raise ModuleError(f"{now[1].name} is part of {now[0].name} now. Use “{now[0].id}” "
+                                  "instead.") from None
             known = ", ".join(self.registry.ids())
             raise ModuleError(f"There is no module called “{module_id}”. Modules: {known}.") from None
 
@@ -344,6 +347,9 @@ class Manager:
                 raise ModuleError(f"{m.name} isn't installed yet. Elite installs it from extensions.gnome.org "
                                   f"at your next login, or now with `elite setup --force --module {m.id}`.")
             raise ModuleError(f"{m.name} isn't installed. Reinstall Elite to get it back.")
+        if m.succeeds:
+            from . import succession                      # which needs this module
+            succession.hand_over(self, m)
 
         with State.locked(self.state_path) as st:
             if isinstance(st.set_up.get(m.id), dict):

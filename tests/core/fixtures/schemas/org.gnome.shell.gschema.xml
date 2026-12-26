@@ -9,6 +9,7 @@
   <schema id="org.gnome.shell.extensions.elite-test" path="/org/gnome/shell/extensions/elite-test/">
     <key name="panel-size" type="i"><default>32</default></key>
     <key name="panel-position" type="s"><default>'BOTTOM'</default></key>
+    <key name="parts-off" type="as"><default>['awake']</default></key>
     <child name="advanced" schema="org.gnome.shell.extensions.elite-test.advanced"/>
   </schema>
   <schema id="org.gnome.shell.extensions.elite-test.advanced" path="/org/gnome/shell/extensions/elite-test/advanced/">

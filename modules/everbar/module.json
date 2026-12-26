@@ -1,0 +1,86 @@
+{
+  "manifest_version": 1,
+  "id": "everbar",
+  "name": "Everbar",
+  "summary": "The taskbar, with window previews, desktop tweaks, windows that come back where you left them, and an extension menu.",
+  "category": "panel",
+  "origin": "own",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://github.com/djshiye/Everbar",
+  "version": "1.0.0",
+  "upstream": {
+    "repo": "https://github.com/djshiye/Everbar",
+    "branch": "main",
+    "license_file": "LICENSE",
+    "exclude": [
+      "docs/**",
+      "pages/**",
+      "packaging/**",
+      "tests/**",
+      "tools/demo-video/**",
+      "README.md"
+    ],
+    "ref": "d3b0db43c61c223689c4f88895bc00b44a172144",
+    "tree_sha256": "d6d31f046f432290aa75f47bdcdd549cdb0d761ae760d656b2b3204e8c7bf3c8",
+    "license_sha256": "895db8304420836c3ac98bde66e6baa0e7874ec1aba48206a9d7db585e67d7f1"
+  },
+  "shell_versions": [
+    "51"
+  ],
+  "extension": {
+    "uuid": "everbar@djshiye.github.io",
+    "schemas": [
+      "org.gnome.shell.extensions.everbar",
+      "org.gnome.shell.extensions.everbar.desktop-tweaks",
+      "org.gnome.shell.extensions.everbar.window-memory",
+      "org.gnome.shell.extensions.everbar.extension-menu",
+      "org.gnome.shell.extensions.everbar.keep-awake",
+      "org.gnome.shell.extensions.everbar.window-snap",
+      "org.gnome.shell.extensions.everbar.system-monitor",
+      "org.gnome.shell.extensions.everbar.desktop-icons"
+    ],
+    "prefs": true,
+    "installed_by": "package"
+  },
+  "settings_ui": "extension-prefs",
+  "defaults": {
+    "dconf": "defaults.ini"
+  },
+  "enabled_by_default": true,
+  "replaces": [
+    "dash-to-panel@jderose9.github.com",
+    "just-perfection-desktop@just-perfection",
+    "deja-window@mcast.gnomext.com",
+    "extension-list@tu.berry",
+    "ubuntu-dock@ubuntu.com",
+    "dash-to-dock@micxgx.gmail.com",
+    "aztaskbar@aztaskbar.gitlab.com"
+  ],
+  "succeeds": [
+    {
+      "id": "dash-to-panel",
+      "name": "Dash to Panel",
+      "uuid": "dash-to-panel@jderose9.github.com",
+      "part": "bar"
+    },
+    {
+      "id": "just-perfection",
+      "name": "Just Perfection",
+      "uuid": "just-perfection-desktop@just-perfection",
+      "part": "desktop-tweaks"
+    },
+    {
+      "id": "deja-window",
+      "name": "Deja Window",
+      "uuid": "deja-window@mcast.gnomext.com",
+      "part": "window-memory"
+    },
+    {
+      "id": "extension-list",
+      "name": "Extension List",
+      "uuid": "extension-list@tu.berry",
+      "part": "extension-menu",
+      "tray_item": "everbar-extensions"
+    }
+  ]
+}

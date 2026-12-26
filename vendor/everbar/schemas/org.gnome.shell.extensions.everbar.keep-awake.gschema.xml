@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.everbar.keep-awake"
+          path="/org/gnome/shell/extensions/everbar/keep-awake/">
+    <key name="keep-screen-on" type="b">
+      <default>true</default>
+      <summary>The screen stays on too, not just the computer</summary>
+    </key>
+    <key name="when-fullscreen" type="b">
+      <default>false</default>
+      <summary>Also stay awake while an app fills a screen</summary>
+    </key>
+    <key name="show-indicator" type="b">
+      <default>true</default>
+      <summary>Show an icon on the bar while it is on</summary>
+    </key>
+    <key name="toggle-shortcut" type="as">
+      <default>[]</default>
+      <summary>Keys that turn it on and off</summary>
+    </key>
+  </schema>
+</schemalist>

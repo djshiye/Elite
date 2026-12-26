@@ -3,7 +3,8 @@
 It holds only module ids, Elite versions, timestamps, the extension UUIDs Elite turned off, where
 Elite moved separate copies of its extensions (takeover.py), whether the person answered the
 reminder about the glass login screen (loginglass.py), which version of each module was here
-before its last update (undo.py), and what was on when Elite was turned off (setup.undo). Written
+before its last update (undo.py), what was on when Elite was turned off (setup.undo), and which module took
+over from modules an earlier Elite had (succession.py). Written
 atomically, mode 0600 in a 0700 folder, under a lock so the app, `elite setup` and `elite takeover` can't race.
 
 Through all of Elite 1.x the file only gains keys (docs/STABILITY.md): STATE_VERSION stays, a key keeps its
@@ -22,7 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 STATE_VERSION = 1
-KEYS = ("set_up", "failed", "replaced", "taken_over", "own_copy", "login_glass", "versions", "left")
+KEYS = ("set_up", "failed", "replaced", "taken_over", "own_copy", "login_glass", "versions", "left", "handed_over")
 
 
 def state_dir() -> Path:
@@ -146,6 +147,11 @@ class State:
     def left(self) -> dict:
         """What was on when the person turned Elite off: "on" is a list of module ids (setup.undo)."""
         return self.data["left"]
+
+    @property
+    def handed_over(self) -> dict:
+        """module id -> what it took over from modules an earlier Elite had, once (succession.py)."""
+        return self.data["handed_over"]
 
     def add_replaced(self, module_id: str, uuid: str) -> None:
         lst = self.replaced.setdefault(module_id, [])

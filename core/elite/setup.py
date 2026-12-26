@@ -444,6 +444,11 @@ def leave(manager: Manager | None = None, *, ask=None, state_path: Path | None =
         except (ModuleError, ShellError, OSError) as e:
             r.done = False
             r.errors.append(str(e) or type(e).__name__)
+    from . import succession                             # which needs this module
+    back = succession.put_back_own(mgr)
+    for mid, r in results.items():
+        if mgr.module(mid).succeeds:
+            r.messages += back
     return report
 
 

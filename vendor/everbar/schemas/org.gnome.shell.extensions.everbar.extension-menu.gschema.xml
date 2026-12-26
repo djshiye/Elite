@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!-- The keys have the names and the values Extension List's have, so that its settings can be brought over one to one.
+     The extensions hidden at first are the ones that come with GNOME or a Linux and that people rarely switch. -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.everbar.extension-menu"
+          path="/org/gnome/shell/extensions/everbar/extension-menu/">
+    <key name="button-icon" type="u">
+      <range min="0" max="2"/>
+      <default>0</default>
+      <summary>The button beside each extension: 0 its settings, 1 remove it, 2 its website</summary>
+    </key>
+
+    <key name="extension-appid" type="s">
+      <default>''</default>
+      <summary>The app the extensions button opens: a desktop file, 'website' for extensions.gnome.org, or empty for the one that is installed</summary>
+    </key>
+
+    <key name="enable-tooltip" type="b">
+      <default>true</default>
+      <summary>Show the names of the buttons at the bottom</summary>
+    </key>
+
+    <key name="extension-button" type="b">
+      <default>true</default>
+      <summary>Button that opens the extensions app</summary>
+    </key>
+
+    <key name="filter-button" type="b">
+      <default>true</default>
+      <summary>Button that shows the hidden extensions too</summary>
+    </key>
+
+    <key name="remove-button" type="b">
+      <default>true</default>
+      <summary>Button for removing extensions</summary>
+    </key>
+
+    <key name="homepage-button" type="b">
+      <default>false</default>
+      <summary>Button for visiting the websites of extensions</summary>
+    </key>
+
+    <key name="ignore-button" type="b">
+      <default>true</default>
+      <summary>Button for choosing which extensions are listed</summary>
+    </key>
+
+    <key name="ignore-list" type="as">
+      <default>['launch-new-instance@gnome-shell-extensions.gcampax.github.com', 'places-menu@gnome-shell-extensions.gcampax.github.com', 'background-logo@fedorahosted.org', 'apps-menu@gnome-shell-extensions.gcampax.github.com', 'window-list@gnome-shell-extensions.gcampax.github.com', 'user-theme@gnome-shell-extensions.gcampax.github.com', 'appindicatorsupport@rgcjonas.gmail.com']</default>
+      <summary>Extensions that are not listed</summary>
+    </key>
+  </schema>
+</schemalist>

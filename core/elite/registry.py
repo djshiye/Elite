@@ -44,7 +44,7 @@ INSTALLED_BY = ("package", "app")
 _TOP_KEYS = {
     "$schema", "manifest_version", "id", "name", "summary", "category", "origin", "license", "authors",
     "homepage", "icon", "version", "upstream", "shell_versions", "extension", "app", "service",
-    "settings_ui", "defaults", "enabled_by_default", "replaces", "setup_command",
+    "settings_ui", "defaults", "enabled_by_default", "replaces", "succeeds", "setup_command",
 }
 _REQUIRED_KEYS = (
     "manifest_version", "id", "name", "summary", "category", "origin", "license", "homepage", "upstream",
@@ -339,6 +339,9 @@ def validate_manifest(data, *, dir_name: str | None = None, supported_shells=SUP
         elif isinstance(ext, dict) and ext.get("uuid") in rep:
             p.append("a module cannot replace its own extension")
 
+    if "succeeds" in data:
+        p += _check_succeeds(data["succeeds"], data.get("id"), ext)
+
     if "setup_command" in data:
         cmd = data["setup_command"]
         if not (isinstance(cmd, list) and cmd and all(_is_str(a, min_len=0) for a in cmd)):
@@ -349,6 +352,36 @@ def validate_manifest(data, *, dir_name: str | None = None, supported_shells=SUP
     if allow_registry_keys and "module_dir" in data and not (_is_str(data["module_dir"])
                                                               and data["module_dir"].startswith("/")):
         p.append("module_dir must be an absolute path")
+    return p
+
+
+def _check_succeeds(succeeds, mid, ext) -> list[str]:
+    if not isinstance(ext, dict) or not ext.get("schemas"):
+        return ["succeeds needs an extension with at least one schema"]
+    if not isinstance(succeeds, list) or not succeeds:
+        return ["succeeds must be a non-empty list"]
+    p = []
+    for i, old in enumerate(succeeds):
+        where = f"succeeds[{i}]"
+        if not isinstance(old, dict) or set(old) - {"tray_item"} != {"id", "name", "uuid", "part"}:
+            p.append(f"{where} must have exactly \"id\", \"name\", \"uuid\" and \"part\"")
+            continue
+        for key in ("id", "part"):
+            if not (isinstance(old[key], str) and _ID_RE.match(old[key])):
+                p.append(f"{where}.{key} must be 2-40 characters: lowercase letters, digits and '-'")
+        if not _is_str(old["name"], max_len=60):
+            p.append(f"{where}.name must be a non-empty string of at most 60 characters")
+        if not (isinstance(old["uuid"], str) and _UUID_RE.match(old["uuid"])):
+            p.append(f"{where}.uuid must look like name@domain")
+        if "tray_item" in old and not (isinstance(old["tray_item"], str) and _ID_RE.match(old["tray_item"])):
+            p.append(f"{where}.tray_item must be 2-40 characters: lowercase letters, digits and '-'")
+        if old["id"] == mid or old["uuid"] == ext.get("uuid"):
+            p.append(f"{where}: a module cannot succeed itself")
+    good = [old for old in succeeds if isinstance(old, dict)]
+    for key in ("id", "uuid", "part"):
+        seen = [str(old.get(key)) for old in good]
+        if len(set(seen)) != len(seen):
+            p.append(f"succeeds names the same {key} twice")
     return p
 
 
@@ -423,6 +456,16 @@ class Service:
 
 
 @dataclass(frozen=True)
+class Predecessor:
+    """A module of an earlier Elite whose work this one does now (succession.py)."""
+    id: str
+    name: str
+    uuid: str
+    part: str      # the part of the new module that does it, as its "parts-off" setting names it
+    tray_item: str = ""      # its button in Tray Icons' lists (ext:<this>), which was ext:<uuid>
+
+
+@dataclass(frozen=True)
 class DefaultFile:
     src: Path      # absolute, inside the module folder
     dest: str      # relative to $XDG_CONFIG_HOME
@@ -452,6 +495,7 @@ class Module:
     defaults_dconf: Path | None = None
     default_files: tuple[DefaultFile, ...] = ()
     replaces: tuple[str, ...] = ()
+    succeeds: tuple[Predecessor, ...] = ()
     setup_command: tuple[str, ...] = ()
     raw: dict = field(default_factory=dict, compare=False, repr=False)
 
@@ -521,6 +565,7 @@ class Module:
             defaults_dconf=(module_dir / d["dconf"]) if d.get("dconf") else None,
             default_files=tuple(DefaultFile(module_dir / f["src"], f["dest"]) for f in d.get("files") or ()),
             replaces=tuple(data.get("replaces") or ()),
+            succeeds=tuple(Predecessor(**o) for o in data.get("succeeds") or ()),
             setup_command=tuple(data.get("setup_command") or ()),
             raw=copy.deepcopy(data),
         )
@@ -548,6 +593,10 @@ class Registry:
                 return m
         return None
 
+    def predecessor(self, module_id: str) -> tuple[Module, Predecessor] | None:
+        """For the id of a module an earlier Elite had: the module that does its work now, and what it was."""
+        return next(((m, old) for m in self.modules for old in m.succeeds if old.id == module_id), None)
+
     def to_dict(self) -> dict:
         return {
             "registry_version": REGISTRY_VERSION,
@@ -574,6 +623,14 @@ def _cross_checks(modules: list[dict]) -> list[str]:
         for uuid in m.get("replaces") or ():
             if uuid in uuids:
                 p.append(f"module {m.get('id')!r} replaces {uuid!r}, which is Elite's own module {uuids[uuid]!r}")
+    succeeded: dict[str, str] = {}
+    for m in modules:
+        for old in m.get("succeeds") or ():
+            if old["id"] in ids or old["uuid"] in uuids:
+                p.append(f"module {m.get('id')!r} succeeds {old['id']!r}, which is still a module")
+            if old["id"] in succeeded:
+                p.append(f"modules {succeeded[old['id']]!r} and {m.get('id')!r} both succeed {old['id']!r}")
+            succeeded[old["id"]] = m.get("id")
     return p
 
 

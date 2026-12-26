@@ -1,0 +1,384 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.everbar.desktop-tweaks"
+          path="/org/gnome/shell/extensions/everbar/desktop-tweaks/">
+
+    <!-- Top panel & panel indicators -->
+    <key name="panel" type="b">
+      <default>true</default>
+      <summary>Top panel</summary>
+      <description>Show GNOME's top panel on the desktop.</description>
+    </key>
+    <key name="panel-in-overview" type="b">
+      <default>true</default>
+      <summary>Panel in overview</summary>
+      <description>Keep the top panel visible while the overview is open.</description>
+    </key>
+    <key name="top-panel-position" type="i">
+      <default>0</default>
+      <range min="0" max="1"/>
+      <summary>Panel position</summary>
+      <description>0 places the panel at the top edge; 1 places it at the bottom edge.</description>
+    </key>
+    <key name="panel-size" type="i">
+      <default>0</default>
+      <range min="0" max="64"/>
+      <summary>Panel height</summary>
+      <description>0 uses the shell theme default; 1 to 64 sets the panel height in pixels.</description>
+    </key>
+    <key name="panel-icon-size" type="i">
+      <default>0</default>
+      <range min="0" max="60"/>
+      <summary>Panel icon size</summary>
+      <description>0 uses the shell theme default; 1 to 60 sets panel icon size in pixels.</description>
+    </key>
+    <key name="panel-button-padding-size" type="i">
+      <default>0</default>
+      <range min="0" max="61"/>
+      <summary>Panel button padding</summary>
+      <description>0 uses the shell theme default; 1 means 0px; 2 to 61 sets 1 to 60px horizontal padding.</description>
+    </key>
+    <key name="panel-indicator-padding-size" type="i">
+      <default>0</default>
+      <range min="0" max="61"/>
+      <summary>Panel indicator padding</summary>
+      <description>0 uses the shell theme default; 1 means 0px; 2 to 61 sets 1 to 60px indicator padding.</description>
+    </key>
+    <key name="activities-button" type="b">
+      <default>true</default>
+      <summary>Activities button</summary>
+      <description>Show the Activities button in the top panel.</description>
+    </key>
+    <key name="clock-menu" type="b">
+      <default>true</default>
+      <summary>Clock menu</summary>
+      <description>Show the date and time button in the top panel.</description>
+    </key>
+    <key name="clock-menu-position" type="i">
+      <default>0</default>
+      <range min="0" max="2"/>
+      <summary>Clock position</summary>
+      <description>0 puts the clock in the center, 1 on the right, and 2 on the left.</description>
+    </key>
+    <key name="clock-menu-position-offset" type="i">
+      <default>0</default>
+      <range min="0" max="20"/>
+      <summary>Clock position offset</summary>
+      <description>0 places the clock at the start of its chosen panel box.</description>
+    </key>
+    <key name="keyboard-layout" type="b">
+      <default>true</default>
+      <summary>Keyboard layout indicator</summary>
+      <description>Show the keyboard layout indicator in the top panel.</description>
+    </key>
+    <key name="accessibility-menu" type="b">
+      <default>true</default>
+      <summary>Accessibility menu</summary>
+      <description>Show the accessibility menu button in the top panel.</description>
+    </key>
+    <key name="quick-settings" type="b">
+      <default>true</default>
+      <summary>Quick settings menu</summary>
+      <description>Show the quick settings menu button in the top panel.</description>
+    </key>
+    <key name="power-icon" type="b">
+      <default>true</default>
+      <summary>Power icon</summary>
+      <description>Show the power and battery indicator in the top panel.</description>
+    </key>
+    <key name="panel-notification-icon" type="b">
+      <default>true</default>
+      <summary>Panel notification icon</summary>
+      <description>Show the unread notification dot next to the clock.</description>
+    </key>
+    <!-- Clock menu popover -->
+    <key name="world-clock" type="b">
+      <default>true</default>
+      <summary>World clocks</summary>
+      <description>Show world clocks inside the clock menu.</description>
+    </key>
+    <key name="weather" type="b">
+      <default>true</default>
+      <summary>Weather</summary>
+      <description>Show the weather section inside the clock menu.</description>
+    </key>
+    <key name="calendar" type="b">
+      <default>true</default>
+      <summary>Calendar</summary>
+      <description>Show the month calendar inside the clock menu.</description>
+    </key>
+    <key name="events-button" type="b">
+      <default>true</default>
+      <summary>Events</summary>
+      <description>Show upcoming events inside the clock menu.</description>
+    </key>
+    <key name="invert-calendar-column-items" type="b">
+      <default>false</default>
+      <summary>Invert calendar column items</summary>
+      <description>Reverse the vertical order of items in the clock menu's calendar column.</description>
+    </key>
+
+    <!-- Quick settings toggles -->
+    <key name="quick-settings-dark-mode" type="b">
+      <default>true</default>
+      <summary>Quick settings Dark Style toggle</summary>
+      <description>Show the Dark Style toggle inside quick settings.</description>
+    </key>
+    <key name="quick-settings-night-light" type="b">
+      <default>true</default>
+      <summary>Quick settings Night Light toggle</summary>
+      <description>Show the Night Light toggle inside quick settings.</description>
+    </key>
+    <key name="quick-settings-do-not-disturb" type="b">
+      <default>true</default>
+      <summary>Quick settings Do Not Disturb toggle</summary>
+      <description>Show the Do Not Disturb toggle inside quick settings.</description>
+    </key>
+    <key name="quick-settings-backlight" type="b">
+      <default>true</default>
+      <summary>Quick settings backlight toggle</summary>
+      <description>Show the keyboard backlight toggle inside quick settings.</description>
+    </key>
+    <key name="quick-settings-airplane-mode" type="b">
+      <default>true</default>
+      <summary>Quick settings Airplane Mode toggle</summary>
+      <description>Show the Airplane Mode toggle inside quick settings.</description>
+    </key>
+
+    <!-- Dash -->
+    <key name="dash" type="b">
+      <default>true</default>
+      <summary>Dash</summary>
+      <description>Show the dash of pinned and running apps in the overview.</description>
+    </key>
+    <key name="dash-icon-size" type="i">
+      <default>0</default>
+      <range min="0" max="64"/>
+      <summary>Dash icon size</summary>
+      <description>0 uses automatic sizing; supported sizes are 16, 22, 24, 32, 40, 48, 56, and 64.</description>
+    </key>
+    <key name="dash-separator" type="b">
+      <default>true</default>
+      <summary>Dash separator</summary>
+      <description>Show the separator between pinned and running apps in the dash.</description>
+    </key>
+    <key name="dash-app-running" type="b">
+      <default>true</default>
+      <summary>Dash running dots</summary>
+      <description>Show running indicator dots underneath dash app icons.</description>
+    </key>
+    <key name="show-apps-button" type="b">
+      <default>true</default>
+      <summary>Show Apps button</summary>
+      <description>Show the Show Apps button at the end of the dash.</description>
+    </key>
+
+    <!-- Overview, search, workspaces & window picker -->
+    <key name="search" type="b">
+      <default>true</default>
+      <summary>Overview search box</summary>
+      <description>Show the search entry in the overview.</description>
+    </key>
+    <key name="type-to-search" type="b">
+      <default>true</default>
+      <summary>Type to search</summary>
+      <description>Start searching automatically when typing in the overview.</description>
+    </key>
+    <key name="max-displayed-search-results" type="i">
+      <default>0</default>
+      <range min="0" max="40"/>
+      <summary>Max displayed search results</summary>
+      <description>0 uses GNOME's default limit; 1 to 40 sets maximum list results per provider.</description>
+    </key>
+    <key name="workspace" type="b">
+      <default>true</default>
+      <summary>Workspace thumbnails</summary>
+      <description>Show workspace thumbnails in the overview.</description>
+    </key>
+    <key name="workspace-switcher-should-show" type="b">
+      <default>false</default>
+      <summary>Always show workspace thumbnails</summary>
+      <description>Keep workspace thumbnails visible even when only one workspace exists.</description>
+    </key>
+    <key name="workspace-switcher-size" type="i">
+      <default>0</default>
+      <range min="0" max="30"/>
+      <summary>Workspace thumbnail size</summary>
+      <description>0 uses GNOME's default size; 1 to 30 sets height percentage in the overview.</description>
+    </key>
+    <key name="workspaces-in-app-grid" type="b">
+      <default>true</default>
+      <summary>Workspaces in app grid</summary>
+      <description>Show the workspace preview strip above the app grid.</description>
+    </key>
+    <key name="workspace-background-corner-size" type="i">
+      <default>0</default>
+      <range min="0" max="61"/>
+      <summary>Workspace corner radius</summary>
+      <description>0 uses the default radius; 1 means 0px; 2 to 61 sets 1 to 60px corner radius.</description>
+    </key>
+    <key name="workspace-peek" type="b">
+      <default>true</default>
+      <summary>Peek at adjacent workspaces</summary>
+      <description>Show neighboring workspaces at the sides of the overview.</description>
+    </key>
+    <key name="workspace-thumbnail-to-main-view" type="b">
+      <default>false</default>
+      <summary>Thumbnail click opens workspace</summary>
+      <description>Clicking a workspace thumbnail leaves the app grid and shows the workspace picker.</description>
+    </key>
+    <key name="controls-manager-spacing-size" type="i">
+      <default>0</default>
+      <range min="0" max="150"/>
+      <summary>Overview spacing</summary>
+      <description>0 uses GNOME's default spacing; 1 to 150 sets spacing in pixels.</description>
+    </key>
+    <key name="window-picker-icon" type="b">
+      <default>true</default>
+      <summary>Window preview app icons</summary>
+      <description>Show application icons on window thumbnails in the overview.</description>
+    </key>
+    <key name="window-preview-caption" type="b">
+      <default>true</default>
+      <summary>Window preview captions</summary>
+      <description>Show window titles below thumbnails in the overview.</description>
+    </key>
+    <key name="window-preview-close-button" type="b">
+      <default>true</default>
+      <summary>Window preview close buttons</summary>
+      <description>Show close buttons on hovered window thumbnails in the overview.</description>
+    </key>
+
+    <!-- Behavior, animations, notifications, OSD, switchers, menus, looking glass & theme -->
+    <key name="startup-status" type="i">
+      <default>0</default>
+      <range min="0" max="1"/>
+      <summary>Startup status</summary>
+      <description>0 starts on the desktop; 1 starts in the overview.</description>
+    </key>
+    <key name="animation" type="i">
+      <default>1</default>
+      <range min="0" max="8"/>
+      <summary>Animation speed</summary>
+      <description>0 disables animations, 1 uses default speed, and 2 to 8 select custom speed multipliers.</description>
+    </key>
+    <key name="overlay-key" type="b">
+      <default>true</default>
+      <summary>Super key opens overview</summary>
+      <description>Allow pressing Super to open and close the overview.</description>
+    </key>
+    <key name="double-super-to-appgrid" type="b">
+      <default>true</default>
+      <summary>Double Super opens app grid</summary>
+      <description>Allow pressing Super twice quickly to open the app grid.</description>
+    </key>
+    <key name="window-demands-attention-focus" type="b">
+      <default>false</default>
+      <summary>Focus windows needing attention</summary>
+      <description>Activate urgent windows immediately instead of showing a "Window is ready" notification.</description>
+    </key>
+    <key name="window-maximized-on-create" type="b">
+      <default>false</default>
+      <summary>Maximize new windows</summary>
+      <description>Automatically maximize normal resizable windows when they open.</description>
+    </key>
+    <key name="workspace-wrap-around" type="b">
+      <default>false</default>
+      <summary>Wrap around workspaces</summary>
+      <description>Wrap workspace navigation between the first and last workspaces.</description>
+    </key>
+    <key name="workspace-popup" type="b">
+      <default>true</default>
+      <summary>Workspace switcher popup</summary>
+      <description>Show the on-screen indicator when switching workspaces with shortcuts.</description>
+    </key>
+    <key name="osd" type="b">
+      <default>true</default>
+      <summary>On-screen display popups</summary>
+      <description>Show volume and brightness on-screen display popups.</description>
+    </key>
+    <key name="osd-position" type="i">
+      <default>0</default>
+      <range min="0" max="9"/>
+      <summary>OSD position</summary>
+      <description>0 uses default; 1-3 top start/center/end; 4-6 bottom; 7-9 center.</description>
+    </key>
+    <key name="notification-banner-position" type="i">
+      <default>1</default>
+      <range min="0" max="5"/>
+      <summary>Notification banner position</summary>
+      <description>0-2 top start/center/end; 3-5 bottom start/center/end.</description>
+    </key>
+    <key name="switcher-popup-delay" type="b">
+      <default>true</default>
+      <summary>Switcher popup delay</summary>
+      <description>Keep GNOME's brief delay before Alt+Tab and other switchers appear.</description>
+    </key>
+    <key name="alt-tab-window-preview-size" type="i">
+      <default>0</default>
+      <range min="0" max="512"/>
+      <summary>Alt+Tab window preview size</summary>
+      <description>0 uses default; supported values are 32, 64, 128, 256, and 512.</description>
+    </key>
+    <key name="alt-tab-small-icon-size" type="i">
+      <default>0</default>
+      <range min="0" max="512"/>
+      <summary>Alt+Tab small icon size</summary>
+      <description>0 uses default; supported values are 32, 64, 128, 256, and 512.</description>
+    </key>
+    <key name="alt-tab-icon-size" type="i">
+      <default>0</default>
+      <range min="0" max="512"/>
+      <summary>Alt+Tab app icon size</summary>
+      <description>0 uses default; supported values are 32, 64, 128, 256, and 512.</description>
+    </key>
+    <key name="background-menu" type="b">
+      <default>true</default>
+      <summary>Desktop right-click menu</summary>
+      <description>Show the context menu when right-clicking the desktop background.</description>
+    </key>
+    <key name="ripple-box" type="b">
+      <default>true</default>
+      <summary>Hot corner ripple</summary>
+      <description>Play the ripple animation when triggering the hot corner.</description>
+    </key>
+    <key name="window-menu" type="b">
+      <default>true</default>
+      <summary>Window menu</summary>
+      <description>Show the menu when right-clicking a window title bar.</description>
+    </key>
+    <key name="window-menu-take-screenshot-button" type="b">
+      <default>true</default>
+      <summary>Window menu screenshot button</summary>
+      <description>Show the Take Screenshot action inside the window menu.</description>
+    </key>
+    <key name="looking-glass-width" type="i">
+      <default>0</default>
+      <range min="0" max="9"/>
+      <summary>Looking Glass width</summary>
+      <description>0 uses default; 1 to 9 sets width to 10% through 90% of the primary monitor.</description>
+    </key>
+    <key name="looking-glass-height" type="i">
+      <default>0</default>
+      <range min="0" max="9"/>
+      <summary>Looking Glass height</summary>
+      <description>0 uses default; 1 to 9 sets height to 10% through 90% of the primary monitor.</description>
+    </key>
+    <key name="accent-color-icon" type="b">
+      <default>false</default>
+      <summary>Accent color for symbolic icons</summary>
+      <description>Tint symbolic icons across the shell using the system accent color.</description>
+    </key>
+    <key name="theme" type="b">
+      <default>true</default>
+      <summary>Minimal shell theme tweaks</summary>
+      <description>Apply subtle minimal styling refinements to switchers, OSD popups, and tile previews.</description>
+    </key>
+
+    <key name="changed-start-in-overview" type="b">
+      <default>false</default>
+      <summary>GNOME’s own start setting was changed by these tweaks</summary>
+    </key>
+  </schema>
+</schemalist>

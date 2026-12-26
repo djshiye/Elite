@@ -355,6 +355,9 @@ def restore(module_id: str, reg: _registry.Registry | None = None, *,
             state_path: Path | None = None) -> list[str]:
     """Put the most recent separate copy of a module back, and stop taking it over. Needs a new login."""
     reg = reg if reg is not None else _registry.load()
+    if reg.predecessor(module_id):
+        from . import succession
+        return succession.restore(module_id, reg, state_path=state_path)
     try:
         m = reg.get(module_id)
     except KeyError:
@@ -387,6 +390,9 @@ def use_elite(module_id: str, reg: _registry.Registry | None = None, *,
               state_path: Path | None = None) -> list[str]:
     """Go back to Elite's copy: the separate copy is moved aside at the next login."""
     reg = reg if reg is not None else _registry.load()
+    if reg.predecessor(module_id):
+        from . import succession
+        return succession.use_successor(module_id, reg, state_path=state_path)
     try:
         m = reg.get(module_id)
     except KeyError:

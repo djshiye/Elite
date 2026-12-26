@@ -1,0 +1,1129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!-- The keys of the bar have the names and the values Dash to Panel's have, so that its settings can be
+     brought over one to one, and so that programs that set them (Elite, Everglass) need only another id. -->
+<schemalist>
+  <enum id="org.gnome.shell.extensions.everbar.edge">
+    <value value="0" nick="TOP"/>
+    <value value="1" nick="BOTTOM"/>
+    <value value="2" nick="LEFT"/>
+    <value value="3" nick="RIGHT"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.everbar.icon-style">
+    <value value="0" nick="NORMAL"/>
+    <value value="1" nick="SYMBOLIC"/>
+    <value value="2" nick="GRAYSCALE"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.everbar.indicator-style">
+    <value value="0" nick="DOTS"/>
+    <value value="1" nick="SQUARES"/>
+    <value value="2" nick="DASHES"/>
+    <value value="3" nick="SEGMENTED"/>
+    <value value="4" nick="CILIORA"/>
+    <value value="5" nick="METRO"/>
+    <value value="6" nick="SOLID"/>
+    <value value="7" nick="PILL"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.everbar.click-action">
+    <value value="0" nick="RAISE"/>
+    <value value="1" nick="LAUNCH"/>
+    <value value="2" nick="MINIMIZE"/>
+    <value value="3" nick="CYCLE"/>
+    <value value="4" nick="CYCLE-MIN"/>
+    <value value="5" nick="TOGGLE-SHOWPREVIEW"/>
+    <value value="6" nick="TOGGLE-CYCLE"/>
+    <value value="7" nick="QUIT"/>
+    <value value="8" nick="TOGGLE-SPREAD"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.everbar.scroll-action">
+    <value value="0" nick="NOTHING"/>
+    <value value="1" nick="CYCLE_WINDOWS"/>
+    <value value="2" nick="CHANGE_VOLUME"/>
+    <value value="3" nick="SWITCH_WORKSPACE"/>
+    <value value="4" nick="PASS_THROUGH"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.everbar.number-overlay">
+    <value value="0" nick="NEVER"/>
+    <value value="1" nick="TEMPORARILY"/>
+    <value value="2" nick="ALWAYS"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.everbar.number-keys">
+    <value value="0" nick="NUM_ROW"/>
+    <value value="1" nick="NUM_KEYPAD"/>
+    <value value="2" nick="BOTH"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.everbar.hotkey-prefix">
+    <value value="0" nick="Super"/>
+    <value value="1" nick="SuperAlt"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.everbar.font-weight">
+    <value value="0" nick="inherit"/>
+    <value value="1" nick="normal"/>
+    <value value="2" nick="lighter"/>
+    <value value="3" nick="bold"/>
+    <value value="4" nick="bolder"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.everbar.proximity">
+    <value value="0" nick="FOCUSED_WINDOWS"/>
+    <value value="1" nick="MAXIMIZED_WINDOWS"/>
+    <value value="2" nick="ALL_WINDOWS"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.everbar.hover-animation">
+    <value value="0" nick="SIMPLE"/>
+    <value value="1" nick="RIPPLE"/>
+    <value value="2" nick="PLANK"/>
+  </enum>
+  <schema id="org.gnome.shell.extensions.everbar" path="/org/gnome/shell/extensions/everbar/">
+
+    <!-- Everbar itself -->
+    <key name="parts-off" type="as">
+      <default>['keep-awake', 'system-monitor', 'desktop-icons']</default>
+      <summary>Parts that are switched off. The ones that add something to the bar, Quick Settings or the desktop start off</summary>
+    </key>
+    <key name="parts-waiting" type="as">
+      <default>[]</default>
+      <summary>Written by Everbar: which part waits for which other extension, as part=uuid</summary>
+    </key>
+    <key name="imported" type="as">
+      <default>[]</default>
+      <summary>Written by Everbar: the parts whose old settings have been brought over</summary>
+    </key>
+    <key name="replaced-extensions" type="as">
+      <default>[]</default>
+      <summary>Written by everbar-enable: the extensions it turned off, for turning them on again</summary>
+    </key>
+    <key name="changed-start-in-overview" type="b">
+      <default>false</default>
+      <summary>Written by Everbar: it turned GNOME's start-in-overview off, and turns it back on when it goes</summary>
+    </key>
+
+    <!-- Where the bar is -->
+    <key name="panel-position" enum="org.gnome.shell.extensions.everbar.edge">
+      <default>'BOTTOM'</default>
+      <summary>The screen edge the bar sits on, for screens without a choice of their own</summary>
+    </key>
+    <key name="panel-size" type="i">
+      <default>48</default>
+      <range min="16" max="128"/>
+      <summary>How thick the bar is, for screens without a size of their own, in px</summary>
+    </key>
+    <key name="panel-positions" type="s">
+      <default>'{}'</default>
+      <summary>The edge on each screen, as JSON: screen id to TOP, BOTTOM, LEFT or RIGHT</summary>
+    </key>
+    <key name="panel-sizes" type="s">
+      <default>'{}'</default>
+      <summary>The thickness on each screen, as JSON: screen id to px</summary>
+    </key>
+    <key name="panel-lengths" type="s">
+      <default>'{}'</default>
+      <summary>The length on each screen, as JSON: screen id to percent, or -1 to fit what is in it</summary>
+    </key>
+    <key name="panel-anchors" type="s">
+      <default>'{}'</default>
+      <summary>Where a bar shorter than its edge sits, as JSON: screen id to START, MIDDLE or END</summary>
+    </key>
+    <key name="panel-element-positions" type="s">
+      <default>'{}'</default>
+      <summary>What is on the bar and where, as JSON: screen id to a list of elements</summary>
+    </key>
+    <key name="panel-element-positions-monitors-sync" type="b">
+      <default>true</default>
+      <summary>Use the same layout on every screen</summary>
+    </key>
+    <key name="primary-monitor" type="s">
+      <default>''</default>
+      <summary>The screen with the main bar: a screen id, or empty for GNOME's main screen</summary>
+    </key>
+    <key name="multi-monitors" type="b">
+      <default>true</default>
+      <summary>Show a bar on every screen</summary>
+    </key>
+    <key name="panel-top-bottom-margins" type="i">
+      <default>0</default>
+      <range min="0" max="128"/>
+      <summary>Space above and below the bar, in px</summary>
+    </key>
+    <key name="panel-side-margins" type="i">
+      <default>0</default>
+      <range min="0" max="512"/>
+      <summary>Space at both ends of the bar, in px</summary>
+    </key>
+    <key name="panel-top-bottom-padding" type="i">
+      <default>0</default>
+      <range min="0" max="64"/>
+      <summary>Space inside the bar above and below its items, in px</summary>
+    </key>
+    <key name="panel-side-padding" type="i">
+      <default>0</default>
+      <range min="0" max="512"/>
+      <summary>Space inside the bar at both ends, in px</summary>
+    </key>
+
+    <!-- How the bar looks -->
+    <key name="global-border-radius" type="i">
+      <default>0</default>
+      <range min="0" max="5"/>
+      <summary>How round the bar and its items are, in steps of 4 px</summary>
+    </key>
+    <key name="trans-use-custom-bg" type="b">
+      <default>false</default>
+      <summary>Use a background colour of your own</summary>
+    </key>
+    <key name="trans-bg-color" type="s">
+      <default>'#17181c'</default>
+      <summary>Your background colour</summary>
+    </key>
+    <key name="trans-use-custom-opacity" type="b">
+      <default>false</default>
+      <summary>Use a background opacity of your own</summary>
+    </key>
+    <key name="trans-panel-opacity" type="d">
+      <default>0.8</default>
+      <range min="0" max="1"/>
+      <summary>Your background opacity, 0 to 1</summary>
+    </key>
+    <key name="trans-use-dynamic-opacity" type="b">
+      <default>false</default>
+      <summary>Change the opacity when a window comes close</summary>
+    </key>
+    <key name="trans-dynamic-behavior" enum="org.gnome.shell.extensions.everbar.proximity">
+      <default>'ALL_WINDOWS'</default>
+      <summary>Which windows change the opacity</summary>
+    </key>
+    <key name="trans-dynamic-distance" type="i">
+      <default>20</default>
+      <range min="0" max="9999"/>
+      <summary>How close a window has to come, in px</summary>
+    </key>
+    <key name="trans-dynamic-anim-target" type="d">
+      <default>0.8</default>
+      <range min="0" max="1"/>
+      <summary>The opacity while a window is close, 0 to 1</summary>
+    </key>
+    <key name="trans-dynamic-anim-time" type="i">
+      <default>300</default>
+      <range min="0" max="9999"/>
+      <summary>How long the change takes, in ms</summary>
+    </key>
+    <key name="trans-use-custom-gradient" type="b">
+      <default>false</default>
+      <summary>Draw a gradient over the background</summary>
+    </key>
+    <key name="trans-gradient-top-color" type="s">
+      <default>'#000000'</default>
+      <summary>The gradient's first colour</summary>
+    </key>
+    <key name="trans-gradient-top-opacity" type="d">
+      <default>0</default>
+      <range min="0" max="1"/>
+      <summary>The gradient's first opacity, 0 to 1</summary>
+    </key>
+    <key name="trans-gradient-bottom-color" type="s">
+      <default>'#000000'</default>
+      <summary>The gradient's last colour</summary>
+    </key>
+    <key name="trans-gradient-bottom-opacity" type="d">
+      <default>0.2</default>
+      <range min="0" max="1"/>
+      <summary>The gradient's last opacity, 0 to 1</summary>
+    </key>
+    <key name="trans-use-border" type="b">
+      <default>false</default>
+      <summary>Draw a border on the bar's inner edge</summary>
+    </key>
+    <key name="trans-border-width" type="i">
+      <default>1</default>
+      <range min="1" max="10"/>
+      <summary>How thick the border is, in px</summary>
+    </key>
+    <key name="trans-border-use-custom-color" type="b">
+      <default>false</default>
+      <summary>Use a border colour of your own</summary>
+    </key>
+    <key name="trans-border-custom-color" type="s">
+      <default>'rgba(200,200,200,0.2)'</default>
+      <summary>Your border colour</summary>
+    </key>
+
+    <!-- Hiding the bar -->
+    <key name="intellihide" type="b">
+      <default>false</default>
+      <summary>Hide the bar when it isn't needed</summary>
+    </key>
+    <key name="intellihide-hide-from-windows" type="b">
+      <default>false</default>
+      <summary>Hide only while a window needs the space</summary>
+    </key>
+    <key name="intellihide-hide-from-monitor-windows" type="b">
+      <default>false</default>
+      <summary>Hide while any window is on the same screen</summary>
+    </key>
+    <key name="intellihide-behaviour" enum="org.gnome.shell.extensions.everbar.proximity">
+      <default>'FOCUSED_WINDOWS'</default>
+      <summary>Which windows the bar makes way for</summary>
+    </key>
+    <key name="intellihide-use-pointer" type="b">
+      <default>true</default>
+      <summary>Show the bar when the pointer touches the screen edge</summary>
+    </key>
+    <key name="intellihide-use-pointer-limit-size" type="b">
+      <default>false</default>
+      <summary>Only the part of the edge the bar covers shows it</summary>
+    </key>
+    <key name="intellihide-revealed-hover" type="b">
+      <default>true</default>
+      <summary>Keep the bar while the pointer is on it</summary>
+    </key>
+    <key name="intellihide-revealed-hover-limit-size" type="b">
+      <default>false</default>
+      <summary>Only the bar's own length keeps it</summary>
+    </key>
+    <key name="intellihide-use-pressure" type="b">
+      <default>false</default>
+      <summary>Push against the edge to show the bar</summary>
+    </key>
+    <key name="intellihide-pressure-threshold" type="i">
+      <default>100</default>
+      <range min="1" max="9999"/>
+      <summary>How far to push, in px</summary>
+    </key>
+    <key name="intellihide-pressure-time" type="i">
+      <default>1000</default>
+      <range min="1" max="9999"/>
+      <summary>How long a push counts, in ms</summary>
+    </key>
+    <key name="intellihide-show-in-fullscreen" type="b">
+      <default>false</default>
+      <summary>Let the bar show over a full-screen window</summary>
+    </key>
+    <key name="intellihide-show-on-notification" type="b">
+      <default>false</default>
+      <summary>Show the bar when an app has news</summary>
+    </key>
+    <key name="intellihide-only-secondary" type="b">
+      <default>false</default>
+      <summary>Hide only the bars on the other screens</summary>
+    </key>
+    <key name="intellihide-animation-time" type="i">
+      <default>200</default>
+      <range min="0" max="9999"/>
+      <summary>How long hiding and showing takes, in ms</summary>
+    </key>
+    <key name="intellihide-close-delay" type="i">
+      <default>400</default>
+      <range min="0" max="9999"/>
+      <summary>How long the bar waits before it hides, in ms</summary>
+    </key>
+    <key name="intellihide-reveal-delay" type="i">
+      <default>0</default>
+      <range min="0" max="9999"/>
+      <summary>How long the bar waits before it shows, in ms</summary>
+    </key>
+    <key name="intellihide-key-toggle" type="as">
+      <default>['&lt;Super&gt;i']</default>
+      <summary>Shortcut that shows the bar and keeps it</summary>
+    </key>
+    <key name="intellihide-persisted-state" type="i">
+      <default>-1</default>
+      <summary>Whether the bar was kept by the shortcut (-1: don't remember)</summary>
+    </key>
+    <key name="intellihide-enable-start-delay" type="i">
+      <default>2000</default>
+      <range min="0" max="99999"/>
+      <summary>How long after the start hiding begins, in ms</summary>
+    </key>
+
+    <!-- Apps on the bar -->
+    <key name="show-favorites" type="b">
+      <default>true</default>
+      <summary>Show pinned apps</summary>
+    </key>
+    <key name="show-favorites-all-monitors" type="b">
+      <default>true</default>
+      <summary>Show pinned apps on every screen</summary>
+    </key>
+    <key name="show-running-apps" type="b">
+      <default>true</default>
+      <summary>Show running apps</summary>
+    </key>
+    <key name="group-apps" type="b">
+      <default>true</default>
+      <summary>One icon for all windows of an app</summary>
+    </key>
+    <key name="show-window-titles" type="b">
+      <default>false</default>
+      <summary>A button with its name for every window, instead of icons alone</summary>
+    </key>
+    <key name="group-apps-use-launchers" type="b">
+      <default>false</default>
+      <summary>Without grouping: pinned icons stay, and only start apps</summary>
+    </key>
+    <key name="group-apps-use-fixed-width" type="b">
+      <default>true</default>
+      <summary>Without grouping: all titles are equally wide</summary>
+    </key>
+    <key name="group-apps-underline-unfocused" type="b">
+      <default>true</default>
+      <summary>Without grouping: mark windows that are not in front too</summary>
+    </key>
+    <key name="group-apps-label-max-width" type="i">
+      <default>160</default>
+      <range min="0" max="1000"/>
+      <summary>Without grouping: the widest a title gets, in px (0: no titles)</summary>
+    </key>
+    <key name="group-apps-label-font-size" type="i">
+      <default>14</default>
+      <range min="6" max="64"/>
+      <summary>Size of the titles, in px</summary>
+    </key>
+    <key name="group-apps-label-font-weight" enum="org.gnome.shell.extensions.everbar.font-weight">
+      <default>'inherit'</default>
+      <summary>Weight of the titles</summary>
+    </key>
+    <key name="group-apps-label-font-color" type="s">
+      <default>''</default>
+      <summary>Colour of the titles (empty: the theme's)</summary>
+    </key>
+    <key name="group-apps-label-font-color-minimized" type="s">
+      <default>''</default>
+      <summary>Colour of a minimized window's title (empty: the theme's)</summary>
+    </key>
+    <key name="isolate-workspaces" type="b">
+      <default>false</default>
+      <summary>Only show windows of the current workspace</summary>
+    </key>
+    <key name="isolate-monitors" type="b">
+      <default>false</default>
+      <summary>Only show windows of the bar's own screen</summary>
+    </key>
+    <key name="isolate-monitors-with-single-panel" type="b">
+      <default>false</default>
+      <summary>Do that also when only one screen has a bar</summary>
+    </key>
+    <key name="taskbar-locked" type="b">
+      <default>false</default>
+      <summary>Keep pinned apps where they are: no dragging</summary>
+    </key>
+    <key name="appicon-style" enum="org.gnome.shell.extensions.everbar.icon-style">
+      <default>'NORMAL'</default>
+      <summary>How app icons are drawn</summary>
+    </key>
+    <key name="appicon-margin" type="i">
+      <default>4</default>
+      <range min="0" max="64"/>
+      <summary>Space between icons, in px</summary>
+    </key>
+    <key name="appicon-padding" type="i">
+      <default>8</default>
+      <range min="0" max="64"/>
+      <summary>Space around an icon inside its tile, in px</summary>
+    </key>
+    <key name="progress-show-bar" type="b">
+      <default>true</default>
+      <summary>Show an app's progress on its icon</summary>
+    </key>
+    <key name="progress-show-count" type="b">
+      <default>true</default>
+      <summary>Show how much news an app has on its icon</summary>
+    </key>
+
+    <!-- Marks for running apps -->
+    <key name="dot-position" enum="org.gnome.shell.extensions.everbar.edge">
+      <default>'BOTTOM'</default>
+      <summary>The side of the icon the marks are on</summary>
+    </key>
+    <key name="dot-style-focused" enum="org.gnome.shell.extensions.everbar.indicator-style">
+      <default>'PILL'</default>
+      <summary>Marks of the app in front</summary>
+    </key>
+    <key name="dot-style-unfocused" enum="org.gnome.shell.extensions.everbar.indicator-style">
+      <default>'PILL'</default>
+      <summary>Marks of the other apps</summary>
+    </key>
+    <key name="dot-size" type="i">
+      <default>3</default>
+      <range min="1" max="10"/>
+      <summary>How thick the marks are, in px</summary>
+    </key>
+    <key name="dot-color-dominant" type="b">
+      <default>false</default>
+      <summary>Colour the marks like the app's icon</summary>
+    </key>
+    <key name="dot-color-override" type="b">
+      <default>false</default>
+      <summary>Use mark colours of your own</summary>
+    </key>
+    <key name="dot-color-unfocused-different" type="b">
+      <default>false</default>
+      <summary>Use other colours for apps that are not in front</summary>
+    </key>
+    <key name="dot-color-1" type="s">
+      <default>'#3584e4'</default>
+      <summary>Your mark colour for the app in front with 1 window</summary>
+    </key>
+    <key name="dot-color-2" type="s">
+      <default>'#3584e4'</default>
+      <summary>Your mark colour for the app in front with 2 windows</summary>
+    </key>
+    <key name="dot-color-3" type="s">
+      <default>'#3584e4'</default>
+      <summary>Your mark colour for the app in front with 3 windows</summary>
+    </key>
+    <key name="dot-color-4" type="s">
+      <default>'#3584e4'</default>
+      <summary>Your mark colour for the app in front with 4 or more windows</summary>
+    </key>
+    <key name="dot-color-unfocused-1" type="s">
+      <default>'#8a8c93'</default>
+      <summary>Your mark colour for other apps with 1 window</summary>
+    </key>
+    <key name="dot-color-unfocused-2" type="s">
+      <default>'#8a8c93'</default>
+      <summary>Your mark colour for other apps with 2 windows</summary>
+    </key>
+    <key name="dot-color-unfocused-3" type="s">
+      <default>'#8a8c93'</default>
+      <summary>Your mark colour for other apps with 3 windows</summary>
+    </key>
+    <key name="dot-color-unfocused-4" type="s">
+      <default>'#8a8c93'</default>
+      <summary>Your mark colour for other apps with 4 or more windows</summary>
+    </key>
+    <key name="focus-highlight" type="b">
+      <default>true</default>
+      <summary>Light up the tile of the app in front</summary>
+    </key>
+    <key name="focus-highlight-dominant" type="b">
+      <default>false</default>
+      <summary>Colour that light like the app's icon</summary>
+    </key>
+    <key name="focus-highlight-color" type="s">
+      <default>'#ffffff'</default>
+      <summary>Colour of that light</summary>
+    </key>
+    <key name="focus-highlight-opacity" type="i">
+      <default>10</default>
+      <range min="0" max="100"/>
+      <summary>Strength of that light, in percent</summary>
+    </key>
+
+    <!-- Pointing at an icon -->
+    <key name="highlight-appicon-hover" type="b">
+      <default>true</default>
+      <summary>Light up the icon under the pointer</summary>
+    </key>
+    <key name="highlight-appicon-hover-background-color" type="s">
+      <default>'rgba(255,255,255,0.10)'</default>
+      <summary>Colour of an icon under the pointer</summary>
+    </key>
+    <key name="highlight-appicon-pressed-background-color" type="s">
+      <default>'rgba(255,255,255,0.18)'</default>
+      <summary>Colour of a pressed icon</summary>
+    </key>
+    <key name="highlight-appicon-hover-border-radius" type="i">
+      <default>8</default>
+      <range min="0" max="64"/>
+      <summary>How round the tile of an icon is, in px</summary>
+    </key>
+    <key name="animate-appicon-hover" type="b">
+      <default>false</default>
+      <summary>Move the icon under the pointer</summary>
+    </key>
+    <key name="animate-appicon-hover-animation-type" enum="org.gnome.shell.extensions.everbar.hover-animation">
+      <default>'SIMPLE'</default>
+      <summary>How it moves</summary>
+    </key>
+    <key name="animate-appicon-hover-animation-convexity" type="a{sd}">
+      <default>{'RIPPLE': 2.0, 'PLANK': 1.0}</default>
+      <summary>How steeply the movement falls off around the pointer</summary>
+    </key>
+    <key name="animate-appicon-hover-animation-duration" type="a{su}">
+      <default>{'SIMPLE': 160, 'RIPPLE': 130, 'PLANK': 100}</default>
+      <summary>How long it takes, in ms</summary>
+    </key>
+    <key name="animate-appicon-hover-animation-extent" type="a{si}">
+      <default>{'RIPPLE': 4, 'PLANK': 4}</default>
+      <summary>How many icons move at once</summary>
+    </key>
+    <key name="animate-appicon-hover-animation-rotation" type="a{si}">
+      <default>{'SIMPLE': 0, 'RIPPLE': 10, 'PLANK': 0}</default>
+      <summary>How far icons turn, in degrees</summary>
+    </key>
+    <key name="animate-appicon-hover-animation-travel" type="a{sd}">
+      <default>{'SIMPLE': 0.1, 'RIPPLE': 0.4, 'PLANK': 0.0}</default>
+      <summary>How far icons rise, in icon sizes</summary>
+    </key>
+    <key name="animate-appicon-hover-animation-zoom" type="a{sd}">
+      <default>{'SIMPLE': 1.0, 'RIPPLE': 1.25, 'PLANK': 2.0}</default>
+      <summary>How large icons get</summary>
+    </key>
+    <key name="animate-app-switch" type="b">
+      <default>true</default>
+      <summary>Animate the marks when apps open, close or come to the front</summary>
+    </key>
+    <key name="animate-window-launch" type="b">
+      <default>true</default>
+      <summary>Animate an icon as its app starts</summary>
+    </key>
+    <key name="show-tooltip" type="b">
+      <default>true</default>
+      <summary>Show an app's name when you point at it</summary>
+    </key>
+
+    <!-- Clicks and scrolling -->
+    <key name="click-action" enum="org.gnome.shell.extensions.everbar.click-action">
+      <default>'CYCLE-MIN'</default>
+      <summary>A click on a running app</summary>
+    </key>
+    <key name="shift-click-action" enum="org.gnome.shell.extensions.everbar.click-action">
+      <default>'MINIMIZE'</default>
+      <summary>Shift and a click</summary>
+    </key>
+    <key name="middle-click-action" enum="org.gnome.shell.extensions.everbar.click-action">
+      <default>'LAUNCH'</default>
+      <summary>A middle click</summary>
+    </key>
+    <key name="shift-middle-click-action" enum="org.gnome.shell.extensions.everbar.click-action">
+      <default>'LAUNCH'</default>
+      <summary>Shift and a middle click</summary>
+    </key>
+    <key name="scroll-icon-action" enum="org.gnome.shell.extensions.everbar.scroll-action">
+      <default>'CYCLE_WINDOWS'</default>
+      <summary>Scrolling on an app</summary>
+    </key>
+    <key name="scroll-icon-delay" type="i">
+      <default>0</default>
+      <range min="0" max="9999"/>
+      <summary>Shortest time between two of those steps, in ms</summary>
+    </key>
+    <key name="scroll-panel-action" enum="org.gnome.shell.extensions.everbar.scroll-action">
+      <default>'SWITCH_WORKSPACE'</default>
+      <summary>Scrolling on the bar</summary>
+    </key>
+    <key name="scroll-panel-delay" type="i">
+      <default>0</default>
+      <range min="0" max="9999"/>
+      <summary>Shortest time between two of those steps, in ms</summary>
+    </key>
+    <key name="scroll-panel-show-ws-popup" type="b">
+      <default>true</default>
+      <summary>Show GNOME's workspace pop-up when scrolling switches workspace</summary>
+    </key>
+
+    <!-- Menus -->
+    <key name="secondarymenu-contains-appmenu" type="b">
+      <default>true</default>
+      <summary>Put GNOME's own app items in an app's menu</summary>
+    </key>
+    <key name="secondarymenu-contains-showdetails" type="b">
+      <default>false</default>
+      <summary>Put App Details in an app's menu</summary>
+    </key>
+    <key name="context-menu-entries" type="s">
+      <default>'[{"title":"Terminal","cmd":"TERMINALSETTINGS"},{"title":"System Monitor","cmd":"gnome-system-monitor"},{"title":"Files","cmd":"nautilus"},{"title":"Extensions","cmd":"gnome-extensions-app"}]'</default>
+      <summary>Your items in the bar's menu, as JSON: title and cmd</summary>
+    </key>
+    <key name="show-apps-button-context-menu-titles" type="as">
+      <default>[]</default>
+      <summary>Your items in the Show Apps button's menu: their names</summary>
+    </key>
+    <key name="show-apps-button-context-menu-commands" type="as">
+      <default>[]</default>
+      <summary>Your items in the Show Apps button's menu: their commands</summary>
+    </key>
+
+    <!-- Window previews -->
+    <key name="show-window-previews" type="b">
+      <default>true</default>
+      <summary>Show an app's windows when you point at it</summary>
+    </key>
+    <key name="show-window-previews-timeout" type="i">
+      <default>400</default>
+      <range min="0" max="9999"/>
+      <summary>How long to point before they show, in ms</summary>
+    </key>
+    <key name="leave-timeout" type="i">
+      <default>100</default>
+      <range min="0" max="9999"/>
+      <summary>How long they stay after the pointer left, in ms</summary>
+    </key>
+    <key name="window-preview-hide-immediate-click" type="b">
+      <default>false</default>
+      <summary>Hide them at once when the icon is clicked</summary>
+    </key>
+    <key name="window-preview-animation-time" type="i">
+      <default>260</default>
+      <range min="0" max="9999"/>
+      <summary>How long their animation takes, in ms</summary>
+    </key>
+    <key name="window-preview-size" type="i">
+      <default>180</default>
+      <range min="50" max="1000"/>
+      <summary>How high a preview is, in px (with the bar at the side: how wide)</summary>
+    </key>
+    <key name="window-preview-fixed-x" type="b">
+      <default>false</default>
+      <summary>Give every preview the same width</summary>
+    </key>
+    <key name="window-preview-fixed-y" type="b">
+      <default>true</default>
+      <summary>Give every preview the same height</summary>
+    </key>
+    <key name="window-preview-aspect-ratio-x" type="i">
+      <default>16</default>
+      <range min="1" max="100"/>
+      <summary>Shape of a preview: width</summary>
+    </key>
+    <key name="window-preview-aspect-ratio-y" type="i">
+      <default>9</default>
+      <range min="1" max="100"/>
+      <summary>Shape of a preview: height</summary>
+    </key>
+    <key name="window-preview-padding" type="i">
+      <default>8</default>
+      <range min="0" max="100"/>
+      <summary>Space around a preview, in px</summary>
+    </key>
+    <key name="preview-use-custom-opacity" type="b">
+      <default>false</default>
+      <summary>Give the previews' background an opacity of its own</summary>
+    </key>
+    <key name="preview-custom-opacity" type="i">
+      <default>80</default>
+      <range min="0" max="100"/>
+      <summary>That opacity, in percent</summary>
+    </key>
+    <key name="preview-middle-click-close" type="b">
+      <default>true</default>
+      <summary>A middle click on a preview closes its window</summary>
+    </key>
+    <key name="window-preview-show-title" type="b">
+      <default>true</default>
+      <summary>Show the window's title on its preview</summary>
+    </key>
+    <key name="window-preview-title-position" enum="org.gnome.shell.extensions.everbar.edge">
+      <default>'TOP'</default>
+      <summary>Where the title and the close button are</summary>
+    </key>
+    <key name="window-preview-manual-styling" type="b">
+      <default>false</default>
+      <summary>Use title settings of your own</summary>
+    </key>
+    <key name="window-preview-title-font-color" type="s">
+      <default>''</default>
+      <summary>Colour of the title (empty: the theme's)</summary>
+    </key>
+    <key name="window-preview-title-font-size" type="i">
+      <default>14</default>
+      <range min="6" max="64"/>
+      <summary>Size of the title, in px</summary>
+    </key>
+    <key name="window-preview-title-font-weight" enum="org.gnome.shell.extensions.everbar.font-weight">
+      <default>'inherit'</default>
+      <summary>Weight of the title</summary>
+    </key>
+    <key name="window-preview-use-custom-icon-size" type="b">
+      <default>false</default>
+      <summary>Use an icon size of your own in the title</summary>
+    </key>
+    <key name="window-preview-custom-icon-size" type="i">
+      <default>16</default>
+      <range min="8" max="128"/>
+      <summary>That size, in px</summary>
+    </key>
+    <key name="peek-mode" type="b">
+      <default>true</default>
+      <summary>Point longer at a preview to see its window in place</summary>
+    </key>
+    <key name="enter-peek-mode-timeout" type="i">
+      <default>500</default>
+      <range min="50" max="9999"/>
+      <summary>How long to point, in ms</summary>
+    </key>
+    <key name="peek-mode-opacity" type="i">
+      <default>40</default>
+      <range min="0" max="255"/>
+      <summary>How much of the other windows stays visible, 0 to 255</summary>
+    </key>
+
+    <!-- Show Apps, Show Desktop and the overview -->
+    <key name="show-apps-icon-file" type="s">
+      <default>''</default>
+      <summary>A picture of your own for the Show Apps button</summary>
+    </key>
+    <key name="show-apps-icon-side-padding" type="i">
+      <default>8</default>
+      <range min="0" max="128"/>
+      <summary>Space on both sides of the Show Apps button, in px</summary>
+    </key>
+    <key name="show-apps-override-escape" type="b">
+      <default>true</default>
+      <summary>Escape in the app grid goes straight back to the desktop</summary>
+    </key>
+    <key name="showdesktop-button-width" type="i">
+      <default>10</default>
+      <range min="0" max="128"/>
+      <summary>How wide the Show Desktop button is, in px</summary>
+    </key>
+    <key name="desktop-line-use-custom-color" type="b">
+      <default>false</default>
+      <summary>Use a line colour of your own for the Show Desktop button</summary>
+    </key>
+    <key name="desktop-line-custom-color" type="s">
+      <default>'rgba(200,200,200,0.2)'</default>
+      <summary>That colour</summary>
+    </key>
+    <key name="show-showdesktop-hover" type="b">
+      <default>false</default>
+      <summary>Point at the Show Desktop button to see the desktop</summary>
+    </key>
+    <key name="show-showdesktop-delay" type="i">
+      <default>1000</default>
+      <range min="0" max="9999"/>
+      <summary>How long to point, in ms</summary>
+    </key>
+    <key name="show-showdesktop-time" type="i">
+      <default>300</default>
+      <range min="0" max="9999"/>
+      <summary>How long windows take to fade, in ms</summary>
+    </key>
+    <key name="hide-overview-on-startup" type="b">
+      <default>true</default>
+      <summary>Start on the desktop, not in the overview</summary>
+    </key>
+    <key name="overview-click-to-exit" type="b">
+      <default>false</default>
+      <summary>A click on empty space closes the overview</summary>
+    </key>
+    <key name="stockgs-keep-dash" type="b">
+      <default>false</default>
+      <summary>Keep GNOME's own dash in the overview</summary>
+    </key>
+    <key name="stockgs-keep-top-panel" type="b">
+      <default>false</default>
+      <summary>Keep GNOME's own top bar as well</summary>
+    </key>
+    <key name="stockgs-panelbtn-click-only" type="b">
+      <default>false</default>
+      <summary>Menus on the bar only open with a click, not by moving over from another menu</summary>
+    </key>
+    <key name="stockgs-force-hotcorner" type="b">
+      <default>false</default>
+      <summary>Keep the Activities hot corner on the main screen</summary>
+    </key>
+
+    <!-- System items on the bar -->
+    <key name="tray-size" type="i">
+      <default>0</default>
+      <range min="0" max="96"/>
+      <summary>Text size of the items at the end, in px (0: the theme's)</summary>
+    </key>
+    <key name="leftbox-size" type="i">
+      <default>0</default>
+      <range min="0" max="96"/>
+      <summary>Text size of the items at the start, in px (0: the theme's)</summary>
+    </key>
+    <key name="tray-padding" type="i">
+      <default>-1</default>
+      <range min="-1" max="64"/>
+      <summary>Space around each item at the end, in px (-1: the theme's)</summary>
+    </key>
+    <key name="status-icon-padding" type="i">
+      <default>-1</default>
+      <range min="-1" max="64"/>
+      <summary>Space around each system icon, in px (-1: the theme's)</summary>
+    </key>
+    <key name="leftbox-padding" type="i">
+      <default>-1</default>
+      <range min="-1" max="64"/>
+      <summary>Space around each item at the start, in px (-1: the theme's)</summary>
+    </key>
+
+    <!-- Number keys -->
+    <key name="hot-keys" type="b">
+      <default>true</default>
+      <summary>Super and a number opens that app on the bar</summary>
+    </key>
+    <key name="hotkey-prefix-text" enum="org.gnome.shell.extensions.everbar.hotkey-prefix">
+      <default>'Super'</default>
+      <summary>The keys to hold with the number</summary>
+    </key>
+    <key name="shortcut-num-keys" enum="org.gnome.shell.extensions.everbar.number-keys">
+      <default>'BOTH'</default>
+      <summary>Which number keys count</summary>
+    </key>
+    <key name="hotkeys-overlay-combo" enum="org.gnome.shell.extensions.everbar.number-overlay">
+      <default>'TEMPORARILY'</default>
+      <summary>When the numbers show on the icons</summary>
+    </key>
+    <key name="overlay-timeout" type="i">
+      <default>750</default>
+      <range min="0" max="9999"/>
+      <summary>How long the numbers stay after a number key, in ms</summary>
+    </key>
+    <key name="shortcut" type="as">
+      <default>['&lt;Super&gt;q']</default>
+      <summary>Shortcut that shows the numbers</summary>
+    </key>
+    <key name="shortcut-timeout" type="i">
+      <default>2000</default>
+      <range min="0" max="9999"/>
+      <summary>How long they stay after that shortcut, in ms</summary>
+    </key>
+    <key name="shortcut-overlay-on-secondary" type="b">
+      <default>false</default>
+      <summary>Show the numbers on every screen</summary>
+    </key>
+    <key name="shortcut-previews" type="b">
+      <default>false</default>
+      <summary>A number key shows an app's previews if it has several windows</summary>
+    </key>
+
+    <key name="app-hotkey-1" type="as">
+      <default>['&lt;Super&gt;1']</default>
+      <summary>Shortcut that opens app 1 on the bar</summary>
+    </key>
+    <key name="app-hotkey-2" type="as">
+      <default>['&lt;Super&gt;2']</default>
+      <summary>Shortcut that opens app 2 on the bar</summary>
+    </key>
+    <key name="app-hotkey-3" type="as">
+      <default>['&lt;Super&gt;3']</default>
+      <summary>Shortcut that opens app 3 on the bar</summary>
+    </key>
+    <key name="app-hotkey-4" type="as">
+      <default>['&lt;Super&gt;4']</default>
+      <summary>Shortcut that opens app 4 on the bar</summary>
+    </key>
+    <key name="app-hotkey-5" type="as">
+      <default>['&lt;Super&gt;5']</default>
+      <summary>Shortcut that opens app 5 on the bar</summary>
+    </key>
+    <key name="app-hotkey-6" type="as">
+      <default>['&lt;Super&gt;6']</default>
+      <summary>Shortcut that opens app 6 on the bar</summary>
+    </key>
+    <key name="app-hotkey-7" type="as">
+      <default>['&lt;Super&gt;7']</default>
+      <summary>Shortcut that opens app 7 on the bar</summary>
+    </key>
+    <key name="app-hotkey-8" type="as">
+      <default>['&lt;Super&gt;8']</default>
+      <summary>Shortcut that opens app 8 on the bar</summary>
+    </key>
+    <key name="app-hotkey-9" type="as">
+      <default>['&lt;Super&gt;9']</default>
+      <summary>Shortcut that opens app 9 on the bar</summary>
+    </key>
+    <key name="app-hotkey-10" type="as">
+      <default>['&lt;Super&gt;0']</default>
+      <summary>Shortcut that opens app 10 on the bar</summary>
+    </key>
+
+    <key name="app-hotkey-kp-1" type="as">
+      <default>['&lt;Super&gt;KP_1']</default>
+      <summary>Shortcut that opens app 1 on the bar</summary>
+    </key>
+    <key name="app-hotkey-kp-2" type="as">
+      <default>['&lt;Super&gt;KP_2']</default>
+      <summary>Shortcut that opens app 2 on the bar</summary>
+    </key>
+    <key name="app-hotkey-kp-3" type="as">
+      <default>['&lt;Super&gt;KP_3']</default>
+      <summary>Shortcut that opens app 3 on the bar</summary>
+    </key>
+    <key name="app-hotkey-kp-4" type="as">
+      <default>['&lt;Super&gt;KP_4']</default>
+      <summary>Shortcut that opens app 4 on the bar</summary>
+    </key>
+    <key name="app-hotkey-kp-5" type="as">
+      <default>['&lt;Super&gt;KP_5']</default>
+      <summary>Shortcut that opens app 5 on the bar</summary>
+    </key>
+    <key name="app-hotkey-kp-6" type="as">
+      <default>['&lt;Super&gt;KP_6']</default>
+      <summary>Shortcut that opens app 6 on the bar</summary>
+    </key>
+    <key name="app-hotkey-kp-7" type="as">
+      <default>['&lt;Super&gt;KP_7']</default>
+      <summary>Shortcut that opens app 7 on the bar</summary>
+    </key>
+    <key name="app-hotkey-kp-8" type="as">
+      <default>['&lt;Super&gt;KP_8']</default>
+      <summary>Shortcut that opens app 8 on the bar</summary>
+    </key>
+    <key name="app-hotkey-kp-9" type="as">
+      <default>['&lt;Super&gt;KP_9']</default>
+      <summary>Shortcut that opens app 9 on the bar</summary>
+    </key>
+    <key name="app-hotkey-kp-10" type="as">
+      <default>['&lt;Super&gt;KP_0']</default>
+      <summary>Shortcut that opens app 10 on the bar</summary>
+    </key>
+
+    <key name="app-shift-hotkey-1" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;1']</default>
+      <summary>Shortcut that does what a Shift click does to app 1 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-2" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;2']</default>
+      <summary>Shortcut that does what a Shift click does to app 2 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-3" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;3']</default>
+      <summary>Shortcut that does what a Shift click does to app 3 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-4" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;4']</default>
+      <summary>Shortcut that does what a Shift click does to app 4 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-5" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;5']</default>
+      <summary>Shortcut that does what a Shift click does to app 5 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-6" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;6']</default>
+      <summary>Shortcut that does what a Shift click does to app 6 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-7" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;7']</default>
+      <summary>Shortcut that does what a Shift click does to app 7 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-8" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;8']</default>
+      <summary>Shortcut that does what a Shift click does to app 8 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-9" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;9']</default>
+      <summary>Shortcut that does what a Shift click does to app 9 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-10" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;0']</default>
+      <summary>Shortcut that does what a Shift click does to app 10 on the bar</summary>
+    </key>
+
+    <key name="app-shift-hotkey-kp-1" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;KP_1']</default>
+      <summary>Shortcut that does what a Shift click does to app 1 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-kp-2" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;KP_2']</default>
+      <summary>Shortcut that does what a Shift click does to app 2 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-kp-3" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;KP_3']</default>
+      <summary>Shortcut that does what a Shift click does to app 3 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-kp-4" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;KP_4']</default>
+      <summary>Shortcut that does what a Shift click does to app 4 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-kp-5" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;KP_5']</default>
+      <summary>Shortcut that does what a Shift click does to app 5 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-kp-6" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;KP_6']</default>
+      <summary>Shortcut that does what a Shift click does to app 6 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-kp-7" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;KP_7']</default>
+      <summary>Shortcut that does what a Shift click does to app 7 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-kp-8" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;KP_8']</default>
+      <summary>Shortcut that does what a Shift click does to app 8 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-kp-9" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;KP_9']</default>
+      <summary>Shortcut that does what a Shift click does to app 9 on the bar</summary>
+    </key>
+    <key name="app-shift-hotkey-kp-10" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;KP_0']</default>
+      <summary>Shortcut that does what a Shift click does to app 10 on the bar</summary>
+    </key>
+
+    <key name="app-ctrl-hotkey-1" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;1']</default>
+      <summary>Shortcut that opens a new window of app 1 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-2" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;2']</default>
+      <summary>Shortcut that opens a new window of app 2 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-3" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;3']</default>
+      <summary>Shortcut that opens a new window of app 3 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-4" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;4']</default>
+      <summary>Shortcut that opens a new window of app 4 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-5" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;5']</default>
+      <summary>Shortcut that opens a new window of app 5 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-6" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;6']</default>
+      <summary>Shortcut that opens a new window of app 6 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-7" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;7']</default>
+      <summary>Shortcut that opens a new window of app 7 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-8" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;8']</default>
+      <summary>Shortcut that opens a new window of app 8 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-9" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;9']</default>
+      <summary>Shortcut that opens a new window of app 9 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-10" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;0']</default>
+      <summary>Shortcut that opens a new window of app 10 on the bar</summary>
+    </key>
+
+    <key name="app-ctrl-hotkey-kp-1" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;KP_1']</default>
+      <summary>Shortcut that opens a new window of app 1 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-kp-2" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;KP_2']</default>
+      <summary>Shortcut that opens a new window of app 2 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-kp-3" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;KP_3']</default>
+      <summary>Shortcut that opens a new window of app 3 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-kp-4" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;KP_4']</default>
+      <summary>Shortcut that opens a new window of app 4 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-kp-5" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;KP_5']</default>
+      <summary>Shortcut that opens a new window of app 5 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-kp-6" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;KP_6']</default>
+      <summary>Shortcut that opens a new window of app 6 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-kp-7" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;KP_7']</default>
+      <summary>Shortcut that opens a new window of app 7 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-kp-8" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;KP_8']</default>
+      <summary>Shortcut that opens a new window of app 8 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-kp-9" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;KP_9']</default>
+      <summary>Shortcut that opens a new window of app 9 on the bar</summary>
+    </key>
+    <key name="app-ctrl-hotkey-kp-10" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Super&gt;KP_0']</default>
+      <summary>Shortcut that opens a new window of app 10 on the bar</summary>
+    </key>
+  </schema>
+</schemalist>

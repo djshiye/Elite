@@ -1,0 +1,322 @@
+"""One module takes over from those an earlier Elite had (succession.py): what was on, what was off, and the way back."""
+
+import copy
+import os
+import unittest
+from unittest import mock
+
+from helpers import (
+    MODULES,
+    FakeServices,
+    FakeShell,
+    Gio,
+    fresh_dirs,
+    install_extension,
+    load_registry,
+    reset_keys,
+)
+
+from elite import registry, setup, succession, takeover
+from elite.modules import Manager, ModuleError
+from elite.state import State
+
+NEW, DOCK = "panel@test.example", "ubuntu-dock@ubuntu.com"
+OLD = {"bar": "old-bar@test.example", "tweaks": "old-tweaks@test.example", "memory": "old-memory@test.example"}
+SUCCEEDS = [{"id": f"old-{part}", "name": f"Old {part.title()}", "uuid": uuid, "part": part}
+            for part, uuid in OLD.items()]
+SET_UP = {"elite_version": "0.9.3", "at": "2026-12-01T00:00:00+00:00"}
+
+
+def successor_registry():
+    data = registry.build_registry(MODULES, "51")
+    panel = next(m for m in data["modules"] if m["id"] == "panel")
+    panel["succeeds"] = copy.deepcopy(SUCCEEDS)
+    panel["replaces"] += list(OLD.values())
+    return registry.from_dict(data, source="fixtures")
+
+
+class Succession(unittest.TestCase):
+    def setUp(self):
+        self.root = fresh_dirs()
+        self.keys = reset_keys()
+        install_extension(self.root, NEW, "1.0.0")
+        install_extension(self.root, DOCK)
+        self.shell = FakeShell(self.keys, self.root, session_mode=(DOCK,), running=False)
+        self.mgr = Manager(successor_registry(), shell=self.shell, keys=self.keys, services=FakeServices())
+        self.settings = Gio.Settings.new("org.gnome.shell.extensions.elite-test")
+        self.user = self.root / "data/gnome-shell/extensions"
+
+    def had(self, on=(), off=(), **record):
+        """This person used an earlier Elite with these."""
+        with State.locked() as st:
+            for part in (*on, *off):
+                install_extension(self.root, OLD[part], "3.1", user=True)
+                st.set_up[f"old-{part}"] = {**SET_UP, "from": "elite", **record}
+                (self.keys.enable if part in on else self.keys.disable)(OLD[part])
+
+    def login(self):
+        """What the login step and then `elite setup` do."""
+        self.shell.running = False
+        errors = succession.at_login(self.mgr)
+        self.shell.running = True
+        self.shell.login()
+        succession.hand_over_all(self.mgr)
+        setup.run_setup(self.mgr, run_command=lambda argv: None)
+        return errors
+
+    def parts_off(self):
+        return self.settings.get_strv("parts-off")
+
+    def old_on(self):
+        return [part for part, uuid in OLD.items() if self.keys.is_enabled(uuid)]
+
+    def copies(self):
+        return [part for part, uuid in OLD.items() if os.path.lexists(self.user / uuid)]
+
+    def test_all_on(self):
+        self.had(on=("bar", "tweaks", "memory"))
+        self.keys.disable(DOCK)
+        with State.locked() as st:
+            st.replaced["old-bar"] = [DOCK]
+        self.assertEqual(succession.at_login(self.mgr), [])
+        # Before GNOME Shell starts: the new one on, the old ones off and out of the way.
+        self.assertTrue(self.keys.is_enabled(NEW))
+        self.assertEqual((self.old_on(), self.copies(), self.parts_off()), ([], [], ["awake"]))
+        self.login()
+        self.assertEqual(self.mgr.status("panel").state, "active")
+        st = State().load()
+        self.assertEqual([e["succeeded_by"] for e in st.taken_over["old-bar"]], ["panel"])
+        self.assertEqual(sorted(st.set_up["old-bar"]), ["at", "elite_version", "from"])      # an older Elite reads it
+        # What the old one replaced comes back with the new one's switch.
+        self.assertFalse(self.keys.is_enabled(DOCK))
+        self.mgr.disable("panel")
+        self.assertTrue(self.shell.info(DOCK)["enabled"])
+        self.assertEqual(self.old_on(), [])
+
+    def test_one_off_stays_off_as_a_part(self):
+        self.had(on=("bar", "memory"), off=("tweaks",))
+        self.login()
+        self.assertTrue(self.keys.is_enabled(NEW))
+        self.assertEqual(self.parts_off(), ["awake", "tweaks"])
+
+    def test_all_off_stays_off(self):
+        self.had(off=OLD)
+        self.login()
+        self.assertFalse(self.keys.is_enabled(NEW))
+        self.assertEqual(self.parts_off(), ["awake"])                 # turned on one day, it does its whole job
+        self.assertEqual(self.old_on(), [])
+
+    def test_removed_or_declined_counts_as_off_and_never_had_as_new(self):
+        self.had(on=("bar",))
+        with State.locked() as st:
+            st.set_up["old-tweaks"] = dict(SET_UP)                    # set up once, then removed in GNOME's app
+            st.failed["old-memory"] = {"attempts": 1}                 # never came: always offline
+        self.keys.enable(OLD["tweaks"])
+        self.login()
+        self.assertEqual(self.parts_off(), ["awake", "tweaks"])
+        self.setUp()
+        self.had(on=("bar", "tweaks"))
+        with State.locked() as st:
+            st.failed["old-memory"] = {"attempts": 3, "declined": True}
+        self.login()
+        self.assertEqual(self.parts_off(), ["awake", "memory"])
+
+    def test_a_copy_an_upgrade_took_away_was_on(self):
+        with State.locked() as st:
+            for part in OLD:
+                st.set_up[f"old-{part}"] = {**SET_UP, "elite_version": "0.1.6"}
+                self.keys.enable(OLD[part])
+        self.login()
+        self.assertTrue(self.keys.is_enabled(NEW))
+        self.assertEqual(self.parts_off(), ["awake"])
+
+    def test_a_new_person_gets_everything(self):
+        self.login()
+        self.assertTrue(self.keys.is_enabled(NEW))
+        self.assertEqual((self.parts_off(), State().load().handed_over["panel"]["from"]), (["awake"], []))
+
+    def test_once(self):
+        self.had(on=("bar", "tweaks", "memory"))
+        self.login()
+        self.settings.set_strv("parts-off", ["bar"])
+        install_extension(self.root, OLD["bar"], "4", user=True)      # they want the old one, by themselves
+        self.keys.enable(OLD["bar"])
+        self.login()
+        self.assertEqual((self.parts_off(), self.old_on()), (["bar"], ["bar"]))
+        self.assertTrue((self.user / OLD["bar"]).is_dir())
+
+    def test_found_before_elite_did(self):
+        self.had(on=("bar",), off=("tweaks", "memory"))
+        self.keys.enable(NEW)
+        self.login()
+        self.assertEqual((self.parts_off(), self.old_on()), (["awake"], []))      # their own choice of parts
+        self.setUp()
+        self.had(on=("bar", "tweaks", "memory"))
+        self.keys.disable(NEW)                                        # tried it, and turned it off
+        self.login()
+        self.assertFalse(self.keys.is_enabled(NEW))
+        self.assertEqual(self.old_on(), list(OLD))
+        self.assertEqual(len(self.copies()), 3)
+
+    def test_not_before_the_new_package_is_there(self):
+        self.had(on=("bar", "tweaks", "memory"))
+        with mock.patch.object(succession, "system_extension_dir", lambda uuid: None):
+            succession.at_login(self.mgr)
+        self.assertEqual((self.old_on(), State().load().handed_over), (list(OLD), {}))
+
+    def test_while_gnome_runs_the_copies_wait_for_the_next_login(self):
+        self.had(on=("bar", "tweaks"), off=("memory",))
+        self.shell.running = True
+        self.shell.login()
+        self.assertEqual(self.old_on(), ["bar", "tweaks"])
+        self.mgr.enable("panel")                                      # the app's switch, before a new login
+        self.assertEqual((self.old_on(), self.parts_off()), ([], ["awake", "memory"]))
+        self.assertEqual(len(self.copies()), 3)
+        self.assertEqual(State().load().replaced, {"panel": [DOCK]})   # turning it off brings none of them back
+        self.login()
+        self.assertEqual(self.copies(), [])
+
+    def test_a_copy_that_cannot_be_moved_is_tried_again(self):
+        self.had(on=("bar", "tweaks", "memory"))
+        real = takeover._move
+
+        def stuck(src, dest):
+            if src.name == OLD["bar"]:
+                raise OSError("busy")
+            real(src, dest)
+        with mock.patch.object(takeover, "_move", stuck):
+            errors = self.login()
+        self.assertEqual([e["module_id"] for e in errors], ["old-bar"])
+        self.assertTrue(self.keys.is_enabled(NEW))
+        self.assertEqual(self.old_on(), [])
+        self.assertEqual(self.login(), [])
+        self.assertEqual(self.copies(), [])
+
+    def test_cut_off_half_way(self):
+        """Whatever step it stops at, the next login ends where an undisturbed one does."""
+        class Cut(Exception):
+            pass
+        for stop in range(1, 6):
+            with self.subTest(stop=stop):
+                self.setUp()
+                self.had(on=("bar", "memory"), off=("tweaks",))
+                left = [stop]
+
+                def step(real, left=left):
+                    def run(*a, **kw):
+                        left[0] -= 1
+                        if not left[0]:
+                            raise Cut
+                        return real(*a, **kw)
+                    return run
+                try:
+                    with mock.patch.object(self.mgr, "_turn_on", step(self.mgr._turn_on)), \
+                            mock.patch.object(self.mgr, "_turn_off", step(self.mgr._turn_off)), \
+                            mock.patch.object(State, "add_replaced", step(State.add_replaced)):
+                        succession.at_login(self.mgr)
+                except Cut:
+                    pass
+                self.login()
+                self.assertTrue(self.keys.is_enabled(NEW))
+                self.assertEqual((self.parts_off(), self.old_on()), (["awake", "tweaks"], []))
+
+    def test_elite_turned_off_stays_off(self):
+        self.had(off=OLD, undone_at="2026-12-02T00:00:00+00:00")
+        with State.locked() as st:
+            st.data["left"] = {"on": ["old-bar", "old-memory"]}
+        self.login()
+        self.assertFalse(self.keys.is_enabled(NEW))
+        self.assertEqual(self.parts_off(), ["awake", "tweaks"])
+        # Everything on again, as it was: the new one, without the part that was off.
+        setup.run_setup(self.mgr, force=True, run_command=lambda argv: None)
+        self.assertTrue(self.keys.is_enabled(NEW))
+
+    def test_one_turned_on_again_after_that_counts(self):
+        self.had(on=("bar",), off=("tweaks", "memory"))
+        with State.locked() as st:
+            st.set_up["old-tweaks"]["undone_at"] = st.set_up["old-memory"]["undone_at"] = SET_UP["at"]
+            st.data["left"] = {"on": ["old-bar", "old-memory"]}
+        self.login()
+        self.assertTrue(self.keys.is_enabled(NEW))
+        self.assertEqual(self.parts_off(), ["awake", "tweaks", "memory"])
+
+    def test_told_once(self):
+        self.had(on=("bar", "memory"), off=("tweaks",))
+        self.login()
+        sent = []
+        self.assertFalse(succession.notify(self.mgr, send=lambda *a: False))       # no desktop to show it: again later
+        self.assertTrue(succession.notify(self.mgr, send=lambda *a: sent.append(a) or True))
+        self.assertFalse(succession.notify(self.mgr, send=lambda *a: sent.append(a) or True))
+        self.assertFalse(takeover.notify(self.mgr.registry, send=lambda *a: sent.append(a) or True))
+        self.assertEqual([s[0] for s in sent], ["Old Bar and Old Memory are now Test Panel"])
+
+    def test_nothing_was_on_nothing_to_tell(self):
+        self.had(off=OLD)
+        self.login()
+        self.assertFalse(succession.notify(self.mgr, send=lambda *a: True))
+
+    def test_bring_an_old_one_back(self):
+        self.had(on=("bar", "memory"), off=("tweaks",))
+        self.login()
+        with self.assertRaises(takeover.TakeoverError):
+            takeover.restore("old-nothing", self.mgr.registry)
+        self.assertIn("Old Bar is back", takeover.restore("old-bar", self.mgr.registry)[0])
+        self.assertEqual(self.old_on(), ["bar"])
+        takeover.restore("old-tweaks", self.mgr.registry)
+        self.assertEqual(self.old_on(), ["bar"])                      # that one was off
+        self.login()
+        self.assertTrue((self.user / OLD["bar"]).is_dir())
+        self.assertTrue(self.keys.is_enabled(NEW))
+        takeover.use_elite("old-bar", self.mgr.registry)
+        self.assertEqual(self.old_on(), [])
+        self.login()
+        self.assertFalse((self.user / OLD["bar"]).exists())
+
+    def test_leaving_elite_brings_back_what_you_had_before_it(self):
+        self.had(on=("bar", "tweaks"), off=("memory",))
+        with State.locked() as st:
+            st.set_up["old-bar"]["from"] = "own"
+        self.login()
+        report = setup.leave(self.mgr)
+        self.assertTrue(report.ok, report.to_dict())
+        self.assertEqual((self.copies(), self.old_on()), (["bar"], ["bar"]))
+        self.assertFalse(self.keys.is_enabled(NEW))
+        self.login()                                                  # Elite still there: nothing moves
+        self.assertEqual(self.old_on(), ["bar"])
+        stamp = self.root / "installed"
+        stamp.touch()
+        later = stamp.stat().st_mtime + 3600
+        os.utime(stamp, (later, later))
+        with mock.patch.object(setup, "INSTALLED", stamp):            # and installed again
+            self.login()
+            self.login()
+        self.assertTrue(self.keys.is_enabled(NEW))
+        self.assertEqual((self.old_on(), self.copies()), ([], []))
+
+    def test_the_old_name_says_where_it_went(self):
+        with self.assertRaisesRegex(ModuleError, "Old Bar is part of Test Panel now"):
+            self.mgr.enable("old-bar")
+
+
+class Manifest(unittest.TestCase):
+    def problems(self, succeeds):
+        data = copy.deepcopy(load_registry().get("panel").raw)
+        data["succeeds"] = succeeds
+        return registry.validate_manifest(data, allow_registry_keys=True, supported_shells=())
+
+    def test_succeeds(self):
+        self.assertEqual(self.problems(SUCCEEDS), [])
+        for bad in ([], "x", [{"id": "a"}], [{**SUCCEEDS[0], "uuid": NEW}], [{**SUCCEEDS[0], "part": "../x"}],
+                    [SUCCEEDS[0], SUCCEEDS[0]], [{**SUCCEEDS[0], "id": 3}]):
+            self.assertTrue(self.problems(bad), bad)
+
+    def test_a_module_that_is_still_there_has_no_successor(self):
+        data = successor_registry().to_dict()
+        panel = next(m for m in data["modules"] if m["id"] == "panel")
+        panel["succeeds"][0]["id"] = "tray"
+        with self.assertRaisesRegex(registry.RegistryError, "still a module"):
+            registry.from_dict(data)
+
+
+if __name__ == "__main__":
+    unittest.main()
