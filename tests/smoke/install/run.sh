@@ -14,7 +14,7 @@
 set -uo pipefail
 MODE="${1:?live, tree, source, old or had}"
 WANT="${2:-}"
-MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
+MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard everbar"
 FPR=D49A308168257FDBF9D5AE14BD1AC1C6F56A7252
 WHO=installer
 HOME_DIR=/home/$WHO
@@ -99,9 +99,9 @@ signatures_needed() {   # Elite's and each module's repository is there, and not
   done
 }
 ready() {
-  check "$1: Elite and its six modules are installed" all_there
+  check "$1: Elite and its seven modules are installed" all_there
   [ -z "$WANT" ] || check "$1: it is Elite $WANT" test "$(installed elite)" = "$WANT"
-  check "$1: elite answers, and lists ten modules" su "$WHO" -c "elite list --json | python3 -c 'import json,sys; assert len(json.load(sys.stdin)[\"modules\"]) == 10'"
+  check "$1: elite answers, and lists seven modules" su "$WHO" -c "elite list --json | python3 -c 'import json,sys; assert len(json.load(sys.stdin)[\"modules\"]) == 7'"
   check "$1: every repository is there and must be signed" signatures_needed
   check "$1: nothing temporary is left" no sh -c 'ls /etc/yum.repos.d /etc/apt/sources.list.d /etc/apt/preferences.d 2>/dev/null | grep elite-setup'
 }
@@ -211,7 +211,7 @@ if elite setup --help 2>/dev/null | grep -q -- --leave && grep -q remove_package
   check "a removal that fails says so, and Elite stays as it was" refused
 fi
 check "the remover finishes" as "sh $SCRIPT --remove"
-check "Elite and its six modules are gone" all_gone
+check "Elite and its seven modules are gone" all_gone
 if [ "$SYSTEM" = arch ]; then
   check "pacman.conf is as it was" sh -c "diff $SAVED/before /etc/pacman.conf"
   check "pacman no longer trusts the key" no pacman-key --list-keys "$FPR"

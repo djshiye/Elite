@@ -19,14 +19,10 @@ from gi.repository import Gio, GLib  # noqa: E402
 
 STEP = sys.argv[1]
 WHO = getpass.getuser()
-FOUR = {"dash-to-panel": "dash-to-panel@jderose9.github.com",
-        "just-perfection": "just-perfection-desktop@just-perfection",
-        "extension-list": "extension-list@tu.berry",
-        "deja-window": "deja-window@mcast.gnomext.com"}
-EXTENSIONS = Path.home() / ".local/share/gnome-shell/extensions"
+EVERBAR = "everbar@djshiye.github.io"
 STATE = Path.home() / ".local/state/elite/state.json"
 OFF = "trayicons"
-SETTING = "/org/gnome/shell/extensions/dash-to-panel/appicon-margin"
+SETTING = "/org/gnome/shell/extensions/everbar/appicon-margin"
 BUS = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 failed = 0
 
@@ -62,12 +58,9 @@ def panels():
 
 
 def set_up_after(since: float) -> set[str]:
-    """The modules set up since then. GNOME starts `elite setup` itself; its questions are answered with Install."""
+    """The modules set up since then. GNOME starts `elite setup` itself."""
     done, end = set(), time.time() + 240
     while time.time() < end and done != wanted:
-        ev("(() => { const d = Main.layoutManager.modalDialogGroup.get_children()"
-           ".find(c => c.constructor.name === 'InstallExtensionDialog');"
-           " if (d) d._onInstallButtonPressed(); return true; })()")
         if STATE.is_file():
             records = json.loads(STATE.read_text())["set_up"]
             done = {mid for mid, r in records.items() if GLib.DateTime.new_from_iso8601(r["at"]).to_unix() >= since}
@@ -83,7 +76,6 @@ check(done == wanted, "GNOME ran Elite's login setup, and it set up every module
 
 if STEP == "back":
     check(on() == wanted - {OFF}, "all is on again but the one that was off", sorted(on() ^ (wanted - {OFF})))
-    check(all((EXTENSIONS / u / "metadata.json").is_file() for u in FOUR.values()), "the four are there")
     check(panels() >= 1, "the taskbar is on screen")
     check(run("dconf", "read", SETTING).stdout.strip() == "7", "the person's own setting is as it was")
 else:
@@ -98,11 +90,8 @@ if STEP == "first-then-leave":
     print("      " + res.stdout.strip().replace("\n", "\n      "))
     time.sleep(2)
     check(on() == set(), "nothing of it is on", sorted(on()))
-    left = [u for u in FOUR.values() if (EXTENSIONS / u).exists()]
-    check(not left, "the four that Elite installed are gone", left)
-    known = ev("Array.from(Main.extensionManager.getUuids()).filter(u => "
-               "Main.extensionManager.lookup(u).state === 1)")
-    check(not set(known) & set(FOUR.values()), "GNOME runs none of them", known)
+    state = ev(f"Main.extensionManager.lookup('{EVERBAR}')?.state ?? null")
+    check(state != 1, "GNOME doesn't run Everbar any more", state)
     check(panels() == 0, "the taskbar is gone from the screen")
 print(f"{WHO}, {STEP}: " + (f"{failed} checks failed" if failed else "all checks passed"))
 sys.exit(1 if failed else 0)

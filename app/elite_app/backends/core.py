@@ -256,8 +256,10 @@ class CoreShell(GObject.Object):
 
     def use_elite_copy(self, module) -> list[str]:
         try:
+            if self.manager.registry.predecessor(module.id):
+                return self.core.takeover.use_elite(module.id, self.manager.registry, state_path=self.manager.state_path)
             return self.manager.remove_user_copy(module.id).messages
-        except self.core.modules.ModuleError as err:
+        except (self.core.modules.ModuleError, self.core.takeover.TakeoverError) as err:
             raise RuntimeError(str(err)) from err
 
     # -- the glass login screen, when it is off (elite.loginglass) -------------------------------

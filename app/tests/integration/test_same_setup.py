@@ -24,17 +24,17 @@ def test_the_overview_offers_it_and_the_sheet_offers_your_synced_folder(seen):
 def test_it_says_what_would_change_before_anything_does(seen):
     asks = seen["asks"]
     assert asks["title"] == "Whose setup should they share?" and asks["frost"] == seen["before"]["frost"]
-    assert asks["plan"] == ["Everglass", "Sets Frost and Corner radius", "Tray Icons", "Sets Icon size", "Deja Window", "Turns off"]
+    assert asks["plan"] == ["Everglass", "Sets Frost and Corner radius", "Tray Icons", "Sets Icon size", "Clipperino", "Turns off"]
     # A screen reader hears it all, before the button it lands on.
     assert "This folder already has the setup of laptop. With the shared setup, this changes here:" in asks["said"]
-    assert "Everglass: Sets Frost and Corner radius." in asks["said"] and "Deja Window: Turns off." in asks["said"]
+    assert "Everglass: Sets Frost and Corner radius." in asks["said"] and "Clipperino: Turns off." in asks["said"]
 
 
 def test_joining_matches_the_other_computer_and_undo_takes_it_all_back(seen):
     joined, undone = seen["joined"], seen["undone"]
     assert joined["toast"] == "This computer now matches laptop" and joined["focus"] == "overviewSame"
-    assert joined["frost"] == 0.55 and joined["deja"] is False and joined["card"][0] == "Kept the same as laptop"
-    assert {k: undone[k] for k in ("frost", "deja", "icon")} == seen["before"]
+    assert joined["frost"] == 0.55 and joined["clips"] is False and joined["card"][0] == "Kept the same as laptop"
+    assert {k: undone[k] for k in ("frost", "clips", "icon")} == seen["before"]
     assert undone["files"] == ["elite-5f0c1a2b3c4d.json"]                 # only the laptop's: this one follows no longer
 
 
@@ -98,7 +98,7 @@ def test_a_folder_or_settings_that_are_gone_are_said_and_come_back(schemas, tmp_
     assert r["missing"]["title"] == "Elite can’t find the shared folder" == r["missing"]["card"][0]
     assert r["missing"]["computers"] is False and r["found"] == "Your computers are kept the same"
     assert r["gone"]["card"][0] == "Your settings here are gone" and r["gone"]["sent"] is False       # nobody else lost theirs
-    assert r["wiped"] == {"title": "Your settings here are gone", "plan": "Dash to Panel"} and r["back"] is True
+    assert r["wiped"] == {"title": "Your settings here are gone", "plan": "Everbar"} and r["back"] is True
 
 
 def test_the_sheets_buttons_stay_inside_it_with_large_text(schemas, tmp_path):  # noqa: F811

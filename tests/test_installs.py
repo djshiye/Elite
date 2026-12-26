@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "packaging"
 SITES = {"elite": "Elite", "fedora-glass": "fedora-glass", "trayicons": "trayicons", "soundmix": "SoundMix",
-         "clipperino": "clipperino", "spawn": "spawn", "wheelguard": "wheelguard"}
+         "clipperino": "clipperino", "spawn": "spawn", "wheelguard": "wheelguard", "everbar": "Everbar"}
 SIG = "SigLevel = Required DatabaseRequired\n"
 PLAIN = "[options]\nHoldPkg = pacman glibc\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n"
 
@@ -104,7 +104,7 @@ class ArchRepositories(Temp):
                  + "\n[wheelguard]\nSigLevel = Required\nServer = https://djshiye.github.io/wheelguard/arch\n"
                  + "\n[trayicons]\n" + SIG
                  + "Server = https://djshiye.github.io/trayicons/arch\nServer = https://mine/\n"
-                 + block("soundmix") + block("clipperino") + block("fedora-glass"))
+                 + block("soundmix") + block("clipperino") + block("fedora-glass") + block("everbar"))
         self.assertEqual(self.run_install("post_upgrade", yours), yours)
 
     def test_remove_takes_both_kinds_of_block_and_leaves_the_rest(self):
@@ -117,7 +117,7 @@ class ArchRepositories(Temp):
 
         def each(function):
             return (f"{function} elite https://djshiye.github.io/Elite/arch\n"
-                    "for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do\n"
+                    "for m in fedora-glass trayicons soundmix clipperino spawn wheelguard everbar; do\n"
                     f'    {function} "$m" "$(module_url "$m" arch)"\ndone\n')
         self.conf.write_text(PLAIN)
         self.sh(prelude + each("add_pacman_block"))

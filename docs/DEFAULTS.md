@@ -16,7 +16,7 @@ Dino's real settings, taken from their desktop.
 2. In this repository: `python3 -I tools/import-defaults.py ~/elite-defaults.txt`
 
 The import keeps preferences only. This repository is public, so it drops anything that
-records what you did: Deja Window's window titles and positions, Spawn's list of apps it has
+records what you did: the windows Everbar remembers and your screens, Spawn's list of apps it has
 seen, Tray Icons' list of icons it has seen, version stamps and "last page opened" keys. Other
 extensions' sections (ArcMenu, Blur my Shell, AppIndicator...) are left out too, because Elite
 replaces them. The lists are at the top of `tools/import-defaults.py`, and a unit test fails if
@@ -25,9 +25,8 @@ a dropped key ever reaches `modules/`.
 ## How they are installed
 
 * GNOME settings become **defaults** through `/usr/share/glib-2.0/schemas/90_elite.gschema.override`,
-  made at build time by `packaging/make-override.py`. It covers only Dino's own modules, whose packages
-  install their schemas system-wide; the four third-party extensions' schemas are per user, so `elite setup`
-  writes their defaults per user. The user's own values always win, and
+  made at build time by `packaging/make-override.py`. The modules' packages
+  install their schemas system-wide. The user's own values always win, and
   "Reset" returns to Elite's value. Keys an extension no longer has are left out with a note
   in the build log; `glib-compile-schemas --strict` checks every value's type.
 * Spawn's folders use relocatable settings that an override cannot reach, so `elite setup`

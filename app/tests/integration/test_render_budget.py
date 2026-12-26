@@ -25,7 +25,7 @@ CHILD = Path(__file__).with_name("budget_child.py")
 # makes only the rows near the view (it drew 82 to 390 when it made every row, in view or not).
 MOST_BATCHES = 175
 # Extra render passes in one frame: 23 on the launch (the desktop map's glass), 15 or 16 on Everglass's
-# page with the demo's frost (0.4), 9 on Dash to Panel's and Tray Icons', 2 on Wheelguard's, 0 elsewhere.
+# page with the demo's frost (0.4), 9 on Everbar's and Tray Icons', 2 on Wheelguard's, 0 elsewhere.
 MOST_PASSES = {"start": 27, "page": 19}
 
 
@@ -54,7 +54,7 @@ def test_scrolling_beside_a_preview_never_draws_the_preview_again(schemas, tmp_p
     r = _measure(schemas, tmp_path, "wide")
     assert set(r["beside"].values()) == {True}, r["beside"]
     scrolled = {k: p for k, p in r["pages"].items() if k.startswith("scroll:")}
-    assert {"scroll:dash-to-panel", "scroll:fedora-glass", "scroll:all:dash-to-panel"} <= set(scrolled), sorted(scrolled)
+    assert {"scroll:everbar", "scroll:fedora-glass", "scroll:all:everbar"} <= set(scrolled), sorted(scrolled)
     again = {k: p for k, p in scrolled.items() if p["passes"]}
     assert again == {}, again                   # its layers are kept: a scrolled frame only moves things
     opened = {k: p for k, p in r["pages"].items() if k not in scrolled and k not in ("start", "warmup")}
@@ -66,9 +66,9 @@ def test_scrolling_beside_a_preview_never_draws_the_preview_again(schemas, tmp_p
 def test_every_page_keeps_to_the_render_budget(schemas, tmp_path):  # noqa: F811 - the fixture above
     r = _measure(schemas, tmp_path)
     pages = r["pages"]
-    assert {"start", "overview", "updates", "fedora-glass", "all:dash-to-panel"} <= set(pages), sorted(pages)
+    assert {"start", "overview", "updates", "fedora-glass", "all:everbar"} <= set(pages), sorted(pages)
     # The launch, the warm-up, Overview, Updates, each module and its All settings.
-    assert len(pages) == 4 + 2 * 10, sorted(pages)
+    assert len(pages) == 4 + 2 * 7, sorted(pages)
     # The warm-up draws the four preview stages once each, one at a time, out of sight: four frames with
     # passes, none with more than a page of its own draws when it opens.
     warm = pages.pop("warmup")

@@ -1,6 +1,6 @@
 # Elite for Fedora. Built from a `git archive` of the repository (prefix elite-<version>/).
 # Elite is a harness: it ships the elite command, its library, the control app and the registry
-# of the ten modules, and depends on Dino's six modules, each its own package from its own
+# of Dino's seven modules, and depends on them, each its own package from its own
 # repository. The build needs no network and compiles nothing.
 
 # The one source of truth for the version is the VERSION file. It is read when the spec is
@@ -39,24 +39,21 @@ BuildRequires:  hicolor-icon-theme
 BuildRequires:  systemd
 BuildRequires:  polkit
 
-# Dino's six modules, each from its own signed repository (docs/ARCHITECTURE.md). The package
+# Dino's seven modules, each from its own signed repository (docs/ARCHITECTURE.md). The package
 # name of each is its module id, and it installs exactly what Elite used to install for it, so
-# `dnf upgrade` updates each one on its own. Installing Elite brings all six. (The four
-# third-party modules are not packages: Elite's per-user setup installs them from
-# extensions.gnome.org.) tests/test_packaging.py checks this list against modules/*/module.json.
+# `dnf upgrade` updates each one on its own. Installing Elite brings all seven.
+# tests/test_packaging.py checks this list against modules/*/module.json.
 Requires:       fedora-glass >= 1.7.20
 Requires:       trayicons >= 1.4.1
 Requires:       soundmix >= 0.1.2
 Requires:       clipperino >= 2.1.0
-Requires:       spawn >= 1.8.2
+Requires:       spawn >= 1.10.1
 Requires:       wheelguard >= 1.15.1
+Requires:       everbar >= 1.0.0
 
 # No upper bound on GNOME: it would hold back a Fedora upgrade. A new GNOME major gets a
 # rebuild, and `elite` warns about an extension built for an older one.
 Requires:       gnome-shell >= %{shell_major}
-# GNOME Shell's own installer unpacks extensions from extensions.gnome.org with unzip (first-login
-# setup installs the four third-party modules that way); gnome-shell itself doesn't require it.
-Requires:       unzip
 # Undoing a module's update (/usr/libexec/elite-module-version) goes through pkexec
 Requires:       polkit
 Requires:       glib2
@@ -75,10 +72,9 @@ Requires:       hicolor-icon-theme
 
 %description
 Elite is Dino's GNOME setup, one command and one app. Installing it brings Everglass,
-Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard, each as its own package from its own
-repository, so each updates on its own. Elite sets up Dash to Panel, Just Perfection,
-Extension List and Deja Window for you from extensions.gnome.org, and its app turns each
-extension on or off, changes its settings and keeps it up to date.
+Everbar, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard, each as its own package from
+its own repository, so each updates on its own. Its app turns each extension on or off, changes
+its settings and keeps it up to date.
 
 Out of the box every extension starts with Dino's own settings. They are installed as
 defaults, so your own changes stay yours and "Reset" goes back to them. At your first login

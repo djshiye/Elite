@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the Ubuntu/Debian package: packaging/deb/build-deb.sh OUT_DIR [SHELL_MAJOR]
 # Run from the source folder. Needs dpkg-deb, python3 and glib-compile-schemas. No network.
-# Elite ships no module: the six of Dino's own are packages it depends on (packaging/deb/control.in).
+# Elite ships no module: Dino's seven are packages it depends on (packaging/deb/control.in).
 set -eu
 umask 022        # whose files are writable for whom is part of the package
 out="$(realpath -m "$1")"

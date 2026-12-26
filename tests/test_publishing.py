@@ -1166,9 +1166,9 @@ class PublishingFiles(unittest.TestCase):
         self.assertGreater(job.index('gh release upload "$tag" out/SHA256SUMS'), job.index('gh release create "$tag"'))
 
     def test_what_gets_signed_is_built_apart_from_everything_that_is_installed_and_run(self):
-        # The jobs that install and run other people's programs (the modules, four extensions from
-        # extensions.gnome.org) are not the jobs that build. A build job runs the system's build
-        # tools and this repository, takes the package's checksum and uploads it, and that is all.
+        # The jobs that install and run other people's programs (the modules) are not the jobs that build.
+        # A build job runs the system's build tools and this repository, takes the package's checksum and uploads it,
+        # and that is all.
         text = (ROOT / ".github/workflows/packages.yml").read_text()
         jobs = {j.split(":\n", 1)[0]: j for j in re.split(r"(?m)^  (?=[a-z-]+:\n)", text.split("\njobs:\n", 1)[1])}
         for name, key, files in (("fedora", "fedora", "out/*.rpm"), ("ubuntu", "${{ matrix.artifact }}", "out/*.deb"),

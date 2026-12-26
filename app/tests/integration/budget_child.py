@@ -110,7 +110,7 @@ def main() -> int:
     card, win = running.card, running.win
     mods = [m["id"] for m in running.bridge.property("modules")]
     wide = "wide" in sys.argv[1:]
-    keys = [*mods, "all:dash-to-panel"] if wide else ["updates", *mods, *(f"all:{m}" for m in mods), "overview"]
+    keys = [*mods, "all:everbar"] if wide else ["updates", *mods, *(f"all:{m}" for m in mods), "overview"]
     if wide:
         win.resize(1800, 900)
     out = {"api": win.rendererInterface().graphicsApi().name, "pages": {}, "slow_to_settle": []}

@@ -1,4 +1,4 @@
-# An early warning for the next GNOME. Once a week, Elite's ten modules run on Fedora Rawhide, which
+# An early warning for the next GNOME. Once a week, Elite's modules run on Fedora Rawhide, which
 # gets each new GNOME months before it is out (tests/smoke/gnome-next). While Rawhide's GNOME is one
 # Elite already supports, the run ends in about a minute and says there is nothing newer to test. From
 # the first preview on, its summary lists every module: works, broken or not tested, and whether it says
@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Try the ten modules
+      - name: Try the modules
         env:
           NOW: ${{ github.event_name == 'pull_request' || inputs.now }}
         run: |

@@ -3,7 +3,7 @@
 # A bad update of a module, undone: with the system's own package manager, the module's real signed packages and
 # the system's password check (see check.py for what is checked).
 #
-# Run as root inside a disposable system (container, VM or chroot) with Elite's package and the six modules' own
+# Run as root inside a disposable system (container, VM or chroot) with Elite's package and the seven modules' own
 # (packaging/ci-real-modules.sh) installed. It takes Elite away at the end, to see that nothing stays behind.
 #   tests/smoke/undo-update/run.sh
 # Exit status 0 when every check passes.
@@ -15,7 +15,7 @@ case " $ID ${ID_LIKE:-} " in
   *" debian "*)
     # A module's package sets its repository up at its first install only. Over CI's stand-ins it isn't the first:
     # this makes up for it. apt then has to read them once, as the system does every day.
-    for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
+    for m in fedora-glass trayicons soundmix clipperino spawn wheelguard everbar; do
       n="$m"                 # (its files have the package's name, which is everglass for fedora-glass from 2.0.0 on)
       [ ! -e "/usr/share/$m/apt/everglass.sources" ] || n=everglass
       for f in "sources.list.d/$n.sources" "preferences.d/$n.pref"; do

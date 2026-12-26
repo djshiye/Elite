@@ -379,7 +379,7 @@ Item {
                 function go() {
                     if (done || pages.closing || Store.preparePages()) return
                     done = true
-                    todo = ["fedora-glass", "dash-to-panel", "trayicons", "wheelguard"]
+                    todo = ["fedora-glass", "everbar", "trayicons", "wheelguard"]
                            .filter(function(m) { return !!Store.module(m) })
                     step()
                 }
@@ -392,14 +392,14 @@ Item {
                         return
                     }
                     var m = todo.shift()
-                    sourceComponent = m === "fedora-glass" ? warmFg : m === "dash-to-panel" ? warmDtp
+                    sourceComponent = m === "fedora-glass" ? warmFg : m === "everbar" ? warmBar
                                     : m === "trayicons" ? warmTray : warmWg
                     active = true
                     warmupNext.restart()
                 }
                 Timer { id: warmupNext; interval: 120; onTriggered: warmup.step() }
                 Component { id: warmFg; StageFedoraGlass { width: warmup.width; Accessible.ignored: true } }
-                Component { id: warmDtp; StageDashToPanel { width: warmup.width; Accessible.ignored: true } }
+                Component { id: warmBar; StageEverbar { width: warmup.width; Accessible.ignored: true } }
                 Component { id: warmTray; StageTrayIcons { width: warmup.width; Accessible.ignored: true } }
                 Component { id: warmWg; StageWheelguard { width: warmup.width; Accessible.ignored: true } }
             }
@@ -498,7 +498,7 @@ Item {
                     enter.go()
                     if (k.indexOf("all:") === 0) Qt.callLater(release, k)
                 }
-                // Every setting of a module is the heaviest page by far (Dash to Panel's: over
+                // Every setting of a module is the heaviest page by far (Everbar's: over
                 // 6,000 items, about 70 MB): only the one opened last is kept. Going back to the
                 // module and in again stays instant; another module's is made again, in the
                 // background while the old page stays on screen, as the first time.

@@ -188,10 +188,10 @@ export const TaskButton = GObject.registerClass(class EverbarTask extends AppDis
         this._title[this.window.minimized ? 'add_style_class_name' : 'remove_style_class_name']('minimized');
     }
 
-    /** Colours the person set go on top of the theme's; everything else is the stylesheet's. */
+    /** Colours somebody chose go on top of the theme's; everything else is the stylesheet's. */
     restyle() {
         const o = this.options;
-        const set = key => o.settings.get_user_value(key) !== null;
+        const set = key => o.isChosen(key);
         const css = [this._margin];
         if (set('highlight-appicon-hover-border-radius'))
             css.push(`border-radius: ${o.get('highlight-appicon-hover-border-radius')}px`);

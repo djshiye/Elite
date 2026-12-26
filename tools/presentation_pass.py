@@ -300,7 +300,7 @@ def spec(key, k):
     if summary and len(summary) <= 64:
         title, subtitle = summary[:1].upper() + summary[1:], first_sentence(description)
     else:
-        title, subtitle = humanize(key), first_sentence(summary or description)
+        title, subtitle = humanize(key.rpartition(".")[2]), first_sentence(summary or description)
     if subtitle.lower().rstrip(".") == title.lower():
         subtitle = ""
     t = k["type"]
@@ -443,11 +443,13 @@ def load_module(root, mid, presentation):
     schemas = (man.get("extension") or {}).get("schemas") or []
     if not schemas:
         return None
-    schema_id = schemas[0]
-    files = schema_files(root, mid, schema_id)
-    keys = {}
-    for f in files:                                 # oldest first, so the newest version wins
-        keys.update(parse_schema(f, schema_id))
+    schema_id, files, keys = schemas[0], [], {}
+    for sid in schemas:                             # an extension's parts have a schema each: their keys are "part.key"
+        prefix = sid.removeprefix(schema_id).lstrip(".")
+        found = schema_files(root, mid, sid)
+        for f in found:                             # oldest first, so the newest version wins
+            keys.update({f"{prefix}.{k}" if prefix else k: v for k, v in parse_schema(f, sid).items()})
+        files += found
     ui, adj = read_ui(root / "vendor" / mid)
     scales = read_scale_ranges(root / "vendor" / mid)
     return schema_id, keys, files, ui, adj, scales

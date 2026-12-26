@@ -2,7 +2,8 @@
 
 - Takeover: Elite never leaves two copies of an extension. At login it moves a separate copy in the
   home folder aside, so its own copy runs (elite.takeover); settings and on/off choices stay. The app
-  says so once, lists each copy with its old and new version, and can put any of them back.
+  says so once, lists each copy with its old and new version, and can put any of them back. The same for
+  extensions whose work another module of Elite does now (elite.succession).
 - The glass login screen on Arch: switching from the fedora-glass package may have turned it off.
   Turn On runs Everglass's own code (elite.loginglass): one password prompt, Everglass's safety.
 """
@@ -10,8 +11,11 @@
 from __future__ import annotations
 
 # ---- takeover --------------------------------------------------------------------------------
-def summary(entries: list[dict]) -> str:
+def summary(entries: list[dict], into: str = "") -> str:
+    """into: the module that does the work of all of these now."""
     n = len(entries)
+    if into:
+        return f"{into} does the work of {n} extension{'s' if n != 1 else ''} now. Your settings came along."
     return (f"Elite took over {n} extension{'s' if n != 1 else ''} you already had. "
             "Your settings were kept.")
 
@@ -26,8 +30,10 @@ def merge_entries(unseen: list[dict], restorable: list[dict]) -> list[dict]:
     return sorted(by_module.values(), key=lambda e: str(e.get("at") or ""))
 
 
-def versions_text(entry: dict) -> str:
+def versions_text(entry: dict, into: str = "") -> str:
     """"Your copy 72  →  Elite's 74", in words that hold when a version is missing."""
+    if into:
+        return f"Now part of {into}"
     old, new = entry.get("version"), entry.get("elite_version")
     if old and old == new:
         return f"Your copy {old}  →  Elite’s, the same version"

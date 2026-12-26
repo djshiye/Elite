@@ -9,8 +9,7 @@ from ._child import run_child
 from .test_app_boot import schemas  # noqa: F401 - a fixture
 
 CHILD = Path(__file__).with_name("attention_child.py")
-ALL = ("fedora-glass", "just-perfection", "dash-to-panel", "spawn", "trayicons", "clipperino", "deja-window", "wheelguard",
-       "extension-list", "soundmix")
+ALL = ("fedora-glass", "everbar", "spawn", "trayicons", "clipperino", "wheelguard", "soundmix")
 
 
 @pytest.fixture
@@ -18,11 +17,11 @@ def run(schemas, tmp_path):  # noqa: F811 - the fixture's value
     return lambda scenario, **extra: run_child(CHILD, schemas, tmp_path, scenario, **extra)
 
 
-def test_ten_modules_that_wait_for_a_login_are_one_card_and_the_map_stays_in_view(run):
+def test_modules_that_wait_for_a_login_are_one_card_and_the_map_stays_in_view(run):
     r = run("overview", ELITE_DEMO_STATES=";".join(f"{mid}=needs-relogin" for mid in ALL), ELITE_DEMO_UPDATES="current")
     assert [c["name"] for c in r["cards"]] == ["problems-needs-relogin"], r["cards"]
-    assert r["cards"][0]["title"] == "Log out to finish loading ten modules"
-    assert r["sentence"] == "Log out to finish loading ten modules."
+    assert r["cards"][0]["title"] == "Log out to finish loading seven modules"
+    assert r["sentence"] == "Log out to finish loading seven modules."
     top, window = r["map"]
     assert top < window / 2, r["map"]
 
@@ -39,7 +38,8 @@ def test_cards_are_gathered_by_cause_and_name_their_modules(run):
 
 def test_two_cards_never_have_the_same_title(run):
     r = run("overview", ELITE_DEMO_UPDATES="current",
-            ELITE_DEMO_STATES="spawn=outdated;clipperino=outdated;dash-to-panel=outdated;deja-window=outdated")
+            ELITE_DEMO_COMMUNITY="clipperino,trayicons",
+            ELITE_DEMO_STATES="spawn=outdated;clipperino=outdated;trayicons=outdated;wheelguard=outdated")
     assert sorted(c["title"] for c in r["cards"]) == ["Two modules need an update",
                                                       "Two modules wait for an update from their authors"]
 
@@ -57,13 +57,14 @@ def test_a_missing_modules_page_leads_to_check_and_repair(run):
 
 
 def test_an_outdated_module_gets_the_same_answer_everywhere(run):
-    r = run("outdated", ELITE_DEMO_STATES="dash-to-panel=outdated;spawn=outdated", ELITE_DEMO_UPDATES="current")
+    r = run("outdated", ELITE_DEMO_STATES="clipperino=outdated;spawn=outdated", ELITE_DEMO_COMMUNITY="clipperino",
+            ELITE_DEMO_UPDATES="current")
     # A community module: only its author can help. One of Elite's: an update brings it.
-    community, own = r["dash-to-panel"][0], r["spawn"][0]
+    community, own = r["clipperino"][0], r["spawn"][0]
     assert "Its author has to release one that does." in community["body"] and "See updates" not in community["buttons"]
-    assert "A Spawn update brings one that does." in own["body"] and "See updates" in own["buttons"]
+    assert "The next Spawn update brings one that does." in own["body"] and "See updates" in own["buttons"]
     told = " ".join(c["body"] for c in r["overview"])
-    assert "Its author has to release one that does." in told and "A Spawn update brings one that does." in told, told
+    assert "Its author has to release one that does." in told and "The next Spawn update brings one that does." in told, told
 
 
 def test_the_menu_is_in_three_groups(run):
@@ -85,13 +86,13 @@ def test_a_closed_password_dialog_is_a_cancelled_update_not_a_failed_one(run):
 
 def test_each_panel_says_what_it_is_about_and_its_news_once(run):
     r = run("spoken", ELITE_DEMO_TAKEOVER="1", ELITE_DEMO_CLASH="1", ELITE_DEMO_INSTALL_S="0.4",
-            ELITE_DEMO_STATES="just-perfection=not-installed")
+            ELITE_DEMO_STATES="clipperino=not-installed", ELITE_DEMO_COMMUNITY="clipperino")
     # Close is the only button there: the shortcuts are heard as it opens, or never.
     assert "Search settings: Ctrl+F." in r["shortcuts"]["opens"] and "Scroll the page: Up or Down." in r["shortcuts"]["opens"]
     assert r["about"]["opens"].startswith("Version ") and "Elite took these over" in r["takeover"]["opens"]
     assert [r[n]["heard"] for n in ("shortcuts", "about", "takeover")] == [[], [], []]
     found = r["repair"]["heard"]
-    assert len(found) == 1 and found[0].startswith("Elite found two things it can fix.") and "Just Perfection" in found[0], found
+    assert len(found) == 1 and found[0].startswith("Elite found two things it can fix.") and "Clipperino" in found[0], found
     assert [t for t in r["fixed"] if t.startswith("Repair finished. ")] == r["fixed"][-1:], r["fixed"]
 
 
@@ -106,4 +107,4 @@ def test_nothing_is_claimed_about_the_modules_before_it_is_known(run):
     r = run("slow", ELITE_DEMO_UPDATES="current")
     assert r["first"] == ["Checking your modules…", [], ["checking"]]
     assert r["page"] == [[], False, ["Checking…"]]          # no warning, and no switch that is on or off
-    assert r["then"] == "Extension List is off. Everything else is on and working."
+    assert r["then"] == "SoundMix is off. Everything else is on and working."

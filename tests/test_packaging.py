@@ -1,4 +1,4 @@
-"""Elite 0.2.0 is a harness: its package ships no module and depends on Dino's six, each its own package.
+"""Elite 0.2.0 is a harness: its package ships no module and depends on Dino's seven, each its own package.
 
     python3 -I -m unittest discover -s tests -v
 """
@@ -36,9 +36,10 @@ OLD_NAMES = ["fedora-glass", "liquid-glass", "trayicons", "soundmix", "clipperin
 
 
 class ModuleSplit(unittest.TestCase):
-    def test_the_manifests_say_six_own_and_four_third_party(self):
-        self.assertEqual(sorted(OWN), ["clipperino", "fedora-glass", "soundmix", "spawn", "trayicons", "wheelguard"])
-        self.assertEqual(sorted(THIRD_PARTY), ["dash-to-panel", "deja-window", "extension-list", "just-perfection"])
+    def test_the_manifests_say_seven_own_and_no_third_party(self):
+        self.assertEqual(sorted(OWN), ["clipperino", "everbar", "fedora-glass", "soundmix", "spawn", "trayicons",
+                                       "wheelguard"])
+        self.assertEqual(THIRD_PARTY, [])
 
 
 class DependenciesNameEveryOwnModule(unittest.TestCase):
@@ -102,7 +103,7 @@ class NoStandalonePackageRelations(unittest.TestCase):
             self.assertNotIn("guarded", text, f)
 
 
-class BridgeFilesFrom016AreGone(unittest.TestCase):
+class BridgeFilesOfEarlierElitesAreGone(unittest.TestCase):
     def test_the_files_do_not_exist(self):
         self.assertFalse((PKG / "elite-modules.repo").exists())
         self.assertFalse((PKG / "deb/elite-modules.sources").exists())
@@ -113,7 +114,7 @@ class BridgeFilesFrom016AreGone(unittest.TestCase):
 
     def test_arch_keeps_the_pacman_blocks(self):
         install = (PKG / "arch/elite.install").read_text()
-        for site in ("fedora-glass", "trayicons", "SoundMix", "clipperino", "spawn", "wheelguard"):
+        for site in ("fedora-glass", "trayicons", "SoundMix", "clipperino", "spawn", "wheelguard", "Everbar"):
             self.assertIn(site, install)
         self.assertIn("SigLevel = Required DatabaseRequired", install)
         self.assertIn("post_upgrade", install)
@@ -125,12 +126,16 @@ class BridgeFilesFrom016AreGone(unittest.TestCase):
             sources.mkdir(parents=True)
             (sources / "elite-modules.sources").write_text("Types: deb\n")
             (sources / "other.sources").write_text("Types: deb\n")
+            pin = tmp / "etc/apt/preferences.d/elite-modules.pref"
+            pin.parent.mkdir()
+            pin.write_text("Package: everbar\n")
             text = (PKG / "deb/postinst").read_text().replace("/etc/apt/", f"{tmp}/etc/apt/")
             text = text.replace("/var/lib/elite", f"{tmp}/var/lib/elite")
             script = tmp / "postinst"
             script.write_text(text)
             subprocess.run(["sh", str(script), "configure", "0.1.6-1+gnome51"], check=True, capture_output=True)
             self.assertFalse((sources / "elite-modules.sources").exists())
+            self.assertFalse(pin.exists())
             self.assertTrue((sources / "other.sources").exists())
 
 
@@ -195,12 +200,13 @@ class InstallTreeShipsNoModule(unittest.TestCase):
         sections = re.findall(r"^\[([^\]]+)\]$", text, re.M)
         self.assertTrue(sections)
         for s in sections:
-            self.assertRegex(s, r"^org\.gnome\.shell\.extensions\.(spawn|trayicons|soundmix|clipperino)$")
+            self.assertRegex(
+                s, r"^org\.gnome\.shell\.extensions\.(spawn|trayicons|soundmix|clipperino|everbar(\.[a-z-]+)?)$")
 
     def test_the_override_compiles_against_the_own_modules_schemas_and_without_them(self):
         # With the schemas of the module packages (what a finished install has) ...
         with tempfile.TemporaryDirectory() as tmp:
-            for xml in ("trayicons", "spawn", "soundmix"):
+            for xml in ("trayicons", "spawn", "soundmix", "everbar"):
                 for f in (ROOT / "vendor" / xml).rglob("*.gschema.xml"):
                     if "migration" not in f.parts and "cargo-vendor" not in f.parts:
                         shutil.copy(f, tmp)
@@ -332,6 +338,8 @@ class InstallShFreshInstall(unittest.TestCase):
                       "https://djshiye.github.io/spawn/arch"),
             "wheelguard": ("https://djshiye.github.io/wheelguard/rpms", "https://djshiye.github.io/wheelguard/apt",
                            "https://djshiye.github.io/wheelguard/arch"),
+            "everbar": ("https://djshiye.github.io/Everbar/rpms", "https://djshiye.github.io/Everbar/apt",
+                        "https://djshiye.github.io/Everbar/arch"),
         }
         fn = self.function("module_url")
         for module, urls in want.items():

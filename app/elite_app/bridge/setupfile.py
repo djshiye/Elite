@@ -38,6 +38,11 @@ NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,127}")
 STATE_KEYS = {
     "*": {"prefs-visible-page", "prefs-opened"},
     "clipperino": {"pause-recording"},
+    "everbar": {"parts-off", "parts-waiting", "imported", "replaced-extensions", "changed-start-in-overview",
+                "primary-monitor", "intellihide-persisted-state", "desktop-tweaks.changed-start-in-overview",
+                "window-memory.paused", "window-memory.per-app-rules", "window-memory.request",
+                "window-memory.saved-states"},
+    # In setups from before Everbar (SUCCEEDED):
     "deja-window": {"capture-state-request", "known-window-titles", "known-wm-classes", "window-app-states"},
     "spawn": {"known-apps", "new-apps"},
     "trayicons": {"known-icons"},
@@ -50,7 +55,7 @@ STATE_KEYS = {
 # that look on this computer: another one's Everglass works out its own.
 GLASS = "fedora-glass"
 GLASS_KEYS = {
-    "dash-to-panel": frozenset({
+    "everbar": frozenset({
         "trans-use-custom-bg", "trans-bg-color", "trans-use-custom-opacity", "trans-panel-opacity",
         "trans-use-dynamic-opacity", "preview-use-custom-opacity", "preview-custom-opacity", "trans-use-custom-gradient",
         "trans-use-border", "trans-border-width", "trans-border-use-custom-color", "trans-border-custom-color",
@@ -59,7 +64,8 @@ GLASS_KEYS = {
         "highlight-appicon-hover-border-radius", "focus-highlight-color", "focus-highlight-opacity", "dot-style-focused",
         "dot-style-unfocused", "dot-size", "dot-color-override", "dot-color-1", "dot-color-2", "dot-color-3",
         "dot-color-4", "dot-color-unfocused-different", "dot-color-unfocused-1", "dot-color-unfocused-2",
-        "dot-color-unfocused-3", "dot-color-unfocused-4", "desktop-line-use-custom-color", "desktop-line-custom-color"}),
+        "dot-color-unfocused-3", "dot-color-unfocused-4", "desktop-line-use-custom-color", "desktop-line-custom-color",
+        "window-preview-title-font-color"}),
     "spawn": frozenset({
         "override-menu-theme", "menu-background-color", "menu-foreground-color", "menu-border-color", "menu-border-width",
         "menu-border-radius", "menu-separator-color", "menu-item-hover-bg-color", "menu-item-hover-fg-color",
@@ -69,12 +75,12 @@ GLASS_KEYS = {
         "menu-button-border-color"}),
 }
 
-# Settings whose entries can run a command line when picked: Dash to Panel's menus, and Spawn's
+# Settings whose entries can run a command line when picked: Everbar's menus, and Spawn's
 # lists (an entry that isn't an app, a path, a link or one of Spawn's own runs as a command; Spawn's
 # own settings backup treats the same four keys this way). A loaded file that adds such entries
 # says so in the sheet, with every command, before anything is written.
 COMMAND_KEYS = {
-    "dash-to-panel": ("context-menu-entries", "panel-context-menu-commands", "show-apps-button-context-menu-commands"),
+    "everbar": ("context-menu-entries", "show-apps-button-context-menu-commands"),
     "spawn": ("pinned-apps", "directory-shortcuts", "application-shortcuts", "context-menu-items"),
 }
 DESKTOP_ID = re.compile(r"[A-Za-z0-9_.+-]+\.desktop")
@@ -88,12 +94,23 @@ FOREIGN = re.compile(r"[^\x00-\x7f]{41,}")
 BLANK = frozenset(map(chr, (0x34f, 0x115f, 0x1160, 0x17b4, 0x17b5, *range(0x180b, 0x1810), 0x2800, 0x3164,
                             *range(0xfe00, 0xfe10), 0xffa0, 0xfffc, 0x1d159, *range(0xe0100, 0xe01f0))))
 HOST = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}", re.IGNORECASE | re.ASCII)
-# A menu kept in two lists, its commands and the names they show under: Dash to Panel shows the menu only
+# A menu kept in two lists, its commands and the names they show under: Everbar shows the menu only
 # while both are the same length, so one is never taken over without the other.
 COMMAND_NAMES = {
-    "dash-to-panel": {"panel-context-menu-titles": "panel-context-menu-commands",
-                      "show-apps-button-context-menu-titles": "show-apps-button-context-menu-commands"},
+    "everbar": {"show-apps-button-context-menu-titles": "show-apps-button-context-menu-commands"},
 }
+
+# Everbar does the work of four modules an earlier Elite had, each as one of its parts. Setups saved then (files,
+# restore points, the other computers' in a shared folder) still name those. {old module: (new one, its part, what
+# goes before a setting's name there)}. The bar's settings are Everbar's own; the switch of a part is "parts.<part>".
+SUCCEEDED = {
+    "dash-to-panel": ("everbar", "bar", ""),
+    "just-perfection": ("everbar", "desktop-tweaks", "desktop-tweaks."),
+    "deja-window": ("everbar", "window-memory", "window-memory."),
+    "extension-list": ("everbar", "extension-menu", "extension-menu."),
+}
+RENAMED = {("deja-window", "show-window-menu"): "show-in-window-menu",
+           ("deja-window", "show-quick-settings"): "show-in-quick-settings"}
 
 
 class SetupError(ValueError):
@@ -106,9 +123,44 @@ def is_state(mid: str, key: str) -> bool:
 
 def glass_keeps(on: bool, parts) -> dict[str, frozenset[str]]:
     """The settings of each other module that Everglass keeps while it is on. parts: its own switches, by
-    module: one it leaves alone ("dash-to-panel": false) is the person's, like any other setting."""
+    module: one it leaves alone ("everbar": false) is the person's, like any other setting."""
     parts = parts if isinstance(parts, dict) else {}
     return {mid: keys for mid, keys in GLASS_KEYS.items() if on and parts.get(mid) is not False}
+
+
+def new_name(mid: str, key: str) -> tuple[str, str]:
+    """(module, setting) as they are named now, for a setting an old setup names. key "" is the module's on or off."""
+    if mid not in SUCCEEDED:
+        return mid, key
+    new, part, prefix = SUCCEEDED[mid]
+    if not key or (mid, key) == ("deja-window", "functionality-enabled"):
+        return new, f"parts.{part}"
+    return new, prefix + RENAMED.get((mid, key), key)
+
+
+def as_now(mods: dict[str, dict]) -> dict[str, dict]:
+    """A setup's modules, with the ones Everbar took over from as its parts. They were on or off by themselves:
+    Everbar is on when one of them was, without the parts that were off."""
+    out: dict[str, dict] = {mid: m for mid, m in mods.items() if mid not in SUCCEEDED}
+    for mid, m in mods.items():
+        if mid not in SUCCEEDED or SUCCEEDED[mid][0] in mods:
+            continue                             # (a setup that has Everbar's own settings says it all)
+        new = out.setdefault(SUCCEEDED[mid][0], {"on": None, "settings": {}})
+        if m["on"] is not None:
+            new["on"] = bool(new["on"]) or m["on"]
+        settings = {new_name(mid, key)[1]: v for key, v in m["settings"].items()}
+        if m["on"] is False:
+            settings[new_name(mid, "")[1]] = False
+        if mid == "dash-to-panel" and m["settings"].get("group-apps") is False \
+                and m["settings"].get("group-apps-label-max-width") != 0:
+            settings["show-window-titles"] = True     # there, names came with every window having its own button
+        new["settings"] |= settings
+    for new, m in out.items():
+        parts = [new_name(mid, "")[1] for mid, (to, *_rest) in SUCCEEDED.items() if to == new and mid in mods]
+        if new not in mods and m["on"] is False:
+            for key in parts:                    # all of them were off: that is Everbar's own switch
+                m["settings"].pop(key, None)
+    return out
 
 
 def build(modules: dict[str, dict], *, saved: datetime | None = None, computer: str = "", elite: str = "") -> dict:
@@ -163,6 +215,7 @@ def parse(data: bytes) -> dict:
             if not isinstance(key, str) or not NAME.fullmatch(key):
                 raise SetupError("That setup file is damaged: a setting in it has no proper name.")
         out[mid] = {"on": on, "settings": {k: v for k, v in settings.items() if not is_state(mid, k)}}
+    out = as_now(out)
     computer = _text(doc.get("computer"), 64)
     # Only what can be a computer's name: a sentence there would read as Elite's own words.
     return {"saved": _text(doc.get("saved"), 40), "computer": computer if HOST.fullmatch(computer) else "",
@@ -201,7 +254,7 @@ def spawn_runs(entry, in_pinned: bool) -> bool:
 
 
 def menu_entries(text: str) -> list[dict]:
-    """Dash to Panel's own right-click entries, from the text it keeps them in. Raises ValueError for text
+    """Everbar's own right-click entries, from the text it keeps them in. Raises ValueError for text
     it can't use, or that reads differently here than there: nobody could be shown what that would run."""
     def refuse(name):
         raise ValueError(f"{name} isn't JSON")
@@ -216,7 +269,7 @@ def menu_entries(text: str) -> list[dict]:
 
 
 def commands(mid: str, key: str, value) -> list[tuple[str, str]]:
-    """The commands a command setting's value holds (Dash to Panel's menus, Spawn's lists), whole and as
+    """The commands a command setting's value holds (Everbar's menus, Spawn's lists), whole and as
     they are, each with the name it shows under ("" for none)."""
     if key not in COMMAND_KEYS.get(mid, ()):
         return []

@@ -4,6 +4,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import * as journal from './journal.js';
 import {numbered} from './names.js';
 
 Gio._promisify(Gio.File.prototype, 'copy_async', 'copy_finish');
@@ -163,7 +164,7 @@ async function giveName(source, target, isFolder) {
  * is complete, so when it fails nothing is left of it. Returns what was copied.
  */
 async function copyInto(source, folder, name, isFolder, onName) {
-    const workshop = folder.get_child(`.everbar-${GLib.uuid_string_random()}`);
+    const {workshop, done} = journal.begin(folder);
     await workshop.make_directory_async(PRIORITY, null);
     try {
         await setMode(workshop, 0o700).catch(() => {});
@@ -172,7 +173,21 @@ async function copyInto(source, folder, name, isFolder, onName) {
         await freshName(folder, name, isFolder, target => giveName(made, target, isFolder), onName);
         return copied;
     } finally {
-        await clear(workshop).catch(e => console.warn(`Desktop icons: a half copy could not be cleared away: ${e.code}`));
+        await clear(workshop).then(done, e => console.warn(`Desktop icons: a half copy could not be cleared away: ${e.code}`));
+    }
+}
+
+/** Clears away the half copies of an earlier run that was cut off. What they were copies of is still where it was. */
+export async function clearLeftovers() {
+    for (const {workshop, done} of journal.leftovers()) {
+        try {
+            await clear(workshop);
+            done();
+        } catch (e) {
+            // Its drive may not be there now, so it is tried again another time. If only the copy is gone, that is that.
+            if (isError(e, Gio.IOErrorEnum.NOT_FOUND) && workshop.get_parent().query_exists(null))
+                done();
+        }
     }
 }
 

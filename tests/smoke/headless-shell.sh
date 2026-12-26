@@ -10,10 +10,10 @@
 # e.g. on Ubuntu:  debootstrap resolute /srv/u2604 && chroot /srv/u2604 ...
 # Install first:  python3 tools/vendor.py install all --shell N --destdir ROOT --with-extension
 #
-# Usage: headless-shell.sh [uuid ...]   (default: Elite's third-party extensions)
+# Usage: headless-shell.sh [uuid ...]   (default: Everbar)
 # Exit status: 0 if every extension is ACTIVE (state 1) with no error.
 set -u
-UUIDS="${*:-dash-to-panel@jderose9.github.com just-perfection-desktop@just-perfection extension-list@tu.berry deja-window@mcast.gnomext.com}"
+UUIDS="${*:-everbar@djshiye.github.io}"
 
 glib-compile-schemas /usr/share/glib-2.0/schemas
 mkdir -p /run/dbus

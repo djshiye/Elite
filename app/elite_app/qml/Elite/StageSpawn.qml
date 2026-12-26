@@ -3,7 +3,7 @@ import QtQuick
 // Spawn preview: the panel with Spawn's button where it is set to sit, and the menu open over it,
 // drawn from the settings on this page: classic (two panes) or grid layout, pinned apps as a list
 // or a grid at the item size, your picture round, square or left out, the search field at the top,
-// the bottom, or the end nearest the panel. The panel is where Dash to Panel puts it.
+// the bottom, or the end nearest the panel. The panel is where Everbar puts it.
 StageFrame {
     id: st
     Accessible.name: qsTr("Preview of the Spawn menu, with these settings")
@@ -21,9 +21,9 @@ StageFrame {
     readonly property string at: String(v("position-in-panel"))
     readonly property string look: String(v("menu-button-appearance"))
     readonly property string label: String(v("menu-button-text") || "Apps")
-    // The panel is at the bottom when Dash to Panel is on and puts it there; otherwise at the top.
-    readonly property bool panelLow: { rev; return Store.status("dash-to-panel").state === "on"
-                                       && Store.value("dash-to-panel", "panel-positions") === "BOTTOM" }
+    // The panel is at the bottom when Everbar is on and puts it there; otherwise at the top.
+    readonly property bool panelLow: { rev; return Store.status("everbar").state === "on"
+                                       && Store.value("everbar", "panel-positions") === "BOTTOM" }
     readonly property bool searchTop: { var s = String(v("search-entry-location"))
                                         return s === "Top" || (s === "Auto" && !panelLow) }
     readonly property real ph: 30
@@ -34,7 +34,7 @@ StageFrame {
     readonly property color faint: Theme.alpha(ink, 0.14)
     readonly property color line: Theme.alpha(ink, 0.30)
     readonly property var tiles: ["#5b8def", "#e8a33d", "#46a37a", "#9a6fdc", "#d9534f", "#3fb6c8", "#c7a03b", "#7c8a99"]
-    onText: qsTr("Preview with stand-in apps. The panel sits where Dash to Panel puts it.")
+    onText: qsTr("Preview with stand-in apps. The panel sits where Everbar puts it.")
     offText: qsTr("Spawn is off, so the panel has no Spawn button. Settings are kept.")
 
     Glass {

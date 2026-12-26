@@ -18,10 +18,10 @@ settings, go back to your Elite setup, and install updates.
   another computer (Fedora, Ubuntu or Arch) shows what the file will change, module by module,
   and makes that Elite match it; Undo puts it back. GNOME's own file chooser picks the
   file. The file is checked whole before anything is written (each value against its setting's
-  type, range and choices). Commands it would add to Dash to Panel's or Spawn's menus are listed first,
+  type, range and choices). Commands it would add to Everbar's or Spawn's menus are listed first,
   each one whole and with what is invisible in it written out; a file that adds more than fit in such a
   list isn't loaded. Settings that hold history (apps seen, window titles, the monitor's serial number)
-  never go into a file. While Everglass is on, the colours and shapes it gives Dash to Panel and Spawn
+  never go into a file. While Everglass is on, the colours and shapes it gives Everbar and Spawn
   don't come from the file: each computer's Everglass works out its own, from its style and accent, and
   the sheet says so. Undo brings back everything as it was, your own colours too. The setup as it was
   before a load is also kept in `~/.local/state/elite/setups/`.
@@ -29,7 +29,7 @@ settings, go back to your Elite setup, and install updates.
   already sync. Each computer writes one small file of its own in it and reads the others'; the
   newest change of each setting wins, whatever their clocks say. The first time, you choose whose
   setup they share, and the sheet shows what that changes here. What came in is said in one line
-  with Undo, new commands for the menus of Dash to Panel and Spawn wait for your yes, and a computer
+  with Undo, new commands for the menus of Everbar and Spawn wait for your yes, and a computer
   whose settings are suddenly gone asks before the others follow it. While Everglass is on, each
   computer works out its own colours for the panel and the menu, as with a setup file. Any module can
   stay out of it.
@@ -47,9 +47,9 @@ settings window, `gsettings`, the module's app) show up here right away too.
 | Core library | When `elite` (from `/usr/share/elite/lib`, or `core/` in a checkout) can be imported, the module list, on/off, opening a module's own settings and updates all go through it (`backends/core.py`). The rows below are the fallback without it. |
 | Which modules exist | the harness's manifests: `/usr/share/elite/registry.json`, or `modules/<id>/module.json` in a checkout (see `elite_app/registry.py`) |
 | On and off | GNOME Shell's own `org.gnome.Shell.Extensions` D-Bus service, falling back to the `enabled-extensions` / `disabled-extensions` keys; user services with `systemctl --user` (`backends/shell.py`) |
-| Extension settings | the extension's GSettings schema, read live, so every key keeps its real type, range and choices. For Dino's own modules, Elite's defaults are schema overrides, so "changed" means "has a user value". For the four from extensions.gnome.org Elite's values are written per user, and "changed" means different from them. Reset brings back Elite's value either way (`backends/store.py`) |
+| Extension settings | the extension's GSettings schema, read live, so every key keeps its real type, range and choices. Elite's defaults are schema overrides, so "changed" means "has a user value". Reset brings back Elite's value either way (`backends/store.py`) |
 | Everglass and Wheelguard settings | their JSON config files, written atomically, keeping keys the app doesn't know, under Everglass's own lock (`backends/store.py`) |
-| Everglass's own command | `fedora-glass apply` puts a change on the desktop (`backends/applier.py`). It also turns Everglass on, so a change made while it is off waits (noted in `~/.local/state/elite/`) and is put on once it is on. And it writes its colours and shapes into Dash to Panel and Spawn, so one runs at a time, and what has to come after it waits for its end: switching Everglass off, your own colours and Undo's. What was done last counts, however quickly. Closing Elite right after a click finishes that first, without its window |
+| Everglass's own command | `fedora-glass apply` puts a change on the desktop (`backends/applier.py`). It also turns Everglass on, so a change made while it is off waits (noted in `~/.local/state/elite/`) and is put on once it is on. And it writes its colours and shapes into Everbar and Spawn, so one runs at a time, and what has to come after it waits for its end: switching Everglass off, your own colours and Undo's. What was done last counts, however quickly. Closing Elite right after a click finishes that first, without its window |
 | Look of each module (colour, icon, grouping, hidden internal keys) | `elite_app/data/presentation.json` |
 | Setup files | `bridge/setupfile.py` (the format and its checks), GNOME's file chooser through the desktop portal (`native/portal.py`); without a portal, setups are saved to and found in Documents |
 | Restore points | `bridge/restorepoints.py`: a setup file in `~/.local/state/elite/restore-points/` before each update (the ten newest are kept), made by Update now and by `elite-app --restore-point` at login; going back is loading it, with Undo. While Everglass is on it works out its colours and shapes again: the ones in the point may be for the light style, and the desktop dark by now |

@@ -193,7 +193,7 @@ Page {
                             id: putBack
                             visible: mp.tookOver
                             width: parent.width
-                            title: qsTr("Put your own copy back…")
+                            title: Store.takeoverInto === mp.mod.name ? qsTr("Put an old extension back…") : qsTr("Put your own copy back…")
                             trailingIcon: ""
                             last: true
                             onClicked: { moreMenu.close(); mp.openTakeover() }
@@ -392,6 +392,11 @@ Page {
             required property var modelData
             width: parent.width
             title: modelData.title
+            // A module with many groups (Everbar) would have the graphics card draw them all in every frame. Those more
+            // than half a view away aren't drawn: Qt Quick leaves out what is under a thousandth of opacity. It isn't 0,
+            // because a screen reader takes that for hidden, and it has to find every setting.
+            readonly property real pageY: parent ? parent.y + parent.parent.y + y : 0
+            opacity: pageY < mp.contentY + 1.5 * mp.height && pageY + height > mp.contentY - 0.5 * mp.height ? 1 : 0.0005
             Repeater {
                 model: sec.modelData.rows
                 SettingRow {

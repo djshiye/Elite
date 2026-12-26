@@ -15,14 +15,14 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from helpers import REPO, FakeServices, fresh_dirs, reset_keys
+from helpers import FakeServices, community_registry, fresh_dirs, reset_keys
 
-from elite import cli, modules, moduleversion, registry, undo, updates
+from elite import cli, modules, moduleversion, undo, updates
 from elite.shell import ShellError, read_metadata, version_label
 from elite.state import State
 
-REG = registry.from_dict(registry.build_registry(REPO / "modules", "51"), source="modules")
-PANEL, LIST = "dash-to-panel@jderose9.github.com", "extension-list@tu.berry"
+REG = community_registry()
+PANEL, LIST = "side-notes@example.org", "quick-list@example.org"
 
 
 class Shell:
@@ -43,7 +43,6 @@ class Base(unittest.TestCase):
         self.packages: dict[str, str] = {}
         self.offer: dict[str, list[str]] = {}
         self.skipped: dict[str, list[str]] = {}
-        self.dconf: list[tuple[str, str]] = []
         self.withdrawn: list[str] = []
         for target, new in (
                 ("elite.modules.package_versions", lambda names, whole=False: {
@@ -51,7 +50,6 @@ class Base(unittest.TestCase):
                     for n, v in ((n, self.packages.get(n)) for n in names)}),
                 ("elite.undo._can_change_packages", lambda: True),
                 ("elite.undo._on_offer", lambda fam, pk, modules: {m: self.offer.get(m, []) for m in modules}),
-                ("elite.undo.Dconf.load", lambda path, body: self.dconf.append((path, body))),
                 ("elite.undo._withdraw_notification", self.withdrawn.append),
                 ("elite.moduleversion.skipped", lambda fam=None: self.skipped)):
             p = mock.patch(target, new)
@@ -66,7 +64,7 @@ class Base(unittest.TestCase):
         d = (at or self.data / "gnome-shell" / "extensions") / uuid
         (d / "schemas").mkdir(parents=True, exist_ok=True)
         (d / "metadata.json").write_text(json.dumps(
-            {"uuid": uuid, "name": "Dash to Panel", "version": number, "shell-version": list(shells), **more}))
+            {"uuid": uuid, "name": "Side Notes", "version": number, "shell-version": list(shells), **more}))
         (d / "extension.js").write_text(f"// {number}\nexport default class {{}}\n")
         (d / "schemas" / "gschemas.compiled").write_bytes(b"GVariant" + bytes([number % 250]))
         return d
@@ -103,18 +101,18 @@ class HomeFolder(Base):
         self.write(PANEL, 72)
         self.log_in()
         before = self.tree(self.ext(PANEL))
-        u = self.look("dash-to-panel")
+        u = self.look("side-notes")
         self.assertEqual((u.installed, u.target, u.updated_at, u.recent, u.skipping), ("72", "", "", False, False))
 
         self.waits(PANEL, 73)
         self.log_in()
         after = self.tree(self.ext(PANEL))
-        u = self.look("dash-to-panel")
+        u = self.look("side-notes")
         self.assertEqual((u.installed, u.back_to, u.updated_from, u.recent, u.skipping, u.password),
                          ("73", "72", "72", True, False, False))
 
-        self.assertEqual(str(undo.go_back(self.mgr, "dash-to-panel")),
-                         "Dash to Panel is back to 72. Log out and back in to finish.")
+        self.assertEqual(str(undo.go_back(self.mgr, "side-notes")),
+                         "Side Notes is back to 72. Log out and back in to finish.")
         now = self.tree(self.ext(PANEL))
         self.assertEqual({k: v for k, v in now.items() if k != "metadata.json"},
                          {k: v for k, v in before.items() if k != "metadata.json"})
@@ -122,30 +120,29 @@ class HomeFolder(Base):
         # GNOME asks the site with "version": it is up to date until there is a 74. It passes only text on.
         self.assertEqual((meta["version"], meta["version-name"], meta["elite-version"], meta["elite-skips"]),
                          (73, "72", "72", "73"))
-        self.assertEqual(self.mgr.status("dash-to-panel").release, "72")
+        self.assertEqual(self.mgr.status("side-notes").release, "72")
         # Else it would say "You are now running version 73" at the next login.
-        self.assertEqual(self.dconf, [("/org/gnome/shell/extensions/dash-to-panel/", "[/]\nextension-version=73\n")])
-        u = self.look("dash-to-panel")
+        u = self.look("side-notes")
         self.assertEqual((u.installed, u.skipping, u.skips, u.recent, u.target), ("72", True, "73", False, ""))
         self.log_in()
         self.assertEqual(self.tree(self.ext(PANEL)), now)
 
-        self.assertEqual(undo.use_newest(self.mgr, "dash-to-panel"), undo.Done(
-            "Dash to Panel 73 is installed again", "Log out and back in to finish.", "73", True))
+        self.assertEqual(undo.use_newest(self.mgr, "side-notes"), undo.Done(
+            "Side Notes 73 is installed again", "Log out and back in to finish.", "73", True))
         self.assertEqual(self.tree(self.ext(PANEL)), after)              # byte for byte as it came
-        u = self.look("dash-to-panel")
+        u = self.look("side-notes")
         self.assertEqual((u.installed, u.skipping, u.back_to), ("73", False, "72"))
 
     def test_the_next_version_ends_it(self):
         self.updated(72, 73)
-        undo.go_back(self.mgr, "dash-to-panel")
+        undo.go_back(self.mgr, "side-notes")
         self.waits(PANEL, 74)
         self.log_in()
-        u = self.look("dash-to-panel")
+        u = self.look("side-notes")
         # Undoing 74 leads to the one that was used before it, not to 73, which was turned down.
         self.assertEqual((u.installed, u.skipping, u.back_to, u.updated_from, u.recent),
                          ("74", False, "72", "72", True))
-        undo.go_back(self.mgr, "dash-to-panel")
+        undo.go_back(self.mgr, "side-notes")
         self.assertEqual(read_metadata(self.ext(PANEL))["version"], 74)
         self.log_in()
         self.assertEqual(undo._numbers(PANEL), [72, 74])                 # 73 is of no more use
@@ -153,73 +150,73 @@ class HomeFolder(Base):
     def test_an_update_that_waits_does_not_undo_the_undo(self):
         self.updated(72, 73)
         waiting = self.waits(PANEL, 74)
-        undo.go_back(self.mgr, "dash-to-panel")
+        undo.go_back(self.mgr, "side-notes")
         self.assertFalse(waiting.exists())
         self.log_in()
-        self.assertEqual(self.look("dash-to-panel").installed, "72")
+        self.assertEqual(self.look("side-notes").installed, "72")
 
     def test_twice_back(self):
         self.updated(71, 72)
-        undo.go_back(self.mgr, "dash-to-panel")
+        undo.go_back(self.mgr, "side-notes")
         shutil.copytree(undo.copies(PANEL) / "71", undo.copies(PANEL) / "70")
         meta = read_metadata(undo.copies(PANEL) / "70")
         (undo.copies(PANEL) / "70" / "metadata.json").write_text(json.dumps(meta | {"version": 70}))
-        undo.go_back(self.mgr, "dash-to-panel")
+        undo.go_back(self.mgr, "side-notes")
         meta = read_metadata(self.ext(PANEL))
         self.assertEqual((meta["version"], meta["elite-version"], meta["elite-skips"]), (72, "70", "72"))
-        undo.use_newest(self.mgr, "dash-to-panel")
-        self.assertEqual(self.look("dash-to-panel").installed, "72")
+        undo.use_newest(self.mgr, "side-notes")
+        self.assertEqual(self.look("side-notes").installed, "72")
 
     def test_one_without_a_number_people_know(self):
         self.updated(38, 39, uuid=LIST)
-        u = self.look("extension-list")
+        u = self.look("quick-list")
         self.assertEqual((u.installed, u.back_to, u.updated_from, u.recent), ("", "", "", True))
         self.assertTrue(u.target and u.updated_at)
-        self.assertEqual(str(undo.go_back(self.mgr, "extension-list")),
-                         "Extension List is back to the version before. Log out and back in to finish.")
+        self.assertEqual(str(undo.go_back(self.mgr, "quick-list")),
+                         "Quick List is back to the version before. Log out and back in to finish.")
         self.assertNotIn("version-name", read_metadata(self.ext(LIST)))
-        self.assertEqual((self.look("extension-list").skipping, self.look("extension-list").skips), (True, ""))
+        self.assertEqual((self.look("quick-list").skipping, self.look("quick-list").skips), (True, ""))
         self.assertEqual(version_label(read_metadata(self.ext(LIST))), "38")     # the files tell of a new login
-        self.assertEqual(str(undo.use_newest(self.mgr, "extension-list")),
-                         "Extension List is installed again. Log out and back in to finish.")
+        self.assertEqual(str(undo.use_newest(self.mgr, "quick-list")),
+                         "Quick List is installed again. Log out and back in to finish.")
 
     def test_without_a_copy_of_the_newer_one_gnome_fetches_it(self):
         self.updated(72, 73)
-        undo.go_back(self.mgr, "dash-to-panel")
+        undo.go_back(self.mgr, "side-notes")
         shutil.rmtree(undo.copies(PANEL) / "73")
         # GNOME asks with the number it read at login, and puts an update in place at the next one.
-        self.assertEqual(str(undo.use_newest(self.mgr, "dash-to-panel")),
-                         "Dash to Panel isn’t held back any more. GNOME fetches the newest version after your next "
+        self.assertEqual(str(undo.use_newest(self.mgr, "side-notes")),
+                         "Side Notes isn’t held back any more. GNOME fetches the newest version after your next "
                          "login, and starts it at the one after that.")
         meta = read_metadata(self.ext(PANEL))
         self.assertEqual((meta["version"], "elite-version" in meta, "elite-skips" in meta), (72, False, False))
-        self.assertFalse(self.look("dash-to-panel").skipping)
+        self.assertFalse(self.look("side-notes").skipping)
 
     def test_what_is_not_offered(self):
         self.write(PANEL, 72, shells=("50",))
         self.log_in()
         self.waits(PANEL, 73)
         self.log_in()
-        self.assertEqual(self.look("dash-to-panel").target, "")           # made for an older GNOME only
-        with self.assertRaisesRegex(undo.UndoError, "can’t see an earlier version of Dash to Panel"):
-            undo.go_back(self.mgr, "dash-to-panel")
+        self.assertEqual(self.look("side-notes").target, "")           # made for an older GNOME only
+        with self.assertRaisesRegex(undo.UndoError, "can’t see an earlier version of Side Notes"):
+            undo.go_back(self.mgr, "side-notes")
         with self.assertRaisesRegex(undo.UndoError, "isn’t held back"):
-            undo.use_newest(self.mgr, "dash-to-panel")
+            undo.use_newest(self.mgr, "side-notes")
         # A link to a folder somebody works in is never replaced.
         work = self.write(LIST, 38, at=self.root / "work")
         self.ext(LIST).symlink_to(work)
         self.log_in()
-        self.assertEqual((self.look("extension-list").target, undo._numbers(LIST)), ("", []))
+        self.assertEqual((self.look("quick-list").target, undo._numbers(LIST)), ("", []))
 
     def test_a_damaged_copy_changes_nothing(self):
         self.updated(72, 73)
         (undo.copies(PANEL) / "72" / "extension.js").write_bytes(b"\0" * 100)
         before = self.tree(self.ext(PANEL))
-        self.assertEqual(self.look("dash-to-panel").target, "")
+        self.assertEqual(self.look("side-notes").target, "")
         with self.assertRaisesRegex(undo.UndoError, "can’t see an earlier version"):
-            undo.go_back(self.mgr, "dash-to-panel")
+            undo.go_back(self.mgr, "side-notes")
         with self.assertRaisesRegex(undo.UndoError, "damaged"):
-            undo._swap(REG.get("dash-to-panel"), undo.copies(PANEL) / "72")
+            undo._swap(REG.get("side-notes"), undo.copies(PANEL) / "72")
         self.assertEqual(self.tree(self.ext(PANEL)), before)
         # And a damaged extension is never kept as a copy.
         shutil.rmtree(undo.copies(PANEL))
@@ -248,7 +245,7 @@ class HomeFolder(Base):
                             raise error
                     real(src, dest)
                 with self.subTest(step=step, error=error), mock.patch("os.rename", rename):
-                    self.assertRaises(raised, undo.go_back, self.mgr, "dash-to-panel")
+                    self.assertRaises(raised, undo.go_back, self.mgr, "side-notes")
                 self.assertEqual(self.tree(self.ext(PANEL)), before)
                 self.assertEqual(self.leftovers(), [])
 
@@ -258,10 +255,10 @@ class HomeFolder(Base):
         many = shutil.Error([(f"/a/{n}", f"/b/{n}", "[Errno 28] No space left on device: '/b'") for n in range(400)])
         for error, message, code in ((many, moduleversion.FULL, "disk"),
                                      (OSError(122, "Disk quota exceeded"), moduleversion.FULL, "disk"),
-                                     (OSError(13, "No"), "The files of Dash to Panel couldn’t be changed.", "")):
+                                     (OSError(13, "No"), "The files of Side Notes couldn’t be changed.", "")):
             with self.subTest(error=str(error)[:60]), mock.patch("shutil.copytree", side_effect=error), \
                     self.assertRaises(undo.UndoError) as cm:
-                undo.go_back(self.mgr, "dash-to-panel")
+                undo.go_back(self.mgr, "side-notes")
             self.assertEqual((str(cm.exception), cm.exception.code), (message, code))
             self.assertLessEqual(len(cm.exception.detail), 1000)
             self.assertEqual(self.tree(self.ext(PANEL)), before)
@@ -287,9 +284,9 @@ class HomeFolder(Base):
         with undo._alone(), mock.patch.object(undo, "time") as time:
             time.monotonic.side_effect = range(100)
             with self.assertRaisesRegex(undo.UndoError, "already") as cm:
-                undo.go_back(self.mgr, "dash-to-panel")
-        self.assertEqual((cm.exception.code, self.look("dash-to-panel").installed), ("busy", "73"))
-        self.assertIn("back to 72", str(undo.go_back(self.mgr, "dash-to-panel")))
+                undo.go_back(self.mgr, "side-notes")
+        self.assertEqual((cm.exception.code, self.look("side-notes").installed), ("busy", "73"))
+        self.assertIn("back to 72", str(undo.go_back(self.mgr, "side-notes")))
 
     def test_every_copy_is_on_the_disk_before_it_gets_its_name(self):
         """After a power cut a folder that was renamed just before is there, and its files are empty."""
@@ -311,7 +308,7 @@ class HomeFolder(Base):
             events.append(f"-> {dest}")
             rename(src, dest)
         with mock.patch("os.fsync", synced), mock.patch("os.rename", renamed):
-            undo.go_back(self.mgr, "dash-to-panel")
+            undo.go_back(self.mgr, "side-notes")
             named = events.index(f"-> {self.ext(PANEL)}")
             self.assertEqual(events[named + 1], str(self.ext(PANEL).parent))     # and the new name itself
             shutil.rmtree(undo.copies(PANEL))
@@ -329,7 +326,7 @@ class HomeFolder(Base):
 
     def test_a_put_back_version_is_never_kept_as_the_newer_one(self):
         self.updated(72, 73)
-        undo.go_back(self.mgr, "dash-to-panel")
+        undo.go_back(self.mgr, "side-notes")
         shutil.rmtree(undo.copies(PANEL))
         self.log_in()
         self.assertEqual(undo._numbers(PANEL), [])
@@ -338,19 +335,19 @@ class HomeFolder(Base):
     def test_the_kept_copy_repairs_a_damaged_extension(self):
         self.updated(72, 73)
         self.log_in()
-        panel, whole = REG.get("dash-to-panel"), self.tree(self.ext(PANEL))
+        panel, whole = REG.get("side-notes"), self.tree(self.ext(PANEL))
         self.assertEqual(undo.kept(panel), "73")
         (self.ext(PANEL) / "extension.js").write_bytes(b"")
         undo.put_kept_back(panel)
         self.assertEqual(self.tree(self.ext(PANEL)), whole)
-        undo.go_back(self.mgr, "dash-to-panel")                          # the one put back stays put back
+        undo.go_back(self.mgr, "side-notes")                          # the one put back stays put back
         back = self.tree(self.ext(PANEL))
         (self.ext(PANEL) / "metadata.json").write_bytes(b"")
         with self.assertRaisesRegex(undo.UndoError, "damaged. `elite repair` puts them back"):
-            undo.go_back(self.mgr, "dash-to-panel")
+            undo.go_back(self.mgr, "side-notes")
         undo.put_kept_back(panel)
         self.assertEqual(self.tree(self.ext(PANEL)), back)
-        self.assertTrue(self.look("dash-to-panel").skipping)
+        self.assertTrue(self.look("side-notes").skipping)
         shutil.rmtree(undo.copies(PANEL))
         self.assertEqual((undo.kept(panel), undo.kept(REG.get("trayicons"))), ("", ""))
         self.assertRaises(undo.UndoError, undo.put_kept_back, panel)
@@ -359,15 +356,15 @@ class HomeFolder(Base):
         self.updated(72, 73)
         self.waits(PANEL, 74)
         self.log_in()                                                    # the question was about 73
-        with self.assertRaisesRegex(undo.Changed, "Dash to Panel 74 is installed by now, so nothing was changed"):
-            undo.go_back(self.mgr, "dash-to-panel", now="73", target="72")
+        with self.assertRaisesRegex(undo.Changed, "Side Notes 74 is installed by now, so nothing was changed"):
+            undo.go_back(self.mgr, "side-notes", now="73", target="72")
         with self.assertRaisesRegex(undo.Changed, "isn’t there any more"):
-            undo.go_back(self.mgr, "dash-to-panel", now="74", target="71")
-        self.assertEqual(self.look("dash-to-panel").installed, "74")
-        self.assertEqual(undo.go_back(self.mgr, "dash-to-panel", now="74", target="73").version, "73")
+            undo.go_back(self.mgr, "side-notes", now="74", target="71")
+        self.assertEqual(self.look("side-notes").installed, "74")
+        self.assertEqual(undo.go_back(self.mgr, "side-notes", now="74", target="73").version, "73")
         with self.assertRaises(undo.Changed):
-            undo.use_newest(self.mgr, "dash-to-panel", now="74")
-        self.assertEqual(undo.use_newest(self.mgr, "dash-to-panel", now="73").version, "74")
+            undo.use_newest(self.mgr, "side-notes", now="74")
+        self.assertEqual(undo.use_newest(self.mgr, "side-notes", now="73").version, "74")
 
     def test_the_gnome_that_runs_counts(self):
         """Not the one this Elite was made for: Arch has a new GNOME before Elite has a build for it."""
@@ -376,7 +373,7 @@ class HomeFolder(Base):
         self.waits(PANEL, 73, shells=("51", "52"))
         self.log_in()
         for gnome, target in (("51", "72"), ("52", ""), ("", "72")):
-            u = undo.look(REG, family="fedora", gnome=gnome, only="dash-to-panel")[0]
+            u = undo.look(REG, family="fedora", gnome=gnome, only="side-notes")[0]
             self.assertEqual((u.target, u.recent), (target, bool(target)), gnome)
 
     def test_copies_stay_few_and_private(self):
@@ -845,7 +842,7 @@ class WayOut(PackageBase):
         for n in (38, 39):                                               # without a number people know
             self.waits(LIST, n)
             self.log_in()
-        self.assertEqual(self.way("extension-list")[0],
+        self.assertEqual(self.way("quick-list")[0],
                          "It was updated a short while ago. You can go back to the version before.")
 
     def test_status_says_it(self):
@@ -876,19 +873,19 @@ class Command(Base):
         self.assertEqual(self.run_cli(), (0, "Elite can’t see an earlier version of any module to go back to.\n", ""))
         self.waits(PANEL, 73)
         self.log_in()
-        self.assertEqual(self.run_cli()[1], "Dash to Panel 73, updated from 72\n"
-                                            "  elite undo dash-to-panel: go back to 72\n")
-        self.assertEqual(self.run_cli("dash-to-panel"),
-                         (0, "Dash to Panel is back to 72. Log out and back in to finish.\n", ""))
-        self.assertEqual(self.run_cli()[1], "Dash to Panel 72, 73 is skipped\n"
-                                            "  elite undo --newest dash-to-panel: use 73\n")
+        self.assertEqual(self.run_cli()[1], "Side Notes 73, updated from 72\n"
+                                            "  elite undo side-notes: go back to 72\n")
+        self.assertEqual(self.run_cli("side-notes"),
+                         (0, "Side Notes is back to 72. Log out and back in to finish.\n", ""))
+        self.assertEqual(self.run_cli()[1], "Side Notes 72, 73 is skipped\n"
+                                            "  elite undo --newest side-notes: use 73\n")
         code, out, _ = self.run_cli("--json")
-        self.assertEqual((code, [(u["id"], u["skips"]) for u in json.loads(out)]), (0, [("dash-to-panel", "73")]))
-        code, _, err = self.run_cli("dash-to-panel")
-        self.assertEqual((code, err.strip()), (1, "Elite can’t see an earlier version of Dash to Panel to go back to."))
-        code, out, _ = self.run_cli("--newest", "dash-to-panel", "--json")
+        self.assertEqual((code, [(u["id"], u["skips"]) for u in json.loads(out)]), (0, [("side-notes", "73")]))
+        code, _, err = self.run_cli("side-notes")
+        self.assertEqual((code, err.strip()), (1, "Elite can’t see an earlier version of Side Notes to go back to."))
+        code, out, _ = self.run_cli("--newest", "side-notes", "--json")
         self.assertEqual((code, json.loads(out)), (0, {
-            "ok": True, "message": "Dash to Panel 73 is installed again. Log out and back in to finish.",
+            "ok": True, "message": "Side Notes 73 is installed again. Log out and back in to finish.",
             "version": "73", "needs_login": True}))
         self.assertEqual(self.run_cli("no-such-module")[0], 1)
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):

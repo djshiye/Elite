@@ -5,7 +5,7 @@ import "css.js" as Css
 import "spawnitems.js" as SI
 
 // The editor for a structured setting: Spawn's shortcut lists, power buttons, colour overrides and
-// presets, and Dash to Panel's per-animation numbers. Each type gets a form that says what the
+// presets, and Everbar's per-animation numbers. Each type gets a form that says what the
 // value means. Every type can also be edited as text, in GLib's own notation, checked as you
 // type, as today's app does. Nothing is written until Save. Values come from Store as plain JSON
 // (a dict is an object) and go back through Store.setValue; a type with no plain form goes as
@@ -284,7 +284,7 @@ Sheet {
 
     // ---- the forms --------------------------------------------------------------------------------
 
-    // Numbers by name: Dash to Panel's per-animation values, Spawn's grid icon size.
+    // Numbers by name: Everbar's per-animation values, Spawn's grid icon size.
     Component {
         id: numbersC
         Column {

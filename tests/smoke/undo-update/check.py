@@ -26,12 +26,12 @@ USER = sys.argv[1]
 HELPER = "/usr/libexec/elite-module-version"
 RULES = Path("/etc/polkit-1/rules.d/00-elite-undo-test.rules")
 NEXT = Path("/var/tmp/elite-undo-next")             # a stand-in for the site, with a release after the newest one
-SITES = {"soundmix": "SoundMix"}
+SITES = {"soundmix": "SoundMix", "everbar": "Everbar"}
 # (The first ones with an earlier version are used. Not fedora-glass: its package is called everglass from 2.0.0 on, and
 # Elite doesn't go back past that.)
-MODULES = ("trayicons", "spawn", "soundmix", "clipperino", "wheelguard")
+MODULES = ("trayicons", "spawn", "soundmix", "clipperino", "wheelguard", "everbar")
 NAMES = {"trayicons": "Tray Icons", "spawn": "Spawn", "soundmix": "SoundMix",
-         "clipperino": "Clipperino", "wheelguard": "Wheelguard"}
+         "clipperino": "Clipperino", "wheelguard": "Wheelguard", "everbar": "Everbar"}
 failures = []
 
 

@@ -7,7 +7,7 @@ import {addReset, comboRow, group, page, resetButton, sensitiveWhen, spinRow, su
 
 export const PROXIMITY = [
     ['FOCUSED_WINDOWS', 'The window in use'],
-    ['MAXIMIZED_WINDOWS', 'Maximized windows'],
+    ['MAXIMIZED_WINDOWS', 'Maximised windows'],
     ['ALL_WINDOWS', 'Any window'],
 ];
 

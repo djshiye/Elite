@@ -158,6 +158,100 @@ def find_schema(schema_id: str, dirs: list[Path]):
     return default.lookup(schema_id, True) if default else None
 
 
+class PartedSchema:
+    """An extension's settings kept in several schemas, as one: its own keys, and those of each part under
+    "part.key" (Everbar's "desktop-tweaks.panel-size"). Has what Elite uses of a Gio.SettingsSchema."""
+
+    def __init__(self, schema, parts: dict):
+        self.schema, self.parts = schema, parts
+
+    def of(self, key: str):
+        """(the schema that holds the key, its name there)."""
+        part, dot, name = key.partition(".")
+        return (self.parts[part], name) if dot and part in self.parts else (self.schema, key)
+
+    def get_path(self):
+        return self.schema.get_path()
+
+    def has_key(self, key: str) -> bool:
+        schema, name = self.of(key)
+        return "." not in name and schema.has_key(name)
+
+    def get_key(self, key: str):
+        schema, name = self.of(key)
+        return schema.get_key(name)
+
+    def list_keys(self) -> list[str]:
+        return self.schema.list_keys() + [f"{part}.{k}" for part, s in self.parts.items() for k in s.list_keys()]
+
+
+class PartedSettings:
+    """The Gio.Settings of each of a PartedSchema's schemas, as one."""
+
+    def __init__(self, schema: PartedSchema):
+        self._schema = schema
+        self._main = Gio.Settings.new_full(schema.schema, None, None)
+        self._parts = {name: Gio.Settings.new_full(s, None, None) for name, s in schema.parts.items()}
+
+    def _of(self, key: str):
+        part, dot, name = key.partition(".")
+        return (self._parts[part], name) if dot and part in self._parts else (self._main, key)
+
+    def _all(self):
+        return (self._main, *self._parts.values())
+
+    def connect(self, signal: str, callback) -> None:
+        if signal != "changed":
+            raise ValueError(signal)
+        self._main.connect(signal, callback)
+        for part, s in self._parts.items():
+            s.connect(signal, lambda s, key, part=part: callback(s, f"{part}.{key}"))
+
+    def delay(self) -> None:
+        for s in self._all():
+            s.delay()
+
+    def apply(self) -> None:
+        for s in self._all():
+            s.apply()
+
+    def get_value(self, key):
+        s, name = self._of(key)
+        return s.get_value(name)
+
+    def get_user_value(self, key):
+        s, name = self._of(key)
+        return s.get_user_value(name)
+
+    def get_default_value(self, key):
+        s, name = self._of(key)
+        return s.get_default_value(name)
+
+    def get_string(self, key):
+        s, name = self._of(key)
+        return s.get_string(name)
+
+    def set_value(self, key, value):
+        s, name = self._of(key)
+        return s.set_value(name, value)
+
+    def set_string(self, key, value):
+        s, name = self._of(key)
+        return s.set_string(name, value)
+
+    def set_int(self, key, value):
+        s, name = self._of(key)
+        return s.set_int(name, value)
+
+    def reset(self, key) -> None:
+        s, name = self._of(key)
+        s.reset(name)
+
+
+def new_settings(schema):
+    return PartedSettings(schema) if isinstance(schema, PartedSchema) else Gio.Settings.new_full(schema, None, None)
+
+
 def _first_sentence(text: str, limit: int = 160) -> str:
     text = " ".join(text.split())
     if len(text) <= limit:
@@ -189,7 +283,9 @@ def elite_defaults(ini: str, schema) -> dict[str, GLib.Variant]:
             section = line[1:-1].strip("/")
             continue
         key, eq, value = line.partition("=")
-        if section != "" or not eq or not schema.has_key(key):
+        if section:
+            key = f"{section}.{key}"        # a part's own key (PartedSchema); a schema by itself has none like it
+        if section is None or not eq or not schema.has_key(key):
             continue
         k = schema.get_key(key)
         try:
@@ -202,10 +298,11 @@ def elite_defaults(ini: str, schema) -> dict[str, GLib.Variant]:
 
 
 class GSettingsStore(Store):
-    def __init__(self, schema, hidden=frozenset(), groups=(), defaults: dict | None = None):
+    def __init__(self, schema, hidden=frozenset(), groups=(), defaults: dict | None = None, dirs=()):
         super().__init__()
         self.schema = schema
-        self.settings = Gio.Settings.new_full(schema, None, None)
+        self.dirs = dirs                         # where the module's schemas may be, besides GNOME's own folder
+        self.settings = new_settings(schema)
         self.hidden = hidden
         self.groups = groups
         self.defaults = dict(defaults or {})     # key -> Elite's value, where the schema's default isn't it
@@ -214,11 +311,23 @@ class GSettingsStore(Store):
 
     @classmethod
     def open(cls, schema_id: str, uuid: str = "", shell_path: str | None = None, hidden=frozenset(), groups=(),
-             defaults_ini: str = ""):
-        schema = find_schema(schema_id, extension_schema_dirs(uuid, shell_path) if uuid else [])
+             defaults_ini: str = "", parts=()):
+        dirs = extension_schema_dirs(uuid, shell_path) if uuid else []
+        schema = find_schema(schema_id, dirs)
+        if schema is not None and parts:
+            found = {p.removeprefix(schema_id + "."): find_schema(p, dirs) for p in parts}
+            schema = PartedSchema(schema, {name: s for name, s in found.items() if s is not None})
         if schema is None:
             return UnavailableStore("Its settings aren't installed yet. Install or update the module to edit them here.")
-        return cls(schema, hidden, groups, elite_defaults(defaults_ini, schema))
+        return cls(schema, hidden, groups, elite_defaults(defaults_ini, schema), dirs)
+
+    def has_values(self, schema_id: str) -> bool:
+        """Whether anything is set in another schema that the module brings (one it takes settings over from)."""
+        other = find_schema(schema_id, self.dirs)
+        if other is None:
+            return False
+        s = Gio.Settings.new_full(other, None, None)
+        return any(s.get_user_value(key) is not None for key in other.list_keys())
 
     def default_value(self, key) -> GLib.Variant:
         """Elite's default for the key."""
@@ -244,7 +353,7 @@ class GSettingsStore(Store):
         if summary and len(summary) <= 64:
             title, subtitle = summary[:1].upper() + summary[1:], _first_sentence(description)
         else:
-            title, subtitle = humanize(key), _first_sentence(summary or description)
+            title, subtitle = humanize(key.rpartition(".")[2]), _first_sentence(summary or description)
         if subtitle.lower().rstrip(".") == title.lower():
             subtitle = ""
         rng = k.get_range().unpack()
@@ -320,21 +429,21 @@ class GSettingsStore(Store):
             if not k.range_check(v):
                 raise ValueError("That value is out of range.")
             out.append((key, v))
-        s = Gio.Settings.new_full(self.schema, None, None)
+        s = new_settings(self.schema)
         s.delay()
         for key, v in out:
             s.set_value(key, v)
         s.apply()
 
     def reset_many(self, keys) -> None:
-        s = Gio.Settings.new_full(self.schema, None, None)
+        s = new_settings(self.schema)
         s.delay()
         for key in keys:
             self.reset_on(s, key)
         s.apply()
 
     def is_default(self, key):
-        # Extensions often write a key back with the value it already had (Dash to Panel on first start,
+        # Extensions often write a key back with the value it already had (Everbar on first start,
         # its prefs window on opening): a user value equal to the default is not a change.
         if key in self.defaults:
             return self.settings.get_value(key).equal(self.defaults[key])
@@ -641,7 +750,7 @@ def open_store(module, shell_path: str | None = None) -> Store:
     s = module.settings
     if s.backend == "gsettings":
         return GSettingsStore.open(s.schema, module.uuid, shell_path, s.hidden, s.groups,
-                                   getattr(module, "defaults_ini", ""))
+                                   getattr(module, "defaults_ini", ""), s.parts)
     if s.backend == "json":
         apply = () if os.environ.get("ELITE_DEMO") == "1" else s.apply  # demo: never touch the desktop
         rel = s.path[len("~/.config/"):] if s.path.startswith("~/.config/") else None

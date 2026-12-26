@@ -1,5 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The settings as plain values: read once, kept until they change, one connection for all of them.
+
+/**
+ * What these are in the schema. The stylesheet, or a theme on top of it, has looks of its own for them, which stay
+ * until somebody chose a value.
+ */
+export const THEMED = {
+    'highlight-appicon-hover-border-radius': 8,
+    'highlight-appicon-hover-background-color': 'rgba(255,255,255,0.10)',
+    'highlight-appicon-pressed-background-color': 'rgba(255,255,255,0.18)',
+    'focus-highlight-color': '#ffffff',
+    'focus-highlight-opacity': 10,
+    'window-preview-title-font-size': 14,
+};
+
 export class Options {
     constructor(settings) {
         this.settings = settings;
@@ -21,6 +35,12 @@ export class Options {
             this._values.set(key, value);
         }
         return value;
+    }
+
+    /** Whether somebody chose this value: the person, or their system with a default of its own, as Elite has. */
+    isChosen(key) {
+        return this.settings.get_user_value(key) !== null ||
+            this.settings.get_default_value(key).unpack() !== THEMED[key];
     }
 
     /** One button for all windows of an app. With names on the bar every window has its own. */

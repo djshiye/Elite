@@ -4,12 +4,12 @@
     python3 -I tools/readme_art.py SHOTS ICONS OUT [NARROW]
 
 SHOTS  folder with dark/ and light/ shots from app/tools/screenshot.py --up-to-date
-       (ELITE_MODULES_DIR=modules ELITE_DEMO_STATES="extension-list=on", so versions are the pinned ones;
+       (ELITE_MODULES_DIR=modules, so versions are the pinned ones;
        ELITE_DEMO_VERSIONS for newer ones) and --size=1220x740 --wallpaper=FILE (tools/demo-video/make_wallpaper.py),
        on a 16:9 screen, which gives the Overview's map its shape
 ICONS  folder with elite.png (the app icon at 512 px) and <module id>.png (each module's tile at 256 px)
 OUT    docs/media
-NARROW optional: dark/ and light/ shots of fedora-glass, dash-to-panel, search and updates taken the
+NARROW optional: dark/ and light/ shots of fedora-glass, everbar, search and updates taken the
        same way with --size=680x980 (the app's narrow layout), for the phone versions of the page shots
 
 Needs Pillow, numpy and the Inter font (fonts-inter). Pictures are stripped of metadata.
@@ -97,11 +97,10 @@ def phone_banner(name: str, shots: Path, icons: Path) -> Image.Image:
     img.alpha_composite(icon, (90, 90))
     d.text((268, 165), "Elite", font=font("InterDisplay-ExtraBold.otf", 136), fill=s["title"], anchor="lm")
     tag = font("InterDisplay-Bold.otf", 88)
-    d.text((92, 300), "Ten GNOME", font=tag, fill=s["title"])
+    d.text((92, 300), "Seven GNOME", font=tag, fill=s["title"])
     d.text((92, 400), "extensions.", font=tag, fill=s["title"])
     d.text((92, 500), "One beautiful app.", font=tag, fill=s["title"])
-    order = ["fedora-glass", "just-perfection", "dash-to-panel", "spawn", "trayicons",
-             "clipperino", "deja-window", "wheelguard", "extension-list", "soundmix"]
+    order = ["fedora-glass", "everbar", "spawn", "trayicons", "clipperino", "wheelguard", "soundmix"]
     size, gap = 86, 19
     for i, mid in enumerate(order):
         tile = Image.open(icons / f"{mid}.png").convert("RGBA").resize((size, size), Image.LANCZOS)
@@ -122,15 +121,14 @@ def banner(name: str, shots: Path, icons: Path) -> Image.Image:
     img.alpha_composite(icon, (128, 212))
     d.text((330, 300), "Elite", font=font("InterDisplay-ExtraBold.otf", 150), fill=s["title"], anchor="lm")
     tag = font("InterDisplay-SemiBold.otf", 76)
-    d.text((132, 520), "Ten GNOME extensions.", font=tag, fill=s["title"])
+    d.text((132, 520), "Seven GNOME extensions.", font=tag, fill=s["title"])
     d.text((132, 612), "One beautiful app.", font=tag, fill=s["title"])
     body = font("Inter-Medium.otf", 40)
     d.text((134, 750), "A finished desktop the moment you log in.", font=body, fill=s["text"])
     d.text((134, 806), "Change anything. Keep it all up to date.", font=body, fill=s["text"])
 
-    # The ten module tiles in a row: what's inside, at a glance.
-    order = ["fedora-glass", "just-perfection", "dash-to-panel", "spawn", "trayicons",
-             "clipperino", "deja-window", "wheelguard", "extension-list", "soundmix"]
+    # The module tiles in a row: what's inside, at a glance.
+    order = ["fedora-glass", "everbar", "spawn", "trayicons", "clipperino", "wheelguard", "soundmix"]
     tx, size, gap = 134, 76, 22
     for i, mid in enumerate(order):
         tile = Image.open(icons / f"{mid}.png").convert("RGBA").resize((size, size), Image.LANCZOS)
@@ -139,7 +137,7 @@ def banner(name: str, shots: Path, icons: Path) -> Image.Image:
 
 
 # Where each page shot ends (2x px from the window top): on a row edge, so no row is cut through.
-PANE_END = {"fedora-glass": 1070, "dash-to-panel": 1215, "search": 1125, "updates": 1229}
+PANE_END = {"fedora-glass": 1070, "everbar": 1030, "search": 1125, "updates": 1229}
 
 
 def pane(src: Path, page: str) -> Image.Image:
@@ -159,8 +157,8 @@ def pane(src: Path, page: str) -> Image.Image:
 
 
 # Phone page shots from the narrow window (2x px, top and bottom in the screenshot), on row edges.
-# Dash to Panel has none: phones get its wide shot, whose taskbar preview reads fine scaled down.
-PHONE_CROP = {"fedora-glass": (40, 1125), "search": (40, 1333), "updates": (40, 1781)}
+# Everbar has none: phones get its wide shot, whose taskbar preview reads fine scaled down.
+PHONE_CROP = {"fedora-glass": (40, 1125), "search": (40, 1190), "updates": (40, 1781)}
 
 
 def phone_pane(src: Path, page: str) -> Image.Image:
@@ -189,7 +187,7 @@ def main() -> int:
     for name in ("dark", "light"):
         save(banner(name, shots, icons), out / f"hero-{name}.webp")
         save(phone_banner(name, shots, icons), out / f"hero-phone-{name}.webp")
-    pages = ["fedora-glass", "dash-to-panel", "search", "updates"]
+    pages = ["fedora-glass", "everbar", "search", "updates"]
     for page in pages:
         save(pane(shots / "dark" / f"{page}.png", page), out / f"{page}-dark.png")
         save(pane(shots / "light" / f"{page}-light.png", page), out / f"{page}-light.png")

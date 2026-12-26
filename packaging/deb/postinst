@@ -42,9 +42,9 @@ if [ "$1" = triggered ]; then
 fi
 
 if [ "$1" = configure ]; then
-    # Elite 0.1.6 added a source for the modules' repositories, so apt could find the module
-    # packages this Elite depends on. Each of them brings its own source now.
-    rm -f /etc/apt/sources.list.d/elite-modules.sources
+    # Elite 0.1.6 and 0.9.4 added a source (and a pin) for repositories of the modules, so apt could find
+    # the packages that the Elite after them depends on. Each of them brings its own now.
+    rm -f /etc/apt/sources.list.d/elite-modules.sources /etc/apt/preferences.d/elite-modules.pref
 fi
 
 if [ "$1" = configure ]; then

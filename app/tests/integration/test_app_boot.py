@@ -23,15 +23,11 @@ pytestmark = [
 # The extensions' schemas, as GNOME Shell would have them installed.
 EXTENSION_SCHEMAS = (
     "spawn/schemas/org.gnome.shell.extensions.spawn.gschema.xml",
-    "dash-to-panel/schemas/org.gnome.shell.extensions.dash-to-panel.gschema.xml",
+    *sorted(str(p.relative_to(REPO / "vendor")) for p in (REPO / "vendor/everbar/schemas").glob("*.gschema.xml")),
     "clipperino/extension/schemas/org.gnome.shell.extensions.clipperino.gschema.xml",
     "soundmix/extension/soundmix@djshiye.github.io/schemas/org.gnome.shell.extensions.soundmix.gschema.xml",
-    "just-perfection/src/schemas/org.gnome.shell.extensions.just-perfection.gschema.xml",
-    "deja-window/src/schemas/org.gnome.shell.extensions.deja-window.gschema.xml",
     "trayicons/trayicons@djshiye.github.io/schemas/org.gnome.shell.extensions.trayicons.gschema.xml",
 )
-EXTENSION_LIST = "extension-list/51/res/schema/schemas.gschema.xml.in"   # a meson template
-EXTENSION_LIST_ID = "org.gnome.shell.extensions.extension-list"
 
 
 @pytest.fixture(scope="module")
@@ -41,10 +37,6 @@ def schemas(tmp_path_factory):
         shutil.copy(f, d / f.name)
     for rel in EXTENSION_SCHEMAS:
         shutil.copy(REPO / "vendor" / rel, d / Path(rel).name)
-    text = (REPO / "vendor" / EXTENSION_LIST).read_text(encoding="utf-8")
-    text = (text.replace("@rdnn@", EXTENSION_LIST_ID).replace("@path@", "/org/gnome/shell/extensions/extension-list/")
-            .replace("@gettext@", "extension-list"))
-    (d / f"{EXTENSION_LIST_ID}.gschema.xml").write_text(text, encoding="utf-8")
     subprocess.run(["glib-compile-schemas", "--strict", str(d)], check=True)
     return d
 
@@ -78,7 +70,7 @@ def test_every_page_and_editor_shows_without_a_warning_or_a_dead_button(schemas,
     assert res["started"], res["messages"]
     assert res["messages"] == [], "\n".join(res["messages"])
     assert _noise(log.read_text()) == []
-    assert len(res["modules"]) == 10
+    assert len(res["modules"]) == 7
     shown = {tuple(s["step"]): s["shown"] for s in res["seen"]}
     for mid in res["modules"]:
         assert shown[("page", mid)] == mid
@@ -90,11 +82,11 @@ def test_every_page_and_editor_shows_without_a_warning_or_a_dead_button(schemas,
     # Every button on every page, sheet and editor does something when pressed.
     assert res["dead"] == [], "\n".join(f"{d['where']}: {d['type']} {d['objectName']!r} {d['name']!r}"
                                          for d in res["dead"])
-    # The editor of every structured setting opens (Dash to Panel's animations, Spawn's lists, ...),
-    # and each of Dash to Panel's three right-click menus has one.
+    # The editor of every structured setting opens (Everbar's animations, Spawn's lists, ...),
+    # and each of Everbar's two right-click menus has one.
     assert len(res["editors"]) >= 20 and all(e["opened"] >= 1 for e in res["editors"]), res["editors"]
-    menus = {e["key"] for e in res["editors"] if e["module"] == "dash-to-panel"}
-    assert {"context-menu-entries", "panel-context-menu", "show-apps-button-context-menu"} <= menus, menus
+    menus = {e["key"] for e in res["editors"] if e["module"] == "everbar"}
+    assert {"context-menu-entries", "show-apps-button-context-menu"} <= menus, menus
     # The main menu's sheets: keyboard shortcuts and About.
     assert res["popups"]["overlay shortcuts"] >= 1 and res["popups"]["overlay about"] >= 1, res["popups"]
     # A menu through the Store as its editor saves it: one setting, its two lists written together,

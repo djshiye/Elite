@@ -15,6 +15,7 @@ const LOOK = 40;                // while a window is dragged, in milliseconds
 const REST = 120;               // in a corner before it counts, so passing through one does nothing
 const FADE = 120;
 const SETTLE = 300;             // for a window to take on the size it was given
+const PATIENCE = 3000;          // for one that is busy
 const ZONE_KEYS = [Clutter.ModifierType.CONTROL_MASK, Clutter.ModifierType.SHIFT_MASK, 0];
 
 const frameOf = window => {
@@ -60,7 +61,7 @@ export class WindowSnap {
         // {rect, frame, size} of each window that was snapped: where it was sent, where it ended up (a window may not
         // want to be that small; null until it is known), and how large it was before.
         this._snapped = new WeakMap();
-        this._waiting = new Map();      // window → what ends its wait for its own size
+        this._waiting = new Map();      // window → {rect, stop} while it goes back to its own size
         this._drag = null;
         this._scope.connect(global.display,
             'grab-op-begin', (_d, window, op) => this._began(window, op),
@@ -78,7 +79,7 @@ export class WindowSnap {
         bind('snap-next', window => this._step(window, 1));
         bind('snap-previous', window => this._step(window, -1));
         this._scope.add(() => this._endDrag());
-        this._scope.add(() => this._waiting.forEach(stop => stop()));
+        this._scope.add(() => this._waiting.forEach(({stop}) => stop()));
     }
 
     disable() {
@@ -218,8 +219,14 @@ export class WindowSnap {
     }
 
     _snap(window, rect, size = null) {
-        this._waiting.get(window)?.();
+        this._waiting.get(window)?.stop();
         if (!window.get_maximize_flags()) {
+            this._send(window, rect, size);
+            return;
+        }
+        // GNOME may have only just asked it to fill the height, and then it is at its own size still.
+        if (size || frameOf(window).height < this._areaOf(window.get_monitor()).height - 2) {
+            window.unmaximize();
             this._send(window, rect, size);
             return;
         }
@@ -234,12 +241,17 @@ export class WindowSnap {
             stop();
             this._send(window, rect, size);
         };
-        const timer = this._scope.timeout(SETTLE, go);
+        // It never answered, so its own size isn't known and there is nothing to give back.
+        const timer = this._scope.timeout(PATIENCE, () => {
+            stop();
+            this._snapped.delete(window);
+            window.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
+        });
         ids.push(window.connect('size-changed', () => {
             if (!window.get_maximize_flags())
                 go();
         }), window.connect('unmanaging', stop));
-        this._waiting.set(window, stop);
+        this._waiting.set(window, {rect, stop});
         window.unmaximize();
     }
 
@@ -257,13 +269,21 @@ export class WindowSnap {
             return {...now, x, y};
         };
         // GNOME leaves a window where it is when that can't be made as small as it is asked to be.
-        if (last?.frame && !isSame(last.frame, last.rect, 2))
+        const isLarge = last?.frame && !isSame(last.frame, last.rect, 2);
+        if (isLarge)
             place();
+        const before = frameOf(window);
+        let looks = isLarge ? 1 : PATIENCE / SETTLE;
         window.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
         this._scope.timeout(SETTLE, () => {
             if (this._snapped.get(window) !== known || known.frame || !window.get_compositor_private() || window.get_maximize_flags())
-                return;
+                return false;
+            // Still as before: it may be busy.
+            const now = frameOf(window);
+            if (isSame(before, now) && !isSame(rect, now, 2) && --looks > 0)
+                return true;
             known.frame = place();
+            return false;
         });
     }
 
@@ -276,6 +296,6 @@ export class WindowSnap {
     _step(window, step) {
         const area = this._areaOf(window.get_monitor());
         const rects = zonesOf(this._settings.get_string('layout'), area).map(zone => rectOf(zone, area, this._gap));
-        this._snap(window, rects[nextZone(rects, this._whereSnapped(window)?.rect ?? frameOf(window), step)]);
+        this._snap(window, rects[nextZone(rects, (this._waiting.get(window) ?? this._whereSnapped(window))?.rect ?? frameOf(window), step)]);
     }
 }

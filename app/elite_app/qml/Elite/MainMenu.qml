@@ -115,7 +115,7 @@ IconButton {
         }
         MenuEntry {
             objectName: "menu-takeover"
-            text: qsTr("Extensions you already had")
+            text: Store.takeoverInto !== "" ? qsTr("Extensions %1 replaced").arg(Store.takeoverInto) : qsTr("Extensions you already had")
             visible: button.hasTakeover
             enabled: button.hasTakeover               // the arrow keys skip it while it's hidden
             onTriggered: button.pick("takeover")

@@ -34,8 +34,7 @@ _ICON_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 SORT_ORDER = (
-    "fedora-glass", "dash-to-panel", "just-perfection", "spawn", "clipperino",
-    "wheelguard", "extension-list", "deja-window", "trayicons", "soundmix",
+    "fedora-glass", "everbar", "spawn", "clipperino", "wheelguard", "trayicons", "soundmix",
 )
 
 
@@ -101,6 +100,7 @@ def _json_rule(d: dict, where: str, keys: set[str]) -> JsonRule:
 class SettingsSpec:
     backend: str                          # gsettings, json or none
     schema: str = ""
+    parts: tuple[str, ...] = ()           # gsettings: the schemas of the extension's parts, "<schema>.<part>"
     path: str = ""
     lock: bool = False
     apply: tuple[str, ...] = ()
@@ -318,7 +318,8 @@ def parse_manifest(data: dict, where: str = "manifest", presentation: dict | Non
     if isinstance(pres.get("json_settings"), dict):
         settings = _json_settings(pres["json_settings"], f"{where} (presentation)", hidden, groups)
     elif schema:
-        settings = SettingsSpec("gsettings", schema=schema, hidden=hidden, groups=groups)
+        settings = SettingsSpec("gsettings", schema=schema, hidden=hidden, groups=groups,
+                                parts=tuple(s for s in schemas[1:] if s.startswith(schema + ".")))
     else:
         settings = SettingsSpec("none")
 

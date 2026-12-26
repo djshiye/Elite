@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import "glyphs.js" as Glyphs
 
-// Dash to Panel preview: the panel at its real size and position, with its app icons, running
+// Everbar's taskbar: the panel at its real size and position, with its app icons, running
 // dots and colour, in glass when Everglass is on. The middle of the panel is left out.
 StageFrame {
     id: st
@@ -11,8 +11,7 @@ StageFrame {
     Accessible.name: qsTr("Preview of the panel at its real size")
     implicitHeight: 176
     readonly property int rev: Store.revision
-    // Elite's own defaults, shown until Dash to Panel is installed for this person (its settings
-    // come with it from extensions.gnome.org, so they can be missing at first).
+    // Elite's own defaults, shown while Everbar isn't installed (its settings come with it).
     readonly property var fallback: ({
         "panel-positions": "BOTTOM", "panel-sizes": 44, "appicon-padding": 6, "appicon-margin": 4,
         "appicon-style": "NORMAL", "dot-style-unfocused": "DOTS", "trans-bg-color": "#1e2025",
@@ -20,12 +19,13 @@ StageFrame {
     })
     function v(k) {
         rev
-        const x = Store.value("dash-to-panel", k)
+        const x = Store.value("everbar", k)
         return x === undefined || x === null ? fallback[k] : x
     }
     function g(k) { rev; return Store.value("fedora-glass", k) }
-    moduleId: "dash-to-panel"
-    readonly property bool on: running
+    moduleId: "everbar"
+    settingOff: v("parts.bar") === false
+    readonly property bool on: running && !settingOff
     readonly property bool glassOn: { rev; return Store.status("fedora-glass").state === "on" && !!g("glass_panel") }
     readonly property bool atTop: String(v("panel-positions")) === "TOP"
     readonly property real size: Math.max(24, Number(v("panel-sizes")))
@@ -36,7 +36,8 @@ StageFrame {
     readonly property string dots: String(v("dot-style-unfocused"))
     readonly property real middleRoom: 26 + 2 * 12   // the middle's mark and a clear space each side
     onText: qsTr("Preview at real size. The middle of the panel is left out.")
-    offText: qsTr("Dash to Panel is off, so GNOME shows its own top bar and dash.")
+    offText: running ? qsTr("The taskbar is off, so GNOME shows its own top bar and dash.")
+                     : qsTr("Everbar is off, so GNOME shows its own top bar and dash.")
 
     Glass {
         id: panelGlass
@@ -54,7 +55,7 @@ StageFrame {
         solid: !st.glassOn
         opacity: st.glassOn ? 1 : 0
     }
-    Rectangle {   // Dash to Panel's own colour and opacity
+    Rectangle {   // Everbar's own colour and opacity
         visible: st.on
         width: st.width
         height: st.size
@@ -218,7 +219,7 @@ StageFrame {
         }
     }
 
-    // GNOME's own top bar when Dash to Panel is off.
+    // GNOME's own top bar when the taskbar is off.
     Rectangle {
         visible: !st.on
         width: st.width

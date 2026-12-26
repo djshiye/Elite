@@ -13,6 +13,7 @@ import {programArgs} from 'system';
 
 import {Actions} from './actions.js';
 import {Canvas} from './canvas.js';
+import {clearLeftovers} from './files.js';
 import {connectInput} from './input.js';
 import {DesktopModel} from './model.js';
 
@@ -102,6 +103,7 @@ function build() {
                 window.present();
                 canvas.reset();
                 model.start();
+                clearLeftovers().catch(e => console.warn(`Desktop icons: ${e.message}`));
             } else {
                 canvas.update();
             }

@@ -13,14 +13,13 @@ BASE = {"manifest_version": 1, "id": "demo", "name": "Demo", "summary": "s",
 def test_fixture_modules_load_in_order():
     mods, problems = load_modules([HERE / "fixtures/modules"])
     assert problems == []
-    assert [m.id for m in mods] == ["fedora-glass", "dash-to-panel", "just-perfection", "spawn", "clipperino",
-                                    "wheelguard", "extension-list", "deja-window", "trayicons", "soundmix"]
+    assert [m.id for m in mods] == ["fedora-glass", "everbar", "spawn", "clipperino", "wheelguard", "trayicons", "soundmix"]
     wg = next(m for m in mods if m.id == "wheelguard")
     assert [t.type for t in wg.toggles] == ["extension", "systemd-user"]
     assert wg.settings.backend == "json" and wg.desktop_id == "io.github.djshiye.Wheelguard.desktop"
-    dtp = next(m for m in mods if m.id == "dash-to-panel")
-    assert dtp.settings.schema == "org.gnome.shell.extensions.dash-to-panel"
-    assert "prefs-opened" in dtp.settings.hidden and dtp.has_extension_prefs
+    dtp = next(m for m in mods if m.id == "everbar")
+    assert dtp.settings.schema == "org.gnome.shell.extensions.everbar"
+    assert "imported" in dtp.settings.hidden and dtp.has_extension_prefs
 
 
 def test_registry_file(tmp_path):

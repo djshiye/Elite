@@ -20,7 +20,7 @@ QtObject {
 
     // ---- from the bridge -----------------------------------------------------------------------
     readonly property int revision: EliteBridge.revision
-    // Each of Dash to Panel's right-click menus is one setting of kind "menu", in the place of its keys
+    // Each of Everbar's right-click menus is one setting of kind "menu", in the place of its keys
     // (menus.js), as the design's Store shapes them.
     readonly property var modules: (EliteBridge.modules || []).map(function(m) { return Menus.shapeModule(m) })
     readonly property var values: EliteBridge.values
@@ -44,6 +44,7 @@ QtObject {
     readonly property var takeoverEntries: EliteBridge.takeoverEntries
     readonly property var takeoverBusy: EliteBridge.takeoverBusy      // modules whose copy is being swapped now
     readonly property bool takeoverSeen: EliteBridge.takeoverSeen
+    readonly property string takeoverInto: EliteBridge.takeoverInto      // the one module that does the work of them all, or ""
     readonly property var putBack: EliteBridge.putBack
     readonly property string backupFolder: EliteBridge.backupFolder
     readonly property var loginGlass: EliteBridge.loginGlass
@@ -124,13 +125,13 @@ QtObject {
         return err || ""
     }
     // A menu's entries, [[name, command], ...]: its keys are written in one change (a pair's two lists
-    // never disagree; Dash to Panel hides the entries while they do).
+    // never disagree; Everbar hides the entries while they do).
     function setMenu(mid, r, entries) { return _saidFor(mid, r.key, EliteBridge.setMany(mid, Menus.writes(r, entries))) }
     function menuSummary(entries) {
         var names = Menus.clean(entries || []).map(function(e) { return e[0] || qsTr("Unnamed") })
         return names.length ? joinNames(names, 2) : qsTr("None")      // two names fit beside the Edit button
     }
-    // Whether a command's program is installed: the bridge looks it up on the PATH as Dash to Panel
+    // Whether a command's program is installed: the bridge looks it up on the PATH as Everbar
     // does (GLib.find_program_in_path). Nothing is run.
     function hasProgram(word) { return EliteBridge.hasProgram(String(word)) }
     function resetModule(mid) { return EliteBridge.resetModule(mid) }        // {saved: what they were, for Undo; error}
@@ -302,7 +303,7 @@ QtObject {
         return null
     }
     // Each module's rows in order, and by key: made once each time the modules change, so a lookup
-    // is not a walk over every row (changedKeys asks once per row: Dash to Panel has 247).
+    // is not a walk over every row (changedKeys asks once per row: Everbar has 290).
     readonly property var rowIndex: {
         var out = {}
         for (var i = 0; i < modules.length; i++) {
@@ -453,8 +454,8 @@ QtObject {
         var id = d.id || ""
         if (d.isFolder === "true")
             return { title: d.name || qsTr("Folder"), caption: qsTr("Folder of apps"), art: ["#7d8794", "folder-open"], module: null, seen: true }
-        if (id === "Spawn_PanelExtensionSettings" && status("dash-to-panel").state === "on")
-            return { title: qsTr("Dash to Panel settings"), caption: qsTr("The panel you use"), art: ["#6f7785", "sliders-horizontal"], module: null, seen: true }
+        if (id === "Spawn_PanelExtensionSettings" && status("everbar").state === "on")
+            return { title: qsTr("Everbar settings"), caption: qsTr("The panel you use"), art: ["#6f7785", "sliders-horizontal"], module: null, seen: true }
         var b = SI.BUILTIN[id]
         if (b) return { title: b[0], module: null, seen: true, art: ["#6f7785", b[1]],
                         caption: id === "Spawn_Separator" ? qsTr("A line between items") : id === "Spawn_Spacer" ? qsTr("An empty space") : qsTr("Built into Spawn") }
@@ -552,7 +553,7 @@ QtObject {
         var u = undoOf(id), m = module(id)
         if (!u.recent) return qsTr("This version doesn’t support GNOME %1 yet.").arg(gnomeVersion) + " "
                               + (m.origin === "third-party" ? qsTr("Its author has to release one that does. GNOME then installs it by itself.")
-                                                            : qsTr("A %1 update brings one that does.").arg(m.name))
+                                                            : qsTr("The next %1 update brings one that does.").arg(m.name))
         var it = u.installed ? qsTr("Version %1").arg(u.installed) : qsTr("This version")
         return (u.from ? qsTr("%1 doesn’t support GNOME %2 yet. It was updated from %3 %4: go back to that one, or wait for the next update.").arg(it).arg(gnomeVersion).arg(u.from).arg(u.when)
                        : qsTr("%1 doesn’t support GNOME %2 yet. It was updated %3: go back to the version before, or wait for the next update.").arg(it).arg(gnomeVersion).arg(u.when))
@@ -688,7 +689,7 @@ QtObject {
         return true
     }
     // What a search finds: [{ module, named, hits: [{ section, spec }] }]. A module whose own name has every word
-    // (named) is found itself, and its settings then only by what they say: "panel" finds Dash to Panel once, not
+    // (named) is found itself, and its settings then only by what they say: "panel" finds Everbar once, not
     // each of its 173 settings. Otherwise a module's name helps to pick among settings: "wheelguard click".
     // Its id counts as its name: Everglass is still found by the one it had before, Fedora Glass.
     // Settings match by their name, description, key (as gsettings names it) and section. Those with the words
@@ -698,7 +699,7 @@ QtObject {
         var out = []
         if (!words.length) return out
         for (var i = 0; i < modules.length; i++) {
-            var m = modules[i], name = (m.name + " " + m.id.replace(/-/g, " ")).toLowerCase(), named = hasWords(name, words), first = [], rest = []
+            var m = modules[i], name = (m.name + " " + m.id.replace(/-/g, " ") + " " + (m.alsoFind || "")).toLowerCase(), named = hasWords(name, words), first = [], rest = []
             for (var s = 0; s < m.sections.length; s++) {
                 var sec = m.sections[s]
                 for (var r = 0; r < sec.rows.length; r++) {

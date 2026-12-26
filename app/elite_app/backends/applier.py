@@ -4,7 +4,7 @@ Only Everglass has one, ``fedora-glass apply``. Three things about it decide how
 
 - It turns Everglass on. Nobody asks for that by changing a setting of a module that is off, so there a change
   waits, in a note on disk too (Elite may be closed first), and is put on once the module is on.
-- It writes over the colours and shapes a person may have given Dash to Panel or Spawn since. So it never runs
+- It writes over the colours and shapes a person may have given Everbar or Spawn since. So it never runs
   with nothing to put on.
 - It takes about half a second. One runs at a time, and what has to come after it (turning the module off, a
   person's own colours) waits until the applier is at rest.

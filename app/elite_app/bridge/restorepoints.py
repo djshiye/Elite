@@ -1,7 +1,7 @@
 """Restore points: your settings, kept by Elite before each update.
 
 A restore point is a setup file (setupfile.py) in Elite's own state folder, with a little more in it:
-when and why it was made, the version of each module then, and Dash to Panel's per-screen settings as
+when and why it was made, the version of each module then, and Everbar's per-screen settings as
 they were on every screen. Going back to one works as loading a setup does: it says what will change
 first, and Undo puts everything back. It brings settings and on/off back, never older versions.
 
@@ -66,10 +66,11 @@ def changed_keys(model, values: dict) -> list[str]:
 
 def capture(models: dict, values: dict, on: dict[str, bool]) -> dict[str, dict]:
     """{id: {"on", "settings", "screens"}} of every module whose settings can be read now. One that can't
-    (not installed) is left out: going back must not take that for "everything at its default"."""
+    (not installed) is left out: going back must not take that for "everything at its default". Nor
+    one that hasn't brought its old settings over yet."""
     out = {}
     for mid, model in models.items():
-        if not getattr(model.store, "available", False):
+        if not getattr(model.store, "available", False) or model.waits_for_old_settings():
             continue
         vals = values.get(mid) or {}
         screens = {key: raw for key, ad in model.adapters.items()
@@ -105,9 +106,13 @@ def parse(data: bytes) -> dict:
     doc["versions"] = {k: v[:80] for k, v in versions.items() if isinstance(k, str) and isinstance(v, str)} \
         if isinstance(versions, dict) else {}
     doc["updates"] = [t for u in updates[:20] if (t := setupfile._text(u, 80))] if isinstance(updates, list) else []
-    for mid, m in doc["modules"].items():
-        screens = raw["modules"][mid].get("screens")
+    for m in doc["modules"].values():
         m["screens"] = {}
+    for old, given in raw["modules"].items():
+        mid = setupfile.new_name(old, "")[0]
+        if mid != old and mid in raw["modules"]:
+            continue
+        m, screens = doc["modules"][mid], given.get("screens")
         for key, pair in (screens.items() if isinstance(screens, dict) else ()):
             if not setupfile.NAME.fullmatch(key) or not isinstance(pair, dict) or not all(
                     isinstance(k, str) and isinstance(v, (str, int)) and not isinstance(v, bool)

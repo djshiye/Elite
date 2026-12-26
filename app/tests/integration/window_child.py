@@ -195,7 +195,7 @@ def main() -> int:
         """A note longer than the window is wide, and its action pressed with a real click (click() says when
         that is outside the window)."""
         toast = of_type(card, "Toast", shown_only=False)[0]
-        text = "Everglass, Dash to Panel and 3 more: " + "the setting couldn’t go back to where it was. " * 8
+        text = "Everglass, Everbar and 3 more: " + "the setting couldn’t go back to where it was. " * 8
         toast.setProperty("actionText", "Undo")
         toast.setProperty("text", text)
 
@@ -216,7 +216,7 @@ def main() -> int:
                                                                + len(with_text(win.contentItem(), "Hide sidebar"))),
                                                then()))
 
-    # ---- the Dash to Panel preview at every width ------------------------------------------------------
+    # ---- the taskbar preview at every width ------------------------------------------------------
     def dtp_preview(then):
         """The preview's app icons, its left-out middle and its tray, side by side at each window width and
         panel size: the apps that don't fit are left out, never drawn over the tray."""
@@ -233,11 +233,11 @@ def main() -> int:
                 return
             w, size = cases[i]
             if i == 0 or cases[i - 1][1] != size:
-                bridge.setValue("dash-to-panel", "panel-sizes", size)
+                bridge.setValue("everbar", "panel-sizes", size)
             win.resize(max(w, win.minimumWidth()), 900)
 
             def measure():
-                stage = of_type(card.property("currentPage"), "StageDashToPanel")[0]
+                stage = of_type(card.property("currentPage"), "StageEverbar")[0]
                 tray = named(stage, "dtpTray")[0]
                 out["dtp"].append({"width": win.width(), "size": size, "stage": box(stage), "tray": box(tray),
                                    "spawn": box(named(stage, "dtpSpawn")[0]),
@@ -246,7 +246,7 @@ def main() -> int:
                                    "middle": [box(m) for m in named(stage, "dtpMiddle")]})
                 look(i + 1)
             QTimer.singleShot(SETTLE * 2, measure)
-        page("dash-to-panel", look)
+        page("everbar", look)
 
     # ---- marks --------------------------------------------------------------------------------------
     def marks(then):
@@ -401,7 +401,7 @@ def main() -> int:
     def change_things(then):
         out["frostBefore"] = bridge.property("values")["fedora-glass"]["frost"]
         bridge.setValue("fedora-glass", "frost", 0.9)
-        bridge.setEnabled("extension-list", True)
+        bridge.setEnabled("soundmix", True)
         QTimer.singleShot(SETTLE, then)
 
     def load_setup(then):
@@ -425,7 +425,7 @@ def main() -> int:
 
         def loaded():
             out["loaded"] = {"frost": bridge.property("values")["fedora-glass"]["frost"],
-                             "extensionList": bridge.property("statuses")["extension-list"]["on"],
+                             "extensionList": bridge.property("statuses")["soundmix"]["on"],
                              "toasts": toasts(),
                              "sheetGone": not with_text(win.contentItem(), "Load this setup?")}
             bridge.message.emit("Wheelguard is on.")             # modules that took their time to start say so
@@ -443,20 +443,20 @@ def main() -> int:
 
         def undone():
             out["undone"] = {"frost": bridge.property("values")["fedora-glass"]["frost"],
-                             "extensionList": bridge.property("statuses")["extension-list"]["on"]}
+                             "extensionList": bridge.property("statuses")["soundmix"]["on"]}
             then()
         open_menu(look)
 
     def load_partly(then):
-        """Dash to Panel can't save anything; Everglass's settings are loaded all the same."""
-        dtp = bridge._models["dash-to-panel"]
+        """Everbar can't save anything; Everglass's settings are loaded all the same."""
+        dtp = bridge._models["everbar"]
 
         def full(_key):
             raise OSError("the disk is full")
 
         def values():
             now = bridge.property("values")
-            return [now["fedora-glass"]["frost"], now["dash-to-panel"]["panel-sizes"]]
+            return [now["fedora-glass"]["frost"], now["everbar"]["panel-sizes"]]
 
         def pick():
             dtp.reset = full
@@ -472,7 +472,7 @@ def main() -> int:
             out["partly"] = {"toasts": toasts(), "values": values()}
             click(win, next(b for b in with_text(win.contentItem(), "Undo") if b.isVisible()))
             QTimer.singleShot(SETTLE * 2, lambda: (out["partly"].__setitem__("undone", values()), then()))
-        bridge.setValue("dash-to-panel", "panel-sizes", 40)
+        bridge.setValue("everbar", "panel-sizes", 40)
         open_menu(pick)
 
     def plant_command(then):
@@ -485,7 +485,7 @@ def main() -> int:
         doc["modules"]["spawn"]["settings"]["application-shortcuts"] = list(now) + [
             {"id": "sh -c 'touch /tmp/x <b>this</b>' <!-- and this", "name": "Files"}] + [
             {"id": f"true {n}", "name": "True"} for n in range(45)]
-        doc["modules"]["dash-to-panel"]["settings"]["dot-size"] = 4      # Everglass is on: its to work out here
+        doc["modules"]["everbar"]["settings"]["dot-size"] = 4      # Everglass is on: its to work out here
         path.write_text(json.dumps(doc), encoding="utf-8")
         then()
 
@@ -613,7 +613,7 @@ def main() -> int:
             out["restoreLook"] = {"title": shown("Go back to these settings?"), "says": sentences("Everglass works")}
             click(win, menu_item("load-setup-confirm"))
             QTimer.singleShot(SETTLE * 3, lambda: (out["restoreLook"].__setitem__("toasts", toasts()), then()))
-        bridge.setValue("dash-to-panel", "dot-size", 4)
+        bridge.setValue("everbar", "dot-size", 4)
         open_menu(lambda: (click(win, menu_item("menu-restore")), QTimer.singleShot(SETTLE * 2, back)))
 
     if scenario == "improvements":

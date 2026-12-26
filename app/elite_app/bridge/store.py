@@ -27,6 +27,7 @@ import stat
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 from gi.repository import Gio, GLib
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -407,7 +408,7 @@ class Bridge(QObject):
                 self._bump()
 
     # ------------------------------------------------------------------ screens
-    # Dash to Panel's per-screen rows show the primary screen's value, so the bridge knows the
+    # Everbar's per-screen rows show the primary screen's value, so the bridge knows the
     # screens before the first page shows (one short call to Mutter), and again when they change.
     def _watch_screens(self) -> None:
         if self._bus is None:
@@ -447,10 +448,8 @@ class Bridge(QObject):
         if mid == "trayicons" and key == "known-icons":
             self._refresh_known_icons()
         model = self._models.get(mid)
-        row = model.row_for_source(key) if model else None
-        if row is None:
-            return
-        self._sync_value(mid, row)
+        for row in model.rows_for_source(key) if model else ():
+            self._sync_value(mid, row)
 
     def _sync_value(self, mid: str, key: str) -> None:
         try:
@@ -471,7 +470,7 @@ class Bridge(QObject):
         self._bump()
 
     def _written(self, mid: str, key: str) -> None:
-        """The person changed a setting here. What was done last counts: a colour of Dash to Panel or Spawn stays so,
+        """The person changed a setting here. What was done last counts: a colour of Everbar or Spawn stays so,
         whatever Everglass's command still puts there; after a change of Everglass itself, its look does."""
         self._sync_value(mid, key)
         self._same.meant(mid, key)
@@ -631,11 +630,13 @@ class Bridge(QObject):
     checkedAt = Property(str, lambda self: self._checked_when(), notify=updateChanged)
     updatesAvailable = Property(bool, lambda self: bool(getattr(self.updater, "available", False)), constant=True)
 
-    takeover = Property("QVariantList", lambda self: [[e["module_id"], str(e.get("version") or "")]
+    takeover = Property("QVariantList", lambda self: [[e.get("succeeded_by") or e["module_id"], str(e.get("version") or "")]
                                                        for e in self._takeover_entries], notify=takeoverChanged)
     takeoverEntries = Property("QVariantList", lambda self: self._takeover_rows(), notify=takeoverChanged)
     takeoverSeen = Property(bool, lambda self: self._takeover_seen, notify=takeoverChanged)
-    takeoverSummary = Property(str, lambda self: notices.summary(self._takeover_entries), notify=takeoverChanged)
+    takeoverSummary = Property(str, lambda self: notices.summary(self._takeover_entries, self._takeover_into()),
+                               notify=takeoverChanged)
+    takeoverInto = Property(str, lambda self: self._takeover_into(), notify=takeoverChanged)
     putBack = Property("QVariantMap", lambda self: dict(self._put_back), notify=takeoverChanged)
     takeoverBusy = Property("QVariantList", lambda self: sorted(self._takeover_busy), notify=takeoverChanged)
     backupFolder = Property(str, lambda self: self._backup_folder(), notify=takeoverChanged)
@@ -698,7 +699,7 @@ class Bridge(QObject):
     @Slot(str, "QVariant", result=str)
     def setMany(self, mid, pairs):  # noqa: N802
         """Several keys of a module in one change set, [[key, value], ...]: a menu's two lists, which
-        Dash to Panel shows only while they have the same length, so a reader never sees one alone."""
+        Everbar shows only while they have the same length, so a reader never sees one alone."""
         model = self._model(mid)
         if model is None:
             return "That module isn’t installed."
@@ -745,7 +746,7 @@ class Bridge(QObject):
 
     @Slot(str, result=bool)
     def hasProgram(self, word):  # noqa: N802
-        """Whether a menu command's program is installed, looked up on the PATH as Dash to Panel looks
+        """Whether a menu command's program is installed, looked up on the PATH as Everbar looks
         it up (GLib.find_program_in_path). Nothing is run."""
         if not isinstance(word, str) or not word or len(word) > 255 or "\x00" in word:
             return False
@@ -1125,16 +1126,32 @@ class Bridge(QObject):
     def _refresh_takeover(self) -> None:
         unseen = list(self._shell_call("takeover_unseen", default=[]) or [])
         restorable = list(self._shell_call("takeover_restorable", default=[]) or [])
-        self._takeover_entries = [e for e in notices.merge_entries(unseen, restorable) if e["module_id"] in self._by_id]
-        self._takeover_seen = not any(e["module_id"] in self._by_id for e in unseen if isinstance(e, dict))
+        self._takeover_entries = [e for e in notices.merge_entries(unseen, restorable) if self._known_copy(e)]
+        self._takeover_seen = not any(self._known_copy(e) for e in unseen if isinstance(e, dict))
         self.takeoverChanged.emit()
+
+    def _known_copy(self, e: dict) -> bool:
+        """Whether Elite has the module a copy belongs to, or the one that does its work now."""
+        return e.get("module_id") in self._by_id or e.get("succeeded_by") in self._by_id
+
+    def _copied(self, mid: str):
+        """The module a copy belongs to: one Elite has, or had before another took over from it. None for neither."""
+        old = next((e for e in self._takeover_entries if e["module_id"] == mid and e.get("succeeded_by")), None)
+        return self._by_id.get(mid) or (SimpleNamespace(id=mid, name=str(old.get("name") or mid)) if old else None)
+
+    def _takeover_into(self) -> str:
+        """The name of the one module that does the work of every extension in the list, or ""."""
+        into = {e.get("succeeded_by") for e in self._takeover_entries}
+        return self._module_name(into.pop()) if len(into) == 1 and None not in into else ""
 
     def _takeover_rows(self) -> list[dict]:
         out = []
         for e in self._takeover_entries:
-            mid = e["module_id"]
-            out.append({"id": mid, "name": self._module_name(mid), "yours": str(e.get("version") or ""),
-                        "elite": str(e.get("elite_version") or ""), "versions": notices.versions_text(e),
+            mid, into = e["module_id"], e.get("succeeded_by") or ""
+            name = self._module_name(into) if into else ""
+            out.append({"id": mid, "name": str(e.get("name") or mid) if into else self._module_name(mid), "into": into,
+                        "intoName": name, "yours": str(e.get("version") or ""),
+                        "elite": str(e.get("elite_version") or ""), "versions": notices.versions_text(e, name),
                         "canRestore": bool(e.get("can_restore")), "back": bool(self._put_back.get(mid))})
         return out
 
@@ -1173,7 +1190,7 @@ class Bridge(QObject):
     @Slot(str, result=str)
     def putBackOwnCopy(self, mid):  # noqa: N802
         """The person's own copy back in place of Elite's, from their next login."""
-        m = self._by_id.get(mid)
+        m = self._copied(mid)
         if m is None or not hasattr(self.shell, "put_back_own_copy"):
             return "That can’t be put back here."
 
@@ -1185,12 +1202,14 @@ class Bridge(QObject):
     @Slot(str, result=str)
     def useEliteCopy(self, mid):  # noqa: N802
         """Elite's copy again instead of the person's own (their copy goes to the backup folder)."""
-        m = self._by_id.get(mid)
+        m = self._copied(mid)
         if m is None or not hasattr(self.shell, "use_elite_copy"):
             return "That can’t be changed here."
 
-        def text(_msgs):
+        def text(msgs):
             self._put_back.pop(mid, None)
+            if mid not in self._by_id:
+                return (list(msgs or []) or [f"{m.name} makes room again from your next login"])[0]
             return f"{m.name} uses Elite’s copy from your next login"
         return self._takeover_action(mid, lambda: self.shell.use_elite_copy(m), text)
 
@@ -2070,7 +2089,7 @@ class Bridge(QObject):
 
     # ---- what was done last counts, though Everglass's command ends a moment later
     def _wait_for_glass(self, look: dict) -> None:
-        """Colours and shapes of Dash to Panel and Spawn, asked for while the command may still write its own."""
+        """Colours and shapes of Everbar and Spawn, asked for while the command may still write its own."""
         self._late_look.update(look)
         self._overtaken -= look.keys()
 
@@ -2092,7 +2111,7 @@ class Bridge(QObject):
         self._overtaken = set()
 
     def _settle(self) -> list[str]:
-        """The colours and shapes a person or a setup gave Dash to Panel and Spawn while Everglass's command was at
+        """The colours and shapes a person or a setup gave Everbar and Spawn while Everglass's command was at
         work, once it is at rest: before that, it would write its own over them. Returns what went wrong."""
         return [] if self._glass_at_work() else self._put_late_look()
 

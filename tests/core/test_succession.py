@@ -1,8 +1,13 @@
-"""One module takes over from those an earlier Elite had (succession.py): what was on, what was off, and the way back."""
+"""One module takes over from those an earlier Elite had (succession.py): what was on or off, and the way back."""
 
 import copy
 import os
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from helpers import (
@@ -317,6 +322,43 @@ class Manifest(unittest.TestCase):
         with self.assertRaisesRegex(registry.RegistryError, "still a module"):
             registry.from_dict(data)
 
+
+class TrayOrder(unittest.TestCase):
+    """Tray Icons names each button by its extension: the new one takes the old one's place, in lists you changed."""
+
+    def run_with(self, order):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copy(next((root / "vendor/trayicons").rglob("*.gschema.xml")), tmp)
+            subprocess.run(["glib-compile-schemas", tmp], check=True)
+            code = f"""
+import sys
+sys.path.insert(0, {str(root / "core")!r})
+from gi.repository import Gio
+from elite import succession
+s = Gio.Settings.new(succession.TRAY)
+if {order!r} is not None:
+    s.set_strv("icon-order", {order!r})
+from types import SimpleNamespace as N
+old = N(uuid="extension-list@tu.berry", tray_item="everbar-extensions")
+succession._rename_in_tray([old, N(uuid="other@x", tray_item="")])
+now = s.get_user_value("icon-order")
+print(now and now.unpack())
+"""
+            env = {**os.environ, "GSETTINGS_BACKEND": "memory", "GSETTINGS_SCHEMA_DIR": tmp}
+            return subprocess.run([sys.executable, "-c", code], env=env, check=True, capture_output=True,
+                                  text=True).stdout.strip()
+
+    def test_your_order_keeps_its_place(self):
+        self.assertEqual(self.run_with(["app:a", "ext:extension-list@tu.berry", "ext:other@x"]),
+                         str(["app:a", "ext:everbar-extensions", "ext:other@x"]))
+
+    def test_never_twice(self):
+        self.assertEqual(self.run_with(["ext:everbar-extensions", "ext:extension-list@tu.berry"]),
+                         str(["ext:everbar-extensions"]))
+
+    def test_an_order_you_never_changed_follows_the_default(self):
+        self.assertEqual(self.run_with(None), "None")
 
 if __name__ == "__main__":
     unittest.main()

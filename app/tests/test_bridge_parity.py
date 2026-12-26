@@ -64,7 +64,7 @@ def test_the_shells_message_becomes_a_toast(env):  # noqa: F811
 
 def test_a_settings_stores_problem_becomes_a_toast(env):  # noqa: F811
     b = make(env)
-    b._stores["dash-to-panel"].emit("problem", "Couldn't apply the change: no such key")
+    b._stores["everbar"].emit("problem", "Couldn't apply the change: no such key")
     assert b.toasts == ["Couldn't apply the change: no such key"]
 
 
@@ -76,9 +76,9 @@ def test_open_settings_asks_the_shell_to_open_the_modules_settings(env):  # noqa
             opened.append(uuid)
 
     b = make(env, Shell())
-    mod = next(m for m in b._mods if m.id == "dash-to-panel")
+    mod = next(m for m in b._mods if m.id == "everbar")
     assert mod.has_extension_prefs
-    assert b.openSettings("dash-to-panel") == ""
+    assert b.openSettings("everbar") == ""
     assert opened == [mod.uuid]
 
 
@@ -88,7 +88,7 @@ def test_open_settings_that_fails_says_so_in_a_sentence(env):  # noqa: F811
             raise RuntimeError("GNOME Shell didn't answer")
 
     b = make(env, Shell())
-    assert b.openSettings("dash-to-panel") == "GNOME Shell didn't answer."
+    assert b.openSettings("everbar") == "GNOME Shell didn't answer."
     assert b.openSettings("no-such-module") == "That module isn’t installed."
 
 

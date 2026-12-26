@@ -5,12 +5,12 @@ import * as Model from '../shared/model.js';
 
 const VALUES = {
     edge: {
-        key: 'panel-positions', fallbackKey: 'panel-position', valid: Model.isEdge, def: 'BOTTOM',
-        fallback: s => s.get_string('panel-position'), setFallback: (s, v) => s.set_string('panel-position', v),
+        key: 'panel-positions', fallbackKey: 'panel-position', valid: Model.isEdge,
+        setFallback: (s, v) => s.set_string('panel-position', v),
     },
     size: {
-        key: 'panel-sizes', fallbackKey: 'panel-size', valid: Model.isSize, def: 48,
-        fallback: s => s.get_int('panel-size'), setFallback: (s, v) => s.set_int('panel-size', v),
+        key: 'panel-sizes', fallbackKey: 'panel-size', valid: Model.isSize,
+        setFallback: (s, v) => s.set_int('panel-size', v),
     },
     length: {key: 'panel-lengths', valid: Model.isLength, def: 100},
     anchor: {key: 'panel-anchors', valid: Model.isAnchor, def: 'MIDDLE'},
@@ -22,11 +22,16 @@ export function shownScreen(ctx) {
     return ctx.scope ?? Model.primaryScreen(ctx.screens, ctx.settings.get_string('primary-monitor'));
 }
 
-function readFor(ctx, what, screen) {
+function readFor(ctx, what, screen, read = key => ctx.settings.get_value(key)) {
     const v = VALUES[what];
-    const value = Model.readScreen(ctx.settings.get_string(v.key), screen,
-        v.fallback?.(ctx.settings) ?? v.def, v.valid);
+    const value = Model.readScreen(read(v.key).unpack(), screen,
+        v.fallbackKey ? read(v.fallbackKey).unpack() : v.def, v.valid);
     return what === 'elements' ? Model.cleanElements(value) : value;
+}
+
+/** What it is until someone changes it. The system can have defaults of its own for these, as Elite does. */
+function defaultFor(ctx, what, screen) {
+    return readFor(ctx, what, screen, key => ctx.settings.get_default_value(key));
 }
 
 export function readValue(ctx, what, screen = shownScreen(ctx)) {
@@ -44,7 +49,7 @@ export function writeValue(ctx, what, value, screen = ctx.scope) {
 export function resetValue(ctx, what, screen = ctx.scope) {
     const v = VALUES[what];
     if (screen) {
-        writeValue(ctx, what, what === 'elements' ? Model.defaultElements() : v.def, screen);
+        writeValue(ctx, what, defaultFor(ctx, what, screen), screen);
         return;
     }
     ctx.settings.reset(v.key);
@@ -54,7 +59,7 @@ export function resetValue(ctx, what, screen = ctx.scope) {
 
 export function valueChanged(ctx, what, screen = ctx.scope) {
     const screens = screen ? [screen] : ctx.screens.length ? ctx.screens : [undefined];
-    return screens.some(s => !Model.same(readFor(ctx, what, s), VALUES[what].def));
+    return screens.some(s => !Model.same(readFor(ctx, what, s), defaultFor(ctx, what, s)));
 }
 
 /** True when "All screens" is chosen but the screens don't agree. */

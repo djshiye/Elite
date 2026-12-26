@@ -1,12 +1,23 @@
 # Changelog
 
 What changed in each version of Elite, in words for the people who use it. Dates are the day a version was
-published. Everglass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard have versions and release
+published. Everglass, Everbar, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard have versions and release
 notes of their own: **What's new** on the app's Updates page shows them.
 
 Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on GitHub are taken from this file.
 
 ## [Unreleased]
+
+### Changed
+
+- **Everbar takes over from four extensions**: Dash to Panel, Just Perfection, Deja Window and Extension List. It is one
+  extension of Dino's own with the taskbar, the desktop tweaks, the window memory and the extension menu in it.
+- Your settings come along, and what you had turned off stays off: Everbar has a switch for each part. The old copies go to
+  Elite's backup folder, from where you can put one back.
+- Saved setups, restore points and computers that share one setup carry over to Everbar too.
+- Every module now comes as a signed package. The first login needs no internet and asks no questions, and updates of all
+  seven come with your normal system updates.
+- If your computer missed Elite 0.9.4, run `install.sh` once more to get this version.
 
 ### Fixed
 

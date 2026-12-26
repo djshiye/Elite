@@ -16,9 +16,9 @@ are the same, and `elite setup` keeps a module as the person had it (see setup.p
 Left alone:
   - a module whose own app puts its extension in the home folder (Everglass): that copy is how
     it works, and `elite setup` has the app refresh it from Elite's version;
-  - the third-party modules (Dash to Panel, Just Perfection, Extension List, Deja Window): since
-    Elite 0.2.0 `elite setup` installs them in the home folder from extensions.gnome.org, so that
-    copy is Elite's;
+  - third-party modules, of which Elite has none now: `elite setup` installs them in the home folder
+    from extensions.gnome.org, so that copy is Elite's (the four it had until Everbar took over from
+    them are succession.py's);
   - a module whose own copy the person brought back (`elite takeover --restore`), until they switch
     back (`elite takeover --use-elite`);
   - a copy for which Elite has no installed copy of its own, since moving it would leave nothing.

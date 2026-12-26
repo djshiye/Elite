@@ -22,8 +22,7 @@ from elite_app.registry import load_modules
 
 from ._bridge_fixtures import compile_schemas, reset_schemas, spin
 
-ORDER = ["fedora-glass", "just-perfection", "dash-to-panel", "spawn", "trayicons", "clipperino", "deja-window",
-         "wheelguard", "extension-list", "soundmix"]
+ORDER = ["fedora-glass", "everbar", "spawn", "trayicons", "clipperino", "wheelguard", "soundmix"]
 DEMO_ENV = ("ELITE_DEMO_TAKEOVER", "ELITE_DEMO_LOGIN_GLASS", "ELITE_DEMO_UPDATES", "ELITE_DEMO_OWN_COPY",
             "ELITE_DEMO_FIRST_RUN")
 
@@ -70,9 +69,9 @@ def test_shape(env):
     assert set(b.statuses) == set(ORDER) == set(b.values)
     assert set(b.statuses["spawn"]) == {"state", "on", "detail", "version", "ownCopy", "installed", "canInstall",
                                         "installing", "waits"}
-    assert b.statuses["extension-list"]["state"] == "off" and b.statuses["spawn"]["on"] is True
+    assert b.statuses["soundmix"]["state"] == "off" and b.statuses["spawn"]["on"] is True
     assert b.values["wheelguard"]["lock_ms"] == 300 and b.values["fedora-glass"]["frost"] == 0.4
-    assert b.values["dash-to-panel"]["panel-sizes"] == 48 and b.values["dash-to-panel"]["panel-positions"] == "BOTTOM"
+    assert b.values["everbar"]["panel-sizes"] == 48 and b.values["everbar"]["panel-positions"] == "BOTTOM"
     assert b.demo is True and b.gnomeVersion == "50" and b.distro in {"fedora", "ubuntu", "arch", "other"}
     assert b.firstRun is False and b.updatePhase == "idle" and b.takeover == []
     assert b.loginGlass.isNull()                              # JavaScript's null, as Store.qml compares
@@ -95,13 +94,13 @@ def test_set_reset_and_undo(env):
     seen = []
     b.valueChanged.connect(lambda mid, key: seen.append((mid, key)))
     rev = b.revision
-    assert b.setValue("dash-to-panel", "panel-sizes", 36.0) == ""
-    assert b.values["dash-to-panel"]["panel-sizes"] == 36 and ("dash-to-panel", "panel-sizes") in seen
+    assert b.setValue("everbar", "panel-sizes", 36.0) == ""
+    assert b.values["everbar"]["panel-sizes"] == 36 and ("everbar", "panel-sizes") in seen
     assert b.revision > rev
-    assert b.setValue("dash-to-panel", "panel-sizes", 500) == "That value is out of range."
-    assert b.setValue("dash-to-panel", "panel-positions", "MIDDLE") == "Not one of the choices."
+    assert b.setValue("everbar", "panel-sizes", 500) == "That value is out of range."
+    assert b.setValue("everbar", "panel-positions", "MIDDLE") == "Not one of the choices."
     assert b.setValue("wheelguard", "lock_ms", "soon") == "Expected a number."
-    assert b.reset("dash-to-panel", "panel-sizes") == "" and b.values["dash-to-panel"]["panel-sizes"] == 48
+    assert b.reset("everbar", "panel-sizes") == "" and b.values["everbar"]["panel-sizes"] == 48
 
     assert b.setValue("wheelguard", "lock_ms", 450) == ""
     before = dict(b.values["wheelguard"])
@@ -117,20 +116,20 @@ def test_set_reset_and_undo(env):
 
 def test_many_changes_draw_the_screens_once(env):
     b = make(env)
-    keys = [r["key"] for r in b._models["dash-to-panel"].rows if r["kind"] == "bool"
-            and r["key"] not in b._models["dash-to-panel"].adapters][:12]
-    was, drawn = {k: b.values["dash-to-panel"][k] for k in keys}, []
+    keys = [r["key"] for r in b._models["everbar"].rows if r["kind"] == "bool"
+            and r["key"] not in b._models["everbar"].adapters][:12]
+    was, drawn = {k: b.values["everbar"][k] for k in keys}, []
     b.valuesChanged.connect(lambda: drawn.append("values"))
     b.revisionChanged.connect(lambda: drawn.append("revision"))
     for k in keys:
-        assert b.setValue("dash-to-panel", k, not was[k]) == ""
+        assert b.setValue("everbar", k, not was[k]) == ""
     assert len(drawn) == 24                                   # one at a time, each shows at once
     drawn.clear()
-    r = b.resetModule("dash-to-panel")
-    assert drawn == ["values", "revision"] and all(b.values["dash-to-panel"][k] == was[k] for k in keys)
+    r = b.resetModule("everbar")
+    assert drawn == ["values", "revision"] and all(b.values["everbar"][k] == was[k] for k in keys)
     drawn.clear()
-    assert b.restore("dash-to-panel", r["saved"]) == ""
-    assert drawn == ["values", "revision"] and all(b.values["dash-to-panel"][k] != was[k] for k in keys)
+    assert b.restore("everbar", r["saved"]) == ""
+    assert drawn == ["values", "revision"] and all(b.values["everbar"][k] != was[k] for k in keys)
     drawn.clear()
     with b.at_once(), b.at_once():
         pass
@@ -175,9 +174,9 @@ def test_reset_that_partly_fails_says_which(env, monkeypatch):
 
 def test_changes_from_elsewhere_show(env, schemas):
     b = make(env)
-    s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas]), None, None)
+    s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.everbar", [schemas]), None, None)
     s.set_int("panel-size", 64)                       # Dash to Panel's own window, or gsettings
-    assert spin(lambda: b.values["dash-to-panel"]["panel-sizes"] == 64)
+    assert spin(lambda: b.values["everbar"]["panel-sizes"] == 64)
     cfg = env / "config/wheelguard/config.json"
     data = json.loads(cfg.read_text())
     data["lock_ms"] = 999
@@ -208,7 +207,7 @@ def _screen(connector, vendor, serial, primary=False):
 
 
 def test_per_screen_rows_follow_the_screens(env, schemas):
-    s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas]), None, None)
+    s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.everbar", [schemas]), None, None)
     s.set_string("panel-sizes", '{"GSM-111": 40, "SAM-222": 52}')
     bus = ScreensBus([_screen("DP-1", "GSM", "111"), _screen("HDMI-1", "SAM", "222", True)])
     mods, _ = load_modules([demo.FIXTURES / "modules"])
@@ -220,18 +219,18 @@ def test_per_screen_rows_follow_the_screens(env, schemas):
                           Gio.DBusCallFlags.NO_AUTO_START, 1000)]
     assert bus.subscribed == [("org.gnome.Mutter.DisplayConfig", "org.gnome.Mutter.DisplayConfig",
                                "MonitorsChanged", "/org/gnome/Mutter/DisplayConfig")]
-    assert b.values["dash-to-panel"]["panel-sizes"] == 52             # the primary screen's
-    rows = {r["key"]: r for sec in next(m for m in b.modules if m["id"] == "dash-to-panel")["sections"]
+    assert b.values["everbar"]["panel-sizes"] == 52             # the primary screen's
+    rows = {r["key"]: r for sec in next(m for m in b.modules if m["id"] == "everbar")["sections"]
             for r in sec["rows"]}
     assert rows["panel-sizes"]["default"] == 48
     seen = []
     b.modulesChanged.connect(lambda: seen.append("modules"))
     b.set_screens([("GSM-111", 0, True)])                              # the other screen unplugged
-    assert b.values["dash-to-panel"]["panel-sizes"] == 40 and seen == ["modules"]
+    assert b.values["everbar"]["panel-sizes"] == 40 and seen == ["modules"]
     b.set_screens([("GSM-111", 0, True)])
     assert seen == ["modules"]                                         # nothing changed: nothing said
     # Without a bus (tests, the demo), screen 0's entry or the first one shows, as before.
-    assert make(env).values["dash-to-panel"]["panel-sizes"] == 40
+    assert make(env).values["everbar"]["panel-sizes"] == 40
 
 
 # ---------------------------------------------------------------- on and off
@@ -242,8 +241,8 @@ class FailingShell(demo.DemoShell):
 
 def test_on_and_off(env):
     b = make(env)
-    assert b.setEnabled("extension-list", True) == ""
-    assert b.statuses["extension-list"] == {"state": "on", "on": True, "detail": "", "version": "51",
+    assert b.setEnabled("soundmix", True) == ""
+    assert b.statuses["soundmix"] == {"state": "on", "on": True, "detail": "", "version": "0.1.0",
                                             "ownCopy": False, "installed": True, "canInstall": False,
                                             "installing": False, "waits": False}
     assert b.setEnabled("nope", True) == "That module isn’t installed."
@@ -286,34 +285,36 @@ def test_a_service_starts_off_the_ui_thread_and_shows_as_asked_meanwhile(env):
 
 
 def test_install_runs_off_the_ui_thread_and_says_how_it_went(env, monkeypatch):
-    monkeypatch.setenv("ELITE_DEMO_STATES", "deja-window=not-installed")
+    monkeypatch.setenv("ELITE_DEMO_STATES", "clipperino=not-installed")
+    monkeypatch.setenv("ELITE_DEMO_COMMUNITY", "clipperino")
     monkeypatch.setenv("ELITE_DEMO_INSTALL_S", "0.1")
     b = make(env)
-    st = b.statuses["deja-window"]
+    st = b.statuses["clipperino"]
     assert (st["state"], st["canInstall"], st["installing"]) == ("not-installed", True, False)
-    assert b.installModule("deja-window") == ""
-    assert b.statuses["deja-window"]["installing"] is True
-    assert b.installModule("deja-window") == ""                      # a second press while it runs: nothing
-    assert spin(lambda: not b.statuses["deja-window"]["installing"], timeout=3)
-    assert b.statuses["deja-window"]["state"] == "on"
-    assert b.toasts == ["Deja Window is installed from extensions.gnome.org."]
+    assert b.installModule("clipperino") == ""
+    assert b.statuses["clipperino"]["installing"] is True
+    assert b.installModule("clipperino") == ""                      # a second press while it runs: nothing
+    assert spin(lambda: not b.statuses["clipperino"]["installing"], timeout=3)
+    assert b.statuses["clipperino"]["state"] == "on"
+    assert b.toasts == ["Clipperino is installed from extensions.gnome.org."]
     assert b.installModule("nope") == "That can’t be installed here."
 
 
 @pytest.mark.parametrize("answer, toasts", [
     ("cancel", []),                    # they said no: nothing more to say, Install is still there
-    ("offline", ["Deja Window wasn’t installed. Couldn’t reach extensions.gnome.org. Check your connection "
+    ("offline", ["Clipperino wasn’t installed. Couldn’t reach extensions.gnome.org. Check your connection "
                  "and press Install again."]),
 ])
 def test_install_cancelled_or_offline_says_it_plainly(env, monkeypatch, answer, toasts):
-    monkeypatch.setenv("ELITE_DEMO_STATES", "deja-window=not-installed")
+    monkeypatch.setenv("ELITE_DEMO_STATES", "clipperino=not-installed")
+    monkeypatch.setenv("ELITE_DEMO_COMMUNITY", "clipperino")
     monkeypatch.setenv("ELITE_DEMO_INSTALL_S", "0.05")
     monkeypatch.setenv("ELITE_DEMO_INSTALL", answer)
     b = make(env)
-    b.installModule("deja-window")
-    assert spin(lambda: not b.statuses["deja-window"]["installing"], timeout=3)
+    b.installModule("clipperino")
+    assert spin(lambda: not b.statuses["clipperino"]["installing"], timeout=3)
     assert b.toasts == toasts
-    assert b.statuses["deja-window"]["canInstall"] is True
+    assert b.statuses["clipperino"]["canInstall"] is True
 
 
 # ---------------------------------------------------------------- updates
@@ -426,12 +427,13 @@ def _core_on_path() -> bool:
 def test_takeover_note_and_putting_back(env, monkeypatch, tmp_path):
     monkeypatch.setenv("ELITE_DEMO_TAKEOVER", "1")
     b = make(env)
-    assert [t[0] for t in b.takeover] == ["dash-to-panel", "just-perfection", "extension-list", "deja-window", "spawn"]
-    assert b.takeover[0] == ["dash-to-panel", "72"] and b.takeoverSeen is False
+    assert [t[0] for t in b.takeover] == ["everbar", "clipperino", "trayicons", "wheelguard", "spawn"]
+    assert b.takeover[0] == ["everbar", "1.0.0"] and b.takeoverSeen is False
     assert b.takeoverSummary == "Elite took over 5 extensions you already had. Your settings were kept."
     row = b.takeoverEntries[0]
-    assert row == {"id": "dash-to-panel", "name": "Dash to Panel", "yours": "72", "elite": "68",
-                   "versions": "Your copy 72  →  Elite’s 68", "canRestore": True, "back": False}
+    assert row == {"id": "everbar", "name": "Everbar", "yours": "1.0.0", "elite": "1.0.0",
+                   "versions": "Your copy 1.0.0  →  Elite’s, the same version", "canRestore": True, "back": False,
+                   "into": "", "intoName": ""}
     b.markTakeoverSeen()
     assert b.takeoverSeen is True
     assert b.putBackOwnCopy("spawn") == "" and b.takeoverBusy == ["spawn"]   # moving folders: off the UI thread
@@ -566,9 +568,9 @@ def test_links_are_checked(env, monkeypatch):
     for url in ("http://github.com/djshiye/Elite", "https://evil.example/", "file:///etc/passwd", "javascript:x", 5):
         assert b.openLink(url) == "Elite only opens its own project pages."
     assert opened == []
-    assert b.openLink(RELEASES) == "" and b.openLink("https://github.com/home-sweet-gnome/dash-to-panel") == ""
+    assert b.openLink(RELEASES) == "" and b.openLink("https://github.com/djshiye/Everbar") == ""
     assert b.openLink(WEBSITE) == "" and b.openLink(ISSUES) == ""          # About's two links
-    assert opened == [RELEASES, "https://github.com/home-sweet-gnome/dash-to-panel", WEBSITE, ISSUES]
+    assert opened == [RELEASES, "https://github.com/djshiye/Everbar", WEBSITE, ISSUES]
 
 
 def test_log_out_that_fails_says_where_to_log_out(env, monkeypatch):
@@ -605,32 +607,32 @@ def test_about_has_the_licence(env):
 
 
 def test_a_menus_two_lists_change_together(env, schemas):
-    """Dash to Panel shows a pair of lists only while they have the same length: they are written,
+    """Everbar shows a pair of lists only while they have the same length: they are written,
     and reset, in one change, so anything watching sees both or neither."""
     b = make(env)
-    s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas]), None, None)
+    s = Gio.Settings.new_full(find_schema("org.gnome.shell.extensions.everbar", [schemas]), None, None)
     events = []
     s.connect("change-event", lambda _s, keys, _n: events.append(sorted(GLib.quark_to_string(k) for k in keys)) or False)
-    cmds, names = "panel-context-menu-commands", "panel-context-menu-titles"
-    assert b.setMany("dash-to-panel", [[cmds, ["nautilus", "TERMINALSETTINGS"]], [names, ["Files", "Terminal"]]]) == ""
-    assert b.values["dash-to-panel"][cmds] == ["nautilus", "TERMINALSETTINGS"]
-    assert b.values["dash-to-panel"][names] == ["Files", "Terminal"]
+    cmds, names = "show-apps-button-context-menu-commands", "show-apps-button-context-menu-titles"
+    assert b.setMany("everbar", [[cmds, ["nautilus", "TERMINALSETTINGS"]], [names, ["Files", "Terminal"]]]) == ""
+    assert b.values["everbar"][cmds] == ["nautilus", "TERMINALSETTINGS"]
+    assert b.values["everbar"][names] == ["Files", "Terminal"]
     assert spin(lambda: [cmds, names] in events) and [cmds] not in events and [names] not in events, events
     events.clear()
-    assert b.resetMany("dash-to-panel", [cmds, names]) == ""
+    assert b.resetMany("everbar", [cmds, names]) == ""
     assert spin(lambda: [cmds, names] in events) and [cmds] not in events and [names] not in events, events
-    assert b.values["dash-to-panel"][cmds] == list(s.get_default_value(cmds).unpack())
+    assert b.values["everbar"][cmds] == list(s.get_default_value(cmds).unpack())
     # Refused, each with a sentence: a key that isn't there, the wrong shape, nothing to write, a
     # setting with its own way of being written (per screen), another module.
-    assert b.setMany("dash-to-panel", [["no-such-key", []]]) == "That setting isn’t here."
-    assert b.setMany("dash-to-panel", [[cmds, "not a list"]]) == "Expected a list of text."
-    assert b.setMany("dash-to-panel", []) == "Nothing to save."
-    assert b.setMany("dash-to-panel", [[cmds]]) == "Nothing to save."
-    assert b.setMany("dash-to-panel", [[cmds, []], ["panel-sizes", 40]]) == "These settings can’t be saved together."
-    assert b.resetMany("dash-to-panel", ["panel-sizes"]) == "These settings can’t be saved together."
-    assert b.resetMany("dash-to-panel", []) == "Nothing to reset."
+    assert b.setMany("everbar", [["no-such-key", []]]) == "That setting isn’t here."
+    assert b.setMany("everbar", [[cmds, "not a list"]]) == "Expected a list of text."
+    assert b.setMany("everbar", []) == "Nothing to save."
+    assert b.setMany("everbar", [[cmds]]) == "Nothing to save."
+    assert b.setMany("everbar", [[cmds, []], ["panel-sizes", 40]]) == "These settings can’t be saved together."
+    assert b.resetMany("everbar", ["panel-sizes"]) == "These settings can’t be saved together."
+    assert b.resetMany("everbar", []) == "Nothing to reset."
     assert b.setMany("no-such-module", [[cmds, []]]) == "That module isn’t installed."
-    assert b.values["dash-to-panel"][cmds] == list(s.get_default_value(cmds).unpack())   # nothing half-written
+    assert b.values["everbar"][cmds] == list(s.get_default_value(cmds).unpack())   # nothing half-written
 
 
 def test_has_program_looks_on_the_path_and_runs_nothing(env, monkeypatch, tmp_path):
@@ -657,12 +659,12 @@ Item {
     Component.onCompleted: {
         var r = {}
         r.count = Bridge.modules.length
-        r.firstRow = Bridge.modules[2].sections[0].rows[0].key
-        r.size = Bridge.setValue("dash-to-panel", "panel-sizes", 36)
-        r.sizeNow = snap(Bridge.values["dash-to-panel"]["panel-sizes"])
+        r.firstRow = Bridge.modules[1].sections[0].rows[0].key
+        r.size = Bridge.setValue("everbar", "panel-sizes", 36)
+        r.sizeNow = snap(Bridge.values["everbar"]["panel-sizes"])
         r.radius = Bridge.setValue("spawn", "search-entry-border-radius", [false, 12])
         r.radiusNow = snap(Bridge.values["spawn"]["search-entry-border-radius"])
-        r.zoom = Bridge.setValue("dash-to-panel", "animate-appicon-hover-animation-zoom", {SIMPLE: 1.5, RIPPLE: 1, PLANK: 2})
+        r.zoom = Bridge.setValue("everbar", "animate-appicon-hover-animation-zoom", {SIMPLE: 1.5, RIPPLE: 1, PLANK: 2})
         r.power = Bridge.setValue("spawn", "power-options", [[0, false], [1, true]])
         r.grid = Bridge.setValue("spawn", "icon-size-grid", {width: 64.0, height: 64, size: -1})
         r.bad = Bridge.setValue("spawn", "search-entry-border-radius", [false])
@@ -695,7 +697,7 @@ def test_called_from_qml(env, tmp_path):
     page.write_text(PAGE)
     engine.load(QUrl.fromLocalFile(str(page)))
     r = engine.rootObjects()[0].property("out").toVariant()
-    assert r["count"] == 10 and r["firstRow"] == "panel-positions"
+    assert r["count"] == 7 and r["firstRow"] == "parts.bar"
     assert r["size"] == "" and r["sizeNow"] == 36
     assert r["radius"] == "" and r["radiusNow"] == [False, 12]
     assert r["zoom"] == "" and r["power"] == "" and r["grid"] == ""
@@ -704,7 +706,7 @@ def test_called_from_qml(env, tmp_path):
     assert r["afterReset"] == [True, 25] and r["restore"] == "" and r["afterRestore"] == [False, 12]
     assert r["loginGlassNull"] is True and r["loginGlassFalsy"] is True
     assert r["unknown"] is False and r["status"] == "on"
-    assert b.values["dash-to-panel"]["animate-appicon-hover-animation-zoom"] == {"SIMPLE": 1.5, "RIPPLE": 1.0, "PLANK": 2.0}
+    assert b.values["everbar"]["animate-appicon-hover-animation-zoom"] == {"SIMPLE": 1.5, "RIPPLE": 1.0, "PLANK": 2.0}
     assert b.values["spawn"]["power-options"] == [[0, False], [1, True]]
     assert b.values["spawn"]["icon-size-grid"] == {"width": 64, "height": 64, "size": -1}
 

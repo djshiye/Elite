@@ -26,9 +26,9 @@ def test_check_again_is_offered_when_a_check_can_run_and_starts_one(schemas, tmp
 
 
 def test_the_page_lists_every_module_with_the_version_elite_brings(schemas, tmp_path):  # noqa: F811
-    # The page lists the ten modules and their versions once; each one updates by itself.
+    # The page lists the seven modules and their versions once; each one updates by itself.
     r = _run(schemas, tmp_path, "updates-unknown")
-    assert len(r["modules"]) == 10
+    assert len(r["modules"]) == 7
     for name, version in r["modules"]:
         assert name in r["settled"]["texts"] and version in r["settled"]["texts"], (name, version)
 
@@ -91,7 +91,8 @@ def test_a_module_whose_settings_cant_be_read_shows_the_reason_and_no_reset(sche
 
 
 def test_a_community_extension_that_isnt_installed_installs_from_its_page_and_its_settings_follow(schemas, tmp_path):  # noqa: F811
-    r = _run(schemas, tmp_path, "install", ELITE_DEMO_STATES="just-perfection=not-installed", ELITE_DEMO_INSTALL_S="0.6")
+    r = _run(schemas, tmp_path, "install", ELITE_DEMO_STATES="clipperino=not-installed",
+             ELITE_DEMO_COMMUNITY="clipperino", ELITE_DEMO_INSTALL_S="0.6")
     card = r["cards"]["notInstalledCard"]
     assert card["title"] == f"{r['name']} isn’t installed yet"
     assert "extensions.gnome.org" in card["body"] and r["rowsBefore"] == 0
@@ -104,11 +105,11 @@ def test_a_community_extension_that_isnt_installed_installs_from_its_page_and_it
 def test_search_finds_a_setting_by_its_key_a_section_title_and_a_module_name(schemas, tmp_path):  # noqa: F811
     r = _run(schemas, tmp_path, "search")
     f, s = r["facts"], r["search"]
-    assert f["showIndicator"] == "Icon in the top bar"
-    # By key: the field holds what was typed, the page counts the hits, and the first one in view is Deja Window's.
-    assert s["key"]["field"] == ["show-indicator"], s["key"]
-    assert s["key"]["subtitle"].startswith("1 setting for “show-indicator”"), s["key"]
-    assert s["key"]["first"] == f["showIndicator"] and s["key"]["firstKey"] == "show-indicator"
+    assert f["showIndicator"] == "Pause switch in Quick Settings"
+    # By key: the field holds what was typed, the page counts the hits, and the first one in view is Everbar's.
+    assert s["key"]["field"] == ["show-in-quick-settings"], s["key"]
+    assert s["key"]["subtitle"].startswith("1 setting for “show-in-quick-settings”"), s["key"]
+    assert s["key"]["first"] == f["showIndicator"] and s["key"]["firstKey"] == "window-memory.show-in-quick-settings"
     # By a section title: every hit is in that section's module, and the first is one of the section's settings.
     sec = s["section"]
     assert sec["subtitle"].endswith(f"for “{r['sectionTitle']}”"), sec
@@ -120,7 +121,7 @@ def test_search_finds_a_setting_by_its_key_a_section_title_and_a_module_name(sch
     # A word in a module's name and in some of its settings: the module, then those settings (once all 210 rows),
     # the ones that say it in their own title first.
     panel = s["panel"]
-    assert panel["modules"] == ["dash-to-panel"] and panel["total"] < 90, panel
+    assert panel["modules"] == ["everbar"] and panel["total"] < 90, panel
     assert "panel" in panel["first"].lower() and "panel" in panel["titles"][1].lower(), panel
     # Nonsense finds nothing and says so.
     nope = s["nothing"]

@@ -95,19 +95,20 @@ def test_a_setup_saved_from_the_menu_loads_back_through_its_sheet_and_undo_bring
     assert sheet["focus"] == "Cancel"                     # the safe button first
     loaded = r["loaded"]
     assert loaded["frost"] == r["frostBefore"] and loaded["extensionList"] is False and loaded["sheetGone"]
-    assert loaded["toasts"] == ["Setup loaded: 1 setting changed, Extension List turned off"]
+    assert loaded["toasts"] == ["Setup loaded: 1 setting changed, SoundMix turned off"]
     # What modules say once they have started goes under it: Undo, pressed next, is still there.
-    assert loaded["late"] == ["Setup loaded: 1 setting changed, Extension List turned off\nWheelguard is on.\nEverglass is on."]
+    assert loaded["late"] == ["Setup loaded: 1 setting changed, SoundMix turned off\nWheelguard is on.\nEverglass is on."]
     assert r["undone"] == {"frost": 0.9, "extensionList": True}
     # What could be loaded of it can be undone too.
     partly = r["partly"]
-    assert partly["toasts"] == ["Not everything could be set. Dash to Panel: The disk is full."]
+    assert partly["toasts"] == ["Not everything could be set. Everbar: The disk is full."]
     assert partly["values"] == [r["frostBefore"], 40] and partly["undone"] == [0.9, 40]
     assert r["messages"] == []
 
 
 def test_repair_whats_new_and_restore_points_work_with_real_clicks_and_keep_the_focus(schemas, tmp_path):  # noqa: F811
-    r = _run(schemas, tmp_path, "improvements", ELITE_DEMO_STATES="just-perfection=not-installed", ELITE_DEMO_CLASH="1",
+    r = _run(schemas, tmp_path, "improvements", ELITE_DEMO_STATES="clipperino=not-installed",
+             ELITE_DEMO_COMMUNITY="clipperino", ELITE_DEMO_CLASH="1",
              ELITE_DEMO_INSTALL_S="0")
     assert r["messages"] == []
     assert "Two things need fixing" in r["repairCard"] and r["primaries"] == ["Fix them…"]     # one card, one main button
@@ -123,7 +124,7 @@ def test_repair_whats_new_and_restore_points_work_with_real_clicks_and_keep_the_
     assert back["undoSays"] == ["There’s nothing to undo."]       # an Undo that can't says why, and stays to be read
     look = r["restoreLook"]
     assert look["title"] and look["toasts"] == ["Went back"]
-    assert look["says"] == ["The only difference is 1 colour or shape of Dash to Panel. Everglass works those out again, to fit "
+    assert look["says"] == ["The only difference is 1 colour or shape of Everbar. Everglass works those out again, to fit "
                             "how your desktop looks now. Module versions stay as they are. You can undo this right after."]
 
 
@@ -142,7 +143,7 @@ def test_a_window_narrower_than_720_slides_the_sidebar_away_and_a_button_brings_
     assert r["showButtonsWide"] == 0                                      # the toolbar button is gone again
 
 
-def test_the_dash_to_panel_preview_never_draws_its_apps_over_the_tray_at_any_width(schemas, tmp_path):  # noqa: F811
+def test_the_taskbar_preview_never_draws_its_apps_over_the_tray_at_any_width(schemas, tmp_path):  # noqa: F811
     # A narrow window drew the preview's app icons over its tray icons. Now the apps that don't fit are left
     # out, and in the narrowest previews the tray's own app icons, then its clock, make room for the first app.
     r = _run(schemas, tmp_path, "dtp-preview")
@@ -165,8 +166,7 @@ def test_the_dash_to_panel_preview_never_draws_its_apps_over_the_tray_at_any_wid
     assert shown[128, widest][0] < 7 and shown[128, widest][1:] == (8, True)
 
 
-STATES = ("spawn=error;clipperino=off;wheelguard=needs-relogin;dash-to-panel=not-installed;trayicons=unknown;"
-          "deja-window=outdated")
+STATES = "spawn=error;soundmix=off;wheelguard=needs-relogin;clipperino=not-installed;trayicons=unknown;everbar=outdated"
 
 
 def test_each_module_row_in_the_sidebar_shows_its_states_mark_and_name(schemas, tmp_path):  # noqa: F811
@@ -174,11 +174,11 @@ def test_each_module_row_in_the_sidebar_shows_its_states_mark_and_name(schemas, 
     names, rows = r["names"], r["rows"]
     expected = {  # id: (icons, the word "Off", the words in its accessible name)
         "spawn": (["circle-alert"], False, "Needs attention"),
-        "clipperino": ([], True, "Off"),
+        "soundmix": ([], True, "Off"),
         "wheelguard": (["log-out"], False, "Log out to finish"),
-        "dash-to-panel": (["triangle-alert"], False, "Not installed"),
+        "clipperino": (["triangle-alert"], False, "Not installed"),
         "trayicons": (["triangle-alert"], False, "Unknown"),
-        "deja-window": (["triangle-alert"], False, "Needs an update"),
+        "everbar": (["triangle-alert"], False, "Needs an update"),
         "fedora-glass": ([], False, None),
     }
     for mid, (icons, off, words) in expected.items():
@@ -191,7 +191,7 @@ def test_each_module_row_in_the_sidebar_shows_its_states_mark_and_name(schemas, 
     # Each module's tile is in the module's own colours; off or not installed, it goes grey.
     for mid, tile in r["tiles"].items():
         top, bottom, muted = rows[mid]["tile"]
-        off = rows[mid]["words"] == ["Off"] or mid == "dash-to-panel"      # Dash to Panel: not installed
+        off = rows[mid]["words"] == ["Off"] or mid == "clipperino"      # not installed
         assert muted is off, (mid, rows[mid]["tile"])
         assert ([top, bottom] == tile) is (not muted), (mid, rows[mid]["tile"], tile)
     # An update is ready: Updates has its dot, and says so by name; nothing else has one.
@@ -206,18 +206,18 @@ def test_the_updates_row_has_no_dot_when_no_update_is_known(schemas, tmp_path): 
 
 
 def test_the_overview_and_each_module_page_say_the_state_in_words(schemas, tmp_path):  # noqa: F811
-    r = _run(schemas, tmp_path, "marks", ELITE_DEMO_STATES=STATES)
+    r = _run(schemas, tmp_path, "marks", ELITE_DEMO_STATES=STATES, ELITE_DEMO_COMMUNITY="clipperino")
     # The legend's status lines, in the words StatusLine.qml defines for each state.
     assert set(r["legendWords"]) == {"Needs attention", "Off", "Log out to finish", "Not installed", "Unknown",
                                      "Needs an update"}
     pages, names = r["modulePages"], r["names"]
     assert pages["spawn"] == [f"{names['spawn']} stopped working"]
-    assert pages["clipperino"] == [f"{names['clipperino']} is off"]
+    assert pages["soundmix"] == [f"{names['soundmix']} is off"]
     assert pages["wheelguard"] == [f"Log out to finish loading {names['wheelguard']}"]
     # A community extension Elite installs from extensions.gnome.org: "yet", and an Install button.
-    assert pages["dash-to-panel"] == [f"{names['dash-to-panel']} isn’t installed yet"]
+    assert pages["clipperino"] == [f"{names['clipperino']} isn’t installed yet"]
     assert pages["trayicons"] == [f"Elite can’t tell how {names['trayicons']} is doing"]
-    assert pages["deja-window"] == [f"{names['deja-window']} needs an update"]
+    assert pages["everbar"] == [f"{names['everbar']} needs an update"]
     assert pages["fedora-glass"] == []
 
 
@@ -265,6 +265,6 @@ def test_a_setup_that_adds_commands_says_so_first_to_eyes_and_screen_readers(sch
     assert all(f"“True” runs true {n}" in c["focusName"] for n in range(45)) and r["scrolls"] == [0, True]
     # And what the file can't set here: Everglass is on, and works out this computer's own.
     assert c["stays"] == ["Each module in the setup ends up as it was on the computer it came from. Everglass works out its "
-                          "colours and shapes for Dash to Panel and Spawn on this computer itself. You can undo this right after."]
+                          "colours and shapes for Everbar and Spawn on this computer itself. You can undo this right after."]
     assert c["button"] == ["Load, with commands", "secondary"]
     assert r["messages"] == []

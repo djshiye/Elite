@@ -1,4 +1,4 @@
-"""The verdict of the check that starts all ten modules together (tests/smoke/all-ten/check.py)."""
+"""The verdict of the check that starts all modules together (tests/smoke/all-ten/check.py)."""
 
 from __future__ import annotations
 

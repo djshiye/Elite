@@ -1,4 +1,4 @@
-"""Modules as QML gets them: the three wording layers, ranges, choices, Dash to Panel's per-screen keys.
+"""Modules as QML gets them: the three wording layers, ranges, choices, Everbar's per-screen keys.
 
 GSettings runs on the in-memory backend (conftest) and JSON settings live in a temp config folder.
 """
@@ -138,7 +138,7 @@ def test_sections_and_card(test_module):
     assert [s["title"] for s in q["sections"][1:]] == ["Other settings"]
     assert q["sections"][1]["curated"] is False
     assert set(q) == {"id", "uuid", "name", "summary", "group", "version", "credit", "homepage", "origin", "tile",
-                      "settingsUi", "hasPrefs", "appName", "sections", "settingCount", "allCount", "available",
+                      "settingsUi", "hasPrefs", "appName", "alsoFind", "sections", "settingCount", "allCount", "available",
                       "problem", "curated"}
     assert (q["id"], q["group"], q["version"], q["tile"]) == ("bridge-test", "Panel", "12", ["#112233", "#445566"])
     assert q["credit"] == "By Ada Lovelace and contributors" and q["summary"] == "It’s a test module"
@@ -197,25 +197,25 @@ def test_without_generated_wording(test_module):
     assert rows["mode"]["kind"] == "int" and rows["side"]["choices"] == [["LEFT", "Left edge"], ["RIGHT", "Right"]]
 
 
-# ---------------------------------------------------------------- Dash to Panel's per-screen keys
+# ---------------------------------------------------------------- Everbar's per-screen keys
 @pytest.fixture
-def dash_to_panel(schemas):
-    schema = find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas])
+def everbar(schemas, monkeypatch):
+    schema = find_schema("org.gnome.shell.extensions.everbar", [schemas])
     if schema is None:
-        pytest.skip("Dash to Panel's schema isn't vendored here")
-    settings = _fresh(schema)
+        pytest.skip("Everbar's schema isn't vendored here")
     pres = load_presentation()
-    data = json.loads((MODULES / "dash-to-panel/module.json").read_text(encoding="utf-8"))
-    m = parse_manifest(data, "dash-to-panel", pres)
-    store = GSettingsStore(schema, m.settings.hidden, m.settings.groups)
-    yield ModuleModel(m, store, pres["dash-to-panel"], bm.load_generated(), "50"), settings
+    data = json.loads((MODULES / "everbar/module.json").read_text(encoding="utf-8"))
+    m = parse_manifest(data, "everbar", pres)
+    monkeypatch.setenv("ELITE_SCHEMA_DIR", str(schemas))
+    settings = _fresh(schema)
+    yield ModuleModel(m, open_store(m), pres["everbar"], bm.load_generated(), "50"), settings
     _fresh(schema)
 
 
-def test_per_screen_rows(dash_to_panel):
-    model, _ = dash_to_panel
-    first = model.sections[0]
-    assert first["title"] == "Panel"
+def test_per_screen_rows(everbar):
+    model, _ = everbar
+    first = model.sections[1]
+    assert first["title"] == "Taskbar"
     assert [r["key"] for r in first["rows"][:2]] == ["panel-positions", "panel-sizes"]
     pos, size = first["rows"][0], first["rows"][1]
     assert pos["kind"] == "choice" and [c[0] for c in pos["choices"]] == ["TOP", "BOTTOM", "LEFT", "RIGHT"]
@@ -225,8 +225,8 @@ def test_per_screen_rows(dash_to_panel):
     assert not keys & {"panel-position", "panel-size", "primary-monitor"}
 
 
-def test_per_screen_read_tolerates_damage(dash_to_panel):
-    model, s = dash_to_panel
+def test_per_screen_read_tolerates_damage(everbar):
+    model, s = everbar
     assert (model.value("panel-positions"), model.value("panel-sizes")) == ("BOTTOM", 48)
     s.set_string("panel-sizes", '{"DP-1": 36, "HDMI-1": 40}')
     s.set_string("panel-positions", '{"DP-1": "MIDDLE", "HDMI-1": "LEFT"}')
@@ -234,13 +234,13 @@ def test_per_screen_read_tolerates_damage(dash_to_panel):
     assert model.adapters["panel-sizes"].mixed() is True
     for broken in ("not json", "[1, 2]", '{"DP-1": 5}', '{"DP-1": true}', "{" * 70000):
         s.set_string("panel-sizes", broken)
-        assert model.value("panel-sizes") == 48               # falls back to panel-size, as Dash to Panel does
+        assert model.value("panel-sizes") == 48               # falls back to panel-size, as Everbar does
     s.set_int("panel-size", 64)
     assert model.value("panel-sizes") == 64
 
 
-def test_per_screen_write_is_one_change(dash_to_panel):
-    model, s = dash_to_panel
+def test_per_screen_write_is_one_change(everbar):
+    model, s = everbar
     s.set_string("panel-sizes", '{"DP-1": 36, "HDMI-1": 40}')
     spin()
     events = []
@@ -260,7 +260,7 @@ def test_per_screen_write_is_one_change(dash_to_panel):
         model.set("panel-positions", "MIDDLE")
     model.reset("panel-sizes")
     assert s.get_user_value("panel-sizes") is None and s.get_user_value("panel-size") is None
-    assert model.row_for_source("panel-size") == "panel-sizes" and model.row_for_source("panel-position") == "panel-positions"
+    assert (model.rows_for_source("panel-size"), model.rows_for_source("panel-position")) == (["panel-sizes"], ["panel-positions"])
 
 
 def _screen(connector, vendor, serial, primary=False):
@@ -268,7 +268,7 @@ def _screen(connector, vendor, serial, primary=False):
     return (0, 0, 1.0, 0, primary, [(connector, vendor, "Model", serial)], {})
 
 
-def test_screens_are_named_as_dash_to_panel_names_them():
+def test_screens_are_named_as_everbar_names_them():
     # panelSettings.js setMonitorsInfo: vendor-serial; the connector when two share that; else the index.
     assert screen_ids([_screen("DP-1", "ACM", "1001", True), _screen("DP-2", "GSM", "0x01")]) == [
         ("ACM-1001", 0, True), ("GSM-0x01", 1, False)]
@@ -280,8 +280,8 @@ def test_screens_are_named_as_dash_to_panel_names_them():
     assert screen_ids(None) == []
 
 
-def test_per_screen_rows_show_the_primary_screen(dash_to_panel):
-    model, s = dash_to_panel
+def test_per_screen_rows_show_the_primary_screen(everbar):
+    model, s = everbar
     ad = model.adapters["panel-sizes"]
     model.screens.connected = [("GSM-111", 0, False), ("SAM-222", 1, True)]
     try:
@@ -291,7 +291,7 @@ def test_per_screen_rows_show_the_primary_screen(dash_to_panel):
         assert model.value("panel-sizes") == 36
         s.set_string("panel-sizes", '{"OTHER-1": 40, "DP-9": 36}')             # another computer's screens
         s.set_int("panel-size", 44)
-        assert model.value("panel-sizes") == 44 and ad.mixed() is False         # Dash to Panel's fallback
+        assert model.value("panel-sizes") == 44 and ad.mixed() is False         # Everbar's fallback
         s.set_string("panel-sizes", '{"GSM-111": 40, "SAM-222": 52}')
         model.set("panel-sizes", 60)                                            # every screen, one value
         assert json.loads(s.get_string("panel-sizes")) == {"GSM-111": 60, "SAM-222": 60}
@@ -303,37 +303,25 @@ def test_per_screen_rows_show_the_primary_screen(dash_to_panel):
         model.screens.connected = []
 
 
-def test_shortcuts_keep_their_text_copy(dash_to_panel):
-    # Dash to Panel's own window shows "shortcut-text"; Elite writes it with the shortcut, as that window does.
-    model, s = dash_to_panel
-    keys = {r["key"] for r in model.rows}
-    assert {"shortcut", "intellihide-key-toggle"} <= keys and not keys & {"shortcut-text", "intellihide-key-toggle-text"}
-    model.set("shortcut", ["<Super>w", "<Super>e"])
-    assert s.get_strv("shortcut") == ["<Super>w", "<Super>e"] and s.get_string("shortcut-text") == "<Super>w"
-    model.set("intellihide-key-toggle", [])
-    assert s.get_strv("intellihide-key-toggle") == [] and s.get_string("intellihide-key-toggle-text") == ""
-    model.reset("shortcut")
-    assert s.get_user_value("shortcut") is None and s.get_user_value("shortcut-text") is None
-
-
-def test_ranges_are_dash_to_panels_own(dash_to_panel):
-    # Dash to Panel stores its corner radius as 0 to 5 and draws 4 px a step (class br4 to br20): a
-    # pixel slider to 24 wrote values it squares off. Its spacing goes to 32 px and its border 1 to 10.
-    model, s = dash_to_panel
-    rows = {r["key"]: r for r in model.rows}
-    radius = rows["global-border-radius"]
-    assert radius["kind"] == "choice" and radius["choices"] == [[0, "None"], [1, "4 px"], [2, "8 px"], [3, "12 px"],
-                                                                 [4, "16 px"], [5, "20 px"]], radius
-    assert [(rows[k]["min"], rows[k]["max"]) for k in ("appicon-margin", "appicon-padding", "panel-top-bottom-padding",
-                                                        "trans-border-width")] == [(0, 32), (0, 32), (0, 32), (1, 10)]
-    model.set("global-border-radius", 3)
-    assert s.get_int("global-border-radius") == 3
+def test_parts_are_switches_of_one_list(everbar):
+    # Everbar keeps the parts that are off in one list: each part has a switch here.
+    model, s = everbar
+    assert model.sections[0]["title"] == "What Everbar does"
+    assert [r["key"] for r in model.sections[0]["rows"]][:2] == ["parts.bar", "parts.desktop-tweaks"]
+    assert model.value("parts.bar") is True and model.value("parts.keep-awake") is False
+    model.set("parts.bar", False)
+    assert "bar" in s.get_value("parts-off").unpack() and model.value("parts.bar") is False
+    model.set("parts.keep-awake", True)
+    assert sorted(s.get_value("parts-off").unpack()) == ["bar", "desktop-icons", "system-monitor"]
+    assert {"parts.bar", "parts.keep-awake"} <= set(model.rows_for_source("parts-off"))
+    model.reset("parts.bar")
+    assert model.value("parts.bar") is True and model.value("parts.keep-awake") is True
 
 
 def test_per_monitor_needs_a_valid_fallback(schemas):
-    schema = find_schema("org.gnome.shell.extensions.dash-to-panel", [schemas])
+    schema = find_schema("org.gnome.shell.extensions.everbar", [schemas])
     if schema is None:
-        pytest.skip("Dash to Panel's schema isn't vendored here")
+        pytest.skip("Everbar's schema isn't vendored here")
     store = GSettingsStore(schema)
     ad = PerMonitor(store, "panel-sizes", {"kind": "int", "fallback": "no-such-key", "min": 16, "max": 128})
     assert ad.fallback == "" and ad.sources == ("panel-sizes",) and ad.value() == 48
@@ -393,16 +381,17 @@ def _shipped_models(schemas, tmp_path, monkeypatch):
     """(module, its presentation, the model) for every shipped module whose settings are here."""
     from elite_app.registry import load_modules
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("ELITE_SCHEMA_DIR", str(schemas))
     mods, problems = load_modules([MODULES])
     assert mods and not problems
     pres, gen = load_presentation(), bm.load_generated()
     out = []
     for m in mods:
         if m.settings.backend == "gsettings":
-            schema = find_schema(m.settings.schema, [schemas])
-            if schema is None:
+            store = open_store(m)
+            if not store.available:
                 continue
-            store, keys = GSettingsStore(schema, m.settings.hidden, m.settings.groups), set(schema.list_keys())
+            keys = set(store.schema.list_keys())
         else:
             store = open_store(m)
             keys = set(store.keys)
@@ -415,14 +404,14 @@ def test_every_shipped_module_lays_out(schemas, tmp_path, monkeypatch):
     """The real presentation and generated wording against the vendored schemas: no key that isn't
     there, every default and every named value inside its range, every default among its choices."""
     for m, p, keys, model in _shipped_models(schemas, tmp_path, monkeypatch):
-        known = keys | set(p.get("adapters", {}))
+        known = keys | set(p.get("adapters", {})) | set(model.switches)
         assert not [k for k in p.get("rows", {}) if k not in known], m.id
         assert not [k for g in p.get("groups", []) for k in g["keys"] if k not in known], m.id
         for r in model.rows:
             if r["kind"] in ("int", "double"):
                 assert r["min"] <= r["default"] <= r["max"], (m.id, r["key"])
                 # A control never shows a number other than the one in effect (the design's
-                # round 5 check: Dash to Panel's placeholder 0 to 1 ranges).
+                # round 5 check: Everbar's placeholder 0 to 1 ranges).
                 assert all(r["min"] <= float(v) <= r["max"] for v in r.get("special") or {}), (m.id, r["key"])
             if r["kind"] == "choice":
                 assert r["default"] in [c[0] for c in r["choices"]], (m.id, r["key"])

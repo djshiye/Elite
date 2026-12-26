@@ -1,9 +1,9 @@
 # Elite architecture
 
-Elite is a harness for ten GNOME desktop add-ons: one install, with one app to turn them on and off, open
+Elite is a harness for seven GNOME desktop add-ons: one install, with one app to turn them on and off, open
 their settings, reset them, and keep them up to date. Out of the box, each one starts with Dino's own
-configuration. Elite itself ships no add-on. Dino's six each come as a package of their own, from their own
-repository, which the Elite package depends on; the four third-party ones come from extensions.gnome.org.
+configuration. Elite itself ships no add-on. Each comes as a package of its own, from its own signed
+repository, which the Elite package depends on.
 
 | Module | Id | What it is | From |
 | --- | --- | --- | --- |
@@ -13,10 +13,10 @@ repository, which the Elite package depends on; the four third-party ones come f
 | Clipperino | `clipperino` | Shell extension (clipboard history) | Dino: package `clipperino` |
 | Wheelguard | `wheelguard` | App + user service + panel extension (mouse tools) | Dino: package `wheelguard` |
 | SoundMix | `soundmix` | Shell extension + on-demand user service + mixer app (per-app volume; GNOME 51 only) | Dino: package `soundmix` |
-| Dash to Panel | `dash-to-panel` | Shell extension (taskbar) | third-party: extensions.gnome.org |
-| Just Perfection | `just-perfection` | Shell extension (shell tweaks) | third-party: extensions.gnome.org |
-| Extension List | `extension-list` | Shell extension (extensions menu) | third-party: extensions.gnome.org |
-| Deja Window | `deja-window` | Shell extension (window placement) | third-party: extensions.gnome.org |
+| Everbar | `everbar` | Shell extension (taskbar, desktop tweaks, window memory, extension menu) | Dino: package `everbar` |
+
+Until Everbar there were ten: Dash to Panel, Just Perfection, Deja Window and Extension List came from extensions.gnome.org.
+Everbar took over from those four (section 5, "One module takes over from others").
 
 This document is the contract the other parts of the project build on: the module manifest, the install
 layout, the `elite` command and library, first-login setup, defaults, updates and security. Change it by
@@ -24,31 +24,31 @@ pull request, and bump `manifest_version` for any change that breaks existing ma
 
 ## 1. The big decision: a bundle, not a host extension
 
-There are two ways to put ten extensions into one unit.
+There are two ways to put these extensions into one unit.
 
 1. **One host extension that loads the others inside itself.** Rejected. Every extension is written to be
    its own extension: it subclasses GNOME's `Extension` class, finds its files, settings, translations and
    preferences window through its own UUID and folder, and other extensions find it by UUID (Spawn and
-   Everglass both look up Dash to Panel that way). Loading them inside a host breaks all of that, means
-   patching four upstream projects we don't control on every update, and makes one crash take down all
-   ten. It would also mix GPL code into an Apache-2.0 extension.
+   Everglass both look up the taskbar that way). Loading them inside a host breaks all of that, means
+   patching every one of them on every update, and makes one crash take down all
+   of them. It would also mix GPL code into an Apache-2.0 extension.
 2. **A bundle of real extensions, managed together.** Chosen. Each extension is installed exactly as its
    authors built it, under its real UUID, as a normal extension. Elite adds a thin layer on
-   top: a package that brings the six of Dino's, set-up of the other four, a registry that describes all ten, a
+   top: a package that brings them, a registry that describes them, a
    library and `elite` command that drive them through GNOME Shell's own D-Bus interface, and the control app.
 
 What this buys: native behaviour (GNOME's own enable/disable, each extension's own preferences window),
-fault isolation (GNOME Shell disables one broken extension, not ten), upstream updates without patches,
+fault isolation (GNOME Shell disables one broken extension, not all), upstream updates without patches,
 clean licensing, and nothing in Elite that runs inside GNOME Shell.
 
 ## 2. Parts
 
 ```
-Elite package (rpm / deb / pkg, one signed repository)           ships no module; depends on the six below
+Elite package (rpm / deb / pkg, one signed repository)           ships no module; depends on the seven below
 ├── Dino's defaults               /usr/share/glib-2.0/schemas/90_elite.gschema.override
-│                                 (only the six own modules' schemas; see section 7)
+│                                 (the modules' schemas; see section 7)
 │                                 /usr/share/elite/modules/<id>/ (default files, icon)
-├── registry                      /usr/share/elite/registry.json (all ten modules)
+├── registry                      /usr/share/elite/registry.json (all seven modules)
 ├── core library `elite`          /usr/share/elite/lib/elite/
 ├── command                       /usr/bin/elite
 ├── control app                   (see app/; launched from the app grid)
@@ -57,23 +57,17 @@ Elite package (rpm / deb / pkg, one signed repository)           ships no module
 ├── same-setup units              /usr/lib/systemd/user/elite-same-setup.{path,timer,service} (at rest until a folder is picked)
 └── first-login setup             /etc/xdg/autostart/io.github.djshiye.Elite.Setup.desktop → `elite setup`
 
-Six packages of Dino's, each from its own signed repository (package name = module id)
-├── fedora-glass  trayicons  soundmix  clipperino  spawn  wheelguard
-│   each installs its extension (/usr/share/gnome-shell/extensions/<uuid>/), its GSettings schemas
-│   (/usr/share/glib-2.0/schemas/), and its app, service, udev, polkit and unit files; each brings its own
-│   repository file, so `dnf upgrade`, `apt upgrade` and `pacman -Syu` update it on its own
-
-Four third-party extensions, per user
-└── dash-to-panel  just-perfection  extension-list  deja-window
-    installed by `elite setup` from extensions.gnome.org through GNOME Shell's own installer, into
-    ~/.local/share/gnome-shell/extensions/<uuid>/, with Dino's settings written per user
+Seven packages of Dino's, each from its own signed repository (package name = module id)
+└── fedora-glass  trayicons  soundmix  clipperino  spawn  wheelguard  everbar
+    each installs its extension (/usr/share/gnome-shell/extensions/<uuid>/), its GSettings schemas
+    (/usr/share/glib-2.0/schemas/), and its app, service, udev, polkit and unit files; each brings its own
+    repository file, so `dnf upgrade`, `apt upgrade` and `pacman -Syu` update it on its own
 ```
 
 Everything Elite installs is root-owned and read-only. At run time Elite talks to GNOME Shell and GSettings
 as the logged-in user. The only privileged actions are the ones Everglass and Wheelguard already perform
 through their own polkit policies, package updates, which go through the system package manager, and one of
 Elite's own: undoing a module's update, with a small helper that asks for the password every time (section 8).
-(The four third-party extensions live in the home folder, so installing or undoing them needs no root.)
 
 ## 3. Repository layout
 
@@ -107,32 +101,33 @@ registry, never from the user's home.
 ```json
 {
   "manifest_version": 1,
-  "id": "dash-to-panel",
-  "name": "Dash to Panel",
-  "summary": "One taskbar for the top bar and the dash.",
+  "id": "everbar",
+  "name": "Everbar",
+  "summary": "The taskbar, with window previews and more.",
   "category": "panel",
-  "origin": "third-party",
+  "origin": "own",
   "license": "GPL-2.0-or-later",
-  "authors": ["Dash to Panel contributors"],
-  "homepage": "https://github.com/home-sweet-gnome/dash-to-panel",
-  "icon": "icon.svg",
-  "version": "74",
+  "homepage": "https://github.com/djshiye/Everbar",
+  "version": "1.0.0",
   "upstream": {
-    "repo": "https://github.com/home-sweet-gnome/dash-to-panel",
-    "tag": "v74",
+    "repo": "https://github.com/djshiye/Everbar",
+    "branch": "main",
     "ref": "0123456789abcdef0123456789abcdef01234567",
     "tree_sha256": "…64 hex…"
   },
-  "shell_versions": ["50", "51"],
+  "shell_versions": ["51"],
   "extension": {
-    "uuid": "dash-to-panel@jderose9.github.com",
-    "schemas": ["org.gnome.shell.extensions.dash-to-panel"],
+    "uuid": "everbar@djshiye.github.io",
+    "schemas": ["org.gnome.shell.extensions.everbar"],
     "prefs": true
   },
   "settings_ui": "extension-prefs",
   "defaults": { "dconf": "defaults.ini" },
   "enabled_by_default": true,
-  "replaces": ["ubuntu-dock@ubuntu.com", "dash-to-dock@micxgx.gmail.com"]
+  "replaces": ["ubuntu-dock@ubuntu.com", "dash-to-dock@micxgx.gmail.com"],
+  "succeeds": [
+    { "id": "dash-to-panel", "name": "Dash to Panel", "uuid": "dash-to-panel@jderose9.github.com", "part": "bar" }
+  ]
 }
 ```
 
@@ -164,6 +159,7 @@ registry, never from the user's home.
 | `defaults.dconf` | no | Dino's settings for the module's schemas (section 6). |
 | `defaults.files` | no | `[{"src": "defaults/settings.json", "dest": "liquid-glass/settings.json"}]`: `src` relative to the module folder, `dest` relative to `$XDG_CONFIG_HOME`. Copied at first login only when the user has no such file. |
 | `enabled_by_default` | yes | Whether first-login setup turns the module on. |
+| `succeeds` | no | Modules of an earlier Elite that this one takes over from (section 5): each with its `id`, `name`, `uuid`, the `part` of this module that does its job, and optional `tray_item`, its name in Tray Icons' order. |
 | `replaces` | no | Extension UUIDs that clash with this module. Elite turns them off while the module is on, remembers that it did, and turns them back on when the module is turned off. |
 | `setup_command` | no | Absolute argv (no shell) run once per user, unprivileged, by `elite setup`, after defaults are in place, e.g. Everglass applying its theme. 120-second limit. |
 
@@ -189,13 +185,13 @@ installed registry), the library builds the same registry from `modules/` on the
 ## 5. Lifecycle
 
 **Install.** `dnf install elite`, `apt install elite` or `pacman -S elite` (`install.sh` does the one-time
-repository setup: Elite's repository and the six module repositories, so the package manager can resolve
+repository setup: Elite's repository and the seven module repositories, so the package manager can resolve
 Elite's dependencies). The Elite package depends on the packages `fedora-glass`, `trayicons`, `soundmix`,
-`clipperino`, `spawn` and `wheelguard`, so installing it installs all six, each from its own repository,
+`clipperino`, `spawn`, `wheelguard` and `everbar`, so installing it installs all seven, each from its own repository,
 and each module package brings its own repository file (dnf, apt) so it updates on its own afterwards. The
 package replaces, provides and obsoletes nothing: a module package is the same package on its own as under
-Elite. The four third-party extensions are not packages: `elite setup` installs each from
-extensions.gnome.org for the person, at the first login.
+Elite. (A module that isn't a package, `"origin": "third-party"`, would be installed by `elite setup` from
+extensions.gnome.org for the person, at the first login, as four were until Everbar. No module is one today.)
 
 **Upgrading from Elite 0.1.x.** Until 0.2.0 one `elite` package carried all ten modules. The module
 packages take over those files in the same transaction (their debs declare `Replaces`/`Breaks: elite (<< 0.2.0~)`,
@@ -205,8 +201,25 @@ Fedora `/etc/yum.repos.d/elite-modules.repo` (0.2.0's rpm no longer owns it, so 
 on Ubuntu `/etc/apt/sources.list.d/elite-modules.sources` (0.2.0's `postinst` removes it, each module deb having
 brought its own source), and on Arch the module blocks in `/etc/pacman.conf`, which stay, because a pacman
 package cannot add a repository and is how Arch keeps finding module updates (`elite.install` adds any that
-are missing). The four third-party extensions the old package installed under `/usr/share/gnome-shell/extensions/`
-simply go away with the upgrade; `elite setup` installs them for each user from extensions.gnome.org.
+are missing).
+
+**A new module's repository comes one version ahead.** A package manager can't install a package from a repository that it
+doesn't know yet. So the Elite before the one that needs a new module brings that module's repository, in the same three
+ways as 0.1.6: 0.9.4 did it for Everbar. The next Elite takes it away again, because the module's package brings its own
+([AUTO-UPDATES.md](AUTO-UPDATES.md)).
+
+**One module takes over from others (`succeeds` in module.json, `core/elite/succession.py`).** Everbar does the work of
+Dash to Panel, Just Perfection, Deja Window and Extension List. `succeeds` names each with the part of Everbar that does its
+job. For each person, once:
+
+- `elite takeover --login`, before GNOME Shell starts, turns the new module on and the old ones off, and moves their
+  copies to `~/.local/share/elite/backup`. Where that step didn't run, `elite setup` does it.
+- *Settings:* Everbar itself reads what the person set in each old extension, when it first starts, and never changes it.
+- *On or off:* a part whose extension was off stays off (Everbar's `parts-off`). With all of them off, Everbar stays off.
+- What the old ones had replaced (Ubuntu's dock) comes back when the new module is turned off.
+- An old extension that someone puts back (`elite takeover --restore dash-to-panel`) does its own job again, and Everbar's
+  part for it waits.
+- The records of the old modules stay in the state file, so an older Elite still knows them.
 
 **Taking over copies someone already has (`elite takeover`).** Elite never leaves two copies of one of
 its extensions. Copies installed as packages are swapped out by the package manager at install (above).
@@ -220,7 +233,7 @@ records it in the state file. Only Elite's copy loads, from that very login.
 - Nothing else changes. Settings live in dconf and `~/.config`, not in the extension folder, and the UUIDs
   are the same, so settings and on/off choices carry over. `elite setup` keeps a module off when the
   person had it off (in `disabled-extensions`, or a taken-over copy that wasn't on); `--force` ignores that.
-- Left alone: the four third-party modules (since 0.2.0 the copy in the home folder is the one Elite uses),
+- Left alone: a module from extensions.gnome.org (none today),
   a module whose own app installs its extension per user (Everglass, `installed_by: app`),
   a copy for which Elite has no installed copy, and a copy the person chose to keep (below).
 - The person is told once. `elite setup`, run by autostart once GNOME Shell is up, sends one notification
@@ -285,8 +298,7 @@ since changed that extension themselves.
 UI. The app may also show an "Advanced" page generated from the GSettings schemas.
 
 **Reset.** `elite reset <id>` puts the module's GSettings keys back to Dino's configuration, not to the upstream
-author's. For the six own modules those are the schema defaults (section 6), so a plain reset does it; for the four
-third-party ones Elite writes its values, and the extension's own Reset button goes to its author's. With
+author's. Those are the schema defaults (section 6), so a plain reset does it. With
 `--files`, it also restores `defaults.files` (after asking).
 
 **The same setup on every computer.** Someone with more than one computer can pick a folder that they already
@@ -306,8 +318,8 @@ Elite has no server for this and sends nothing itself.
 - *Two setups are never mixed.* Computers that share one are a group, named by when and where it began. One that finds
   an older group in the folder asks whose setup they share, also when the sync app brought those files only after it
   had started a group of its own.
-- *What Everglass works out stays on its own computer.* While it is on, the colours and shapes it gives Dash to
-  Panel and Spawn (`GLASS_KEYS` in `setupfile.py`) neither go out nor come in. Switched off, they stay as it left them until
+- *What Everglass works out stays on its own computer.* While it is on, the colours and shapes it gives Everbar
+  and Spawn (`GLASS_KEYS` in `setupfile.py`) neither go out nor come in. Switched off, they stay as it left them until
   someone chooses another one.
 - *What comes in is checked like a setup file someone sent you*: real files only, with a limit for each (512 kB) and
   for all of them (4 MB), each value against its setting's type, range and choices. Commands this computer doesn't
@@ -331,8 +343,8 @@ has loaded differs from the one on disk).
 
 **Removal.** Removing the package removes every system file. What is the person's own needs a step before it, in
 their session: `elite setup --leave`, which `install.sh --remove` runs. It turns the modules off and what `replaces`
-turned off back on, notes what was on (`left` in `state.json`), and removes the third-party extensions that setup
-installed (`"from": "elite"` in the set-up record). Those that were there before Elite stay. Where no record says
+turned off back on, notes what was on (`left` in `state.json`), and removes any extension that setup
+installed from extensions.gnome.org (`"from": "elite"` in the set-up record). Those that were there before Elite stay. Where no record says
 (Elite 0.5 and older kept none), it asks, and without a terminal they stay. Settings are kept, as with any GNOME app.
 
 **Installing again.** The packages write `/var/lib/elite/installed` at a first install only, never at an update. A
@@ -345,7 +357,7 @@ settings stay, what was on (`left`, or GNOME's own list) comes back, and what th
   `dconf dump` format relative to the module's schema path (`[/]` is the schema root). At build time the
   packaging turns all of them into one `/usr/share/glib-2.0/schemas/90_elite.gschema.override`, which
   changes the *defaults* of those schemas. Users' own changes are kept, "Reset" goes back to Dino's
-  settings, and nothing is written into anyone's dconf database. This is why each of the six own modules must
+  settings, and nothing is written into anyone's dconf database. This is why each module's package must
   read its schema from the system schema directory: an extension folder must not contain `schemas/`
   (GNOME then reads that folder instead, and the override is ignored).
 - **Relocatable sections** (settings stored under dynamic paths, e.g. per-folder entries) can't be set by
@@ -371,18 +383,15 @@ settings stay, what was on (`left`, or GNOME's own list) comes back, and what th
   exist for it too).
 - Ubuntu gets one Elite package per GNOME major, each in its own signed flat repository. Each `.deb`
   carries the source for its own repository.
-- **The defaults override** (`90_elite.gschema.override`, made by `packaging/make-override.py`) covers only the
-  schemas of the six own modules, which their packages install system-wide. A third-party extension's schema
-  lives inside its per-user copy (where GNOME Shell's installer puts it), out of reach of a system override, so
-  `elite setup` writes those defaults per user. The override names schemas the Elite package does not install:
+- **The defaults override** (`90_elite.gschema.override`, made by `packaging/make-override.py`) covers the
+  modules' schemas, which their packages install system-wide. The override names schemas the Elite package does not install:
   the build checks its keys against the schemas in `vendor/` (the files the module packages install), and on a
   real system the distro's glib trigger compiles the schema folder after every package of the transaction is in,
   and glib ignores a section whose schema is not installed, so the order of the packages does not matter.
 
 - Elite's supported set is `SUPPORTED_SHELLS = ("51",)` in `core/elite/__init__.py`. Every
   module's `shell_versions` must include at least one of them. A module that leaves a major out is
-  left out of that major's package: its registry, extension, system files and defaults (SoundMix needs
-  GNOME 51, so the GNOME 50 packages carry nine modules and the GNOME 51 ones ten).
+  left out of that major's package: its registry, extension, system files and defaults.
 - Packages require `gnome-shell >= 51` and set **no upper bound**: an upper bound would block a distro
   upgrade. On a newer GNOME, GNOME Shell itself marks extensions without support as out of date, and
   `elite status` and the app say which ones and that an Elite update is coming.
@@ -392,14 +401,13 @@ settings stay, what was on (`left`, or GNOME's own list) comes back, and what th
 
 ## 8. Updates and maintenance
 
-**Independent updates.** From 0.2.0 each of Dino's six modules is released and updated on its own, as its own
+**Independent updates.** From 0.2.0 each module is released and updated on its own, as its own
 package from its own signed repository (the same key as Elite's); a new version of one is not a new Elite
 release. Elite's registry records which module versions it was tested with, but does not hold a module back.
-The four third-party modules update through GNOME Shell's own extension updates.
 
 **The copies in `vendor/`.** Until 0.2.0 Elite's package was built from them. Now nobody gets them: they stay as a
 record of the versions Elite's settings and checks were written for. The defaults override is checked against the
-six own modules' schemas there, and the app's tests read all ten. Each copy is one upstream commit, named in
+modules' schemas there, and the app's tests read them. Each copy is one upstream commit, named in
 `module.json` (`upstream.ref`) with a hash of its files, and CI checks that the files and the hash match
 (`tools/vendor.py verify`). Spawn's copy is its compiled release build.
 
@@ -413,7 +421,7 @@ Arch packages and makes a draft release with them, unsigned, and with that versi
 [CHANGELOG.md](../CHANGELOG.md) as its notes. Dino's PC checks and signs them, and only then is the release public and
 in the repository on GitHub Pages ([SIGNING.md](SIGNING.md)).
 
-**On the user's machine.** Updates of Elite and of each of the six module packages arrive with normal system
+**On the user's machine.** Updates of Elite and of each of the seven module packages arrive with normal system
 updates (`dnf upgrade`, `apt upgrade`, `pacman -Syu`, or GNOME Software). `elite update --check` asks PackageKit whether a newer `elite` is
 available (read-only, no password). `elite update` asks PackageKit to install it, which shows GNOME's
 own password prompt. On Arch, where PackageKit is not the norm and partial upgrades are unsupported,
@@ -427,7 +435,7 @@ own page). It puts the version before back, and skips the bad one until a newer 
 are, and the app keeps a restore point of them first. Elite writes down in its state which version an update
 replaced, on this computer.
 
-- *The six packages.* Each module's repository keeps up to its last three releases, so the system's package manager puts
+- *The packages.* Each module's repository keeps up to its last three releases, so the system's package manager puts
   an earlier one back itself, or the newest again, by its number. It comes from the module's own repository and has to
   be signed, also on a system whose settings would let an unsigned one in. That step runs as root, in
   `/usr/libexec/elite-module-version` (`core/elite/moduleversion.py`), through pkexec, with a polkit action for each
@@ -451,7 +459,7 @@ replaced, on this computer.
   There is no second list. Version locks and pins of your own stay to the letter. One for the same module would be
   stronger than Elite's, so then nothing is changed and Elite says why. As Elite is removed, nothing is skipped any
   more.
-- *The four from extensions.gnome.org.* GNOME replaces them as you log in and keeps nothing, so
+- *A module from extensions.gnome.org* (none today). GNOME replaces them as you log in and keeps nothing, so
   `elite takeover --login`, which runs before GNOME Shell, keeps a copy of the version that is there, in
   `~/.local/share/elite/versions/`: at most the one in use, the one before it and the one being skipped. The copy
   that is put back carries the number of the version it was put back from, because that is what GNOME asks the site
@@ -474,7 +482,7 @@ wrapper over the same calls, with `--json` output for scripts.
 | `elite enable <id>…` / `elite disable <id>…` | Turn modules on or off. |
 | `elite settings <id>` | Open the module's settings window or app. |
 | `elite reset <id> [--files] [--yes]` | Back to Elite's defaults. |
-| `elite setup [--force] [--undo \| --leave]` | First-login setup (section 5). `--undo`: everything Elite turned on goes off. `--leave`: the same before removing Elite, and the extensions Elite installed go too. |
+| `elite setup [--force] [--undo \| --leave]` | First-login setup (section 5). `--undo`: everything Elite turned on goes off. `--leave`: the same before removing Elite, and any extension Elite installed from extensions.gnome.org goes too. |
 | `elite takeover [--check \| --list \| --restore <id> \| --use-elite <id>]` | Move separate copies of Elite's modules out of the home folder (section 5), list them, or put one back. |
 | `elite login-glass [--on \| --dismiss]` | Arch, after the switch from the `fedora-glass` package: show the reminder, turn the glass login screen back on, or stop the reminder (section 5). |
 | `elite update [--check] [--json]` | Check for, or start, an Elite update. |
@@ -506,23 +514,19 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
   out-of-date reporting, "starts at next login", the preferences window, reset to Elite's defaults,
   taking over an older copy in the home folder before the Shell starts (Elite's copy loads, still on),
   and first-login setup (keeping what the person had off) and undo. Passes on GNOME 46 and 50.1.
-- `tests/smoke/all-ten`: Elite and all ten modules as people get them, used in a real GNOME on Fedora, Ubuntu and
-  Arch: every day, and before each release of one of the six own modules. `tests/smoke/gnome-next` does the same on
+- `tests/smoke/all-ten`: Elite and all seven modules as people get them, used in a real GNOME on Fedora, Ubuntu and
+  Arch: every day, and before each release of one of the modules. `tests/smoke/gnome-next` does the same on
   Fedora Rawhide's GNOME every week ([GNOME-VERSIONS.md](GNOME-VERSIONS.md)).
 - `tests/smoke/undo-update`: a module's update undone and had back with the system's own package manager and the
-  modules' signed packages, and a bad update of Dash to Panel over four logins in a real GNOME (see its README).
-- `tests/smoke/headless-shell.sh`: the four third-party extensions start without errors and their
-  settings windows open.
+  modules' signed packages (see its README).
+- `tests/smoke/headless-shell.sh`: Everbar's copy in `vendor/` starts without errors and its settings window opens.
+- `tests/smoke/upgrade-login`: real logins before and after an update from older Elites, the hand-over to Everbar included.
 - `python3 -I tools/registry.py --check`: every manifest is valid for every supported GNOME major.
 
 ## 11. Security
 
-- **Signed packages, or GNOME's own installer.** Elite and Dino's six modules reach a machine only as signed
-  packages. The four third-party extensions come from extensions.gnome.org through GNOME Shell's installer,
-  which asks the person each time; Elite never downloads or unpacks code itself.
-- **What Elite does not check.** The four third-party extensions arrive as extensions.gnome.org serves them that day.
-  Their versions are not pinned, and Elite's signature says nothing about them: they rest on that site's own review.
-  They run inside GNOME Shell, as every extension does, with the rights of the person logged in.
+- **Signed packages only.** Elite and its seven modules reach a machine only as signed packages. Elite never downloads or
+  unpacks code itself. The modules run inside GNOME Shell, as every extension does, with the rights of the person logged in.
 - **Reviewable copies.** The copies in `vendor/` are pinned to a full commit id and hash-checked by CI. They are what
   Elite's checks read, not what people install (section 8).
 - **Declarative manifests.** Manifests are data, validated strictly; unknown fields are rejected. The one
@@ -530,7 +534,7 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
 - **One small step as root.** The library, command and app run as the user. Elite installs no setuid files, no
   system services and no polkit rules, and only user-scope services can be managed. Its polkit actions undo a
   module's update (section 8). They ask for an administrator's password every time, name the module, and are only for
-  the person at the screen. The helper behind them takes one of six module names, a word and two version numbers, and
+  the person at the screen. The helper behind them takes one of seven module names, a word and two version numbers, and
   nothing else: no option, path or address. The version must be older than the installed one, come from the module's
   own repository and carry its signature, and no other package may be removed.
 - **No secrets on GitHub.** The signing key stays on Dino's PC: it is not in this repository, not in
@@ -542,9 +546,8 @@ mgr.watch(callback)                      # callback(uuid) on ExtensionStateChang
 
 ## 12. Licensing
 
-Elite's own code (core, app, tools) is Apache-2.0. Each module keeps its own license (Dash to Panel
-GPL-2.0-or-later, Just Perfection GPL-3.0-only, Extension List GPL-3.0-or-later, Deja Window GPL-3.0-only, Dino's
-projects as in their repositories). Modules stay separate programs that Elite talks to only over D-Bus and
+Elite's own code (core, app, tools) is Apache-2.0. Each module keeps its own license, as in its
+repository. Modules stay separate programs that Elite talks to only over D-Bus and
 GSettings; Elite never imports or links their code. The Elite package holds only Elite's own code, and each module
 brings its own license. [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) names the source and license of the copies in
 this repository. Elite changes no module: a fix goes to the module's own project.
@@ -554,7 +557,6 @@ this repository. Elite changes no module: a fix goes to the module's own project
 | Area | Owner (project thread) |
 | --- | --- |
 | This document, `schema/`, `core/elite/` (except `defaults.py`), `tools/install.py`, `tools/registry.py`, core tests | Core harness |
-| `modules/` and `vendor/` for Everglass, Spawn, Tray Icons, Clipperino, Wheelguard, SoundMix | Dino's own extensions |
-| `modules/` and `vendor/` for the four third-party modules, `tools/vendor.py` | Third-party extensions |
+| `modules/` and `vendor/` for Everglass, Spawn, Tray Icons, Clipperino, Wheelguard, SoundMix, Everbar, `tools/vendor.py` | Dino's own extensions |
 | `app/` | Control app |
 | `packaging/`, `core/elite/defaults.py`, `defaults.ini` contents, autostart entry, release CI | Packaging and defaults |

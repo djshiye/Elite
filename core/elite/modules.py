@@ -348,7 +348,7 @@ class Manager:
                                   f"at your next login, or now with `elite setup --force --module {m.id}`.")
             raise ModuleError(f"{m.name} isn't installed. Reinstall Elite to get it back.")
         if m.succeeds:
-            from . import succession                      # which needs this module
+            from . import succession  # which needs this module
             succession.hand_over(self, m)
 
         with State.locked(self.state_path) as st:
@@ -563,7 +563,7 @@ class Manager:
             return Issue("error", s.id, "error", f"{why.rstrip('.')}. {how}" if how else why)
         return Issue("warning", s.id, "out-of-date", f"{s.name} doesn't support this GNOME version yet. " + (
             how or ("Its author has to release a version for it; GNOME then installs it."
-                    if s.origin == "third-party" else f"A {s.name} update brings one that does.")))
+                    if s.origin == "third-party" else f"The next {s.name} update brings one that does.")))
 
     def health(self, statuses: list[ModuleStatus] | None = None) -> list[Issue]:
         up = self._shell_up()

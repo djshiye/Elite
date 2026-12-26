@@ -22,8 +22,11 @@ def real_backends():
 
 def demo_backends():
     """(shell, updater, modules, problems) on stand-ins that never touch the desktop."""
+    from dataclasses import replace
+
     from ..demo import DemoShell, DemoUpdater, prepare
     from ..registry import load_modules
     prepare()
     modules, problems = load_modules()
+    modules = [replace(m, origin="third-party") if DemoShell.is_community(m.id) else m for m in modules]
     return DemoShell(), DemoUpdater(), modules, problems

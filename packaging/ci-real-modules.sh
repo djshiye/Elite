@@ -1,5 +1,5 @@
 #!/bin/sh
-# CI only, for the real-GNOME test. Swaps the stand-ins of Dino's six modules
+# CI only, for the real-GNOME test. Swaps the stand-ins of Dino's seven modules
 # (packaging/ci-module-stubs.sh) for the real packages, so GNOME Shell runs the real extensions
 # with Elite. They come from each module's own signed repository at djshiye.github.io, the same
 # repositories install.sh adds, and the package manager checks every signature against Elite's
@@ -8,7 +8,7 @@
 #   sh packaging/ci-real-modules.sh rpm|deb|arch
 set -eu
 kind="${1:-}"
-MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
+MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard everbar"
 KEY="$(realpath packaging/RPM-GPG-KEY-elite)"
 FPR=D49A308168257FDBF9D5AE14BD1AC1C6F56A7252
 glass="$(sh packaging/everglass-site.sh)"       # its address changes when its repository is renamed
@@ -16,6 +16,7 @@ glass="$(sh packaging/everglass-site.sh)"       # its address changes when its r
 url() {   # MODULE KIND: the repository, as install.sh's module_url gives it
     site="$1" k="$2"
     [ "$site" != soundmix ] || site=SoundMix
+    [ "$site" != everbar ] || site=Everbar
     [ "$site" != fedora-glass ] || site="$glass"
     [ "$k" != rpm ] || [ "$1" = clipperino ] || k=rpms
     echo "https://djshiye.github.io/$site/$k"
@@ -66,4 +67,4 @@ esac
 for m in $MODULES; do
     [ ! -e "/usr/share/elite-ci/$m" ] || { echo "$m is still the stand-in" >&2; exit 1; }
 done
-echo "ok: the six real module packages, signatures checked"
+echo "ok: the seven real module packages, signatures checked"

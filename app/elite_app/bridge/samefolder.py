@@ -190,7 +190,7 @@ def load_state(state_dir: Path) -> dict | None:
         state = samesetup.new_state(raw["folder"], own["id"])
         state.update(mine=own["entries"], taking=taking["entries"], group=own["group"], sent=own["at"],
                      others=[{"id": i, "computer": name, "at": at, "group": tuple(group)} for i, name, at, group in raw["others"]],
-                     last=raw["last"], ask=str(raw["ask"]), apart=set(raw["apart"]),
+                     last=raw["last"], ask=str(raw["ask"]), apart={setupfile.new_name(m, "")[0] for m in raw["apart"]},
                      **{k: {tuple(v) for v in raw[k]} for k in ("yes", "no", "kept")},
                      **{k: {(mid, key): v for mid, key, v in raw[k]} for k in ("raw", "left")})
         for where in samesetup.out_of_time(state["mine"], now_ms()):

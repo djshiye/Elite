@@ -47,7 +47,7 @@ export function appsPage(ctx) {
     look.add_row(spinRow(ctx, 'group-apps-label-font-size', 'Text size', {subtitle: 'In pixels'}));
     look.add_row(comboRow(ctx, 'group-apps-label-font-weight', 'Text weight', WEIGHTS));
     look.add_row(colorRow(ctx, 'group-apps-label-font-color', 'Text colour', {alpha: true}));
-    look.add_row(colorRow(ctx, 'group-apps-label-font-color-minimized', 'Text colour when minimized', {alpha: true}));
+    look.add_row(colorRow(ctx, 'group-apps-label-font-color-minimized', 'Text colour when minimised', {alpha: true}));
     grouping.add(visibleWhen(ctx, look, ['show-window-titles'], names));
     grouping.add(visibleWhen(ctx, switchRow(ctx, 'group-apps', 'One icon per app', 'Off: an icon for every window'),
         ['show-window-titles'], s => !names(s)));

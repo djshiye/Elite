@@ -66,6 +66,9 @@ export class Canvas {
         this.scroller = new Gtk.ScrolledWindow({
             child: this.widget, hscrollbar_policy: Gtk.PolicyType.AUTOMATIC, vscrollbar_policy: Gtk.PolicyType.EXTERNAL,
         });
+        // The columns go from left to right in every language, so that is where it starts too.
+        for (const part of [this.scroller, this.scroller.child])
+            part.set_direction(Gtk.TextDirection.LTR);
         this.band = new Gtk.Box({css_classes: ['rubberband'], visible: false, can_target: false});
         this.widget.put(this.band, 0, 0);
     }

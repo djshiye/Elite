@@ -16,7 +16,7 @@ and for the package manager itself:
 Going back and forth is all or nothing: if a step fails, what is skipped stays as it was. What counts is the
 version that is installed at the end, not whether the package manager complained. It does little and trusts nobody:
 
-* MODULE is one of the six modules below. FROM must be what is installed, so what you agreed to is what
+* MODULE is one of the modules below. FROM must be what is installed, so what you agreed to is what
   happens, and TO must be older. It takes no option, file name or address from its caller.
 * The system's own package manager does the work, from the module's own repository, and checks Dino's
   signature as it does for every update. It may not remove any other package.
@@ -51,7 +51,7 @@ from pathlib import Path
 
 HELPER = "/usr/libexec/elite-module-version"
 # The oldest version of each that Elite's package takes (the same numbers as in packaging/): no going back past it.
-MINIMUM = {"clipperino": "2.1.0", "fedora-glass": "1.7.20", "soundmix": "0.1.2", "spawn": "1.8.2",
+MINIMUM = {"clipperino": "2.1.0", "everbar": "1.0.0", "fedora-glass": "1.7.20", "soundmix": "0.1.2", "spawn": "1.10.1",
            "trayicons": "1.4.1", "wheelguard": "1.15.1"}
 MODULES = tuple(MINIMUM)
 # A module's package can get another name while the module keeps its id, by which everything of Elite's knows it: the

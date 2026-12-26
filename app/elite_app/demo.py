@@ -53,8 +53,8 @@ def _synced_folder(folder: Path):
     if os.environ.get("ELITE_DEMO_SAME") != "1":
         return
     laptop, now = "5f0c1a2b3c4d", int(time.time() * 1000)
-    theirs = {("fedora-glass", "frost"): 0.55, ("fedora-glass", "radius"): 24, ("dash-to-panel", "panel-sizes"): 44,
-              ("trayicons", "icon-size"): 22, ("deja-window", samesetup.ON): False}
+    theirs = {("fedora-glass", "frost"): 0.55, ("fedora-glass", "radius"): 24, ("everbar", "panel-sizes"): 44,
+              ("trayicons", "icon-size"): 22, ("clipperino", samesetup.ON): False}
     doc = samesetup.build(laptop, {where: samesetup.entry(now - 60_000, laptop, v) for where, v in theirs.items()}, computer="laptop",
                           at=now - 60_000)
     (folder / "Elite").mkdir()
@@ -86,8 +86,10 @@ class DemoShell(GObject.Object):
     shell_running = True
 
     # ELITE_DEMO_TAKEOVER=1: the one-time note after taking over copies someone already had (made-up versions).
-    TAKEN = (("dash-to-panel", "72"), ("just-perfection", "37.0"), ("extension-list", "50.1"),
-             ("deja-window", "1.2"), ("spawn", "1.8.2"))
+    # =everbar: the one after Everbar took over from the modules Elite had before.
+    TAKEN = (("everbar", "1.0.0"), ("clipperino", "1.4.0"), ("trayicons", "1.2.0"), ("wheelguard", "1.3.0"), ("spawn", "1.8.2"))
+    REPLACED = (("dash-to-panel", "74", "Dash to Panel"), ("just-perfection", "37.0", "Just Perfection"),
+                ("deja-window", "2", "Deja Window"), ("extension-list", "50.1", "Extension List"))
     OWN_COPY_TEXT = "You use your own copy of this module, not Elite's, so Elite doesn't update it."
     # ELITE_DEMO_STATES="spawn=error;clipperino=not-installed;wheelguard=off:Another extension ... is on.":
     # modules in other states, each with the reason after a colon, or the usual one.
@@ -97,15 +99,14 @@ class DemoShell(GObject.Object):
 
     def __init__(self):
         super().__init__()
-        self.on = {"fedora-glass", "dash-to-panel", "just-perfection", "spawn", "clipperino", "wheelguard",
-                   "deja-window", "trayicons", "soundmix"}
+        self.on = {"fedora-glass", "everbar", "spawn", "clipperino", "wheelguard", "trayicons"}
         self.own = set(filter(None, os.environ.get("ELITE_DEMO_OWN_COPY", "").split(",")))
         self.states = {}
         for part in filter(None, os.environ.get("ELITE_DEMO_STATES", "").split(";")):
             mid, _, rest = part.partition("=")
             state, _, detail = rest.partition(":")
             self.states[mid.strip()] = (state.strip(), detail.strip() or self.STATE_TEXT.get(state.strip(), ""))
-        self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") != "1"
+        self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") not in ("1", "everbar")
         self._glass_answered = False
         # ELITE_DEMO_VERSIONS="spawn=1.8.3;soundmix=0.1.2": the versions people have (else the ones in modules/).
         self.versions = dict(p.strip().split("=", 1) for p in os.environ.get("ELITE_DEMO_VERSIONS", "").split(";") if "=" in p)
@@ -119,7 +120,7 @@ class DemoShell(GObject.Object):
             state, detail = self.states[module.id]
             return Status(on=state in ("on", "error", "needs-relogin"), state=state, detail=detail,
                           installed=state not in ("not-installed", "unknown"), version=version,
-                          can_install=state == "not-installed" and module.origin == "third-party")
+                          can_install=state == "not-installed" and self.is_community(module.id))
         if module.id in self.own:
             return Status(on=on, state="on" if on else "off", version=version, own_copy=True,
                           detail=self.OWN_COPY_TEXT)
@@ -127,9 +128,19 @@ class DemoShell(GObject.Object):
         return Status(on=on, state="on" if on else "off", version=version, waits=waits,
                       detail=self.STATE_TEXT["needs-relogin"] if waits else "")
 
+    @staticmethod
+    def is_community(mid):
+        """Elite can have modules from extensions.gnome.org, which GNOME installs and updates. It has none now, so
+        ELITE_DEMO_COMMUNITY=clipperino shows one as such."""
+        return mid in os.environ.get("ELITE_DEMO_COMMUNITY", "").split(",")
+
     def takeover_unseen(self):
-        if self._seen:
-            return []
+        return [] if self._seen else self._taken()
+
+    def _taken(self):
+        if os.environ.get("ELITE_DEMO_TAKEOVER") == "everbar":
+            return [{"module_id": mid, "version": v, "name": name, "succeeded_by": "everbar"} for mid, v, name in self.REPLACED
+                    if mid not in self.own]
         return [{"module_id": mid, "version": v, "elite_version": self.versions.get(mid)} for mid, v in self.TAKEN
                 if mid not in self.own]
 
@@ -137,10 +148,7 @@ class DemoShell(GObject.Object):
         self._seen = True
 
     def takeover_restorable(self):
-        if os.environ.get("ELITE_DEMO_TAKEOVER") != "1":
-            return []
-        return [{"module_id": mid, "version": v, "elite_version": self.versions.get(mid)} for mid, v in self.TAKEN
-                if mid not in self.own]
+        return self._taken() if os.environ.get("ELITE_DEMO_TAKEOVER") in ("1", "everbar") else []
 
     def takeover_backup_folder(self):
         return Path.home() / ".local/share/elite/backup"
@@ -219,9 +227,6 @@ class DemoShell(GObject.Object):
         pass
 
     # Check and repair: what ELITE_DEMO_STATES breaks, plus ELITE_DEMO_CLASH=1 (another dock is on).
-    NAMES = {"dash-to-panel": "Dash to Panel", "just-perfection": "Just Perfection", "deja-window": "Deja Window",
-             "extension-list": "Extension List"}
-
     def _finding(self, code, mid, title, detail, action="fix", command=""):
         return {"key": f"{code}:{mid}", "code": code, "module_id": mid, "title": title, "detail": detail,
                 "action": action, "command": command}
@@ -229,8 +234,8 @@ class DemoShell(GObject.Object):
     def diagnose(self):
         out = []
         if os.environ.get("ELITE_DEMO_CLASH") == "1" and "clash" not in self.__dict__.setdefault("fixed", set()):
-            out.append(self._finding("clash", "dash-to-panel", "Ubuntu Dock and Dash to Panel do the same job",
-                                     "Turns Ubuntu Dock off, so only Dash to Panel runs."))
+            out.append(self._finding("clash", "everbar", "Ubuntu Dock and Everbar do the same job",
+                                     "Turns Ubuntu Dock off, so only Everbar runs."))
         for mid, (state, _detail) in self.states.items():
             name = self._called(mid)
             was = self.undo_state.get(mid, ("",))
@@ -259,7 +264,7 @@ class DemoShell(GObject.Object):
             on_step(f["title"])
             time.sleep(float(os.environ.get("ELITE_DEMO_INSTALL_S", "1.2")) / 2)
             declined = f["code"] == "not-installed" and os.environ.get("ELITE_DEMO_INSTALL") == "cancel"
-            name = self.NAMES.get(f["module_id"], f["module_id"])
+            name = self._called(f["module_id"])
             if f["code"] == "clash":
                 self.fixed.add("clash")
             elif not declined:
@@ -267,7 +272,7 @@ class DemoShell(GObject.Object):
                 self.on.add(f["module_id"])
             results.append({"key": f["key"], "title": f["title"], "module_id": f["module_id"], "ok": not declined,
                             "declined": declined, "message": f"{name} wasn’t installed, as you chose." if declined
-                            else "Dash to Panel is running on its own again." if f["code"] == "clash" else f"{name} is back."})
+                            else "Everbar is running on its own again." if f["code"] == "clash" else f"{name} is back."})
         left = self.diagnose()
         return {"ok": all(r["ok"] for r in results), "results": results, "remaining": left,
                 "needs_relogin": any(f["action"] == "login" for f in left)}
@@ -291,7 +296,7 @@ class DemoShell(GObject.Object):
         return state
 
     def _called(self, mid):
-        return self.NAMES.get(mid) or {"trayicons": "Tray Icons", "soundmix": "SoundMix"}.get(mid, mid.title())
+        return {"trayicons": "Tray Icons", "soundmix": "SoundMix"}.get(mid, mid.title())
 
     def undo_list(self, *, quick=False, only=None):
         from datetime import UTC, datetime, timedelta
@@ -303,7 +308,7 @@ class DemoShell(GObject.Object):
             if only not in (None, mid):
                 continue
             now = self.versions.get(mid) or ""
-            u = undo.Undo(mid, self._called(mid), now=now, installed=now, password=mid not in self.NAMES)
+            u = undo.Undo(mid, self._called(mid), now=now, installed=now, password=not self.is_community(mid))
             if how == "skips":
                 u.skipping, u.skips, u.newer, u.target, u.back_to = True, other, newer, before, before
             elif how == "updated" or not quick:     # Elite's own notes know nothing of the others
@@ -452,7 +457,7 @@ DEMO_KNOWN_ICONS = (
     '{"key":"spotify-client","title":"Spotify","iconName":"spotify-client","active":true}',
     '{"key":"ext:wheelguard@djshiye.github.io","title":"Wheelguard","iconName":"input-mouse-symbolic","active":true}',
     '{"key":"ext:clipperino@djshiye.github.io","title":"Clipperino","iconName":"edit-paste-symbolic","active":true}',
-    '{"key":"ext:extension-list@tu.berry","title":"Extension List","iconName":"application-x-addon-symbolic","active":true}',
+    '{"key":"ext:everbar-extensions","title":"Everbar extensions","iconName":"application-x-addon-symbolic","active":true}',
     '{"key":"ext:soundmix@djshiye.github.io","title":"SoundMix","iconName":"audio-volume-high-symbolic","active":true}',
     '{"key":"nm-applet","title":"Network","iconName":"nm-signal-75","active":false}',
 )

@@ -1,17 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
-# Elite's ten modules, as people get them today, started together in a real GNOME Shell. Run as root in a
+# Elite's modules, as people get them today, started together in a real GNOME Shell. Run as root in a
 # disposable Fedora, Ubuntu or Arch container (see README.md):
 #
 #   tests/smoke/all-ten/run.sh                      what people have right now (the daily check)
 #   tests/smoke/all-ten/run.sh MODULE FOLDER        the same, then with MODULE's new package from FOLDER
 #                                                   put over it (the check before a module's release)
 #
-# Elite and Dino's six modules come from their own signed repositories, every signature checked against
-# Elite's key, and the other four from extensions.gnome.org, asked for as GNOME Shell asks. A new user logs
-# in, `elite setup` sets everything up, and the logins after that are the ones that count. check.py says what
+# Elite and Dino's modules come from their own signed repositories, every signature checked against Elite's
+# key. (One from extensions.gnome.org, should Elite have one again, is asked for as GNOME Shell asks.) A new
+# user logs in, `elite setup` sets everything up, and the logins after that are the ones that count. check.py says what
 # counts as working and whose fault a failure is.
-# GNOME_ZIPS: a folder with the four as UUID.zip, instead of downloading them.
+# GNOME_ZIPS: a folder with those from extensions.gnome.org as UUID.zip, instead of downloading them.
 # GNOME_JS: the js folder of a gnome-shell checkout, put over the installed Shell's own. It shows what the next
 # GNOME's code breaks before any distribution has it (docs/GNOME-VERSIONS.md).
 set -euo pipefail
@@ -31,7 +31,7 @@ again() { quietly "$@" || { echo "once more in 20 s"; sleep 20; quietly "$@"; };
 
 rm -rf "$WORK" && mkdir -p "$WORK/zips"
 
-echo "== GNOME, and Elite with its six modules from their live repositories"
+echo "== GNOME, and Elite with its modules from their live repositories"
 case "$KIND" in
   rpm)
     again dnf install -y --setopt=install_weak_deps=False python3 python3-dbusmock gnome-shell dbus-daemon dbus-tools \
@@ -61,6 +61,7 @@ MAJOR="$(gnome-shell --version | grep -o '[0-9]*' | head -n 1)"
 GLASS="$(sh "$ROOT/packaging/everglass-site.sh")"      # its address changes when its repository is renamed
 repo() {   # NAME: its repository's address, without the kind of package
   case "$1" in elite) echo https://djshiye.github.io/Elite ;; soundmix) echo https://djshiye.github.io/SoundMix ;;
+    everbar) echo https://djshiye.github.io/Everbar ;;
     fedora-glass) echo "https://djshiye.github.io/$GLASS" ;;
     *) echo "https://djshiye.github.io/$1" ;; esac
 }
@@ -105,7 +106,6 @@ version_of() {   # MODULE
 }
 for p in elite $OWN; do echo "  $p $(version_of "$p")"; done
 
-echo "== The other four from extensions.gnome.org, for GNOME $MAJOR"
 $CHECK fetch "$MAJOR" "$WORK/zips" "${GNOME_ZIPS:-}"
 
 # The modules run as a user without rights, whose number is nobody's on the machine around this container.
@@ -133,7 +133,7 @@ login() {   # NAME WHAT [MODULE]
 
 echo "== First login: elite setup"
 login first setup
-echo "== The next login, all ten together"
+echo "== The next login, all of them together"
 login before look
 LAST=before
 if [ -n "$MODULE" ]; then

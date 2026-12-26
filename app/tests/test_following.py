@@ -15,7 +15,7 @@ from elite_app.bridge import following, samefolder, samesetup, samewords, setupf
 from ._bridge_fixtures import LAPTOP, Laptop, spin
 from .test_bridge_store import env, make, schemas  # noqa: F401 - pytest fixtures
 
-DOTS = "dash-to-panel", "dot-size"          # one that Everglass works out itself while it is on
+DOTS = "everbar", "dot-size"          # one that Everglass works out itself while it is on
 
 
 @pytest.fixture
@@ -238,26 +238,26 @@ def test_changes_go_out_and_come_in_while_the_app_is_open(joined):
 def test_what_fedora_glass_works_out_stays_on_each_computer(joined):
     app, laptop = joined
     assert app.statuses["fedora-glass"]["on"] and DOTS not in laptop.heard()
-    app._stores["dash-to-panel"].settings.set_int("dot-size", 2)       # its command did that: another wallpaper
+    app._stores["everbar"].settings.set_int("dot-size", 2)       # its command did that: another wallpaper
     app.setValue("wheelguard", "lock_ms", 400)
     until(app, lambda: laptop.heard().get(("wheelguard", "lock_ms")) == 400)
     app.setEnabled("fedora-glass", False)
     until(app, lambda: laptop.heard()["fedora-glass", samesetup.ON] is False)
-    assert app.values["dash-to-panel"]["dot-size"] == 2 and DOTS not in laptop.heard() and app.toasts_same == []
+    assert app.values["everbar"]["dot-size"] == 2 and DOTS not in laptop.heard() and app.toasts_same == []
     laptop.says(*DOTS, 5)                                         # chosen now that it is off
-    until(app, lambda: app.values["dash-to-panel"]["dot-size"] == 5)
+    until(app, lambda: app.values["everbar"]["dot-size"] == 5)
     app.setValue(*DOTS, 4)
     until(app, lambda: laptop.heard()[DOTS] == 4)
 
 
 def test_undo_when_fedora_glass_went_off_or_on(joined):
     app, laptop = joined
-    app._stores["dash-to-panel"].settings.set_int("dot-size", 2)
+    app._stores["everbar"].settings.set_int("dot-size", 2)
     laptop.says("fedora-glass", samesetup.ON, False)
     laptop.says(*DOTS, 5)
-    until(app, lambda: not app.statuses["fedora-glass"]["on"] and app.values["dash-to-panel"]["dot-size"] == 5)
+    until(app, lambda: not app.statuses["fedora-glass"]["on"] and app.values["everbar"]["dot-size"] == 5)
     app.sameUndo()
-    until(app, lambda: app.statuses["fedora-glass"]["on"] and app.values["dash-to-panel"]["dot-size"] == 2)
+    until(app, lambda: app.statuses["fedora-glass"]["on"] and app.values["everbar"]["dot-size"] == 2)
     until(app, lambda: laptop.heard()["fedora-glass", samesetup.ON] is True)
     app.setEnabled("fedora-glass", False)
     app.setValue(*DOTS, 4)
@@ -265,19 +265,19 @@ def test_undo_when_fedora_glass_went_off_or_on(joined):
     app.toasts_same.clear()
     laptop.says("fedora-glass", samesetup.ON, True)
     until(app, lambda: app.statuses["fedora-glass"]["on"])
-    app._stores["dash-to-panel"].settings.set_int("dot-size", 1)       # its command
+    app._stores["everbar"].settings.set_int("dot-size", 1)       # its command
     settle(app)
     assert app.toasts_same == ["Everglass turned on, as on laptop"]
     assert app.same["last"]["title"] == "Everglass turned on, from laptop" and app.same["last"]["names"] == []
     app.sameUndo()
-    until(app, lambda: not app.statuses["fedora-glass"]["on"] and app.values["dash-to-panel"]["dot-size"] == 4)
+    until(app, lambda: not app.statuses["fedora-glass"]["on"] and app.values["everbar"]["dot-size"] == 4)
 
 
 @pytest.mark.parametrize("what", [lambda b: None, lambda b: b.sameSuggest(), lambda b: b.setEnabled("spawn", False),
                                   lambda b: b.sameModule("clipperino", False), lambda b: b.sameUndo()],
                          ids=["a change", "the sheet opens", "a switch", "a module kept apart", "undo"])
 def test_everything_waits_for_fedora_glass_to_finish(joined, monkeypatch, what):
-    """What its command writes to Dash to Panel is nobody's choice: no look, whatever it is for, may come upon half of it."""
+    """What its command writes to Everbar is nobody's choice: no look, whatever it is for, may come upon half of it."""
     app, laptop = joined
     monkeypatch.setattr(following, "GLASS_MS", 10)
     at_work = [True]
@@ -306,9 +306,9 @@ def test_closing_while_fedora_glass_hangs_says_nothing_yet(joined, monkeypatch):
 def test_what_came_in_is_said_in_words(joined):
     app, _laptop = joined
     title = {(m["id"], r["key"]): r["title"] for m in app.modules for sec in m["sections"] for r in sec["rows"]}
-    here = [k for (mid, k) in title if mid == "dash-to-panel"]
+    here = [k for (mid, k) in title if mid == "everbar"]
     twins = next([a, b] for a, t in title.items() for b, t2 in title.items() if a[0] != b[0] and t == t2)      # the same words in two
-    mine, theirs, three = [*twins[0], 0, 1], [*twins[1], 0, 1], [["dash-to-panel", k, 0, 1] for k in here[:3]]
+    mine, theirs, three = [*twins[0], 0, 1], [*twins[1], 0, 1], [["everbar", k, 0, 1] for k in here[:3]]
     off, both = ["wheelguard", samesetup.ON, True, False], ["laptop", "tv"]
     assert samewords.arrived(app, [mine, theirs], "laptop") == "2 settings now match laptop"
     assert samewords.arrived(app, [*three, off], "laptop and tv") == "3 settings now match laptop and tv, and Wheelguard turned off"
@@ -318,8 +318,8 @@ def test_what_came_in_is_said_in_words(joined):
         r = samewords._last(app, {"t": 0, "from": who, "changes": changes}, [{"id": n, "computer": n} for n in both])
         return r["title"], r["names"]
     assert last([mine, theirs], ["laptop"]) == ("2 settings, from laptop", [app._module_name(mid) for mid, _k in twins])
-    assert last([*three, off], both) == ("3 settings in Dash to Panel and Wheelguard turned off, from laptop and tv",
-                                         [title["dash-to-panel", k] for k in here[:3]])
+    assert last([*three, off], both) == ("3 settings in Everbar and Wheelguard turned off, from laptop and tv",
+                                         [title["everbar", k] for k in here[:3]])
     assert last([off], []) == ("Wheelguard turned off, from your other computers", [])
 
 
@@ -343,17 +343,17 @@ def test_a_name_that_says_nothing_is_never_said(joined, monkeypatch):
 
 def test_a_whole_setup_that_comes_in_draws_the_screens_once(joined):
     app, laptop = joined
-    keys = [r["key"] for m in app.modules if m["id"] == "dash-to-panel" for sec in m["sections"] for r in sec["rows"] if r["kind"]
-            == "bool" and r["key"] not in {*app._models["dash-to-panel"].adapters, *setupfile.GLASS_KEYS["dash-to-panel"]}][:20]
-    was, drawn = dict(app.values["dash-to-panel"]), []
+    keys = [r["key"] for m in app.modules if m["id"] == "everbar" for sec in m["sections"] for r in sec["rows"] if r["kind"]
+            == "bool" and r["key"] not in not_plain(app)][:20]
+    was, drawn = dict(app.values["everbar"]), []
     app.valuesChanged.connect(lambda: drawn.append(1))
     app.revisionChanged.connect(lambda: drawn.append(2))
     for key in keys:
         t = samefolder.now_ms()
-        laptop.entries["dash-to-panel", key] = samesetup.entry(t, LAPTOP, not was[key])
+        laptop.entries["everbar", key] = samesetup.entry(t, LAPTOP, not was[key])
     laptop.write()
-    until(app, lambda: app.values["dash-to-panel"][keys[-1]] != was[keys[-1]])
-    assert len(keys) == 20 and all(app.values["dash-to-panel"][k] != was[k] for k in keys)
+    until(app, lambda: app.values["everbar"][keys[-1]] != was[keys[-1]])
+    assert len(keys) == 20 and all(app.values["everbar"][k] != was[k] for k in keys)
     assert drawn == [1, 2] and app.toasts_same == ["20 settings now match laptop"]
 
 
@@ -468,16 +468,16 @@ def test_commands_wait_for_a_yes_and_a_no_can_be_taken_back(joined):
 
 def test_each_card_has_an_answer_of_its_own(joined):
     app, laptop = joined
-    menu = "dash-to-panel", "panel-context-menu-commands"
+    menu = "everbar", "show-apps-button-context-menu-commands"
     laptop.says("spawn", "context-menu-items", [{"id": "kitty --hold", "name": "Kitty"}])
     laptop.says(*menu, ["foot"])
-    laptop.says("dash-to-panel", "panel-context-menu-titles", ["A terminal"])
+    laptop.says("everbar", "show-apps-button-context-menu-titles", ["A terminal"])
     until(app, lambda: len(app.same["held"]) == 2)
     cards = {h["id"]: h for h in app.same["held"]}
-    assert len(cards["dash-to-panel"]["ask"]) == 1 and "foot" in "".join(cards["dash-to-panel"]["commands"])
-    app.sameAnswer(cards["dash-to-panel"]["ask"], True)
-    until(app, lambda: app.values["dash-to-panel"][menu[1]] == ["foot"])
-    assert app.values["dash-to-panel"]["panel-context-menu-titles"] == ["A terminal"]
+    assert len(cards["everbar"]["ask"]) == 1 and "foot" in "".join(cards["everbar"]["commands"])
+    app.sameAnswer(cards["everbar"]["ask"], True)
+    until(app, lambda: app.values["everbar"][menu[1]] == ["foot"])
+    assert app.values["everbar"]["show-apps-button-context-menu-titles"] == ["A terminal"]
     assert [h["id"] for h in app.same["held"]] == ["spawn"] and app.same["held"][0]["no"] is False
 
 
@@ -625,30 +625,36 @@ def test_a_first_look_that_fails_doesnt_stop_the_rest(joined, env, monkeypatch):
         again.close()
 
 
+def not_plain(app):
+    """Everbar's settings that are written in a way of their own, or by Everglass."""
+    bar = app._models["everbar"]
+    return {*bar.adapters, *bar.switches, *setupfile.GLASS_KEYS["everbar"]}
+
+
 def test_a_wiped_computer_asks_and_a_reset_in_elite_doesnt(joined):
     app, laptop = joined
     for key, value in {"icon-size": 30, "icon-opacity": 200, "icon-saturation": 0.5}.items():
         app.setValue("trayicons", key, value)
-    many = [r["key"] for r in app._models["dash-to-panel"].rows if r["kind"] == "bool"
-            and r["key"] not in {*app._models["dash-to-panel"].adapters, *setupfile.GLASS_KEYS["dash-to-panel"]}][:12]
+    many = [r["key"] for r in app._models["everbar"].rows if r["kind"] == "bool"
+            and r["key"] not in not_plain(app)][:12]
     for key in many:
-        app.setValue("dash-to-panel", key, not app.values["dash-to-panel"][key])
-    until(app, lambda: ("dash-to-panel", many[-1]) in laptop.heard())
+        app.setValue("everbar", key, not app.values["everbar"][key])
+    until(app, lambda: ("everbar", many[-1]) in laptop.heard())
     told = laptop.heard()
-    app.resetModule("dash-to-panel")
-    until(app, lambda: laptop.heard()["dash-to-panel", many[0]] != told["dash-to-panel", many[0]])
+    app.resetModule("everbar")
+    until(app, lambda: laptop.heard()["everbar", many[0]] != told["everbar", many[0]])
     assert app.same["mode"] == "on"
-    app.restore("dash-to-panel", {key: told["dash-to-panel", key] for key in many})
-    until(app, lambda: laptop.heard()["dash-to-panel", many[0]] == told["dash-to-panel", many[0]])
-    settings = app._stores["dash-to-panel"].settings
+    app.restore("everbar", {key: told["everbar", key] for key in many})
+    until(app, lambda: laptop.heard()["everbar", many[0]] == told["everbar", many[0]])
+    settings = app._stores["everbar"].settings
     for key in many:
         settings.reset(key)                         # not Elite's doing: `dconf reset`, a lost settings store
     until(app, lambda: app.same["mode"] == "asking")
-    assert app.same["why"] == "wiped" and laptop.heard()["dash-to-panel", many[0]] == told["dash-to-panel", many[0]]
-    assert {m["id"] for m in app.same["plan"]["modules"]} == {"dash-to-panel"} and app.same["plan"]["changes"] == len(many)
+    assert app.same["why"] == "wiped" and laptop.heard()["everbar", many[0]] == told["everbar", many[0]]
+    assert {m["id"] for m in app.same["plan"]["modules"]} == {"everbar"} and app.same["plan"]["changes"] == len(many)
     app.sameStart("theirs")
     until(app, lambda: app.same["mode"] == "on")
-    assert all(app.values["dash-to-panel"][key] == told["dash-to-panel", key] for key in many) and app.same["why"] == ""
+    assert all(app.values["everbar"][key] == told["everbar", key] for key in many) and app.same["why"] == ""
 
 
 KEYS = {"icon-size": 30, "icon-opacity": 60, "icon-contrast": 10}       # all that Tray Icons has of its own

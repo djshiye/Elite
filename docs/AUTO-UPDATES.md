@@ -16,26 +16,21 @@ changes only for Elite's own features.
 | Clipperino | `clipperino` | djshiye.github.io/clipperino | a Clipperino release |
 | Spawn | `spawn` | djshiye.github.io/spawn | a Spawn release |
 | Wheelguard | `wheelguard` | djshiye.github.io/wheelguard | a Wheelguard release |
-| Dash to Panel, Just Perfection, Extension List, Deja Window | none: GNOME extensions | extensions.gnome.org | their authors publish there; GNOME updates them |
+| Everbar | `everbar` | djshiye.github.io/Everbar | an Everbar release |
 
-`elite` depends on the six packages by name. (It asks for Everglass by its first name, `fedora-glass`, which its
+`elite` depends on the seven packages by name. (It asks for Everglass by its first name, `fedora-glass`, which its
 package still answers to: on Ubuntu and Arch through a small second package that only brings `everglass`.) Each module package brings its own repository
 file (`/etc/yum.repos.d/<name>.repo`, an apt source and pin, or a pacman block) and its own
 copy of the signing key. Every repository is signed with the same key as Elite
 (fingerprint `D49A 3081 6825 7FDB F9D5  AE14 BD1A C1C6 F56A 7252`). Each repository lets only
 its own package through: dnf with `includepkgs`, apt with a pin on the repository's origin.
 
-The four extensions Dino doesn't own are installed by `elite setup` at login through GNOME
-Shell's own installer (the same one the extensions.gnome.org website uses). GNOME asks once per
-extension. They live in the person's home folder, and GNOME keeps them up to date itself. Elite
-writes Dino's settings for them key by key, only where the person has no value of their own.
-
 ## From a module release to `dnf upgrade`
 
 1. Dino tags a release in the module's repository (for example `v2.1.1` in clipperino).
 2. That repository's release workflow builds the rpm, deb and Arch packages and makes a **draft**
    release with build attestations. No key is involved. About 10 to 20 minutes. Before the draft is made,
-   all ten modules start together with the new package (below).
+   all seven modules start together with the new package (below).
 3. On Dino's PC, the module's signer timer (`<module>-sign enable-auto`) looks for new drafts
    every 10 minutes. It checks the draft, signs the packages and the repository indexes, and
    uploads the signed repository. The release goes public at that moment.
@@ -79,26 +74,43 @@ Lost key, backups and moving to a new key: see [SIGNING.md](SIGNING.md).
   computers until a newer one is out, so the way to mend a bad release is another one with a higher version. Keep
   the last three releases in each module's repository (the signers do), or there is nothing to go back to.
 
-## All ten together
+## All modules together
 
-`.github/workflows/all-ten.yml` installs Elite and all ten modules on Fedora, Ubuntu and Arch the way people get
+`.github/workflows/all-ten.yml` installs Elite and all seven modules on Fedora, Ubuntu and Arch the way people get
 them, logs in to a real GNOME Shell, opens an app, the overview and every panel menu, and fails when a module is
 off or gives an error ([tests/smoke/all-ten](../tests/smoke/all-ten/README.md)).
 
-- **Before each release of one of Dino's six.** The module's release workflow builds its packages, then runs
+- **Before each release of a module.** (Everbar's workflow doesn't call it yet.) The module's release workflow builds its packages, then runs
   this check with the new package put over the published one. No draft release is made, so nothing is signed and
-  nobody gets it, unless the new package works and the other nine still do.
-- **Every day.** Dash to Panel, Just Perfection, Extension List and Deja Window go from their authors straight to
-  people through GNOME, so no check of Elite's can come first. A bad version of one is noticed within a day, by an
-  email from GitHub about the failed run. People can go back a version of it themselves (**Undo an update**, above).
+  nobody gets it, unless the new package works and the others still do.
+- **Every day,** because the systems change too. GitHub sends an email about a failed run.
+
+(The check keeps the name it had when there were ten modules, because their release workflows call it by that name.)
 
 ## The next GNOME
 
 [GNOME-VERSIONS.md](GNOME-VERSIONS.md) says what people can count on when GNOME changes, and has the calendar and
-the steps for GNOME 52. Every Monday, `.github/workflows/gnome-next.yml` uses the ten modules on Fedora Rawhide,
+the steps for GNOME 52. Every Monday, `.github/workflows/gnome-next.yml` uses the seven modules on Fedora Rawhide,
 which has each new GNOME months before it is out. Until then it says there is nothing newer to test. After that it
 fails, and GitHub emails about it, when a module breaks or doesn't say in time that it supports the new GNOME. To
 run it by hand: `tests/smoke/gnome-next/run.sh --now` in a disposable Rawhide container.
+
+## Moving to Everbar
+
+Everbar took over from Dash to Panel, Just Perfection, Deja Window and Extension List, in the two steps that 0.2.0 took:
+
+- **Elite 0.9.4** adds Everbar's repository (`elite-modules.repo`, an apt source, or a pacman block), and nothing else.
+- **The Elite after it** depends on `everbar` and takes those files away again, because Everbar brings its own. At the next
+  login, before GNOME Shell starts, `elite takeover --login` turns the four off and Everbar on
+  ([ARCHITECTURE.md](ARCHITECTURE.md), section 5).
+
+A computer that missed 0.9.4: dnf installs it first and the next Elite after that; apt keeps the old Elite, and
+`pacman -Syu` stops with `cannot resolve "everbar"`. Running `install.sh` once moves it. So the second step is published only
+after Everbar is live and 0.9.4 has been out for some days.
+
+Rehearsed on Fedora 45, Ubuntu 26.10 and Arch (2026-12-26) with signed stand-in repositories: 0.9.3, 0.9.4 and the next one
+by plain system updates, a computer that missed 0.9.4, new installs, and removing. `tests/smoke/upgrade-login` logs in to a real
+GNOME before and after, as people with every mix of on, off and their own settings.
 
 ## Moving from Elite 0.1 to 0.2
 

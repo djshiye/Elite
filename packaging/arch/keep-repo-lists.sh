@@ -12,7 +12,7 @@ set -eu
 umask 022
 sync=/var/lib/pacman/sync
 keep=/var/lib/elite/arch
-for m in elite fedora-glass trayicons soundmix clipperino spawn wheelguard; do
+for m in elite fedora-glass trayicons soundmix clipperino spawn wheelguard everbar; do
     grep -qxF "Server = file://$keep/$m" /etc/pacman.conf 2>/dev/null || continue
     [ -f "$sync/$m.db" ] && [ -f "$sync/$m.db.sig" ] || continue
     # The list and its signature change together: in a new folder, which then takes the place of the old one.

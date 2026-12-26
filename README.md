@@ -2,11 +2,11 @@
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/hero-phone-dark.webp">
   <source media="(max-width: 600px)" srcset="docs/media/hero-phone-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
-  <img src="docs/media/hero-light.webp" width="100%" alt="Elite: ten GNOME extensions, one beautiful app. The Elite app's overview page beside the ten module icons.">
+  <img src="docs/media/hero-light.webp" width="100%" alt="Elite: seven GNOME extensions, one beautiful app. The Elite app's overview page beside the seven module icons.">
 </picture>
 
 <p align="center">
-  <b>Ten GNOME extensions, set up and working together, with one app to run them all.</b><br>
+  <b>Seven GNOME extensions, set up and working together, with one app to run them all.</b><br>
   For Fedora 45, Ubuntu 26.10 and Arch with GNOME 51 or newer.
 </p>
 
@@ -25,13 +25,11 @@ curl -fsSLO https://raw.githubusercontent.com/djshiye/Elite/main/install.sh
 sh install.sh
 ```
 
-Then **log out and back in** while you are online. GNOME asks you to confirm four extensions: press
-**Install** each time. Elite does the rest, already set up.
+Then **log out and back in**. Elite does the rest, already set up.
 
-Elite is a harness: Everglass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are packages
-of their own, each from its own signed repository, and installing Elite installs all six (and from
-then on `dnf`, `apt` or `pacman` updates each on its own). Dash to Panel, Just Perfection, Extension
-List and Deja Window come from extensions.gnome.org, which Elite sets up for you at your first login.
+Elite is a harness: Everglass, Everbar, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are
+packages of their own, each from its own signed repository, and installing Elite installs all seven
+(and from then on `dnf`, `apt` or `pacman` updates each on its own).
 The script adds those signed repositories to your package manager and installs from them, so your
 normal system update keeps everything current. It trusts the signing key only if its
 fingerprint is exactly `D49A 3081 6825 7FDB F9D5 AE14 BD1A C1C6 F56A 7252`.
@@ -42,19 +40,16 @@ Prefer to type each step? See [all the ways to install](docs/INSTALL.md). Someth
 
 <img src="docs/media/elite-demo.webp" width="100%" alt="Elite demo: the Elite app on a GNOME desktop, changing an Everglass setting live, searching all settings, and switching to light mode.">
 
-<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 48-second demo (MP4, 5.2 MB)</a></p>
+<p align="center"><a href="docs/media/elite-demo.mp4">Download the full 48-second demo (MP4, 5.1 MB)</a></p>
 
 ## What's inside
 
 - <img src="docs/media/icons/fedora-glass.png" width="20" height="20" alt="">&nbsp; [**Everglass**](https://github.com/djshiye/fedora-glass): Real glass across the whole desktop, from the panel and menus to windows, the overview and the lock screen. It was called Fedora Glass before.
-- <img src="docs/media/icons/just-perfection.png" width="20" height="20" alt="">&nbsp; [**Just Perfection**](https://gitlab.gnome.org/jrahmatzadeh/just-perfection): Tweaks and hides parts of GNOME Shell you don't want.
-- <img src="docs/media/icons/dash-to-panel.png" width="20" height="20" alt="">&nbsp; [**Dash to Panel**](https://github.com/home-sweet-gnome/dash-to-panel): Merges the dash and top bar into one taskbar.
+- <img src="docs/media/icons/everbar.png" width="20" height="20" alt="">&nbsp; [**Everbar**](https://github.com/djshiye/Everbar): One bar for your apps, windows and system menus, with live window previews. It also tweaks parts of GNOME Shell, puts each window back where you left it, and turns extensions on and off from the bar.
 - <img src="docs/media/icons/spawn.png" width="20" height="20" alt="">&nbsp; [**Spawn**](https://github.com/djshiye/spawn): A fast, tidy app menu with search. Brings your ArcMenu setup over in one click.
 - <img src="docs/media/icons/trayicons.png" width="20" height="20" alt="">&nbsp; [**Tray Icons**](https://github.com/djshiye/trayicons): App and legacy tray icons in the top bar, with hide, reorder and an overflow drawer.
 - <img src="docs/media/icons/clipperino.png" width="20" height="20" alt="">&nbsp; [**Clipperino**](https://github.com/djshiye/clipperino): Clipboard history in the shell. <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> to search and paste.
-- <img src="docs/media/icons/deja-window.png" width="20" height="20" alt="">&nbsp; [**Deja Window**](https://github.com/ihpled/deja-window): Remembers each window's size, place and workspace, and puts it back.
 - <img src="docs/media/icons/wheelguard.png" width="20" height="20" alt="">&nbsp; [**Wheelguard**](https://github.com/djshiye/wheelguard): Stops stray scroll-wheel ticks and tunes gaming mice (DPI, polling rate, battery).
-- <img src="docs/media/icons/extension-list.png" width="20" height="20" alt="">&nbsp; [**Extension List**](https://github.com/tuberry/extension-list): Turn GNOME extensions on and off from the top bar.
 - <img src="docs/media/icons/soundmix.png" width="20" height="20" alt="">&nbsp; [**SoundMix**](https://github.com/djshiye/SoundMix): A volume slider, mute button and live level meter for every app that plays sound, right in the top bar. <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> opens it. Needs GNOME 51 (Fedora 45, Ubuntu 26.10, Arch).
 
 ## One app for all of it
@@ -73,11 +68,11 @@ way back to Elite's defaults. The full settings window is one click away.
 
 ### See it before you set it
 
-Previews redraw as you change things, at real size, like this Dash to Panel taskbar.
+Previews redraw as you change things, at real size, like this Everbar taskbar.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/dash-to-panel-dark.png">
-  <img src="docs/media/dash-to-panel-light.png" width="100%" alt="The Dash to Panel page: a real-size preview of the taskbar, then its position on the screen.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/everbar-dark.png">
+  <img src="docs/media/everbar-light.png" width="100%" alt="The Everbar page: a real-size preview of the taskbar, then its position on the screen.">
 </picture>
 
 ### Search them all at once
@@ -88,7 +83,7 @@ Type a word and find the setting, whichever module it lives in.
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/search-phone-dark.png">
   <source media="(max-width: 600px)" srcset="docs/media/search-phone-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/search-dark.png">
-  <img src="docs/media/search-light.png" width="100%" alt="Searching for panel: Dash to Panel itself, then its matching settings, each with its switch or control right there.">
+  <img src="docs/media/search-light.png" width="100%" alt="Searching for panel: Everbar itself, then its matching settings, each with its switch or control right there.">
 </picture>
 
 ### Always up to date, and easy to undo
@@ -125,13 +120,14 @@ New menu commands from another computer wait until you say yes.
 ## Already using some of these?
 
 Your settings stay, and so does your choice of what is on or off. Elite never leaves two copies of the
-same extension: Dash to Panel, Just Perfection, Extension List and Deja Window keep running from the
-copy you have. If Spawn, Tray Icons, Clipperino, SoundMix or Wheelguard's extension was in your home
-folder, Elite moves that copy aside for the packaged one, tells you once, and can put it back from the
-app at any time.
+same extension: if one of these was in your home folder, Elite moves that copy aside for the packaged
+one, tells you once, and can put it back from the app at any time.
+
+Everbar does the work of four extensions: Dash to Panel, Just Perfection, Deja Window and Extension List.
+If you had them, with an earlier Elite or without, Everbar brings their settings over, and what you had off stays off.
 
 It also turns off the extensions these ones replace: ArcMenu (for Spawn), AppIndicator (for
-Tray Icons), Blur my Shell (for Everglass), Ubuntu Dock and Dash to Dock (for Dash to Panel)
+Tray Icons), Blur my Shell (for Everglass), Ubuntu Dock and Dash to Dock (for Everbar)
 and Clipboard Indicator (for Clipperino). Turning one back on is your call.
 
 ## Out of the box
@@ -145,10 +141,9 @@ any trouble it goes back to GNOME's own by itself, and you can turn it off in th
 
 ## Signed, end to end
 
-Elite and the six modules with packages of their own are signed with Dino's key, on Dino's own PC. The
+Elite and its seven modules are signed with Dino's key, on Dino's own PC. The
 key is never on GitHub, and every signature is checked again before anything is published.
-[How the signing works](docs/SIGNING.md). The other four come from extensions.gnome.org, which reviews
-what it publishes.
+[How the signing works](docs/SIGNING.md).
 
 ## Remove
 
@@ -156,8 +151,8 @@ what it publishes.
 sh install.sh --remove
 ```
 
-Then log out and back in. It turns Elite's extensions off and what they replaced back on, and removes the extensions
-Elite installed for you, Elite itself and its six module packages. Extensions you had before Elite stay. Your
+Then log out and back in. It turns Elite's extensions off and what they replaced back on, and removes
+Elite itself and its seven module packages. Extensions you had before Elite stay. Your
 settings are kept, so installing Elite again brings your desktop back as it was.
 
 No `install.sh` any more? [Removing Elite](docs/INSTALL.md#removing-elite) has the commands to type.
@@ -175,14 +170,12 @@ Elite is in English only for now.
 
 ## Credits
 
-Elite sets up these extensions as their authors release them, each under its own license. Thank
-you to their authors.
+Elite sets up these extensions as they are released, each under its own license.
 
-- [Dash to Panel](https://github.com/home-sweet-gnome/dash-to-panel) by Jason DeRose, Charles Gagnon and contributors (GPL-2.0-or-later)
-- [Just Perfection](https://gitlab.gnome.org/jrahmatzadeh/just-perfection) by Javad Rahmatzadeh and contributors (GPL-3.0-only)
-- [Extension List](https://github.com/tuberry/extension-list) by tuberry (GPL-3.0-or-later)
-- [Deja Window](https://github.com/ihpled/deja-window) by ihpled and contributors (GPL-3.0)
-- [Everglass](https://github.com/djshiye/fedora-glass) (MIT, with some parts under other licenses), [Spawn](https://github.com/djshiye/spawn) (GPL-2.0-or-later), [Tray Icons](https://github.com/djshiye/trayicons) (GPL-2.0-or-later), [Clipperino](https://github.com/djshiye/clipperino) (MIT), [Wheelguard](https://github.com/djshiye/wheelguard) (MIT) and [SoundMix](https://github.com/djshiye/SoundMix) (Apache-2.0) by Dino
+- [Everglass](https://github.com/djshiye/fedora-glass) (MIT, with some parts under other licenses), [Everbar](https://github.com/djshiye/Everbar) (GPL-2.0-or-later), [Spawn](https://github.com/djshiye/spawn) (GPL-2.0-or-later), [Tray Icons](https://github.com/djshiye/trayicons) (GPL-2.0-or-later), [Clipperino](https://github.com/djshiye/clipperino) (MIT), [Wheelguard](https://github.com/djshiye/wheelguard) (MIT) and [SoundMix](https://github.com/djshiye/SoundMix) (Apache-2.0) by Dino
+
+Thank you to the authors of Dash to Panel, Just Perfection, Extension List and Deja Window, which Elite set up for its
+people until Everbar.
 
 Full details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Elite's own code is
 under the [Apache License 2.0](LICENSE).

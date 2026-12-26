@@ -91,7 +91,7 @@ const Preview = GObject.registerClass(class EverbarPreview extends St.Button {
         });
         this._title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         const css = [];
-        if (o.get('window-preview-manual-styling') || o.settings.get_user_value('window-preview-title-font-size') !== null)
+        if (o.get('window-preview-manual-styling') || o.isChosen('window-preview-title-font-size'))
             css.push(fontSize(o.get('window-preview-title-font-size')));
         const weight = o.get('window-preview-title-font-weight');
         if (weight !== 'inherit')

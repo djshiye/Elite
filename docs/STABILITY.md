@@ -7,7 +7,7 @@ that runs the installer itself and takes an address down: that one runs every da
 ## For everyone
 
 - **Any older Elite updates to any newer one**, 0.1 included, with nothing lost: your settings, what you turned
-  on or off, and all ten extensions. ✓ If your system doesn't offer the update, run
+  on or off, and what every extension did for you. ✓ If your system doesn't offer the update, run
   [`install.sh`](INSTALL.md#the-quick-way) again. That is safe at any time.
 - **An update never changes a setting you chose**, and never turns on something you turned off. ✓ A new version may
   come with a better default. You get that only where you never changed that setting.
@@ -16,8 +16,9 @@ that runs the installer itself and takes an address down: that one runs every da
 - **You can go back** to the version before, and Elite still reads what the newer one saved. ✓
 - **A saved setup loads in every 1.x**, and computers with different 1.x versions can share one setup. A setting that
   only the newer Elite knows is left alone on the older one, and Elite tells you.
-- **The ten extensions stay.** If one of them can't go on (its author stops, say), Elite says so in the app and in the
-  changelog first, and your desktop keeps working without it.
+- **The seven extensions stay.** If one is ever replaced by another, as Everbar replaced four before 1.0, your settings and
+  what you had on or off move along. ✓ If one can't go on, Elite says so in the app and in the changelog first, and your
+  desktop keeps working without it.
 - **One of Elite's addresses being down never stops your system's updates** on Fedora and Arch. ✓ On Ubuntu, `apt
   update` shows an error for that address, and the rest still updates.
 
@@ -31,8 +32,8 @@ that runs the installer itself and takes an address down: that one runs every da
 
 ## For packages and mirrors
 
-- **Names.** The package is `elite`. It needs `fedora-glass`, `trayicons`, `soundmix`, `clipperino`, `spawn` and
-  `wheelguard`.
+- **Names.** The package is `elite`. It needs `fedora-glass`, `trayicons`, `soundmix`, `clipperino`, `spawn`,
+  `wheelguard` and `everbar`.
 - **Addresses.** `https://djshiye.github.io/Elite/` keeps `rpms/` (Fedora), `apt/gnome<number>/` (Ubuntu) and `arch/`.
 - **The signing key** changes only as [Signing](SIGNING.md) says, never silently.
 - **Module versions.** Each Elite package names the oldest version of each module that it works with, never a
@@ -67,7 +68,7 @@ What the promise means in the code. A change to one of these files that breaks i
 | The shared setup folder | `elite_same_setup` stays `1`. | `app/elite_app/bridge/samesetup.py` |
 | `module.json` and `registry.json` | `manifest_version` and `registry_version` stay `1`. Fields are only added, and never required of an old file. | `core/elite/registry.py` |
 | Commands, options, `--json` fields, exit codes | Only added. | `tests/core/test_stability.py` |
-| Module ids | Never change: people's choices are kept by them. | `modules/` |
+| Module ids | Never change: people's choices are kept by them. A module that takes over from others names theirs in `succeeds`, for good. | `modules/`, `core/elite/succession.py` |
 | Oldest module versions | The same in all three packages, lower bounds only. | `packaging/elite.spec`, `packaging/deb/control.in`, `packaging/arch/PKGBUILD`, `core/elite/moduleversion.py` |
 
 A new released version that people will update from belongs in `tests/smoke/upgrade-login`, when it changed what is

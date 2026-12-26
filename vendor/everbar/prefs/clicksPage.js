@@ -10,13 +10,13 @@ import {
 } from './rows.js';
 
 const CLICKS = [
-    ['CYCLE-MIN', 'Switch, then minimize'],
+    ['CYCLE-MIN', 'Switch, then minimise'],
     ['CYCLE', 'Switch between windows'],
     ['RAISE', 'Bring to the front'],
-    ['MINIMIZE', 'Show or minimize'],
-    ['TOGGLE-SHOWPREVIEW', 'Previews or minimize'],
-    ['TOGGLE-CYCLE', 'Switch or minimize'],
-    ['TOGGLE-SPREAD', 'Spread or minimize'],
+    ['MINIMIZE', 'Show or minimise'],
+    ['TOGGLE-SHOWPREVIEW', 'Previews or minimise'],
+    ['TOGGLE-CYCLE', 'Switch or minimise'],
+    ['TOGGLE-SPREAD', 'Spread or minimise'],
     ['LAUNCH', 'Open a new window'],
     ['QUIT', 'Close the app'],
 ];

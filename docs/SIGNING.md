@@ -1,11 +1,10 @@
 # How the packages are signed
 
 The Elite packages in the dnf, apt and pacman repositories, and each repository's own
-index, are signed with Dino's own OpenPGP key. The same key signs the repositories of Dino's six
-modules (Everglass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard), each of which
+index, are signed with Dino's own OpenPGP key. The same key signs the repositories of Elite's seven
+modules (Everglass, Everbar, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard), each of which
 publishes its own package: Elite depends on them, so one key is what your PC trusts for all of it.
-(The other four modules come from extensions.gnome.org, with its own checks, not from these
-repositories.) The signing happens on Dino's PC. The private key
+The signing happens on Dino's PC. The private key
 is never on GitHub, in GitHub Actions, or anywhere online.
 
 ```
@@ -61,17 +60,17 @@ Signing key: Dino Klisura (djshiye package signing), RSA 4096, fingerprint
 
 The install commands in [INSTALL.md](INSTALL.md) (and `install.sh`) download the key from the site and
 refuse it unless its fingerprint is exactly the one above (and it is the only key in the file).
-Only then do they trust it and install `elite`, and with it the six module packages it depends on,
+Only then do they trust it and install `elite`, and with it the seven module packages it depends on,
 from the signed repositories (Elite's and each module's, all checked against that one key):
 
 - **Fedora**: the key goes to `/etc/pki/rpm-gpg/RPM-GPG-KEY-elite` and into rpm, a
   temporary `elite-setup.repo` (with `gpgcheck=1` and `repo_gpgcheck=1`) installs the
-  package, and is removed again; the six module repositories are given to the same `dnf install`
+  package, and is removed again; the seven module repositories are given to the same `dnf install`
   with `--repofrompath`, with the same `gpgcheck=1`, `repo_gpgcheck=1` and the key, so they are
   never written to disk. From then on the package's own `elite.repo` (and each module package's
   own repository file) is used.
 - **Ubuntu**: the key goes to `/usr/share/keyrings/elite.asc` (the same file the package
-  ships), a temporary `elite-setup.sources` with `Signed-By` (Elite's repository and the six
+  ships), a temporary `elite-setup.sources` with `Signed-By` (Elite's repository and the seven
   module repositories, all with that one key) installs the packages, and is removed again.
   Each module package brings its own source.
 - **Arch**: the key goes to a private temporary file and is added with `pacman-key --add` only
@@ -225,7 +224,7 @@ set **Source** to **GitHub Actions**. Nothing is on the site until the first rel
 ## Protect main and the v* tags (once, in GitHub's settings)
 
 Your PC signs what the Release workflow builds from `main`, at the commit a `v*` tag names. So in each
-of the seven repositories (Elite and the six modules):
+of the eight repositories (Elite and the seven modules):
 
 - **`main` takes changes through pull requests only.** Nobody can push to it directly, force-push it
   or delete it, the owner included. A pull request needs no approval from a second person: there is
@@ -234,7 +233,7 @@ of the seven repositories (Elite and the six modules):
 - **Private vulnerability reporting** is on, so a security problem can be told to Dino alone first.
 - **Secret scanning with push protection** is on, so a token pushed by mistake is caught.
 
-`tools/safety-settings.py` shows whether all four are on in all seven, and turns on what is missing
+`tools/safety-settings.py` shows whether all four are on in all eight, and turns on what is missing
 (it only adds, and uses the `gh` login of the PC it runs on):
 
 ```sh
@@ -306,8 +305,8 @@ To turn it off: `elite-sign disable-auto`. To sign a release by hand:
 
 ## Stolen or lost key
 
-One key signs Elite and its six modules (Everglass, Tray Icons, SoundMix, Clipperino, Spawn and
-Wheelguard), so this plan is for all seven repositories at once. It is rehearsed:
+One key signs Elite and its seven modules (Everglass, Everbar, Tray Icons, SoundMix, Clipperino, Spawn
+and Wheelguard), so this plan is for all eight repositories at once. It is rehearsed:
 `tests/smoke/keychange/run.sh` plays it through on Fedora, Ubuntu and Arch with two throwaway keys,
 stand-in packages and a stand-in website, each time `install.sh` or this guide changes (the **Key
 change** checks).
@@ -333,18 +332,18 @@ with step 1 the same day.
    - **Applications:** revoke GitHub CLI and everything you don't know, on all three tabs.
    - **Security log:** what was done with your account, and when.
 
-   In each of the seven repositories, under its **Settings**: **Collaborators**, **Deploy keys**,
+   In each of the eight repositories, under its **Settings**: **Collaborators**, **Deploy keys**,
    **Webhooks** and **Secrets and variables → Actions** should hold only what you put there. Then
    look through each repository for what you did not do: releases, tags, merged pull requests,
    changes under `.github/workflows`, and runs of the **Repository** workflow (it is what publishes
-   the website). Write two things down for each of the seven, because steps 3 and 5 need them:
+   the website). Write two things down for each of the eight, because steps 3 and 5 need them:
    - **the last version you released yourself**, and
    - **anything on its website that is not yours**: which version, and from when to when it was
      there. Your new releases need higher numbers than anything a thief put there.
 
-   If the PC that was broken into still runs, turn its seven signers off (`elite-sign disable-auto`,
+   If the PC that was broken into still runs, turn its eight signers off (`elite-sign disable-auto`,
    and the same for `fedora-glass-sign`, `trayicons-sign`, `soundmix-sign`, `clipperino-sign`,
-   `spawn-sign` and `wheelguard-sign`), and do not use that PC for what follows until it is set up
+   `spawn-sign`, `wheelguard-sign` and `everbar-sign`), and do not use that PC for what follows until it is set up
    afresh.
 2. **Make the new key** on a PC you trust, and back it up before anything else, into a folder of its
    own. `backup` writes two files with fixed names, so the new key's backup must not go into the
@@ -357,7 +356,7 @@ with step 1 the same day.
    elite-sign backup /run/media/$USER/<your USB stick>/new-key
    ```
 
-   Run `setup <new fingerprint>` for the other six signers as well: each keeps the key it signs
+   Run `setup <new fingerprint>` for the other seven signers as well: each keeps the key it signs
    with in its own folder.
 
    Then revoke the old key, so that it can never sign again by accident. This takes the **old**
@@ -368,9 +367,9 @@ with step 1 the same day.
    put a colon in front of the line `-----BEGIN PGP PUBLIC KEY BLOCK-----` so that nobody uses the
    file by mistake. Take the colon out, save, and then:
    `gpg --import <folder of the old backup>/elite-signing-key-revoke.rev`
-3. **One pull request in each of the seven repositories**, with:
+3. **One pull request in each of the eight repositories**, with:
    - the new public key as `packaging/RPM-GPG-KEY-<name>` (after `setup` it is in
-     `~/.config/<name>-signing/`). Every package carries this file, which is why each of the seven
+     `~/.config/<name>-signing/`). Every package carries this file, which is why each of the eight
      needs a new release;
    - the new fingerprint wherever the old one is printed: the README, the install steps, this guide,
      the website page and a few tests. `git grep -il -e <old fingerprint> -e '<its first four groups, with spaces>'`
@@ -379,17 +378,17 @@ with step 1 the same day.
    - in Elite, the three lines at the top of `install.sh`. The new fingerprint goes into `FPR`. The
      old one is added to `RETIRED`: that is what makes a PC forget the old key, so it stays for
      good. And `LAST` gets the last version that you released yourself under the old key, for each
-     of the seven, from your notes of step 1: `LAST="elite=0.5.0 fedora-glass=2.0.0 …"`
+     of the eight, from your notes of step 1: `LAST="elite=0.5.0 fedora-glass=2.0.0 …"`
      (`fedora-glass` stands for `everglass` too). It is how a
-     PC finds out that it took a package from somebody else. Take care with these seven numbers: one
+     PC finds out that it took a package from somebody else. Take care with these eight numbers: one
      that is too low tells every PC with your own last release that it was broken into, and one that
      is too high lets a thief's package pass.
-4. **Release the six modules, and Elite right after.** Have all seven pull requests ready before
-   you merge the first. The six module pull requests can be green. Elite's can't be, yet, and that
+4. **Release the seven modules, and Elite right after.** Have all eight pull requests ready before
+   you merge the first. The seven module pull requests can be green. Elite's can't be, yet, and that
    is expected this one time: a check that installs from a website with the new key can't pass
    before that website's release is signed.
-   - Elite's **Packages** checks and its Install check **source** install the six modules from
-     their websites. Run them again once the six module releases are signed: they must be green
+   - Elite's **Packages** checks and its Install check **source** install the seven modules from
+     their websites. Run them again once the seven module releases are signed: they must be green
      before you merge Elite's pull request.
    - Elite's Install checks **tree**, **old** and **had** also download the key from Elite's
      website, which is the old key until Elite's own release is signed. They stay red on the pull
@@ -399,7 +398,7 @@ with step 1 the same day.
 
    The signers sign as usual (each refuses unless the public key on `main` is the key it signs
    with). From the first module's release until Elite's is out, things are broken for everybody, so
-   keep that time short; with all seven ready, count on about an hour (an estimate: this has never
+   keep that time short; with all eight ready, count on about an hour (an estimate: this has never
    been done for real):
    - A first install fails on every system: first because a module is signed by a key the install
      command doesn't know yet, and, once Elite's pull request is merged, with "the downloaded key is
@@ -433,15 +432,15 @@ sh install.sh
 ```
 
 It trusts the new key only if its fingerprint is the one in the script. Then it replaces the copy of
-the key that each of the seven packages brought, forgets each retired key everywhere the package
-tools keep one, throws away what the old key signed, and brings all seven up to the releases the new
+the key that each of the eight packages brought, forgets each retired key everywhere the package
+tools keep one, throws away what the old key signed, and brings all eight up to the releases the new
 key signed. It ends with "Elite's signing key was replaced. This PC now trusts the new key only" and
 "Elite is installed". Running it again is safe.
 
 It takes nothing on trust. It asks for your password first, and if a step is refused or fails it
 stops and says so, without calling the move done. Before it installs anything, and again at the
 end, it looks whether the old key is really gone from each place in the table below. And at the end
-it holds each of the seven against its repository once more. A run that leaves something behind
+it holds each of the eight against its repository once more. A run that leaves something behind
 ends in red, with status 1 and without "Elite is installed":
 
 - **"Not finished"** names a package that is not yet the one the new key signed: its repository has
@@ -454,7 +453,7 @@ ends in red, with status 1 and without "Elite is installed":
 
 | | Where the old key is taken from | What it signed, and goes too |
 | --- | --- | --- |
-| Fedora | the key files in `/etc/pki/rpm-gpg`: `RPM-GPG-KEY-elite`, `RPM-GPG-KEY-fedora-glass`, `RPM-GPG-KEY-trayicons`, `RPM-GPG-KEY-soundmix`, `RPM-GPG-KEY-spawn`, `RPM-GPG-KEY-wheelguard` and `RPM-GPG-KEY-djshiye-clipperino`; rpm's own list (`rpmkeys --delete`); dnf's own copies, in three places: `/var/cache/libdnf5`, the Software app's `/var/cache/PackageKit/<Fedora version>/metadata`, and your `~/.cache/libdnf5` | dnf's package lists of these repositories, in the same three places |
+| Fedora | the key files in `/etc/pki/rpm-gpg`: `RPM-GPG-KEY-elite`, `RPM-GPG-KEY-fedora-glass`, `RPM-GPG-KEY-trayicons`, `RPM-GPG-KEY-soundmix`, `RPM-GPG-KEY-spawn`, `RPM-GPG-KEY-wheelguard`, `RPM-GPG-KEY-everbar` and `RPM-GPG-KEY-djshiye-clipperino`; rpm's own list (`rpmkeys --delete`); dnf's own copies, in three places: `/var/cache/libdnf5`, the Software app's `/var/cache/PackageKit/<Fedora version>/metadata`, and your `~/.cache/libdnf5` | dnf's package lists of these repositories, in the same three places |
 | Ubuntu | the key files `/usr/share/keyrings/<name>.asc` | apt's package lists, `/var/lib/apt/lists/djshiye.github.io_*` |
 | Arch | pacman's keyring (`pacman-key --delete`) | `/var/lib/pacman/sync/<name>.db`, Elite's copies in `/var/lib/elite/arch`, and the downloaded packages in `/var/cache/pacman/pkg` |
 
@@ -489,7 +488,7 @@ after it, still say it:
   script), or above anything its repository offers. Only rpm keeps each package's signature, so
   which packages are looked at differs: on Fedora those that the old key signed; on Ubuntu those
   whose own copy of the key (`/usr/share/keyrings/<name>.asc`, each package brings one) is not the
-  new key; on Arch all seven, on a PC that trusted the old key and not yet the new one when the
+  new key; on Arch all eight, on a PC that trusted the old key and not yet the new one when the
   command began. The command puts the repository's own package in its place. Until it has, for
   example because the PC holds that package back, every run names it under "Not finished".
 - **"Also on this PC, and not a package of Elite's"** names a package that came the same way and
@@ -509,13 +508,13 @@ what to go by.
 
 ### A PC with a module, but without Elite
 
-Somebody who installed only one module moves that PC by hand. The key is the same for all seven, so
+Somebody who installed only one module moves that PC by hand. The key is the same for all eight, so
 it comes from Elite's site. The fingerprints are printed in Elite's README. The first block checks
 that the download is the new key and nothing else, and only then makes the file that the commands
 after it use: if it prints STOP, stop.
 
 ```sh
-m=spawn            # your module: fedora-glass, trayicons, soundmix, clipperino, spawn or wheelguard
+m=spawn            # your module: fedora-glass, trayicons, soundmix, clipperino, spawn, wheelguard or everbar
 old=<fingerprint of the key before>
 new=<fingerprint of the new key>
 d=$(mktemp -d)
@@ -547,7 +546,7 @@ On Ubuntu:
 
 ```sh
 dpkg-query -W $m
-for n in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
+for n in fedora-glass trayicons soundmix clipperino spawn wheelguard everbar; do
     [ ! -f /usr/share/keyrings/$n.asc ] || sudo install -m644 $d/key /usr/share/keyrings/$n.asc
 done
 sudo sh -c 'rm -f /var/lib/apt/lists/djshiye.github.io_*'

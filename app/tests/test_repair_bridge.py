@@ -13,7 +13,8 @@ from .test_bridge_store import env, make, schemas  # noqa: F401 - pytest fixture
 
 @pytest.fixture
 def broken(env, monkeypatch):  # noqa: F811 - env is a fixture
-    monkeypatch.setenv("ELITE_DEMO_STATES", "just-perfection=not-installed")
+    monkeypatch.setenv("ELITE_DEMO_STATES", "clipperino=not-installed")
+    monkeypatch.setenv("ELITE_DEMO_COMMUNITY", "clipperino")
     monkeypatch.setenv("ELITE_DEMO_CLASH", "1")
     monkeypatch.setenv("ELITE_DEMO_INSTALL_S", "0")
     return env
@@ -43,8 +44,8 @@ def test_saying_no_to_gnome_is_not_a_failure(broken, monkeypatch):
     spin(until=lambda: b.repairPhase == "")
     b.repairAll()
     spin(until=lambda: b.repairPhase == "done")
-    assert [r["declined"] for r in b.repairResults if r["module_id"] == "just-perfection"] == [True]
-    assert [f["module_id"] for f in b.findings] == ["just-perfection"]
+    assert [r["declined"] for r in b.repairResults if r["module_id"] == "clipperino"] == [True]
+    assert [f["module_id"] for f in b.findings] == ["clipperino"]
 
 
 def test_a_check_that_fails_says_so(env):  # noqa: F811 - env is a fixture

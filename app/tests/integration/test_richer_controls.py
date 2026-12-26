@@ -1,6 +1,6 @@
 """The richer setting controls, worked with real input in the real app in demo mode: picture choices (Spawn's menu
-layout), the screen-spot picker (Just Perfection's notification position), quick picks with Custom (Clipperino's
-"delete after"), and Just Perfection's preview, whose parts hide and show with a click. controls_child.py says
+layout), the screen-spot picker (Everbar's notification position), quick picks with Custom (Clipperino's
+"delete after"), and Everbar's desktop preview, whose parts hide and show with a click. controls_child.py says
 what it saw (scenario "richer")."""
 from pathlib import Path
 
@@ -55,7 +55,7 @@ def test_quick_picks_store_a_common_value_and_custom_opens_a_stepper_for_any_oth
     assert s["afterUp"] == 8 and s["current"] == "custom"
 
 
-def test_clicking_a_part_of_the_just_perfection_preview_hides_it_with_undo_and_a_second_click_shows_it(seen):
+def test_clicking_a_part_of_the_desktop_preview_hides_it_with_undo_and_a_second_click_shows_it(seen):
     s = seen["preview"]
     assert s["before"] is True
     assert s["afterClick"] is False and s["rowSwitch"] is False
@@ -71,8 +71,6 @@ def test_no_arrow_key_is_a_dead_end_on_the_spot_picker(seen):
     assert s["osdAfterDown"] == 1 and s["osdFocus"]["name"] == "Top start"
 
 
-def test_the_extension_list_preview_shows_the_buttons_its_real_menu_has(seen):
-    s = seen["ignoreMenu"]
-    assert s["normal"] == {"Clipperino": "settings", "Dash to Panel": "settings", "Spawn": "settings"}
-    # The button says what it does: a crossed eye leaves an entry out, an open one brings it back.
-    assert s["ignoring"] == {"Clipperino": "eye-off", "Dash to Panel": "eye-off", "Spawn": "eye-off", "Apps Menu": "eye"}
+def test_the_extension_menus_preview_shows_the_button_that_is_chosen(seen):
+    rows, s = ("Clipperino", "Everbar", "Spawn", "Places Menu"), seen["menuButtons"]
+    assert s == {"settings": dict.fromkeys(rows, "settings"), "remove": dict.fromkeys(rows, "trash-2")}

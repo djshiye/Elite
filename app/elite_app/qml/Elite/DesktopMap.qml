@@ -8,8 +8,8 @@ import "glyphs.js" as Glyphs
 // panel, its icons, the window and the menus larger than true scale (detail, at most 2x), so its
 // parts read at 1x: a 48 px panel on a 1920 px screen would otherwise be a 12 px strip with 6 px
 // icons. A map large enough is at true scale. Everything in it comes from the settings that shape
-// the desktop: the wallpaper GNOME shows (read only, never copied), Dash to
-// Panel's panel where it really is and as thick as it really is, Everglass's frost, tint and
+// the desktop: the wallpaper GNOME shows (read only, never copied), Everbar's
+// panel where it really is and as thick as it really is, Everglass's frost, tint and
 // corners on the panel, menus and windows, and which panel icons are on. Labels name each part
 // by what it does. The sidebar is the legend: pointing at a module there lights its part here,
 // and pointing here lights the module there. For the keyboard and screen readers the map is one
@@ -57,7 +57,7 @@ FocusScope {
     function val(id, key) { rev; return Store.value(id, key) }
     function num(v, d) { var n = Number(v); return (v === null || v === undefined || v === "" || isNaN(n)) ? d : n }
     function lerp(a, b, t) { return a + (b - a) * t }
-    // Dash to Panel keeps some settings per monitor: a plain value, or a JSON map of monitor to value.
+    // Everbar keeps some settings per monitor: a plain value, or a JSON map of monitor to value.
     function first(v) {
         if (typeof v === "string" && v.length && v.charAt(0) === "{") {
             try { var o = JSON.parse(v); for (var a in o) return o[a] } catch (e) { return undefined }
@@ -104,36 +104,34 @@ FocusScope {
                  edge: dark ? "#2bffffff" : "#1a000000", fg: dark ? "#f4f5f9" : "#1a1b20" }
     }
 
-    // Dash to Panel's own colours (Everglass writes them when it is on), or GNOME's top bar.
+    // Everbar's own colours (Everglass writes them when it is on), or GNOME's top bar.
     readonly property color panelFill: {
         rev
         if (!geo.dtp) return glassPanel ? shellSurf.chrome : "#000000"
-        var bg = val("dash-to-panel", "trans-use-custom-bg") === false ? "#000000" : (val("dash-to-panel", "trans-bg-color") || "#000000")
-        var o = val("dash-to-panel", "trans-use-custom-opacity") === false ? 1 : num(val("dash-to-panel", "trans-panel-opacity"), 1)
+        var bg = val("everbar", "trans-use-custom-bg") === false ? "#000000" : (val("everbar", "trans-bg-color") || "#000000")
+        var o = val("everbar", "trans-use-custom-opacity") === false ? 1 : num(val("everbar", "trans-panel-opacity"), 1)
         return Theme.alpha(bg, o)
     }
     readonly property color panelInk: lightShell ? "#1a1b20" : "#f4f5f9"
 
     readonly property var roles: ({
-        "dash-to-panel": qsTr("Taskbar"), "spawn": qsTr("App menu"), "trayicons": qsTr("Tray"),
-        "wheelguard": qsTr("Scroll guard"), "clipperino": qsTr("Clipboard"), "extension-list": qsTr("Extensions"),
+        "everbar": qsTr("Taskbar"), "spawn": qsTr("App menu"), "trayicons": qsTr("Tray"),
+        "wheelguard": qsTr("Scroll guard"), "clipperino": qsTr("Clipboard"),
         "soundmix": qsTr("Volume"),
-        "fedora-glass": qsTr("Glass"), "just-perfection": qsTr("Shell tweaks"), "deja-window": qsTr("Window memory")
+        "fedora-glass": qsTr("Glass")
     })
     readonly property var labels: ({
         "fedora-glass": qsTr("Glass on the panel, menus and windows."),
-        "dash-to-panel": qsTr("The panel with your apps."),
+        "everbar": qsTr("The panel with your apps."),
         "spawn": qsTr("The app menu, at the start of the panel."),
         "trayicons": qsTr("Icons of apps running in the background."),
         "wheelguard": qsTr("Stops stray scroll-wheel jumps. Icon in the panel."),
         "clipperino": qsTr("Clipboard history. Icon in the panel."),
-        "soundmix": qsTr("A volume slider for every app. Icon in the panel."),
-        "extension-list": qsTr("Turns extensions on and off. Icon in the panel."),
-        "just-perfection": qsTr("Fine-tunes the clock, menus and the rest of GNOME."),
-        "deja-window": qsTr("Opens windows where you left them.")
+        "soundmix": qsTr("A volume slider for every app. Icon in the panel.")
     })
     function describe(id) {
-        if (id !== "dash-to-panel") return labels[id] || ""
+        if (id !== "everbar") return labels[id] || ""
+        if (!geo.dtp) return qsTr("Your panel, windows and desktop.")
         var e = geo.edge
         return e === "TOP" ? qsTr("The panel with your apps, along the top.")
              : e === "LEFT" ? qsTr("The panel with your apps, down the left side.")
@@ -148,13 +146,13 @@ FocusScope {
     function layout() {
         var W = sw, H = sh
         var inst = function(id) { return mstate(id) !== "not-installed" }
-        var dtp = isOn("dash-to-panel")
-        // Dash to Panel's panel, from its settings (also when it is off: then it is drawn as a
+        var dtp = isOn("everbar") && val("everbar", "parts.bar") !== false
+        // Everbar's panel, from its settings (also when Everbar is off: then it is drawn as a
         // dashed outline where it would be, and GNOME's own top bar holds the rest).
-        var dEdge = String(first(val("dash-to-panel", "panel-positions")) || "BOTTOM").toUpperCase()
+        var dEdge = String(first(val("everbar", "panel-positions")) || "BOTTOM").toUpperCase()
         if (["TOP", "BOTTOM", "LEFT", "RIGHT"].indexOf(dEdge) < 0) dEdge = "BOTTOM"
-        var dSize = Math.max(16, num(first(val("dash-to-panel", "panel-sizes")), 48))
-        var tb = num(val("dash-to-panel", "panel-top-bottom-margins"), 0), sd = num(val("dash-to-panel", "panel-side-margins"), 0)
+        var dSize = Math.max(16, num(first(val("everbar", "panel-sizes")), 48))
+        var tb = num(val("everbar", "panel-top-bottom-margins"), 0), sd = num(val("everbar", "panel-side-margins"), 0)
         function panelRect(edge, ps, gE, gL) {
             return edge === "BOTTOM" ? { x: gL, y: H - gE - ps, w: W - 2 * gL, h: ps }
                  : edge === "TOP" ? { x: gL, y: gE, w: W - 2 * gL, h: ps }
@@ -163,7 +161,7 @@ FocusScope {
         }
         var dVert = dEdge === "LEFT" || dEdge === "RIGHT"
         var dRect = panelRect(dEdge, dSize, dVert ? sd : tb, dVert ? tb : sd)
-        dRect.rad = 4 * num(val("dash-to-panel", "global-border-radius"), 0)
+        dRect.rad = 4 * num(val("everbar", "global-border-radius"), 0)
         var edge = dtp ? dEdge : "TOP"
         var vertical = edge === "LEFT" || edge === "RIGHT"
         var P = dtp ? dRect : panelRect("TOP", 32, 0, 0)       // GNOME's top bar: 32 px
@@ -183,7 +181,7 @@ FocusScope {
         // off, not only what is on.
         var items = [], spots = {}, anchors = {}, u = 0
 
-        // The start of the panel: Spawn's button, then the apps (Dash to Panel only).
+        // The start of the panel: Spawn's button, then the apps (Everbar's panel only).
         if (inst("spawn")) {
             var sb = slot(u, T)
             items.push({ kind: isOn("spawn") ? "spawn" : "slot", r: sb, size: Math.min(num(val("spawn", "menu-button-icon-size"), 24), T - 8) })
@@ -192,11 +190,11 @@ FocusScope {
         }
         var appsTo = u
         if (dtp) {
-            var pad = num(val("dash-to-panel", "appicon-padding"), 4), mar = num(val("dash-to-panel", "appicon-margin"), 8)
-            var dotPos = String(val("dash-to-panel", "dot-position") || "BOTTOM").toUpperCase()
-            var dot = Math.max(num(val("dash-to-panel", "dot-size"), 3), 1.4 / Math.max(k, 0.01))
-            var dotOn = val("dash-to-panel", "dot-color-1") || "#ffffff"
-            var dotOff = val("dash-to-panel", "dot-color-unfocused-1") || dotOn
+            var pad = num(val("everbar", "appicon-padding"), 4), mar = num(val("everbar", "appicon-margin"), 8)
+            var dotPos = String(val("everbar", "dot-position") || "BOTTOM").toUpperCase()
+            var dot = Math.max(num(val("everbar", "dot-size"), 3), 1.4 / Math.max(k, 0.01))
+            var dotOn = val("everbar", "dot-color-1") || "#ffffff"
+            var dotOff = val("everbar", "dot-color-unfocused-1") || dotOn
             var tiles = [["#5b8def", 2], ["#e8a33d", 1], ["#46a37a", 0], ["#9a6fdc", 1], ["#d8575b", 0], ["#2fa3b8", 1], ["#7d8796", 1]]
             u += mar
             var appsFrom = u
@@ -206,21 +204,21 @@ FocusScope {
                 u += T + mar
             }
             appsTo = u - mar
-            spots["dash-to-panel"] = [P]
-            anchors["dash-to-panel"] = inner(slot((appsFrom + appsTo) / 2 - 1, 2))
-        } else if (inst("dash-to-panel")) {
+            spots["everbar"] = [P]
+            anchors["everbar"] = inner(slot((appsFrom + appsTo) / 2 - 1, 2))
+        } else if (inst("everbar") && !isOn("everbar")) {
             dRect.slot = true
             items.push({ kind: "slot", r: dRect, rad: dRect.rad })
-            spots["dash-to-panel"] = [dRect]
-            anchors["dash-to-panel"] = dEdge === "TOP" ? { x0: dRect.x, x1: dRect.x + dRect.w, y: dRect.y + dRect.h, lane: "flag", dir: 1 }
+            spots["everbar"] = [dRect]
+            anchors["everbar"] = dEdge === "TOP" ? { x0: dRect.x, x1: dRect.x + dRect.w, y: dRect.y + dRect.h, lane: "flag", dir: 1 }
                                      : dEdge === "BOTTOM" ? { x0: dRect.x, x1: dRect.x + dRect.w, y: dRect.y, lane: "flag", dir: -1 }
                                      : { x0: dRect.x, x1: dRect.x + dRect.w, y: dRect.y + dRect.h * 0.5, lane: "flag", dir: -1 }
         }
 
         // The end of the panel, laid out backwards: show desktop, system menu, clock, then the
-        // icons of SoundMix, Extension List, Clipperino and Wheelguard, then Tray Icons' app icons.
+        // icons of SoundMix, Everbar's extension menu, Clipperino and Wheelguard, then Tray Icons' app icons.
         var e = L
-        if (dtp) e -= num(val("dash-to-panel", "showdesktop-button-width"), 8)
+        if (dtp) e -= num(val("everbar", "showdesktop-button-width"), 8)
         var sysLen = 3 * 22 + 16
         items.push({ kind: "system", r: slot(e - sysLen, sysLen) })
         e -= sysLen
@@ -228,9 +226,15 @@ FocusScope {
         var clock = dtp ? slot(e - clockLen, clockLen) : slot((L - clockLen) / 2, clockLen)
         items.push({ kind: "clock", r: clock })
         if (dtp) e -= clockLen
-        if (inst("just-perfection")) { spots["just-perfection"] = [clock]; anchors["just-perfection"] = inner(clock) }
-        var ind = ["soundmix", "extension-list", "clipperino", "wheelguard"]
+        if (inst("everbar") && !spots["everbar"]) { spots["everbar"] = [clock]; anchors["everbar"] = inner(clock) }    // its panel is off, its other parts run
+        var ind = ["soundmix", "everbar-extensions", "clipperino", "wheelguard"]
         for (var j = 0; j < ind.length; j++) {
+            if (ind[j] === "everbar-extensions") {      // a part of Everbar: drawn, with no label of its own
+                if (!isOn("everbar") || val("everbar", "parts.extension-menu") === false) continue
+                items.push({ kind: "indicator", id: ind[j], r: slot(e - 30, 30) })
+                e -= 30
+                continue
+            }
             if (!inst(ind[j])) continue
             var ir = slot(e - 30, 30)
             items.push({ kind: isOn(ind[j]) ? "indicator" : "slot", id: ind[j], r: isOn(ind[j]) ? ir : slot(e - 26, 22, 22) })
@@ -248,13 +252,13 @@ FocusScope {
             e -= tlen
         }
 
-        // The desktop's free area, one window on it, and where Deja Window will open it next.
+        // The desktop's free area, one window on it, and where Everbar will open it next.
         var area = { x: 0, y: 0, w: W, h: H }
         if (edge === "BOTTOM") area.h = P.y
         else if (edge === "TOP") { area.y = P.y + P.h; area.h = H - area.y }
         else if (edge === "LEFT") { area.x = P.x + P.w; area.w = W - area.x }
         else area.w = P.x
-        if (!dtp && dEdge === "BOTTOM") area.h -= dRect.h
+        if (inst("everbar") && !isOn("everbar") && dEdge === "BOTTOM") area.h -= dRect.h
         var win = { x: Math.round(area.x + area.w * 0.2), y: Math.round(area.y + area.h * 0.15),
                     w: Math.round(area.w * 0.42), h: Math.round(area.h * 0.5) }
         var ghost = { x: win.x + Math.round(area.w * 0.12), y: win.y + Math.round(area.h * 0.11), w: win.w, h: win.h, ghost: true }
@@ -266,10 +270,7 @@ FocusScope {
             if (!fgOn || glassPanel) { spots["fedora-glass"] = glassPanel ? [P, win] : [mid, win]; anchors["fedora-glass"] = inner(slot((freeFrom + freeTo) / 2 - 1, 2)) }
             else { spots["fedora-glass"] = [win]; anchors["fedora-glass"] = { x0: win.x, x1: win.x + win.w, y: win.y, lane: "flag", dir: -1, prefer: 0.86 } }
         }
-        if (inst("deja-window")) {
-            spots["deja-window"] = isOn("deja-window") ? [win, ghost] : [win]
-            anchors["deja-window"] = { x0: win.x, x1: win.x + win.w, y: win.y, lane: "flag", dir: -1, prefer: 0.14 }
-        }
+        if (dtp && val("everbar", "parts.window-memory") !== false) spots["everbar"].push(ghost)
 
         // Spawn's menu and Clipperino's history, shown while they are pointed at (when on).
         var menu = null, clip = null
@@ -295,10 +296,10 @@ FocusScope {
                  win: win, ghost: ghost, mid: mid, menu: menu, clip: clip }
     }
 
-    readonly property var trayGroup: ["trayicons", "wheelguard", "clipperino", "extension-list", "soundmix", "just-perfection"]
+    readonly property var trayGroup: ["trayicons", "wheelguard", "clipperino", "soundmix"]
     // The parts, in the order the arrow keys visit them.
-    readonly property var order: ["spawn", "dash-to-panel", "fedora-glass", "trayicons", "wheelguard", "clipperino",
-                                  "extension-list", "soundmix", "just-perfection", "deja-window"]
+    readonly property var order: ["spawn", "everbar", "fedora-glass", "trayicons", "wheelguard", "clipperino",
+                                  "soundmix"]
     readonly property var regions: {
         var out = []
         for (var i = 0; i < order.length; i++) {
@@ -318,16 +319,15 @@ FocusScope {
             if ((chipsRest || on) && px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h) return q.id
         }
         var x = px / k, y = py / k
-        var tests = ["wheelguard", "clipperino", "extension-list", "soundmix", "spawn", "just-perfection", "trayicons"]
+        var tests = ["wheelguard", "clipperino", "soundmix", "spawn", "trayicons"]
         for (var i = 0; i < tests.length; i++) {
             var s = geo.spots[tests[i]]
             if (s && inRect(x, y, s[0])) return tests[i]
         }
         var fg = geo.spots["fedora-glass"]
         if (fg && fg[0] !== geo.win && inRect(x, y, geo.mid)) return "fedora-glass"
-        var dp = geo.spots["dash-to-panel"]
-        if (dp && inRect(x, y, dp[0])) return "dash-to-panel"
-        if (geo.spots["deja-window"] && inRect(x, y, geo.win)) return "deja-window"
+        var dp = geo.spots["everbar"]
+        if (dp && inRect(x, y, dp[0])) return "everbar"
         if (geo.spots["fedora-glass"] && inRect(x, y, geo.win)) return "fedora-glass"
         return ""
     }
@@ -719,11 +719,11 @@ FocusScope {
                 }
             }
 
-            // Where Deja Window will open the window next time, while it is pointed at.
+            // Where Everbar's window memory will open the window next time, while it is pointed at.
             Rectangle {
                 id: ghost
                 readonly property var r: map.geo.ghost
-                visible: map.hoverModule === "deja-window" && !!map.geo.spots["deja-window"]
+                visible: map.hoverModule === "everbar" && map.isOn("everbar") && map.val("everbar", "parts.window-memory") !== false
                 x: r.x; y: r.y; width: r.w; height: r.h
                 radius: map.winRadius
                 color: Theme.alpha(Theme.accentBase, 0.12)
@@ -845,7 +845,7 @@ FocusScope {
                 }
             }
 
-            // The panel: Dash to Panel where it really is, or GNOME's top bar when it is off.
+            // The panel: Everbar's where it really is, or GNOME's top bar when it is off.
             Item {
                 id: panel
                 readonly property var rect: map.geo.P
@@ -924,7 +924,7 @@ FocusScope {
                         }
                     }
 
-                    Item {   // an app in the taskbar, with Dash to Panel's running dots
+                    Item {   // an app in the taskbar, with its running dots
                         visible: part.kind === "app"
                         anchors.fill: parent
                         Rectangle {
@@ -973,7 +973,7 @@ FocusScope {
                         }
                     }
 
-                    Shape {   // Wheelguard, Clipperino, Extension List, SoundMix: their icons
+                    Shape {   // Wheelguard, Clipperino, Everbar's extension menu, SoundMix: their icons
                         id: indGlyph
                         visible: part.kind === "indicator"
                         readonly property var g: part.kind === "indicator" ? Glyphs.modules[part.modelData.id] : null

@@ -16,32 +16,21 @@ ROOT = Path(__file__).resolve().parents[2]
 VENDOR = ROOT / "vendor"
 MODULES = ROOT / "modules"
 
-# The vendored extensions' schemas (Extension List's is a template its build fills in).
+# The vendored extensions' schemas. Everbar has one for each of its parts, and one for each extension it took over from.
 VENDOR_SCHEMAS = (
-    "dash-to-panel/schemas/org.gnome.shell.extensions.dash-to-panel.gschema.xml",
     "trayicons/trayicons@djshiye.github.io/schemas/org.gnome.shell.extensions.trayicons.gschema.xml",
     "spawn/schemas/org.gnome.shell.extensions.spawn.gschema.xml",
     "clipperino/extension/schemas/org.gnome.shell.extensions.clipperino.gschema.xml",
     "soundmix/extension/soundmix@djshiye.github.io/schemas/org.gnome.shell.extensions.soundmix.gschema.xml",
-    "just-perfection/src/schemas/org.gnome.shell.extensions.just-perfection.gschema.xml",
-    "deja-window/src/schemas/org.gnome.shell.extensions.deja-window.gschema.xml",
+    *sorted(str(p.relative_to(VENDOR)) for p in (VENDOR / "everbar/schemas").glob("*.gschema.xml")),
 )
-EXTENSION_LIST = "extension-list/50/res/schema/schemas.gschema.xml.in"
 
 
 def compile_schemas(dest: Path, extra: dict[str, str] | None = None) -> Path:
     """Copy the vendored schemas (and any extra ones, name -> XML) into dest and compile them."""
     for rel in VENDOR_SCHEMAS:
         src = VENDOR / rel
-        if src.is_file():
-            (dest / src.name).write_bytes(src.read_bytes())
-    tmpl = VENDOR / EXTENSION_LIST
-    if tmpl.is_file():
-        xml = (tmpl.read_text(encoding="utf-8")
-               .replace("@rdnn@", "org.gnome.shell.extensions.extension-list")
-               .replace("@path@", "/org/gnome/shell/extensions/extension-list/")
-               .replace("@gettext@", "extension-list"))
-        (dest / "org.gnome.shell.extensions.extension-list.gschema.xml").write_text(xml, encoding="utf-8")
+        (dest / src.name).write_bytes(src.read_bytes())
     for name, xml in (extra or {}).items():
         (dest / name).write_text(xml, encoding="utf-8")
     subprocess.run(["glib-compile-schemas", str(dest)], check=True, timeout=60)
@@ -140,19 +129,25 @@ class Laptop:
 
 
 class Home:
-    """A home folder with GNOME's settings in a file, and Just Perfection and Everglass installed: what
+    """A home folder with GNOME's settings in a file, and Everbar and Everglass installed: what
     `elite-app --<option>` sees when systemd runs it."""
 
-    UUID = "just-perfection-desktop@just-perfection"
-    JP = "org/gnome/shell/extensions/just-perfection"
+    UUID = "everbar@djshiye.github.io"
+    TWEAKS = "org/gnome/shell/extensions/everbar/desktop-tweaks"
 
     def __init__(self, path: Path):
         self.path, self.state = path, path / "state/elite"
-        ext, schemas = path / "data/gnome-shell/extensions" / self.UUID, path / "schemas"
+        self.ext = ext = path / "usr/share/gnome-shell/extensions" / self.UUID      # as its package installs it
+        schemas = path / "schemas"
         (ext / "schemas").mkdir(parents=True)
-        (ext / "metadata.json").write_text(json.dumps({"uuid": self.UUID, "version": 34, "shell-version": ["51"]}))
-        for src in (VENDOR / "just-perfection").rglob("*.gschema.xml"):
+        (ext / "metadata.json").write_text(json.dumps({"uuid": self.UUID, "version-name": "1.0.0", "shell-version": ["51"]}))
+        for src in (VENDOR / "everbar/schemas").glob("*.gschema.xml"):
             (ext / "schemas" / src.name).write_bytes(src.read_bytes())
+        only = path / "modules"                       # Elite's own defaults, as its package puts them in place
+        only.mkdir()
+        (only / "everbar").symlink_to(MODULES / "everbar")
+        subprocess.run([sys.executable, "-I", str(ROOT / "packaging/make-override.py"), str(only), str(ext / "schemas"),
+                        str(ext / "schemas/90_elite.gschema.override")], check=True, capture_output=True)
         schemas.mkdir()
         for src in (Path(__file__).parent / "fixtures/gnome-schemas").glob("*.xml"):
             (schemas / src.name).write_bytes(src.read_bytes())
@@ -163,7 +158,7 @@ class Home:
         for d in (ext / "schemas", schemas):
             subprocess.run(["glib-compile-schemas", str(d)], check=True, capture_output=True)
         glass = path / "data/gnome-shell/extensions/liquid-glass@djshiye.github.io"
-        glass.mkdir()
+        glass.mkdir(parents=True)
         (glass / "metadata.json").write_text(json.dumps({"uuid": glass.name, "version": 1, "shell-version": ["51"]}))
         (path / "data/applications").mkdir()
         (path / "data/applications/io.github.djshiye.LiquidGlass.desktop").write_text(
@@ -203,6 +198,7 @@ class Home:
     def run(self, option: str, *, bus: str = "unix:path=/nonexistent", **env: str) -> subprocess.CompletedProcess:
         env = {"PATH": "/usr/bin:/bin", "HOME": str(self.path), "XDG_STATE_HOME": str(self.path / "state"),
                "XDG_CONFIG_HOME": str(self.path / "config"), "XDG_DATA_HOME": str(self.path / "data"),
+               "XDG_DATA_DIRS": f"{self.path}/usr/share:/usr/share",
                "GSETTINGS_BACKEND": "keyfile", "GSETTINGS_SCHEMA_DIR": str(self.path / "schemas"),
                "DBUS_SESSION_BUS_ADDRESS": bus, **env}
         code = (f"import sys; sys.path[:0] = [{str(ROOT / 'app')!r}, {str(ROOT / 'core')!r}]\n"

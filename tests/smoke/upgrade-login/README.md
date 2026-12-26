@@ -7,17 +7,20 @@ ran. Every test passed, because they all ran `elite setup` themselves. This one 
     tests/smoke/upgrade-login/run.sh rpm|deb|arch <the new package>
 
 Run it as root, from the repository root, inside a throwaway system. It installs the released Elite
-0.1.6, 0.2.1 and 0.5.0, then the new package, with the real module packages from their own repositories.
-Four people then log in, in GNOME's order: what `elite-takeover.service` runs, GNOME Shell, and
+0.1.6, 0.2.1 and 0.9.3, then the new package, with the real module packages from their own repositories.
+Five people then log in, in GNOME's order: what `elite-takeover.service` runs, GNOME Shell, and
 GNOME's own session manager, which decides by itself whether Elite's autostart entry runs.
 
 | Person | Before |
 | --- | --- |
 | `own` | had the four extensions before Elite, Deja Window off, settings of their own |
 | `lost` | the same with all four on, and had already lost them to 0.2.1 |
-| `plain` | never had copies of their own; GNOME's Install questions are answered with Install |
-| `recent` | came with 0.5.0 and logged in under it, then turned Deja Window off and changed two settings |
+| `plain` | never had copies of their own |
+| `recent` | came with 0.9.3 and logged in under it, then turned Deja Window off and changed two settings |
+| `off` | the same, but turned all four off |
 
-Each must end up with every module on and running, the taskbar on screen, and their own settings and
-on/off choices. It fails on 0.2.1. The Packages workflow runs it on Fedora, Ubuntu and Arch, so a
+Each must end up with every module on and running and the taskbar on screen, which is Everbar's now, with
+the settings they had made in the four extensions. A part of Everbar is off where they had its extension off, and for
+`off` all of Everbar is. The four themselves are gone from GNOME: `own` and `lost` find their copies in Elite's
+backup folder. It fails on 0.2.1. The Packages workflow runs it on Fedora, Ubuntu and Arch, so a
 release that fails it is never drafted, signed or published.

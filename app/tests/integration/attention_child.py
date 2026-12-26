@@ -70,7 +70,7 @@ def outdated(ui, out):
     """One answer to "it doesn't support this GNOME", on the Overview and the page: who has to do something."""
     yield lambda: ui.cards() != []
     out["overview"] = ui.cards()
-    for mid in ("dash-to-panel", "spawn"):
+    for mid in ("clipperino", "spawn"):
         ui.go(mid)
         yield lambda mid=mid: ui.page().property("moduleId") == mid and ui.cards() != []
         out[mid] = ui.cards()

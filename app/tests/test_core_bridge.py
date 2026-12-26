@@ -76,11 +76,11 @@ def test_installed_from_a_file():
 
 def test_takeover_rows():
     from elite_app.bridge.notices import merge_entries, summary
-    unseen = [{"module_id": "spawn", "version": "1.8", "at": "2"}, {"module_id": "deja-window", "at": "1"}]
+    unseen = [{"module_id": "spawn", "version": "1.8", "at": "2"}, {"module_id": "clipperino", "at": "1"}]
     restorable = [{"module_id": "spawn", "version": "1.8", "at": "2"}, {"module_id": "trayicons", "at": "0"}]
     rows = merge_entries(unseen, restorable)
     assert [(r["module_id"], r["can_restore"]) for r in rows] == [
-        ("trayicons", True), ("deja-window", False), ("spawn", True)]
+        ("trayicons", True), ("clipperino", False), ("spawn", True)]
     assert summary(unseen) == "Elite took over 2 extensions you already had. Your settings were kept."
     assert summary(unseen[:1]) == "Elite took over 1 extension you already had. Your settings were kept."
 

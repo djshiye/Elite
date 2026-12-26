@@ -1,5 +1,5 @@
 #!/bin/sh
-# CI only. Builds a stand-in package for each of Dino's six modules, so the Elite package can be
+# CI only. Builds a stand-in package for each of Dino's seven modules, so the Elite package can be
 # installed and probed in a clean container before the real module packages are published with
 # the layout Elite 0.2.0 depends on. The real-GNOME test swaps them for the real packages
 # (packaging/ci-real-modules.sh).

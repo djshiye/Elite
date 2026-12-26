@@ -26,10 +26,11 @@ class Desk:
     def now(self) -> dict[str, dict]:
         """{module id: {"values": {key: value}, "changed": the keys not at Elite's default, "raw": {key: a mark that
         moves only when the setting itself changes, for one each screen has its own value of}}} of every module
-        that is installed and can be read."""
+        that is installed and can be read, and has its old settings if it took over from another one."""
         out, all_values = {}, self.values()
         for mid, model in self.models.items():
-            if not getattr(model.store, "available", False) or not self.status(mid)[0]:
+            if not getattr(model.store, "available", False) or not self.status(mid)[0] \
+                    or model.waits_for_old_settings():
                 continue
             values = {k: v for k, v in (all_values.get(mid) or {}).items()
                       if not setupfile.is_state(mid, k) and (self.screens or k not in model.adapters)}

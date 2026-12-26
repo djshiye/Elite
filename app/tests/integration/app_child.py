@@ -28,7 +28,7 @@ from elite_app.demo import prepare  # noqa: E402
 from elite_app.security import harden_environment  # noqa: E402
 
 SETTLE = 250
-# The Store as the screens use it, beyond what a page shows: a Dash to Panel menu written and reset
+# The Store as the screens use it, beyond what a page shows: an Everbar menu written and reset
 # through the adapter (its two lists together), the program check, About's data and the wording of
 # a reordered list.
 STORE_PROBE = b"""
@@ -38,16 +38,16 @@ QtObject {
     property string result: ""
     function snap(x) { return JSON.parse(JSON.stringify(x)) }
     Component.onCompleted: {
-        var d = "dash-to-panel", k = "panel-context-menu", r = {}
+        var d = "everbar", k = "show-apps-button-context-menu", r = {}
         var row = Store.row(d, k)
         r.kind = row ? row.kind : ""
         r.jsonKind = (Store.row(d, "context-menu-entries") || {}).kind || ""
-        r.pairShownOnce = Store.row(d, "panel-context-menu-titles") === null
+        r.pairShownOnce = Store.row(d, "show-apps-button-context-menu-titles") === null
         r.before = snap(Store.value(d, k))
         r.set = Store.setValue(d, k, [["Files", "nautilus"], [" Terminal ", "TERMINALSETTINGS"], ["", ""]])
         r.after = snap(Store.value(d, k))
-        r.commands = snap(Store.stored(d, "panel-context-menu-commands", null))
-        r.titles = snap(Store.stored(d, "panel-context-menu-titles", null))
+        r.commands = snap(Store.stored(d, "show-apps-button-context-menu-commands", null))
+        r.titles = snap(Store.stored(d, "show-apps-button-context-menu-titles", null))
         r.changed = Store.isChanged(d, k)
         r.listed = Store.changedKeys(d).indexOf(k) >= 0
         r.summary = Store.fmt(row, Store.value(d, k))

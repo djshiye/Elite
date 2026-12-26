@@ -53,17 +53,5 @@ class ApplyPatch(unittest.TestCase):
             eb.apply_patch(self.t / "p.patch", self.t / "tree")
 
 
-class DejaWindowPatches(unittest.TestCase):
-    def test_every_patch_fits_the_vendored_upstream(self):
-        src = ROOT / "vendor/deja-window/src"
-        with tempfile.TemporaryDirectory() as t:
-            shutil.copy(src / "extension.js", Path(t) / "extension.js")
-            applied = eb.apply_patches(ROOT / "modules/deja-window", Path(t), strip="src/")
-            self.assertIn("0001-fit-restore-to-work-area.patch", applied)
-            text = (Path(t) / "extension.js").read_text()
-            self.assertIn("targetW = Math.min(targetW, workArea.width);", text)
-            self.assertNotEqual(text, (src / "extension.js").read_text())
-
-
 if __name__ == "__main__":
     sys.exit(unittest.main())

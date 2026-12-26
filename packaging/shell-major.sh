@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prints the GNOME Shell major version that the package is being built for (50, 51...).
-# Some modules ship one build per GNOME version (Extension List), so a package is made for
+# A module can ship one build per GNOME version, so a package is made for
 # one major and depends on it. Set ELITE_SHELL to choose it yourself; otherwise this asks
 # the build system's own package manager what gnome-shell it has or would install.
 set -eu

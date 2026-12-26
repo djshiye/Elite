@@ -13,19 +13,13 @@ mkdir -p "$OUT" "$WORK/schemas" "$WORK/assets"
 # Desktop and extension schemas, as GNOME Shell has them installed
 V=$REPO/vendor
 cp "$REPO"/app/tests/fixtures/gnome-schemas/*.xml "$WORK/schemas/"
+cp "$V"/everbar/schemas/*.gschema.xml "$WORK/schemas/"
 for f in spawn/schemas/org.gnome.shell.extensions.spawn.gschema.xml \
-         dash-to-panel/schemas/org.gnome.shell.extensions.dash-to-panel.gschema.xml \
          clipperino/extension/schemas/org.gnome.shell.extensions.clipperino.gschema.xml \
          soundmix/extension/soundmix@djshiye.github.io/schemas/org.gnome.shell.extensions.soundmix.gschema.xml \
-         just-perfection/src/schemas/org.gnome.shell.extensions.just-perfection.gschema.xml \
-         deja-window/src/schemas/org.gnome.shell.extensions.deja-window.gschema.xml \
          "trayicons/trayicons@djshiye.github.io/schemas/org.gnome.shell.extensions.trayicons.gschema.xml"; do
     cp "$V/$f" "$WORK/schemas/"
 done
-sed -e 's|@rdnn@|org.gnome.shell.extensions.extension-list|g' \
-    -e 's|@path@|/org/gnome/shell/extensions/extension-list/|g' -e 's|@gettext@|extension-list|g' \
-    "$V/extension-list/51/res/schema/schemas.gschema.xml.in" \
-    > "$WORK/schemas/org.gnome.shell.extensions.extension-list.gschema.xml"
 glib-compile-schemas --strict "$WORK/schemas"
 
 # Wallpapers, the app icon and the frame clock

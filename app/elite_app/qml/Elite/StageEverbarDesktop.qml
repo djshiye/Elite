@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// Just Perfection preview: the overview and its panel, with the parts Just Perfection can show or
+// Everbar's desktop tweaks: the overview and its panel, with the parts Everbar can show or
 // hide. Click a part to hide it, click its faint outline to bring it back; the settings below
 // change with it, and a note offers Undo. The panel moves to the bottom, the clock to its side,
 // and a notification shows where they are set to. The rows below do the same by keyboard.
@@ -10,10 +10,13 @@ StageFrame {
     Accessible.name: qsTr("Preview of the overview and panel. Click a part to show or hide it")
     implicitHeight: 252
     readonly property int rev: Store.revision
-    readonly property string mid: "just-perfection"
-    function v(k) { rev; return Store.value(mid, k) }
+    readonly property string mid: "everbar"
+    readonly property string part: "desktop-tweaks."
+    function v(k) { rev; return Store.value(mid, part + k) }
     function g(k) { rev; return Store.value("fedora-glass", k) }
     moduleId: mid
+    settingOff: { rev; return Store.value(mid, "parts.desktop-tweaks") === false }
+    readonly property bool works: running && !settingOff
     readonly property bool panelShown: !!v("panel") || !!v("panel-in-overview")
     readonly property bool panelAtBottom: Number(v("top-panel-position")) === 1
     readonly property int clockAt: Number(v("clock-menu-position"))     // 0 center, 1 right, 2 left
@@ -25,16 +28,16 @@ StageFrame {
     readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
     readonly property color wash: st.darkGlass ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.55)
     onText: qsTr("Click a part to hide it, or its outline to bring it back. The settings do the same, and pointing at a position shows where it goes.")
-    offText: qsTr("Just Perfection is off, so GNOME shows all of these. Settings are kept.")
+    offText: qsTr("While this is off, GNOME shows all of these. Settings are kept.")
 
     function toggle(key, title) {
         var was = !!v(key)
-        if (Store.setValue(mid, key, !was) !== "") return
+        if (Store.setValue(mid, part + key, !was) !== "") return
         Store.note(was ? qsTr("%1 hidden").arg(title) : qsTr("%1 shown").arg(title),
-                   function() { return Store.setValue(mid, key, was) })
+                   function() { return Store.setValue(mid, part + key, was) })
     }
 
-    // One part of the desktop that Just Perfection can hide: solid while shown, a faint outline
+    // One part of the desktop that Everbar can hide: solid while shown, a faint outline
     // while hidden. Pointed at, it gets an accent outline and says what a click does.
     component Part: Item {
         id: part
@@ -43,7 +46,7 @@ StageFrame {
         property string title
         property real rad: 8
         objectName: "part-" + key
-        readonly property bool shown: { stage.rev; return !!Store.value("just-perfection", key) }
+        readonly property bool shown: { stage.rev; return !!stage.v(key) }
         default property alias content: inner.data
         Item {
             id: inner
@@ -66,12 +69,12 @@ StageFrame {
             color: "transparent"
             border.width: 2
             border.color: Theme.accentControl
-            visible: hover.hovered && part.stage.running
+            visible: hover.hovered && part.stage.works
         }
-        HoverHandler { id: hover; cursorShape: part.stage.running ? Qt.PointingHandCursor : Qt.ArrowCursor }
-        TapHandler { enabled: part.stage.running; onTapped: part.stage.toggle(part.key, part.title) }
+        HoverHandler { id: hover; cursorShape: part.stage.works ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        TapHandler { enabled: part.stage.works; onTapped: part.stage.toggle(part.key, part.title) }
         Loader {
-            active: hover.hovered && part.stage.running
+            active: hover.hovered && part.stage.works
             sourceComponent: T.ToolTip {
                 id: tip
                 parent: part
@@ -231,7 +234,7 @@ StageFrame {
     Timer { running: true; interval: 1000; onTriggered: st.settled = true }
     function flash(k) { if (!settled) return; flashKey = k; flashTimer.restart() }
     Timer { id: flashTimer; interval: 2500; onTriggered: st.flashKey = "" }
-    function showing(k) { return pointed === mid + ":" + k || flashKey === k }
+    function showing(k) { return pointed === mid + ":" + part + k || flashKey === k }
     Rectangle {
         id: osd
         // 0 is GNOME's own place (bottom center); 1 to 9 go top, bottom, then middle, start to end.

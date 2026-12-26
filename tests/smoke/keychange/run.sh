@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
-# A change of the signing key, rehearsed: what a PC does when the key that signs Elite and its six
+# A change of the signing key, rehearsed: what a PC does when the key that signs Elite and its seven
 # modules is replaced (docs/SIGNING.md, "Stolen or lost key"). Two throwaway keys
 # stand for the key before (A) and the new one (B); Dino's key is not touched.
 #
@@ -39,7 +39,7 @@
 # Exit status 0 when every check passes.
 set -uo pipefail
 umask 022
-MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
+MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard everbar"
 ADDR="${ELITE_KEYCHANGE_ADDR:-127.0.0.1}"      # where the stand-in site listens
 WHO=installer
 HOME_DIR=/home/$WHO
@@ -71,10 +71,11 @@ check() {   # WHAT COMMAND...
 }
 no() { ! "$@"; }
 
-# ---- the seven packages, as their real ones are laid out ----------------------------------------
-site()   { case "$1" in elite|elite-tools) echo Elite ;; soundmix) echo SoundMix ;; *) echo "$1" ;; esac; }
+# ---- the eight packages, as their real ones are laid out ----------------------------------------
+site()   { case "$1" in elite|elite-tools) echo Elite ;; soundmix) echo SoundMix ;; everbar) echo Everbar ;; *) echo "$1" ;; esac; }
 title()  { case "$1" in elite) echo Elite ;; fedora-glass) echo "Everglass" ;; trayicons) echo "Tray Icons" ;;
-           soundmix) echo SoundMix ;; clipperino) echo Clipperino ;; spawn) echo Spawn ;; wheelguard) echo Wheelguard ;; esac; }
+           soundmix) echo SoundMix ;; clipperino) echo Clipperino ;; spawn) echo Spawn ;; wheelguard) echo Wheelguard ;;
+           everbar) echo Everbar ;; esac; }
 folder() {   # where a package's repository is on its site, for this system
   case "$SYSTEM:$1" in
     fedora:clipperino) echo rpm ;; fedora:*) echo rpms ;;
@@ -83,8 +84,8 @@ folder() {   # where a package's repository is on its site, for this system
   esac
 }
 rpm_key() { case "$1" in clipperino) echo djshiye-clipperino ;; *) echo "$1" ;; esac; }
-apt_pin() { case "$1" in fedora-glass|trayicons|spawn) echo 'origin "djshiye.github.io"' ;; *) echo "release o=$(title "$1")" ;; esac; }
-needs()  { [ "$1" != elite ] || echo "$MODULES"; }      # Elite depends on the six
+apt_pin() { case "$1" in fedora-glass|trayicons|spawn|everbar) echo 'origin "djshiye.github.io"' ;; *) echo "release o=$(title "$1")" ;; esac; }
+needs()  { [ "$1" != elite ] || echo "$MODULES"; }      # Elite depends on the seven
 LAST=""; for n in elite $MODULES; do LAST="$LAST$n=1.0 "; done; LAST="${LAST% }"      # what Dino released under key A
 
 # ---- two keys -----------------------------------------------------------------------------------
@@ -436,7 +437,7 @@ case "$SYSTEM" in      # the steps that fetch the package lists and install the 
 esac
 
 echo "== 1. a PC installs Elite while key A signs"
-check "the install command installs Elite and its six modules" install_with install-before.sh
+check "the install command installs Elite and its seven modules" install_with install-before.sh
 check "all seven are version 1.0" all_are 1.0
 check "it speaks of no key change" no grep -q "signing key was replaced" "$T/said"
 check "this PC trusts key A" knows "$A"
@@ -587,11 +588,11 @@ took_the_thiefs() {   # what the system update brought while this PC trusted key
 }
 check "the system update has installed the thief's Elite 3.0 with a package Elite never had, Wheelguard 3.0, and a Spawn 2.0" took_the_thiefs
 switch after
-named() {   # WORDS-BEFORE: that line of what it said names Elite, Spawn and Wheelguard, and none of the other four
+named() {   # WORDS-BEFORE: that line of what it said names Elite, Spawn and Wheelguard, and none of the other five
   local line
   line="$(grep -E "$1" "$T/said")" || { cat "$T/said"; return 1; }
   grep -q ' elite' <<< "$line" && grep -q ' spawn' <<< "$line" && grep -q ' wheelguard' <<< "$line" \
-    && ! grep -Eq ' (fedora-glass|trayicons|soundmix|clipperino)' <<< "$line" || { echo "$line"; return 1; }
+    && ! grep -Eq ' (fedora-glass|trayicons|soundmix|clipperino|everbar)' <<< "$line" || { echo "$line"; return 1; }
 }
 check "a first run that is stopped when it fetches the package lists does not call it done" refused "$fetch_step"
 check "before it changed anything, it said which three were never Elite's releases" named "Careful: this PC has a version of"
@@ -763,7 +764,7 @@ check "all seven are version 2.0, each the package that B signed" all_made 2.0 b
 check "this PC no longer trusts key A anywhere" no knows "$A"
 check "later the old Spawn 1.0 is put back from its package file" put_back
 check "the install command ends well" install_with install-after.sh
-check "it speaks of nobody else's package: the other six are the new key's own releases" nobody_elses
+check "it speaks of nobody else's package: the other seven are the new key's own releases" nobody_elses
 check "all seven are version 2.0 again, each the package that B signed" all_made 2.0 b
 check "this PC no longer trusts key A anywhere" no knows "$A"
 check "the system update works, without a word about a signature" update_without_a_word

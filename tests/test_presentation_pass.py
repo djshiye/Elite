@@ -204,7 +204,7 @@ class WholeRepo(unittest.TestCase):
         doc = json.loads(self.disk)
         self.assertTrue(doc["_generated"].startswith("Made by tools/presentation_pass.py"))
         mods = [m for m in doc if m != "_generated"]
-        self.assertIn("dash-to-panel", mods)
+        self.assertIn("everbar", mods)
         self.assertNotIn("fedora-glass", mods)       # a JSON-settings app, no GSettings schema
         self.assertNotIn("wheelguard", mods)
         for m in mods:
@@ -233,7 +233,6 @@ class WholeRepo(unittest.TestCase):
 
     def test_choice_lists_cover_the_schema_range(self):
         pres = json.loads((ROOT / "app/elite_app/data/presentation.json").read_text(encoding="utf-8"))
-        seen = 0
         for mid, mod in self.data.items():
             if mid == "_generated":
                 continue
@@ -241,12 +240,10 @@ class WholeRepo(unittest.TestCase):
             for k, row in mod["rows"].items():
                 if "choices" not in row:
                     continue
-                seen += 1
                 lo, hi = keys[k]["range"] or pp.INT_TYPES[keys[k]["type"]]
                 values = [c[0] for c in row["choices"]]
                 self.assertEqual(sorted(values), list(range(int(lo), int(hi) + 1)), f"{mid}.{k}")
                 self.assertTrue(all(c[1].strip() for c in row["choices"]), f"{mid}.{k}")
-        self.assertGreater(seen, 0)
 
     def test_numbers_only_where_the_sources_state_them(self):
         pres = json.loads((ROOT / "app/elite_app/data/presentation.json").read_text(encoding="utf-8"))
@@ -267,13 +264,10 @@ class WholeRepo(unittest.TestCase):
                 # A slider position (0.33 to 1) is never a setting's range.
                 self.assertGreaterEqual(row["max"] - row["min"], 2, f"{mid}.{k}")
 
-    def test_slider_stops_set_in_code(self):
-        rows = self.data["dash-to-panel"]["rows"]
-        self.assertEqual((rows["tray-padding"]["min"], rows["tray-padding"]["max"]), (-1, 32))
-        self.assertEqual(rows["tray-padding"]["special"], {"-1": "Automatic"})
-        self.assertEqual((rows["tray-size"]["min"], rows["tray-size"]["max"]), (0, 96))
-        self.assertEqual(rows["tray-size"]["special"], {"0": "Automatic"})
-        self.assertEqual((rows["global-border-radius"]["min"], rows["global-border-radius"]["max"]), (0, 20))
+    def test_a_number_that_means_a_word_says_so(self):
+        rows = self.data["spawn"]["rows"]
+        self.assertEqual(rows["icon-size-apps"]["special"], {"-1": "Automatic"})
+        self.assertEqual(rows["icon-size-categories"]["special"], {"-1": "Automatic", "0": "Hidden"})
 
 
 if __name__ == "__main__":

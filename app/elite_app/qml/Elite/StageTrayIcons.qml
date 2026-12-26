@@ -4,7 +4,7 @@ import "glyphs.js" as Glyphs
 
 // Tray Icons preview: the end of the panel, at up to 1.5x, with the icons of the apps running now (Tray Icons'
 // known-icons list) in your icon order, at the icon size, spacing, style and opacity on this page.
-// App icons are stand-ins for the apps' own; module icons (Wheelguard, Clipperino, Extension List)
+// App icons are stand-ins for the apps' own; module icons (Wheelguard, Clipperino, Everbar's extension menu)
 // are their own.
 StageFrame {
     id: st

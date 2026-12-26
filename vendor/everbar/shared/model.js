@@ -19,8 +19,6 @@ export const DEFAULT_ELEMENTS = Object.freeze([
     ['desktopButton', true, 'stackedBR'],
 ].map(([element, visible, position]) => Object.freeze({element, visible, position})));
 
-export const defaultElements = () => DEFAULT_ELEMENTS.map(e => ({...e}));
-
 /**
  * A clean copy of a stored element list: known elements once each, with a valid position.
  * Elements the list leaves out are added at the end, as they are by default.

@@ -1,21 +1,19 @@
 import QtQuick
 
-// Deja Window preview: where an app's window was when it closed (the outline), and where it opens
-// next: there again while it remembers windows, else wherever GNOME puts it. Its icon sits in the
-// top bar when the setting asks for it.
+// Everbar's window memory: where an app's window was when it closed (the outline), and where it opens
+// next: there again while it remembers windows, else wherever GNOME puts it.
 StageFrame {
     id: st
     Accessible.name: qsTr("Preview of a window opening again, with these settings")
     implicitHeight: 252
     readonly property int rev: Store.revision
-    function v(k) { rev; return Store.value("deja-window", k) }
+    function v(k) { rev; return Store.value("everbar", k) }
     function g(k) { rev; return Store.value("fedora-glass", k) }
-    moduleId: "deja-window"
-    readonly property bool works: running && v("functionality-enabled") !== false
-    readonly property bool indicator: running && v("show-indicator") === true
+    moduleId: "everbar"
+    readonly property bool works: running && !settingOff
     readonly property bool darkGlass: Theme.dark
     readonly property color ink: darkGlass ? "#f4f5f9" : "#1a1b20"
-    settingOff: v("functionality-enabled") === false
+    settingOff: v("parts.window-memory") === false
     onText: qsTr("The outline is where you closed the window. It opens there again, at the size it had.")
     offText: qsTr("The outline is where you closed the window. While this is off, GNOME picks where it opens.")
 
@@ -36,13 +34,6 @@ StageFrame {
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             spacing: 12
-            Rectangle {     // its icon in the top bar
-                visible: st.indicator
-                width: 28; height: 20; radius: 10
-                color: Theme.alpha(st.ink, 0.18)
-                anchors.verticalCenter: parent.verticalCenter
-                Icon { anchors.centerIn: parent; name: "history"; size: 12; color: st.ink }
-            }
             Icon { name: "wifi"; size: 13; color: st.ink; anchors.verticalCenter: parent.verticalCenter }
             Icon { name: "battery-full"; size: 13; color: st.ink; anchors.verticalCenter: parent.verticalCenter }
             Text { text: "14:32"; color: st.ink; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Theme.semibold

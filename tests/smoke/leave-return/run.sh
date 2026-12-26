@@ -6,7 +6,7 @@
 # Both turned one module off and changed a setting of their own. Once Elite is back, everything must be on again
 # at their next login but the module they had off, with their setting as it was.
 #
-# Run as root, from the repository root, inside a disposable system with Elite and the six real modules installed,
+# Run as root, from the repository root, inside a disposable system with Elite and the seven real modules installed,
 # gnome-shell, gnome-session, python3-gi, python3-dbusmock, dbus and dconf:
 #   tests/smoke/leave-return/run.sh rpm|deb|arch <Elite's package>
 # Exit status 0 when every check passes.
@@ -14,7 +14,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KIND="${1:?rpm, deb or arch}"
 ELITE="$(realpath "${2:?the package of Elite}")"
-MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
+MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard everbar"
 # From 2.0.0 on, fedora-glass is called everglass. On Ubuntu and Arch an empty package can keep the old name.
 case "$KIND" in
   rpm)  ! rpm -q everglass >/dev/null 2>&1 || MODULES="everglass ${MODULES#* }" ;;

@@ -36,7 +36,7 @@ class Verdict(unittest.TestCase):
             check.newer("GNOME Shell")
 
     def test_every_module_is_tried(self):
-        self.assertEqual((len(check.modules()), sum(m["own"] for m in check.modules())), (10, 6))
+        self.assertEqual((len(check.modules()), sum(m["own"] for m in check.modules())), (7, 7))
 
     def test_works_and_whether_it_says_so(self):
         self.assertEqual((one()["result"], one()["declares"]), ("works", False))

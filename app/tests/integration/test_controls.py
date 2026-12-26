@@ -50,8 +50,8 @@ def test_a_choice_picked_in_a_drop_down_is_stored(schemas, tmp_path):  # noqa: F
 
 def test_a_module_pages_more_menu_takes_focus_as_it_opens_and_gives_it_back(schemas, tmp_path):  # noqa: F811
     s = _run(schemas, tmp_path, "choices")["moreMenu"]          # review round 11: it opened silently
-    assert s["onOpen"]["name"] == "Dash to Panel’s project page, opens in your browser", s
-    assert s["onClose"]["name"] == "More for Dash to Panel", s
+    assert s["onOpen"]["name"] == "Everbar’s project page, opens in your browser", s
+    assert s["onClose"]["name"] == "More for Everbar", s
 
 
 def test_a_stepper_moves_the_stored_number_by_one_with_up_and_with_its_plus_button(schemas, tmp_path):  # noqa: F811
@@ -94,7 +94,7 @@ def test_typed_text_is_stored_and_an_app_is_shown_by_name(schemas, tmp_path):  #
     assert s["before"] == "Apps" and s["whileTyping"] == "Apps"      # nothing is written while typing
     assert s["stored"] == "Launcher" and s["shown"] == "Launcher" and s["reset"] is True
     # Never an empty box, and never a file name: with none set it says what happens then.
-    site, a = "GNOME Extensions website", r["app"]
+    site, a = "The one that is installed", r["app"]
     assert a["shown"] == [site, "Some Tool (not installed)", "Settings"]
     assert a["entries"] == [[site, "Files"], [site, "Some Tool (not installed)"], [site, "Files"]]
     # The open list shows its longest entry whole, whatever is in the box.
@@ -136,7 +136,7 @@ def test_a_value_the_module_would_reject_is_refused_with_a_warning(schemas, tmp_
 
 
 def test_a_colour_with_an_opacity_shows_it_and_keeps_it(schemas, tmp_path):  # noqa: F811
-    # Dash to Panel's hover highlight is white at 10%, stored as CSS: it reads as that, not as black.
+    # Everbar's hover highlight is a colour with an opacity, stored as CSS: it reads as that, not as black.
     s = _run(schemas, tmp_path, "colour")["cssColour"]
     assert s["before"] == "rgba(238, 238, 236, 0.1)"
     assert s["alpha"] is True and s["shown"] == "#EEEEEC · 10%" and s["checker"] is True
@@ -155,9 +155,9 @@ def test_a_colour_with_an_opacity_shows_it_and_keeps_it(schemas, tmp_path):  # n
 
 def test_a_plain_colour_has_no_opacity_and_takes_any_code_as_hex(schemas, tmp_path):  # noqa: F811
     s = _run(schemas, tmp_path, "colour")["hexColour"]
-    assert s["before"] == "#5294e2" and s["alpha"] is False and s["shown"] == "#5294E2"
+    assert s["before"] == "#3584e4" and s["alpha"] is False and s["shown"] == "#3584E4"
     assert s["opacityShown"] is False
-    assert s["seeThroughRefused"] is True and s["afterRefused"] == "#5294e2"
+    assert s["seeThroughRefused"] is True and s["afterRefused"] == "#3584e4"
     assert s["cssAccepted"] is True and s["afterCode"] == "#0a141e"
 
 
