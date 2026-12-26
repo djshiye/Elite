@@ -23,6 +23,7 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 - On Fedora, GNOME's Software could go on offering a version you had just gone back from, when you undid an update within
   seconds of installing it. Now it leaves that version out every time.
+- The End key could stop a little past the end of a long list of settings on a busy computer. It now stops at the end.
 
 ## [0.9.3] - 2026-12-26
 

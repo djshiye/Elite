@@ -31,19 +31,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer, QUrl  # noqa: E402
 from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent, QMouseEvent, QWheelEvent  # noqa: E402
 from PySide6.QtQml import QQmlComponent  # noqa: E402
 
-messages: list[str] = []
+from tests.integration._qt_messages import listen  # noqa: E402
 
-
-def _handler(kind, _context, text):
-    if kind not in (QtMsgType.QtDebugMsg, QtMsgType.QtInfoMsg):
-        messages.append(f"{kind.name}: {text}")
-
-
-qInstallMessageHandler(_handler)
+messages = listen()
 
 from elite_app.application import QML_DIR, start  # noqa: E402
 from elite_app.demo import prepare  # noqa: E402
@@ -1173,6 +1167,9 @@ def main() -> int:
         def bottom():
             return round(cur().property("contentHeight") - cur().height())
 
+        def in_page(item):
+            return item.mapToItem(cur().property("contentItem"), QPointF(0, 0)).y()
+
         def steps_():
             seen["nowhere"] = [win.activeFocusItem() == win.contentItem()]
             win.resize(1000, 700)
@@ -1204,9 +1201,14 @@ def main() -> int:
             for up in range(15, 135, 15):
                 mouse(QEvent.Type.MouseMove, up, none, left)
                 yield 16
-            seen["dragged"].append(at())
+            win.grabWindow()                            # a frame: a row that was just made has moved the ones below it
+            top = cur().property("contentY")            # the first row that is wholly in view
+            first = min((it for it in walk(cur().property("contentItem"), False) if it.property("rowSlotOf") is not None
+                         and in_page(it) >= top), key=in_page)
+            seen["dragged"].append(round(in_page(first) - top))
             yield 500
-            seen["dragged"] += [at(), bottom()]
+            win.grabWindow()
+            seen["dragged"] += [round(in_page(first) - cur().property("contentY")), at(), bottom()]
             mouse(QEvent.Type.MouseButtonRelease, 120, left, none)
             yield 200
             page("everbar", lambda: None)

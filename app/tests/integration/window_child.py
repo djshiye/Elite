@@ -8,18 +8,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from PySide6.QtCore import QEvent, QPointF, Qt, QtMsgType, QTimer, qInstallMessageHandler  # noqa: E402
+from PySide6.QtCore import QEvent, QPointF, Qt, QTimer  # noqa: E402
 from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
 
-messages: list[str] = []
+from tests.integration._qt_messages import listen  # noqa: E402
 
-
-def _handler(kind, _context, text):
-    if kind not in (QtMsgType.QtDebugMsg, QtMsgType.QtInfoMsg):
-        messages.append(f"{kind.name}: {text}")
-
-
-qInstallMessageHandler(_handler)
+messages = listen()
 
 from elite_app.application import start  # noqa: E402
 from elite_app.demo import prepare  # noqa: E402

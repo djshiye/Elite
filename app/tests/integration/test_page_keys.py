@@ -26,10 +26,9 @@ def test_end_goes_to_the_very_end_of_a_long_list(seen):
 
 
 def test_the_scroll_bar_wins_over_end(seen):
-    pressed, dragged, later, bottom = seen["dragged"]
-    # It stays where the drag put it. A row above that is made meanwhile, and is a line taller than the list took it
-    # for, moves the number along, so that nothing moves on the screen.
-    assert pressed is True and abs(later - dragged) <= 40 and later < bottom - 300
+    # What the drag brought into view stays where it is on the screen, also when rows above it are made meanwhile.
+    pressed, dragged, later, at, bottom = seen["dragged"]
+    assert pressed is True and later == dragged and at < bottom - 300
 
 
 def test_from_the_sidebar_the_page_keys_scroll_and_the_page_stays(seen):
