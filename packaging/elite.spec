@@ -101,6 +101,8 @@ install -pm644 LICENSE %{buildroot}%{_licensedir}/%{name}/
 # a new key arrives with an update. (Each module package brings its own repository file and
 # uses this same key.)
 install -Dpm644 packaging/elite.repo %{buildroot}%{_sysconfdir}/yum.repos.d/elite.repo
+# Everbar's repository, so that the next Elite can install it from there.
+install -Dpm644 packaging/elite-modules.repo %{buildroot}%{_sysconfdir}/yum.repos.d/elite-modules.repo
 install -Dpm644 packaging/RPM-GPG-KEY-elite %{buildroot}%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-elite
 # The file list: every file the tree holds, plus the folders that are Elite's own. Docs and
 # licence are listed by hand in %%files.
@@ -158,6 +160,9 @@ fi
 %doc %{_docdir}/%{name}
 
 %changelog
+* Sat Dec 26 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.4-1
+- Elite is ready for Everbar, one extension of Dino's own that will do the work of Dash to Panel, Just Perfection, Deja Window and Extension List. This version only tells your system where Everbar's signed packages are, so that the next Elite can bring it. Nothing changes on your desktop yet.
+- On Fedora, GNOME's Software could go on offering a version you had just gone back from, when you undid an update within seconds of installing it. Now it leaves that version out every time.
 * Sat Dec 26 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.3-1
 - Elite is ready for Everglass's new address. Everglass's updates will come from djshiye.github.io/everglass instead of djshiye.github.io/fedora-glass. Installing, updating, going back a version and removing work with whichever of the two answers, and every package must still be signed with the sam...
 - A computer that missed the change gets Everglass's updates back when you run install.sh once more.

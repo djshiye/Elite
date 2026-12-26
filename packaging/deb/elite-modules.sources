@@ -1,0 +1,7 @@
+# Everbar's signed repository. The Elite after this one installs Everbar as a package of its own from there, and this
+# source lets apt find it. It goes away again as soon as Everbar's package is here, which brings its own source.
+# Signed with Elite's key.
+Types: deb
+URIs: https://djshiye.github.io/Everbar/apt/
+Suites: ./
+Signed-By: /usr/share/keyrings/elite.asc

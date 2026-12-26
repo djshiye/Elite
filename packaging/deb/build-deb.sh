@@ -38,6 +38,10 @@ case "$shell_major" in
 esac
 [ ! -f "$root/usr/share/elite/apt/elite.sources" ] || chmod 644 "$root/usr/share/elite/apt/elite.sources"
 install -Dm644 packaging/deb/elite.pref "$root/usr/share/elite/apt/elite.pref"
+# Everbar's repository (postinst), so that the next Elite can install it from there.
+for f in elite-modules.sources elite-modules.pref; do
+    install -Dm644 "packaging/deb/$f" "$root/usr/share/elite/apt/$f"
+done
 install -Dm644 packaging/RPM-GPG-KEY-elite "$root/usr/share/keyrings/elite.asc"
 
 install -d "$root/DEBIAN"

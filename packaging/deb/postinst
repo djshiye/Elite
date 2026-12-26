@@ -13,7 +13,22 @@ earlier_entries() {
     esac
 }
 
+# Everbar's repository, so that the next Elite can install Everbar from there. Elite's own files, for as long as Everbar's
+# package isn't here. It brings its own source, with its own copy of the key, and apt reads none of its lists while one
+# repository is named twice with two key files.
+everbar_source() {
+    if [ -e /usr/share/everbar/apt/everbar.sources ] || [ -e /etc/apt/sources.list.d/everbar.sources ]; then
+        rm -f /etc/apt/sources.list.d/elite-modules.sources /etc/apt/preferences.d/elite-modules.pref
+        return
+    fi
+    for pair in sources.list.d/elite-modules.sources preferences.d/elite-modules.pref; do
+        new="/usr/share/elite/apt/${pair#*/}"
+        if [ -f "$new" ] && ! [ -L "/etc/apt/$pair" ]; then install -Dm644 "$new" "/etc/apt/$pair"; fi
+    done
+}
+
 if [ "$1" = triggered ]; then
+    case " ${2:-} " in *" /usr/share/everbar/apt "*) everbar_source ;; esac
     # A new gnome-shell came in (packaging/deb/triggers): Ubuntu moved to another GNOME. Each GNOME
     # has its own Elite repository, so point Elite's source at the one for this GNOME; the next
     # update then brings the matching build (it has a higher version, see build-deb.sh). A source
@@ -42,9 +57,7 @@ if [ "$1" = triggered ]; then
 fi
 
 if [ "$1" = configure ]; then
-    # Elite 0.1.6 added a source for the modules' repositories, so apt could find the module
-    # packages this Elite depends on. Each of them brings its own source now.
-    rm -f /etc/apt/sources.list.d/elite-modules.sources
+    everbar_source
 fi
 
 if [ "$1" = configure ]; then

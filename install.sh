@@ -83,6 +83,7 @@ shell_major="$(gnome-shell --version 2>/dev/null | sed 's/[^0-9]*\([0-9]*\).*/\1
 module_url() {
     site="$1" kind="$2"
     [ "$site" != soundmix ] || site=SoundMix
+    [ "$site" != everbar ] || site=Everbar
     [ "$site" != fedora-glass ] || site="${glass:-fedora-glass}"
     [ "$kind" != rpm ] || [ "$1" = clipperino ] || kind=rpms
     echo "https://djshiye.github.io/$site/$kind"
@@ -296,6 +297,7 @@ if [ "${1:-}" = --remove ]; then
             drop_pacman_block elite "$SITE/arch"
             for m in $PACKAGES; do drop_pacman_block "$m" "$(module_url "$(origin_of "$m")" arch)"; done
             drop_pacman_block everglass "${GLASS_TOO#Server = }"      # (as a guide written after the move has it)
+            drop_pacman_block everbar https://djshiye.github.io/Everbar/arch     # (the package adds it, for the next Elite)
             # A repository that you changed stays, and needs the key.
             if ! grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://djshiye\.github\.io/' /etc/pacman.conf; then
                 for k in $FPR $RETIRED; do sudo pacman-key --delete "$k" >/dev/null 2>&1 || :; done
