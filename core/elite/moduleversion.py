@@ -492,8 +492,10 @@ class Apt:
                 raise _why(out, FULL)
 
     def listed(self, modules) -> dict[str, list[str]]:
-        """The versions of each module that its own repository has: another one may have a package of the same name."""
-        own = {m: re.findall(r"^URIs:[ \t]*(https://\S+)", _read(self._source(m)), re.M) for m in modules}
+        """The versions of each module that its own repository has: another one may have a package of the same name.
+        (Everglass's source names a list of its two addresses, which its package brought, instead of one address.)"""
+        own = {m: re.findall(r"^URIs:[ \t]*(https://\S+|mirror\+file:/usr/share/\S+)", _read(self._source(m)), re.M)
+               for m in modules}
         out: dict[str, list[str]] = {}
         for line in _ask(["/usr/bin/apt-cache", "madison", *modules]).splitlines():
             row = [part.strip() for part in line.split("|")]
@@ -620,24 +622,30 @@ Exec = {HELPER} tidy
                       _ask([self.PACMAN, "-Si", f"{self._repository(module)}/{module}"]), re.M | re.S)
         return m.group(2) if m and is_version(m.group(2)) else ""
 
-    def address(self, module: str, version: str) -> str:
-        """Where the module's own repository keeps this version: the newest one's file name, with its number."""
+    def addresses(self, module: str, version: str) -> list[str]:
+        """Where the module's own repository keeps this version: the newest one's file name, with its number. More than
+        one when the repository has more than one address, as Everglass's: pacman.conf has them in order, and one that
+        is gone answers 404."""
         repository = self._repository(module)
-        server = _ask(["/usr/bin/pacman-conf", f"--repo={repository}", "Server"]).split()
+        servers = _ask(["/usr/bin/pacman-conf", f"--repo={repository}", "Server"]).split()
         name = _ask([self.PACMAN, "-Sddp", "--print-format", "%f", f"{repository}/{module}"]).split()
         tail = re.fullmatch(re.escape(module) + r"-.+-(any|x86_64|aarch64)(\.pkg\.tar\.(?:xz|zst))", "".join(name[-1:]))
-        if not server or not server[0].startswith("https://") or tail is None:
+        if not servers or not servers[0].startswith("https://") or tail is None:
             raise Failed("missing", "Its repository isn’t set up in pacman.conf.")
-        return f"{server[0].rstrip('/')}/{module}-{version}-{tail.group(1)}{tail.group(2)}"
+        return [f"{s.rstrip('/')}/{module}-{version}-{tail.group(1)}{tail.group(2)}" for s in servers
+                if s.startswith("https://")]                    # (not Elite's own copy of the list: no packages there)
 
     def install(self, module: str, version: str, message: str = "Your package manager couldn’t put it back.") -> None:
-        address = self.address(module, version)
+        addresses = self.addresses(module, version)
         with tempfile.NamedTemporaryFile("w", prefix="elite-pacman-", suffix=".conf", dir=RUN) as signed:
             signed.write(self.SIGNED)
             signed.flush()
             pacman = [self.PACMAN, "--config", signed.name]
             # pacman checks the signature of the file. That it is this package and version is checked here first.
-            code, out = _run([*pacman, "-Uddp", "--print-format", "%n %v", address], timeout=QUERY_S * 5)
+            for address in addresses:
+                code, out = _run([*pacman, "-Uddp", "--print-format", "%n %v", address], timeout=QUERY_S * 5)
+                if code == 0 or "error: 404" not in out:
+                    break
             if code != 0:
                 if "error: 404" in out:
                     raise Failed("missing", GONE, out.strip()[-4000:])

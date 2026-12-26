@@ -283,10 +283,12 @@ class Repair(unittest.TestCase):
         address = "https://djshiye.github.io/trayicons/arch/trayicons-1.4-1-any.pkg.tar.xz"
         with mock.patch.object(repair, "_family", return_value="arch"), \
                 mock.patch.object(repair._m, "package_versions", return_value={"trayicons": "1.4-1"}), \
-                mock.patch.object(moduleversion.Pacman, "address", return_value=address) as asked, \
+                mock.patch.object(moduleversion.Pacman, "addresses", return_value=[address]) as asked, \
                 mock.patch.object(moduleversion, "skipped", return_value={"trayicons": ["1.4.1-1"]}) as skipped:
             self.assertEqual(repair._reinstall("trayicons"), f"sudo pacman -U {address}")
             asked.assert_called_once_with("trayicons", "1.4-1")
+            asked.return_value = ["https://a", "https://b"]
+            self.assertEqual(repair._reinstall("trayicons"), "sudo pacman -U https://a || sudo pacman -U https://b")
             asked.side_effect = moduleversion.Failed("missing", "x")
             self.assertEqual(repair._reinstall("trayicons"), "")
             skipped.return_value = {}

@@ -18,6 +18,10 @@ _elite_module_repos() {
                   "clipperino:clipperino spawn:spawn wheelguard:wheelguard", pairs, " ")
             for (i = 1; i in pairs; i++) { split(pairs[i], p, ":"); names[i] = p[1]; site[p[1]] = p[2] }
         }
+        # Everglass has two addresses, and pacman takes the one that answers: its repository on GitHub is being
+        # renamed from fedora-glass to everglass. Its own package adds the same line.
+        function too()     { return "Server = https://djshiye.github.io/everglass/arch" }
+        function glass(n)  { return n == "fedora-glass" || n == "everglass" }
         function server(n) { return "Server = https://djshiye.github.io/" site[n] "/arch" }
         function kept(n)   { return "Server = file:///var/lib/elite/arch/" n }
         { line[NR] = $0 }
@@ -26,12 +30,18 @@ _elite_module_repos() {
             for (i = 1; i <= NR; i++) {
                 print line[i]
                 n = substr(line[i-2], 2, length(line[i-2]) - 2)
-                if (n in site && line[i-2] == "[" n "]" && line[i-1] == "SigLevel = Required DatabaseRequired" \
-                    && line[i] == server(n) && line[i+1] !~ /^[ \t]*Server[ \t]*=/) print kept(n)
+                if (!((n in site || glass(n)) && line[i-2] == "[" n "]" && line[i-1] == "SigLevel = Required DatabaseRequired" \
+                    && line[i] == server(glass(n) ? "fedora-glass" : n))) continue
+                j = i + 1
+                if (glass(n) && line[j] == too()) print line[++i]
+                else if (glass(n) && (line[j] == kept(n) || line[j] !~ /^[ \t]*Server[ \t]*=/)) print too()
+                # (Of an [everglass] block, which is not one that Elite writes, no copy is kept.)
+                if (n in site && line[i+1] !~ /^[ \t]*Server[ \t]*=/) print kept(n)
             }
             for (i = 1; i in names; i++) {
                 n = names[i]
-                if (!(n in there)) printf "\n[%s]\nSigLevel = Required DatabaseRequired\n%s\n%s\n", n, server(n), kept(n)
+                if (!(n in there)) printf "\n[%s]\nSigLevel = Required DatabaseRequired\n%s\n%s%s\n", n, server(n), \
+                                          (glass(n) ? too() "\n" : ""), kept(n)
             }
         }' "$conf" > "$new" || { rm -f "$new"; return 0; }
     # (compared by the shell: Arch has no cmp unless diffutils is there)

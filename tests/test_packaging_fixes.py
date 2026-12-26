@@ -138,12 +138,14 @@ class ArchRemoveCleansUp(unittest.TestCase):
 
     def awk_program(self) -> str:
         text = (ROOT / "install.sh").read_text()
-        m = re.search(r"awk -v name=\"\[\$1\]\" -v server=\"Server = \$2\" '\n(.*?)' /etc/pacman.conf", text, re.S)
+        m = re.search(r"awk -v name=\"\[\$1\]\" -v server=\"Server = \$2\""
+                      r" -v too=\"\$GLASS_TOO\" '\n(.*?)' /etc/pacman.conf", text, re.S)
         self.assertIsNotNone(m, "the awk step is missing from install.sh")
         return m.group(1)
 
     def clean(self, conf: str, name: str = "elite", server: str = f"{SITE}/arch") -> str:
-        return subprocess.run(["awk", "-v", f"name=[{name}]", "-v", f"server=Server = {server}", self.awk_program()],
+        return subprocess.run(["awk", "-v", f"name=[{name}]", "-v", f"server=Server = {server}",
+                               "-v", "too=Server = https://djshiye.github.io/everglass/arch", self.awk_program()],
                               input=conf, capture_output=True, text=True, check=True).stdout
 
     def test_the_block_install_sh_wrote_goes(self):

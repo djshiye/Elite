@@ -151,7 +151,7 @@ def _reinstall(package: str) -> str:
     fam, there = _family(), _m.package_versions([module], whole=True).get(module)
     if fam == "arch" and there and module in moduleversion.skipped(fam):
         try:                                         # its newest version is the one you went back from
-            return f"sudo pacman -U {moduleversion.Pacman().address(package, there)}"
+            return " || ".join(f"sudo pacman -U {a}" for a in moduleversion.Pacman().addresses(package, there))
         except moduleversion.Failed:
             return ""
     return {"fedora": f"sudo dnf {'reinstall' if there else 'install'} {package}",

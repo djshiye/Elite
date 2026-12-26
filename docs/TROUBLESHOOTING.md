@@ -70,6 +70,11 @@ Turn it on again later, or that module gets no more updates:
 grep -qx '\[spawn\]' /etc/pacman.conf || sudo sed -i '/^#\[spawn\]$/,/^#Server/s/^#//' /etc/pacman.conf
 ```
 
+If the message is about **`djshiye.github.io/fedora-glass`**: that is Everglass's old address, which goes away for good
+when its new one, `djshiye.github.io/everglass`, starts. Everglass 2.0.1 and newer know both. On Arch, a line about the
+old one is then no problem: `pacman` goes on to the new one. A computer that missed the change gets no more Everglass
+updates until you [run the installer](INSTALL.md#the-quick-way) once more. Your settings stay.
+
 If the message is about a **signature** or a **key** instead, don't turn the check off. Try again in an hour, and if
 it stays, [report it](#report-a-problem).
 

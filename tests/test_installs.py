@@ -21,8 +21,12 @@ SIG = "SigLevel = Required DatabaseRequired\n"
 PLAIN = "[options]\nHoldPkg = pacman glibc\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n"
 
 
-def block(name: str, kept: bool = True) -> str:
+NEW = "Server = https://djshiye.github.io/everglass/arch\n"        # Everglass's second address
+
+
+def block(name: str, kept: bool = True, new: bool = True) -> str:
     out = f"\n[{name}]\n{SIG}Server = https://djshiye.github.io/{SITES[name]}/arch\n"
+    out += NEW if new and name == "fedora-glass" else ""
     return out + (f"Server = file:///var/lib/elite/arch/{name}\n" if kept else "")
 
 
@@ -53,11 +57,40 @@ class ArchRepositories(Temp):
         return self.conf.read_text()
 
     def test_blocks_of_an_older_elite_get_the_second_server(self):
-        old = PLAIN + "".join(block(n, kept=False) for n in SITES)
+        old = PLAIN + "".join(block(n, kept=False, new=False) for n in SITES)
         new = PLAIN + "".join(block(n) for n in SITES)
         self.assertEqual(self.run_install("post_upgrade", old), new)
         self.assertEqual((self.tmp / "etc/pacman.conf.elite-backup").read_text(), old)
         self.assertEqual(self.run_install("post_upgrade", new), new)            # once
+
+    def test_everglass_gets_its_new_address_in_each_kind_of_block(self):
+        rest = "".join(block(n) for n in SITES if n != "fedora-glass")
+        want = PLAIN + rest + block("fedora-glass")
+        for kept in (True, False):
+            for new in (True, False):                     # (its own package adds it too, and either may be first)
+                with self.subTest(kept=kept, new=new):
+                    before = PLAIN + rest + block("fedora-glass", kept, new)
+                    self.assertEqual(self.run_install("post_upgrade", before), want)
+        # The block in Everglass's own guide. Elite writes none of that name, so it keeps no list for it.
+        guide = block("fedora-glass", kept=False, new=False).replace("[fedora-glass]", "[everglass]")
+        self.assertEqual(self.run_install("post_upgrade", want + guide), want + guide + NEW)
+        self.assertEqual(self.run_install("post_upgrade", want + guide + NEW), want + guide + NEW)
+        mine = PLAIN + rest + block("fedora-glass", kept=False, new=False) + "Server = https://mine/\n"
+        self.assertEqual(self.run_install("post_upgrade", mine), mine)
+
+    def test_the_installer_adds_the_same_address(self):
+        text = (ROOT / "install.sh").read_text()
+        functions = "".join(re.search(rf"^{f}\(\) \{{.*?^\}}\n", text, re.S | re.M).group(0)
+                            for f in ("put_pacman_conf", "both_glass_servers"))
+        too = re.search(r"^GLASS_TOO=.*\n", text, re.M).group(0)
+        script = 'sudo() { "$@"; }\n' + too + functions + "both_glass_servers\n"
+        guide = block("fedora-glass", kept=False, new=False).replace("[fedora-glass]", "[everglass]")
+        for before, after in ((block("fedora-glass", new=False) + guide, block("fedora-glass") + guide + NEW),
+                              (block("fedora-glass") + guide + NEW, block("fedora-glass") + guide + NEW),
+                              (guide + "Server = https://mine/\n", guide + "Server = https://mine/\n")):
+            self.conf.write_text(PLAIN + before + block("spawn"))
+            self.sh(script)
+            self.assertEqual(self.conf.read_text(), PLAIN + after + block("spawn"))
 
     def test_missing_blocks_are_added(self):
         self.assertEqual(self.run_install("post_install", PLAIN + block("elite")),
@@ -78,8 +111,9 @@ class ArchRepositories(Temp):
         """install.sh --remove, on what install.sh and the package write."""
         text = (ROOT / "install.sh").read_text()
         functions = "".join(re.search(rf"^{f}\(\) \{{.*?^\}}\n", text, re.S | re.M).group(0) for f in
-                            ("module_url", "add_pacman_block", "drop_pacman_block"))
-        prelude = 'sudo() { "$@"; }\nsay() { :; }\n' + functions
+                            ("module_url", "add_pacman_block", "put_pacman_conf", "drop_pacman_block"))
+        too = re.search(r"^GLASS_TOO=.*\n", text, re.M).group(0)
+        prelude = 'sudo() { "$@"; }\nsay() { :; }\n' + too + functions
 
         def each(function):
             return (f"{function} elite https://djshiye.github.io/Elite/arch\n"
@@ -89,9 +123,9 @@ class ArchRepositories(Temp):
         self.sh(prelude + each("add_pacman_block"))
         self.assertEqual(self.conf.read_text(), PLAIN + "".join(block(n) for n in SITES))
         drop = prelude + each("drop_pacman_block")
-        for kept in (True, False):
+        for kept, new in ((True, True), (True, False), (False, True), (False, False)):
             mine = "\n[mine]\nServer = file:///srv/x\n"
-            self.conf.write_text(PLAIN + "".join(block(n, kept) for n in SITES) + mine)
+            self.conf.write_text(PLAIN + "".join(block(n, kept, new) for n in SITES) + mine)
             self.sh(drop)
             self.assertEqual(self.conf.read_text(), PLAIN + mine)
 

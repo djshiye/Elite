@@ -33,12 +33,14 @@ GNOME="$(gnome-shell --version)"
 rm -rf "$WORK" && mkdir -p "$WORK/zips"
 
 # One module that can't be installed on Rawhide never costs the others their test.
+GLASS="$(sh "$ROOT/packaging/everglass-site.sh")" || GLASS=everglass
 for m in $($CHECK own); do
-  site="$m" kind=rpms
+  site="$m" kind=rpms names="$m"
+  [ "$m" != fedora-glass ] || { site="$GLASS"; names="$m,everglass"; }     # (its name from 2.0.0 on)
   [ "$m" != soundmix ] || site=SoundMix
   [ "$m" != clipperino ] || kind=rpm
   add --repofrompath="next-$m,https://djshiye.github.io/$site/$kind/" \
-    --setopt="next-$m.gpgcheck=1" --setopt="next-$m.repo_gpgcheck=1" --setopt="next-$m.includepkgs=$m" \
+    --setopt="next-$m.gpgcheck=1" --setopt="next-$m.repo_gpgcheck=1" --setopt="next-$m.includepkgs=$names" \
     --setopt="next-$m.gpgkey=file://$ROOT/packaging/RPM-GPG-KEY-elite" "$m" || echo "$m: not installed"
 done
 $CHECK fetch "$WORK/zips" "${GNOME_NEXT_ZIPS:-}"

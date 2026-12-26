@@ -83,8 +83,43 @@ shell_major="$(gnome-shell --version 2>/dev/null | sed 's/[^0-9]*\([0-9]*\).*/\1
 module_url() {
     site="$1" kind="$2"
     [ "$site" != soundmix ] || site=SoundMix
+    [ "$site" != fedora-glass ] || site="${glass:-fedora-glass}"
     [ "$kind" != rpm ] || [ "$1" = clipperino ] || kind=rpms
     echo "https://djshiye.github.io/$site/$kind"
+}
+
+# Everglass's repository on GitHub is being renamed from fedora-glass to everglass, and its address goes
+# with it: one of the two answers, never both. This finds out which. What comes from there is checked
+# against the same key either way. (No answer at all: the first one, and the package manager says why.)
+glass=fedora-glass
+find_glass() {
+    for g in everglass fedora-glass everglass; do
+        at="https://djshiye.github.io/$g/RPM-GPG-KEY-fedora-glass"
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsL --proto '=https' --tlsv1.2 --max-time 20 -o /dev/null "$at" 2>/dev/null || continue
+        else
+            wget -q --https-only --timeout=20 --tries=1 -O /dev/null "$at" 2>/dev/null || continue
+        fi
+        glass="$g"
+        return 0
+    done
+}
+
+# Whether Everglass is here and only knows the address that no longer answers (it missed the version that
+# brought the new one). It would get no more updates, and on Ubuntu "apt update" ends with an error.
+glass_left_behind() {
+    [ "$glass" = everglass ] || return 1
+    case "$family" in
+        fedora) set -- /etc/yum.repos.d/everglass.repo /etc/yum.repos.d/fedora-glass.repo ;;
+        debian) set -- /etc/apt/sources.list.d/everglass.sources /etc/apt/sources.list.d/fedora-glass.sources ;;
+        *) return 1 ;;      # (Arch: both_glass_servers)
+    esac
+    for f in "$@"; do
+        [ -f "$f" ] && ! grep -Eiq '^Enabled[:=][[:space:]]*(no|0)[[:space:]]*$' "$f" || continue
+        ! grep -Eq '^[^#]*https://djshiye\.github\.io/fedora-glass/' "$f" \
+            || grep -Eq '^[^#]*https://djshiye\.github\.io/everglass/' "$f" || return 0
+    done
+    return 1
 }
 
 # Which of the module packages this PC has installed, for --remove.
@@ -96,6 +131,13 @@ installed_modules() {
             arch)   pacman -Q "$m" >/dev/null 2>&1 || continue ;;
         esac
         printf '%s ' "$m"
+    done
+}
+
+# The same, only Everglass under either of its names.
+installed_glass() {
+    for m in $(installed_modules); do
+        [ "$(origin_of "$m")" != fedora-glass ] || printf '%s ' "$m"
     done
 }
 
@@ -113,11 +155,44 @@ apt_has() {   # URL
 # later). A block is only added when none of that name is there. Its second server is this PC's own
 # copy of the last good package list, which the Elite package keeps: pacman stops the upgrade of the
 # whole system when it can't get one repository's list, so without it an outage of one would do that.
+# Everglass has both of its addresses in its block (GLASS_TOO, after the first): pacman takes the one that answers.
+GLASS_TOO="Server = https://djshiye.github.io/everglass/arch"
 add_pacman_block() {   # NAME SERVER
     if ! grep -qx "\[$1\]" /etc/pacman.conf; then
-        printf '\n[%s]\nSigLevel = Required DatabaseRequired\nServer = %s\nServer = file:///var/lib/elite/arch/%s\n' "$1" "$2" "$1" \
-            | sudo tee -a /etc/pacman.conf >/dev/null
+        {
+            printf '\n[%s]\nSigLevel = Required DatabaseRequired\nServer = %s\n' "$1" "$2"
+            [ "$1" != fedora-glass ] || echo "$GLASS_TOO"
+            printf 'Server = file:///var/lib/elite/arch/%s\n' "$1"
+        } | sudo tee -a /etc/pacman.conf >/dev/null
     fi
+}
+
+# This file becomes /etc/pacman.conf. The one from before this script is kept, once; then the new one takes its
+# place in one step.
+put_pacman_conf() {   # FILE
+    [ -n "${backed_up:-}" ] || sudo cp -p /etc/pacman.conf /etc/pacman.conf.elite-backup
+    backed_up=yes
+    sudo sh -c 'f="$(readlink -f /etc/pacman.conf)" && cp -p "$f" "$f.elite-new" && cat "$1" > "$f.elite-new" \
+        && mv -f "$f.elite-new" "$f"' sh "$1" || fail "/etc/pacman.conf could not be written."
+}
+
+# A block for Everglass from before (Elite's, or the one in Everglass's own guide) gets the new address too. One you
+# changed stays. The Elite package does the same with each update.
+both_glass_servers() {
+    conf="$(mktemp)"
+    awk -v too="$GLASS_TOO" '
+        { line[NR] = $0 }
+        END {
+            for (i = 1; i <= NR; i++) {
+                print line[i]
+                if ((line[i-2] == "[fedora-glass]" || line[i-2] == "[everglass]") \
+                    && line[i-1] == "SigLevel = Required DatabaseRequired" \
+                    && line[i] == "Server = https://djshiye.github.io/fedora-glass/arch" \
+                    && (line[i+1] !~ /^[ \t]*Server[ \t]*=/ || line[i+1] ~ "^Server = file:///var/lib/elite/arch/")) print too
+            }
+        }' /etc/pacman.conf > "$conf"
+    [ "$(cat "$conf")" = "$(cat /etc/pacman.conf)" ] || put_pacman_conf "$conf"
+    rm -f "$conf"
 }
 
 # The exact block add_pacman_block wrote goes (and the blank line before it); one you changed, or added a
@@ -125,13 +200,14 @@ add_pacman_block() {   # NAME SERVER
 drop_pacman_block() {   # NAME SERVER
     grep -qx "\[$1\]" /etc/pacman.conf || return 0
     conf="$(mktemp)"
-    awk -v name="[$1]" -v server="Server = $2" '
+    awk -v name="[$1]" -v server="Server = $2" -v too="$GLASS_TOO" '
         { line[NR] = $0 }
         END {
             for (i = 1; i <= NR; i++) {
                 if (line[i] == name && line[i+1] == "SigLevel = Required DatabaseRequired" \
                     && line[i+2] == server) {
                     last = i + 2
+                    if (line[last+1] == too) last++      # the second address of Everglass (Elite 0.9.2 had no such line)
                     if (line[last+1] ~ "^Server = file:///var/lib/elite/arch/") last++     # Elite 0.5 had no such line
                     if (last >= NR || line[last+1] ~ /^[ \t]*([[#]|$)/) {
                         if (n > 0 && out[n] == "") n--      # the blank line before it, too
@@ -143,11 +219,7 @@ drop_pacman_block() {   # NAME SERVER
             for (i = 1; i <= n; i++) print out[i]
         }' /etc/pacman.conf > "$conf"
     if [ "$(cat "$conf")" != "$(cat /etc/pacman.conf)" ]; then
-        # The file as it was before this script, once. Then a new one takes its place in one step.
-        [ -n "${backed_up:-}" ] || sudo cp -p /etc/pacman.conf /etc/pacman.conf.elite-backup
-        backed_up=yes
-        sudo sh -c 'f="$(readlink -f /etc/pacman.conf)" && cp -p "$f" "$f.elite-new" && cat "$1" > "$f.elite-new" \
-            && mv -f "$f.elite-new" "$f"' sh "$conf" || fail "/etc/pacman.conf could not be written."
+        put_pacman_conf "$conf"
         say "Took the [$1] repository out of /etc/pacman.conf (a copy is in /etc/pacman.conf.elite-backup)."
     fi
     rm -f "$conf"
@@ -223,6 +295,7 @@ if [ "${1:-}" = --remove ]; then
             # Only the exact blocks written are removed.
             drop_pacman_block elite "$SITE/arch"
             for m in $PACKAGES; do drop_pacman_block "$m" "$(module_url "$(origin_of "$m")" arch)"; done
+            drop_pacman_block everglass "${GLASS_TOO#Server = }"      # (as a guide written after the move has it)
             # A repository that you changed stays, and needs the key.
             if ! grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://djshiye\.github\.io/' /etc/pacman.conf; then
                 for k in $FPR $RETIRED; do sudo pacman-key --delete "$k" >/dev/null 2>&1 || :; done
@@ -552,7 +625,7 @@ only_from_today() {   # PACKAGE...
             held=" $(apt-mark showhold 2>/dev/null | tr '\n' ' ') "
             for p in "$@"; do
                 have="$(dpkg-query -W -f='${Version}' "$p")"
-                best="$(apt-cache madison "$p" | awk -F'|' '$3 ~ /https:\/\/djshiye\.github\.io\// { gsub(/ /, "", $2); print $2; exit }')"
+                best="$(apt-cache madison "$p" | awk -F'|' '$3 ~ /https:\/\/djshiye\.github\.io\/|mirror\+file:\/usr\/share\/fedora-glass\/apt\// { gsub(/ /, "", $2); print $2; exit }')"
                 if [ -z "$best" ]; then
                     if above_last "$p" "$(version_here "$p")" && ! must_go "$p"; then unsure="$unsure $p"; else waits="$waits $p"; fi
                 elif dpkg --compare-versions "$have" lt "$best"; then
@@ -634,6 +707,7 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
     # (By a command: "sudo -v" asks for a password even where the commands themselves need none.)
     sudo true || fail "Your password is needed to install Elite. Nothing was changed."
     [ -z "$RETIRED" ] || look_before
+    find_glass
     case "$family" in
         fedora)
             renew_key_files /etc/pki/rpm-gpg RPM-GPG-KEY- "" elite fedora-glass spawn trayicons djshiye-clipperino wheelguard soundmix
@@ -676,6 +750,11 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             say "Installing Elite and its modules…"
             # --best: without it dnf leaves an Elite 0.1 as it is and calls that done.
             sudo dnf install -y --best --refresh "$@" "$target"
+            # Everglass's next version brings its new address. (The setup repositories have it.)
+            if glass_left_behind; then
+                # shellcheck disable=SC2046
+                sudo dnf upgrade -y "$@" $(installed_glass) || :
+            fi
             # Built here, and an Elite that a retired key signed is still in its place (dnf leaves a
             # package of the same or a higher number alone): the one built here takes it.
             if [ "$from" != repo ] && [ -n "$RETIRED" ] && [ -n "$(signed_by_retired elite)" ]; then
@@ -690,7 +769,7 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             renew_key_files /usr/share/keyrings "" .asc elite $MODULES
             # The package lists that the key before signed: apt goes on using its old list of a
             # repository whenever it can't check the new one.
-            [ -z "$RETIRED$moved" ] || sudo sh -c 'rm -f /var/lib/apt/lists/djshiye.github.io_*'
+            [ -z "$RETIRED$moved" ] || sudo sh -c 'rm -f /var/lib/apt/lists/djshiye.github.io_* /var/lib/apt/lists/_usr_share_fedora-glass_apt_*'
             retired_gone
             sudo install -Dm644 "$key" /usr/share/keyrings/elite.asc
             # A temporary source for this install only: Elite's and each module's repository, all
@@ -711,8 +790,19 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
                     ! apt_has "$(module_url "$m" apt)" || continue
                     printf 'Types: deb\nURIs: %s/\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n\n' "$(module_url "$m" apt)"
                 done
+                # (apt/ has it under its old name only, deb/ under the new one.)
+                if glass_left_behind; then
+                    printf 'Types: deb\nURIs: https://djshiye.github.io/everglass/deb/\nSuites: ./\nSigned-By: /usr/share/keyrings/elite.asc\n\n'
+                fi
             } | sudo tee "$setup" >/dev/null
             say "Installing Elite and its modules…"
+            if glass_left_behind; then
+                # apt ends with an error for the address that is gone, and has read all the others. Everglass's next
+                # version brings the new address, so it comes first.
+                sudo apt-get update || say "(The address that failed is Everglass's old one. This puts it right.)"
+                # shellcheck disable=SC2046
+                sudo apt-get install -y --only-upgrade $(installed_glass)
+            fi
             sudo apt-get update
             if [ "$target" = repo ]; then
                 sudo apt-get install -y elite
@@ -761,7 +851,11 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
             sudo pacman-key --add "$key"
             sudo pacman-key --lsign-key "$FPR"
             add_pacman_block elite "$SITE/arch"      # built here too: later updates come from there
-            for m in $MODULES; do add_pacman_block "$m" "$(module_url "$m" arch)"; done
+            both_glass_servers
+            for m in $MODULES; do
+                [ "$m" != fedora-glass ] || { add_pacman_block "$m" https://djshiye.github.io/fedora-glass/arch; continue; }
+                add_pacman_block "$m" "$(module_url "$m" arch)"
+            done
             say "Installing Elite and its modules (pacman upgrades the rest of your system with it, as Arch requires)…"
             if [ "$target" = repo ]; then
                 sudo pacman -Syu --needed elite

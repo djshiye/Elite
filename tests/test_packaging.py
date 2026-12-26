@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -339,6 +340,42 @@ class InstallShFreshInstall(unittest.TestCase):
                                      text=True, check=True).stdout.strip()
                 self.assertEqual(got, url, f"{module} {kind}")
 
+    def test_everglass_has_the_address_that_answers(self):
+        """Its repository on GitHub is being renamed, and one of the two addresses answers."""
+        text = "glass=fedora-glass\n" + self.function("find_glass") + self.function("module_url")
+        for up, want in (("everglass", "everglass"), ("fedora-glass", "fedora-glass"), ("neither", "fedora-glass")):
+            with self.subTest(up=up), tempfile.TemporaryDirectory() as tmp:
+                curl = Path(tmp) / "curl"
+                curl.write_text('#!/bin/sh\nfor a; do last="$a"; done\n'
+                                f'case "$last" in */{up}/*) ;; *) exit 22 ;; esac\n')
+                curl.chmod(0o755)
+                script = f"{text}\nfind_glass\nmodule_url fedora-glass apt\nmodule_url spawn apt"
+                out = subprocess.run(["sh", "-euc", script], capture_output=True, text=True, check=True,
+                                     env={"PATH": f"{tmp}:{os.environ['PATH']}"}).stdout.split()
+                self.assertEqual(out, [f"https://djshiye.github.io/{want}/apt", "https://djshiye.github.io/spawn/apt"])
+
+    def test_the_checks_ask_for_everglasss_address_too(self):
+        for script in ("packaging/ci-real-modules.sh", "tests/smoke/all-ten/run.sh", "tests/smoke/gnome-next/run.sh"):
+            self.assertIn("packaging/everglass-site.sh", (ROOT / script).read_text(), script)
+
+    def test_a_computer_that_missed_the_new_address_is_noticed(self):
+        old, new = (f"https://djshiye.github.io/{n}/deb/" for n in ("fedora-glass", "everglass"))
+        for family, folder, name, key in (("debian", "etc/apt/sources.list.d", "everglass.sources", "URIs: "),
+                                          ("fedora", "etc/yum.repos.d", "fedora-glass.repo", "baseurl=")):
+            for glass, text, left in (("everglass", key + old, True), ("fedora-glass", key + old, False),
+                                      ("everglass", f"{key}{old}\n   {new}", False), ("everglass", key + new, False),
+                                      ("everglass", f"{key}mirror+file:/usr/share/x", False),
+                                      ("everglass", f"#{old}", False),
+                                      ("everglass", f"{key}{old}\nEnabled: no", False), ("everglass", None, False)):
+                with self.subTest(family=family, glass=glass, text=text), tempfile.TemporaryDirectory() as tmp:
+                    (Path(tmp) / folder).mkdir(parents=True)
+                    if text:
+                        (Path(tmp) / folder / name).write_text(text + "\n")
+                    fn = self.function("glass_left_behind").replace("/etc/", f"{tmp}/etc/")
+                    script = f"family={family} glass={glass}\n{fn}\nif glass_left_behind; then echo yes; fi"
+                    r = subprocess.run(["sh", "-euc", script], capture_output=True, text=True, check=True)
+                    self.assertEqual(r.stdout, "yes\n" if left else "")
+
     def test_dnf_gets_each_repository_for_this_install_only_and_checked_with_the_key(self):
         for needle in ('"--repofrompath=$r,$(module_url "$m" rpm)/"', '"--setopt=$r.gpgcheck=1"',
                        '"--setopt=$r.repo_gpgcheck=1"', '"--setopt=$r.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite"',
@@ -352,7 +389,8 @@ class InstallShFreshInstall(unittest.TestCase):
         self.assertIn('module_url "$m" apt', self.script)
 
     def test_arch_gets_blocks_and_remove_takes_elite_and_the_modules(self):
-        self.assertIn('for m in $MODULES; do add_pacman_block "$m" "$(module_url "$m" arch)"; done', self.script)
+        self.assertIn('add_pacman_block "$m" "$(module_url "$m" arch)"\n', self.script)
+        self.assertIn('add_pacman_block "$m" https://djshiye.github.io/fedora-glass/arch', self.script)
         self.assertIn('for m in $PACKAGES; do drop_pacman_block "$m" "$(module_url "$(origin_of "$m")" arch)"; done',
                       self.script)
         for cmd in ("sudo dnf remove -y elite $mods", "sudo apt-get purge -y elite $mods",
