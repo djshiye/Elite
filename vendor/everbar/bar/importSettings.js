@@ -11,6 +11,10 @@ export function importSettings(settings) {
     if (old.get_user_value('group-apps')?.unpack() === false && settings.get_user_value('show-window-titles') === null &&
         old.get_user_value('group-apps-label-max-width')?.unpack() !== 0)
         settings.set_boolean('show-window-titles', true);
+    // There, the previews' background had an opacity of its own from the start. Here that is a switch, off at first.
+    if (old.get_user_value('preview-custom-opacity') !== null && old.get_user_value('preview-use-custom-opacity') === null &&
+        settings.get_user_value('preview-use-custom-opacity') === null)
+        settings.set_boolean('preview-use-custom-opacity', true);
     const entries = mergeMenuEntries(settings.get_string('context-menu-entries'),
         old.get_strv('panel-context-menu-titles'), old.get_strv('panel-context-menu-commands'));
     if (entries)

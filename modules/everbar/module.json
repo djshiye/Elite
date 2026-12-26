@@ -7,7 +7,7 @@
   "origin": "own",
   "license": "GPL-2.0-or-later",
   "homepage": "https://github.com/djshiye/Everbar",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "upstream": {
     "repo": "https://github.com/djshiye/Everbar",
     "branch": "main",
@@ -20,8 +20,8 @@
       "tools/demo-video/**",
       "README.md"
     ],
-    "ref": "d67562e4eb3bda9a342e962e0cd7c3623b1fe2a1",
-    "tree_sha256": "30f12d05bfa2910253ee615952c1e9e2a2fc8669f11ad73c0cfff62f98e9b7ec",
+    "ref": "510757a115bcff5f9f8a2641b076e8e1fbb6fecd",
+    "tree_sha256": "dd6abdc2978134359d2b03132d05480234e1cb72476777944cdac078cf91d1ed",
     "license_sha256": "895db8304420836c3ac98bde66e6baa0e7874ec1aba48206a9d7db585e67d7f1"
   },
   "shell_versions": [

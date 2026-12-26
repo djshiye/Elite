@@ -6,5 +6,5 @@
   "settings-schema": "org.gnome.shell.extensions.everbar",
   "gettext-domain": "everbar",
   "url": "https://github.com/djshiye/Everbar",
-  "version-name": "1.0.0"
+  "version-name": "1.0.1"
 }
