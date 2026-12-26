@@ -46,7 +46,7 @@ cat > "$units/elite-same-setup.service.d/test.conf" <<EOF
 ExecStart=
 ExecStart=$work/elite-app --same-setup
 Environment=HOME=$work/studio XDG_STATE_HOME=$work/studio/state XDG_CONFIG_HOME=$work/studio/config
-Environment=XDG_DATA_HOME=$work/studio/data XDG_DATA_DIRS=/usr/local/share:/usr/share
+Environment=XDG_DATA_HOME=$work/studio/data XDG_DATA_DIRS=$work/studio/usr/share:/usr/local/share:/usr/share
 Environment=GSETTINGS_BACKEND=keyfile GSETTINGS_SCHEMA_DIR=$work/studio/schemas
 EOF
 cat > "$work/elite-app" <<EOF
