@@ -160,6 +160,39 @@ class ArchRepositories(Temp):
         self.assertEqual((keep / "spawn/spawn.db").read_text(), "spawn 2")
         self.assertEqual(sorted(p.name for p in keep.iterdir()), ["spawn"])
 
+    def test_a_repository_that_was_just_added_gets_its_list(self):
+        """Without one, pacman installs and removes nothing at all until the next system update."""
+        conf = PLAIN + block("everbar") + block("spawn", kept=False)            # (one that isn't as Elite writes it)
+        self.conf.write_text(conf.replace("file://", f"file://{self.tmp}"))
+        sync, keep, bin_ = self.tmp / "var/lib/pacman/sync", self.tmp / "var/lib/elite/arch", self.tmp / "bin"
+        sync.mkdir(parents=True)
+        bin_.mkdir()
+        (bin_ / "curl").write_text(f"""#!/bin/sh
+while [ $# -gt 1 ]; do [ "$1" != -o ] || out="$2"; shift; done
+echo "$1" >> {self.tmp}/asked
+[ ! -e {self.tmp}/away ] || exit 22
+echo "from $1" > "$out"
+""")
+        (bin_ / "pacman-key").write_text(f"#!/bin/sh\n[ $# = 3 ] && [ $1 = --verify ] && [ ! -e {self.tmp}/forged ]\n")
+        for tool in bin_.iterdir():
+            tool.chmod(0o755)
+        script = f"PATH={bin_}:$PATH\n" + (PKG / "arch/keep-repo-lists.sh").read_text()
+        site = "https://djshiye.github.io/Everbar/arch/everbar.db"
+        for trouble in ("away", "forged"):                  # nothing is put in place, and pacman's answer stands
+            (self.tmp / trouble).touch()
+            self.assertIn("pacman -Syu", self.sh(script))
+            self.assertEqual(list(sync.iterdir()), [])
+            self.assertFalse(keep.exists())
+            (self.tmp / trouble).unlink()
+        self.assertEqual(self.sh(script), "")
+        self.assertEqual((sync / "everbar.db").read_text(), f"from {site}\n")
+        self.assertEqual((sync / "everbar.db.sig").read_text(), f"from {site}.sig\n")
+        self.assertEqual(sorted(p.name for p in sync.iterdir()), ["everbar.db", "everbar.db.sig"])
+        self.assertEqual(sorted(p.name for p in keep.iterdir()), ["everbar"])
+        (self.tmp / "asked").unlink()
+        self.sh(script)                                                         # once
+        self.assertFalse((self.tmp / "asked").exists())
+
 
 class WhenEliteCame(Temp):
     """The file `elite setup` goes by: written at a first install and after a removal, never at an update."""

@@ -21,9 +21,20 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ### Fixed
 
+- The End key could stop a little past the end of a long list of settings on a busy computer. It now stops at the end.
+
+## [0.9.4] - 2026-12-26
+
+### Changed
+
+- Elite is ready for **Everbar**, one extension of Dino's own that will do the work of Dash to Panel, Just Perfection,
+  Deja Window and Extension List. This version only tells your system where Everbar's signed packages are, so that the
+  next Elite can bring it. Nothing changes on your desktop yet.
+
+### Fixed
+
 - On Fedora, GNOME's Software could go on offering a version you had just gone back from, when you undid an update within
   seconds of installing it. Now it leaves that version out every time.
-- The End key could stop a little past the end of a long list of settings on a busy computer. It now stops at the end.
 
 ## [0.9.3] - 2026-12-26
 
@@ -240,7 +251,8 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 - The first release: nine GNOME extensions, the Elite app to run them, and Dino's settings as the defaults, for
   Fedora, Ubuntu and Arch.
 
-[Unreleased]: https://github.com/djshiye/Elite/compare/v0.9.3...main
+[Unreleased]: https://github.com/djshiye/Elite/compare/v0.9.4...main
+[0.9.4]: https://github.com/djshiye/Elite/releases/tag/v0.9.4
 [0.9.3]: https://github.com/djshiye/Elite/releases/tag/v0.9.3
 [0.9.2]: https://github.com/djshiye/Elite/releases/tag/v0.9.2
 [0.9.1]: https://github.com/djshiye/Elite/releases/tag/v0.9.1

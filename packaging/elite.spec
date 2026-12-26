@@ -154,6 +154,9 @@ fi
 %doc %{_docdir}/%{name}
 
 %changelog
+* Sat Dec 26 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.4-1
+- Elite is ready for Everbar, one extension of Dino's own that will do the work of Dash to Panel, Just Perfection, Deja Window and Extension List. This version only tells your system where Everbar's signed packages are, so that the next Elite can bring it. Nothing changes on your desktop yet.
+- On Fedora, GNOME's Software could go on offering a version you had just gone back from, when you undid an update within seconds of installing it. Now it leaves that version out every time.
 * Sat Dec 26 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.3-1
 - Elite is ready for Everglass's new address. Everglass's updates will come from djshiye.github.io/everglass instead of djshiye.github.io/fedora-glass. Installing, updating, going back a version and removing work with whichever of the two answers, and every package must still be signed with the sam...
 - A computer that missed the change gets Everglass's updates back when you run install.sh once more.
