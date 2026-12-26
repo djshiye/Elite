@@ -8,6 +8,11 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ## [Unreleased]
 
+### Fixed
+
+- On Fedora, GNOME's Software could go on offering a version you had just gone back from, when you undid an update within
+  seconds of installing it. Now it leaves that version out every time.
+
 ## [0.9.3] - 2026-12-26
 
 ### Changed

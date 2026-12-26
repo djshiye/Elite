@@ -436,7 +436,10 @@ replaced, on this computer.
   is made. If it fails, what is skipped is put back as it was. What is installed at the end counts, not the exit
   status: dnf and apt also end with an error when a removal script of the bad version fails or another package is half
   installed. It works in a process and a session of its own, with none of the caller's environment, limits or signals,
-  so closing the app or Ctrl-Z in a terminal never leaves the package manager half-way with its lock held.
+  so closing the app or Ctrl-Z in a terminal never leaves the package manager half-way with its lock held. On Fedora it
+  then has PackageKit, if that runs, read everything anew (`pkcon refresh`, which nobody waits for). dnf tells
+  PackageKit about each change, but its dnf5 part drops that within five seconds of the last one and never makes up for
+  it, so GNOME's Software could go on offering the version that was just undone.
 - *A package with a new name.* A module keeps its id for good: saved setups, shared folders, restore points and
   Elite's own records know it by that. Its package can be renamed, as `fedora-glass` is from its version 2.0.0 on
   (`everglass`). `RENAMED` in `core/elite/moduleversion.py` is the one list of that, and `install.sh` has its own

@@ -973,6 +973,34 @@ class Main(unittest.TestCase):
                 os.umask(old)
         return code, out.getvalue()
 
+    def test_on_fedora_the_software_app_is_told_after_a_change_and_only_then(self):
+        def told(*args, family="fedora"):
+            pm = FakeManager(self, REPO3, NEW)
+            pm.family = family
+            with mock.patch.object(mv, "_software_reads_again") as again, \
+                    mock.patch.object(mv, "skipped", lambda fam=None: {"trayicons": pm.skips} if pm.skips else {}):
+                self.run_main("trayicons", *args, pm=pm)
+            return again.call_count
+        self.assertEqual(told("back", NEW, MID), 1)
+        self.assertEqual(told("newest"), 1)
+        self.assertEqual(told("back", MID, OLD), 0)                  # refused: another version is installed
+        self.assertEqual(told("back", NEW, MID, family="debian"), 0)
+
+    def test_the_software_service_reads_again_only_when_it_runs_and_nobody_waits(self):
+        for says, started in (("(true,)\n", 1), ("(false,)\n", 0), ("", 0), (OSError("no gdbus"), 0)):
+            with self.subTest(says=says), mock.patch.object(mv.subprocess, "Popen") as popen, \
+                    mock.patch.object(mv, "_run", **({"side_effect": says} if isinstance(says, OSError)
+                                                     else {"return_value": (0, says)})):
+                mv._software_reads_again()
+                self.assertEqual(popen.call_count, started)
+                if started:
+                    self.assertEqual(popen.call_args.args[0][-1], "refresh")
+                    self.assertEqual(popen.return_value.method_calls, [])     # not waited for
+                    self.assertTrue(popen.call_args.kwargs["start_new_session"])
+                    # The answer goes through stdout: a program that kept it open would hold the caller up.
+                    self.assertEqual({popen.call_args.kwargs[k] for k in ("stdin", "stdout", "stderr")},
+                                     {subprocess.DEVNULL})
+
     def answer(self, *args, **kw):
         code, text = self.run_main(*args, **kw)
         self.assertEqual(text.count("\n"), 1)
