@@ -270,6 +270,13 @@ BUS=""
 if [ "$SYSTEM" = fedora ]; then     # a system bus: it starts PackageKit when pkcon asks for it
   mkdir -p /run/dbus && rm -f /run/dbus/system_bus_socket /run/dbus/pid
   BUS="$(dbus-daemon --system --fork --print-pid)" || { echo "no system bus"; exit 1; }
+  # Fedora's own package lists are no part of this, and nothing here comes from them. dnf would ask Fedora's servers
+  # for them dozens of times (--refresh), and each time they are slow a check here fails for it.
+  mapfile -t off < <(dnf repolist --enabled --json 2>/dev/null | python3 -I -c 'import json, sys
+for r in json.load(sys.stdin):
+    print(r["id"] + ".enabled=0")')
+  [ "${#off[@]}" -gt 0 ] && dnf config-manager setopt "${off[@]}" > "$LOG" 2>&1 && [ -z "$(dnf repolist --enabled 2>/dev/null)" ] \
+    || { echo "Fedora's own package lists could not be turned off"; cat "$LOG"; exit 1; }
 fi
 # shellcheck disable=SC2086
 trap 'pkill -x packagekitd 2>/dev/null; kill "$SERVER" $BUS 2>/dev/null' EXIT

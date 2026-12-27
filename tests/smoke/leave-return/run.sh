@@ -51,7 +51,7 @@ login stayer first
 
 echo "== the packages go, and come back"
 case "$KIND" in   # the module packages take their repositories with them: get the packages first
-  rpm)  loud dnf download --destdir "$WORK/packages" $MODULES
+  rpm)  loud dnf download -y --destdir "$WORK/packages" $MODULES       # -y: a module may be new here, and its key with it
         loud dnf remove -y elite $MODULES ;;
   deb)  (cd "$WORK/packages" && loud apt-get download $MODULES)
         loud apt-get remove -y elite $MODULES ;;
