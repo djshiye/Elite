@@ -19,6 +19,10 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 - If one of them came as a system package, Elite turns it off and shows you the command that removes it.
 - If you miss one, install it again from extensions.gnome.org. Your settings for it are still there.
 
+### Fixed
+
+- On Ubuntu, `install.sh` over a very old Elite (0.1) works again. Since 1.0.0 it stopped half way at Wheelguard.
+
 ## [1.0.0] - 2026-12-27
 
 Elite 1.0. One install for a finished GNOME desktop on Fedora, Ubuntu and Arch, and from here on

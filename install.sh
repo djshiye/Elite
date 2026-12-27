@@ -804,6 +804,13 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
                 sudo apt-get install -y --only-upgrade $(installed_glass)
             fi
             sudo apt-get update
+            # Elite 0.1 had Wheelguard's autostart file. dpkg counts it as Elite's until the new Elite is set up, and
+            # Wheelguard's package takes files over only from an Elite below 1.0, so it would stop here. It brings its own.
+            had="$(dpkg-query -W -f='${db:Status-Status} ${Version}' elite 2>/dev/null)" || had=""
+            case "$had" in
+                "installed "*) ! dpkg --compare-versions "${had#installed }" lt 0.2.0~ \
+                                   || sudo rm -f /etc/xdg/autostart/io.github.djshiye.Wheelguard.desktop ;;
+            esac
             if [ "$target" = repo ]; then
                 sudo apt-get install -y elite
             elif [ -n "$RETIRED" ]; then
