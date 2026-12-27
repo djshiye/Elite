@@ -28,8 +28,8 @@ Sheet {
         ["layout-panel-left", qsTr("More than you had before"), qsTr("Snap windows into corners and zones. A system monitor, keep awake and desktop icons are there when you want them.")],
         ["sliders-horizontal", qsTr("Your settings move with you"), qsTr("What you had turned off stays off.")],
         ["package", names.length > 1 ? qsTr("The old extensions go") : qsTr("The old extension goes"),
-         names.length > 1 ? qsTr("They turn off when you switch and are removed at your next login. Elite keeps a copy of each, in case you want one back.")
-                          : qsTr("It turns off when you switch and is removed at your next login. Elite keeps a copy, in case you want it back.")]
+         names.length > 1 ? qsTr("They are removed at your next login. Elite keeps a copy of each.")
+                          : qsTr("It is removed at your next login. Elite keeps a copy.")]
     ]
     description: [subtitle].concat(later ? [] : steps.map(function(s) { return s[1] + ". " + s[2] }), later ? [] : [keepNote.text]).join(" ")
     firstFocus: later ? logOutButton : goButton
@@ -49,7 +49,7 @@ Sheet {
         objectName: "switchPicture"
         visible: !sheet.later && sheet.moduleId === "everbar"
         width: parent.width
-        height: Math.round(width * 402 / 1040)
+        height: Math.round(width * 323 / 1040)
         Accessible.role: Accessible.Graphic
         Accessible.name: qsTr("Everbar along the bottom of the screen, with live previews of two windows")
         Image {
