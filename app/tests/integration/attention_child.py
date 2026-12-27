@@ -174,6 +174,7 @@ def _question(ui, out):
     yield ui.there("switchGo")
     out["title"], out["said"], out["focus"] = ui.title(), ui.said(), ui.focus()
     out["buttons"] = [ui.find(n).property("text") for n in ("switchKeep", "switchGo")]
+    out["keep"] = ui.texts("switchKeepNote")
     out["facts"], out["picture"] = ui.texts("switchFacts"), ui.find("switchPicture") is not None
 
 
@@ -182,6 +183,7 @@ def switch(ui, out):
     yield from _question(ui, out)
     ui.press("switchGo")
     yield ui.closed
+    yield lambda: not ui.find("switchButton")
     out["after"] = [ui.offer(), ui.bridge.statuses["everbar"]["on"]]
 
 
@@ -203,6 +205,13 @@ def switch_keep(ui, out):
     ui.press("switchKeep")
     yield ui.closed
     out["answer"] = ui.offer()["answer"]
+    out["button"] = ui.find("switchButton").property("text")
+    ui.press("switchButton")                    # at the top, on every page: the same question again
+    yield ui.open
+    yield ui.there("switchGo")
+    out["again"] = ui.title()
+    key(ui.win, Qt.Key.Key_Escape)
+    yield ui.closed
     ui.go("everbar")
     yield lambda: ui.page().property("moduleId") == "everbar" and ui.cards() != []
     out["page"] = ui.cards()

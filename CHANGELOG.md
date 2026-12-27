@@ -20,7 +20,7 @@ Elite 1.0. One install for a finished GNOME desktop on Fedora, Ubuntu and Arch, 
   snapping, a system monitor, keep awake and desktop icons.
 - If you use any of those four, Elite asks once whether you want to switch. **Say yes**, and your settings move over, what you
   had turned off stays off, and the old extensions are removed. Elite keeps a copy of each, so one can come back. **Say
-  no**, and nothing changes. You can switch later on Everbar's page.
+  no**, and nothing changes. You can switch later with the button at the top of Elite.
 
 ### Changed
 

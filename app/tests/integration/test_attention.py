@@ -117,9 +117,10 @@ def test_people_with_the_old_extensions_are_asked_and_yes_switches(run):
     assert r["buttons"] == ["Keep what I have", "Switch to Everbar"]
     told = " ".join(r["facts"])
     for words in ("Dash to Panel, Just Perfection, Deja Window and Extension List", "Your settings move with you",
-                  "removed at your next login. Elite keeps a copy of each"):
+                  "removed at your next login, and Elite keeps a copy of each"):
         assert words in told and words in r["said"], (words, told, r["said"])
-    assert "no longer has pages for them" in r["said"]
+    assert r["keep"][0] == "If you keep what you have" and "without settings pages in Elite" in r["keep"][1]
+    assert r["keep"][1] in r["said"]
     assert r["after"] == [None, True]
 
 
@@ -139,6 +140,7 @@ def test_a_yes_that_waits_for_the_login_offers_to_log_out(run):
 def test_a_no_is_kept_and_the_page_offers_it(run):
     r = run("switch_keep", ELITE_DEMO_OFFER="1", ELITE_DEMO_UPDATES="current")
     assert r["answer"] == "no"
+    assert r["button"] == "Switch to Everbar" and r["again"] == "Switch Dash to Panel to Everbar?"
     card = r["page"][0]
     assert card["title"] == "Everbar is ready when you are" and card["primary"] == ["Switch to Everbar"]
     assert card["body"].startswith("You use Dash to Panel, Just Perfection")

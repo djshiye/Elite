@@ -625,6 +625,20 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
+            // Someone who keeps the extensions that a module could take over from: the question again, whenever they like.
+            Button {
+                id: switchButton
+                objectName: "switchButton"
+                visible: app.offered !== ""
+                readonly property string name: (Store.module(app.offered) || ({ name: "" })).name
+                anchors.right: mainMenu.left
+                anchors.rightMargin: Theme.s3
+                anchors.verticalCenter: parent.verticalCenter
+                iconName: "sparkles"
+                text: toolbar.width < 720 * Math.max(1, app.textScale) ? name : qsTr("Switch to %1").arg(name)
+                Accessible.name: qsTr("Switch to %1").arg(name)
+                onClicked: app.askToSwitch(app.offered, switchButton, visualFocus)
+            }
             // The main menu, at the end of the toolbar, before the window buttons (GNOME's place for it).
             MainMenu {
                 id: mainMenu
@@ -798,22 +812,24 @@ Item {
     // Someone still uses extensions that a module of Elite's can take over from: asked once in each run of Elite, a moment
     // after its window is there, until they answer. A sheet that is open goes first.
     Later { id: switcher; sourceComponent: SwitchSheet { host: app; onClosed: app.gone("switch") } }
-    readonly property string question: {
+    readonly property string offered: {         // until they switch, also after a no (the button in the toolbar)
         for (var i = 0; i < Store.modules.length; i++) {
             var offer = Store.status(Store.modules[i].id).offer
-            if (offer && offer.answer === "") return Store.modules[i].id
+            if (offer && offer.answer !== "yes") return Store.modules[i].id
         }
         return ""
+    }
+    readonly property string question: offered !== "" && Store.status(offered).offer.answer === "" ? offered : ""
+    function askToSwitch(id, from, byKeys) {
+        app.asked = id
+        app.made(switcher).moduleId = id
+        app.openSheet("switch", from, byKeys)
     }
     property string asked: ""
     Timer {
         interval: 600
         running: app.question !== "" && app.question !== app.asked && !app.modalOpen && app.shownPage !== ""
-        onTriggered: {
-            app.asked = app.question
-            app.made(switcher).moduleId = app.question
-            app.openSheet("switch", null, false)
-        }
+        onTriggered: app.askToSwitch(app.question, null, false)
     }
     function openUndo(id, newest, from, byKeys) {
         var sheet = made(undoSheet)

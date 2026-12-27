@@ -1,9 +1,9 @@
 import QtQuick
 import QtQuick.Effects
 
-// "Switch Dash to Panel to Everbar?": asked once, when Elite opens, of someone who still uses extensions that one of
-// Elite's modules can take over from. Nothing changes before the answer. No is kept: the module's page offers it from
-// then on. Closed without an answer (Escape), it comes back the next time Elite opens.
+// "Switch Dash to Panel to Everbar?": asked when Elite opens, of someone who still uses extensions that one of
+// Elite's modules can take over from. Nothing changes before the answer. No is kept: a button in the
+// toolbar opens this again, and the module's page offers it too. Closed without an answer (Escape), it comes back the next time Elite opens.
 Sheet {
     id: sheet
     objectName: "switchSheet"
@@ -20,18 +20,17 @@ Sheet {
     title: later ? qsTr("%1 takes over when you log in again").arg(name)
          : old !== "" ? qsTr("Switch %1 to %2?").arg(old).arg(name) : qsTr("Switch to %1?").arg(name)
     subtitle: later ? qsTr("Until then, everything stays as it is. Log out now, or whenever it suits you.")
-                    : qsTr("Our own panel, written from scratch for GNOME: one polished bar with your apps, live window previews and system menus.")
+                    : qsTr("Our own panel: one polished bar, written from scratch for GNOME.")
     readonly property var steps: [
         ["sparkles", names.length > 1 ? qsTr("One instead of %1").arg(Store.count(names.length).toLowerCase()) : qsTr("More in one"),
          names.length > 1 ? qsTr("It takes over from %1, and each part has its own switch.").arg(listed)
                           : qsTr("The panel, desktop tweaks, window memory and an extension menu, each with its own switch.")],
         ["layout-panel-left", qsTr("More than you had before"), qsTr("Snap windows into corners and zones. A system monitor, keep awake and desktop icons are there when you want them.")],
-        ["sliders-horizontal", qsTr("Your settings move with you"), qsTr("What you had turned off stays off.")],
-        ["package", names.length > 1 ? qsTr("The old extensions go") : qsTr("The old extension goes"),
-         names.length > 1 ? qsTr("They are removed at your next login. Elite keeps a copy of each.")
-                          : qsTr("It is removed at your next login. Elite keeps a copy.")]
+        ["sliders-horizontal", qsTr("Your settings move with you"),
+         names.length > 1 ? qsTr("What you had off stays off. The old extensions are removed at your next login, and Elite keeps a copy of each.")
+                          : qsTr("The old extension is removed at your next login, and Elite keeps a copy.")]
     ]
-    description: [subtitle].concat(later ? [] : steps.map(function(s) { return s[1] + ". " + s[2] }), later ? [] : [keepNote.text]).join(" ")
+    description: [subtitle].concat(later ? [] : steps.map(function(s) { return s[1] + ". " + s[2] }), later ? [] : [keepNote.head + ". " + keepNote.text]).join(" ")
     firstFocus: later ? logOutButton : goButton
     onLaterChanged: if (later && opened) Qt.callLater(function() {
         sheet.contentItem.Accessible.announce(sheet.title + ". " + sheet.subtitle)
@@ -95,16 +94,31 @@ Sheet {
             }
         }
     }
-    Label {
+    Card {   // what a no means, as plain to see as what a yes does
         id: keepNote
         objectName: "switchKeepNote"
         visible: !sheet.later
         width: parent.width
-        role: "caption"
-        dim: true
-        text: Theme.tidy(sheet.names.length > 1
-            ? qsTr("Would you rather keep them? They go on working as they are, but Elite no longer has pages for them. You can switch any time on %1’s page.").arg(sheet.name)
-            : qsTr("Would you rather keep it? It goes on working as it is, but Elite no longer has a page for it. You can switch any time on %1’s page.").arg(sheet.name))
+        height: keepWords.height + 2 * Theme.s3
+        readonly property string head: sheet.names.length > 1 ? qsTr("If you keep what you have") : qsTr("If you keep %1").arg(sheet.old)
+        readonly property string text: sheet.names.length > 1
+            ? qsTr("Your old extensions go on working, but without settings pages in Elite. A button at the top lets you switch later.")
+            : qsTr("It goes on working, but without a settings page in Elite. A button at the top of Elite lets you switch later.")
+        Icon {
+            x: Theme.s3
+            y: Theme.s3 + Math.round((Theme.lineHeight(Theme.bodySize) - height) / 2)
+            name: "info"
+            size: 18
+            color: Theme.fgDim
+        }
+        Column {
+            id: keepWords
+            x: 18 + 2 * Theme.s3
+            y: Theme.s3
+            width: parent.width - x - Theme.s3
+            Label { width: parent.width; text: keepNote.head; strong: true }
+            Label { width: parent.width; text: Theme.tidy(keepNote.text); dim: true }
+        }
     }
 
     footer: [
