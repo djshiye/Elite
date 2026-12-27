@@ -14,10 +14,6 @@ import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
-sys.path.insert(0, "/usr/share/elite/lib")
-import elite.modules  # noqa: E402
-import elite.succession  # noqa: E402
-
 WHO = sys.argv[1]
 LAST = "0.9.4"                            # the last Elite with the four extensions that Everbar took over from
 BEFORE = WHO.endswith("-first")          # a login under the Elite before the switch to Everbar
@@ -26,6 +22,10 @@ ASKED = WHO.endswith("-ask") or WHO == "keep"      # they still have the four, a
 OWN_SETTINGS = HAD_COPIES or WHO in ("recent", "off")
 OFF = {"everbar"} if WHO == "off" or ASKED else set()
 PARTS_OFF = {"window-memory"} if WHO in ("own", "recent") else set()    # they had Deja Window off
+if ASKED:
+    sys.path.insert(0, "/usr/share/elite/lib")
+    import elite.modules
+    import elite.succession
 EVERBAR = "everbar@djshiye.github.io"
 # What Elite had until 0.9, and Everbar does now.
 FOUR = {"dash-to-panel": "dash-to-panel@jderose9.github.com",
@@ -94,7 +94,6 @@ check(wanted <= set_up, "GNOME ran Elite's login setup, and it set up every modu
 check(asked == (4 if BEFORE else 0), "GNOME asked only for what was not there yet", asked)
 time.sleep(5)
 
-mods = modules()
 for mid, uuid in FOUR.items():
     state = ev(f"Main.extensionManager.lookup('{uuid}')?.state ?? null")
     if BEFORE or ASKED:
@@ -112,9 +111,19 @@ if not BEFORE:
     state = ev(f"Main.extensionManager.lookup('{EVERBAR}')?.state ?? null")
     expected = "off until they say yes" if ASKED else "off, as all four were" if OFF else "running"
     check((state == 1) == ("everbar" not in OFF), f"Everbar is {expected}", state)
-wrong = sorted(mid for mid in wanted - OFF
-               if not mods.get(mid, {}).get("enabled") or mods[mid].get("error")
-               or mods[mid].get("state") in ("error", "unknown"))
+
+
+def not_running():
+    now = modules()
+    return {mid: {k: now.get(mid, {}).get(k) for k in ("enabled", "state", "error")} for mid in sorted(wanted - OFF)
+            if not now.get(mid, {}).get("enabled") or now[mid].get("error")
+            or now[mid].get("state") in ("error", "unknown")}
+
+
+wrong, end = not_running(), time.time() + 60          # the background services start a little after the login
+while wrong and time.time() < end:
+    time.sleep(1)
+    wrong = not_running()
 check(not wrong, "every module that should be on is on, none in error", wrong)
 panels = ev("global.dashToPanel?.panels?.length ?? 0")
 check((panels >= 1) == (WHO != "off"), "the taskbar is " + ("off" if WHO == "off" else "on screen"), panels)
@@ -149,7 +158,8 @@ if WHO == "recent-ask":                   # "Switch to Everbar": at once, in thi
     check(not left, "and turns the four off", left)
     panels = ev("Main.extensionManager.lookup('everbar@djshiye.github.io') && global.dashToPanel?.panels?.length || 0")
     check(panels >= 1, "the taskbar is on screen", panels)
-    got = [dconf(f"/org/gnome/shell/extensions/everbar/{k}") for k in ("appicon-margin", "desktop-tweaks/dash-icon-size")]
+    got = [dconf(f"/org/gnome/shell/extensions/everbar/{key}")
+           for key in ("appicon-margin", "desktop-tweaks/dash-icon-size")]
     check(got == ["7", "32"], "with the person's own settings", got)
     check(offer() is None, "and Elite asks no more", offer())
 if WHO in ("recent-first", "keep-first", "off-first"):  # what this person changes before the next version comes
