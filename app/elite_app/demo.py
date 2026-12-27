@@ -17,6 +17,7 @@ from pathlib import Path
 
 from gi.repository import GLib, GObject
 
+from .backends.core import in_words
 from .backends.shell import Status
 from .backends.updates import Report, UpdateInfo
 
@@ -108,6 +109,12 @@ class DemoShell(GObject.Object):
             self.states[mid.strip()] = (state.strip(), detail.strip() or self.STATE_TEXT.get(state.strip(), ""))
         self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") not in ("1", "everbar")
         self._glass_answered = False
+        # ELITE_DEMO_OFFER=1: the question whether Everbar may take over ("dash-to-panel": only from that one). With
+        # ELITE_DEMO_OFFER_LATER=1 a yes waits for the next login.
+        ask = os.environ.get("ELITE_DEMO_OFFER", "")
+        self.offer = {"names": [name for mid, _v, name in self.REPLACED if ask in ("1", mid)], "answer": ""} if ask else None
+        if ask:
+            self.on.discard("everbar")
         # ELITE_DEMO_VERSIONS="spawn=1.8.3;soundmix=0.1.2": the versions people have (else the ones in modules/).
         self.versions = dict(p.strip().split("=", 1) for p in os.environ.get("ELITE_DEMO_VERSIONS", "").split(";") if "=" in p)
         self.runs = {}                  # {module id: the version GNOME runs}, of those that were changed
@@ -121,6 +128,11 @@ class DemoShell(GObject.Object):
             return Status(on=state in ("on", "error", "needs-relogin"), state=state, detail=detail,
                           installed=state not in ("not-installed", "unknown"), version=version,
                           can_install=state == "not-installed" and self.is_community(module.id))
+        if module.id == "everbar" and self.offer:
+            yes = self.offer["answer"] == "yes"
+            return Status(on=yes, state="needs-relogin" if yes else "off", version=version, offer=dict(self.offer),
+                          detail="Everbar takes over the next time you log in." if yes else
+                          f"You use {in_words(self.offer['names'])}. Everbar can take over.")
         if module.id in self.own:
             return Status(on=on, state="on" if on else "off", version=version, own_copy=True,
                           detail=self.OWN_COPY_TEXT)
@@ -202,7 +214,15 @@ class DemoShell(GObject.Object):
     def login_glass_open_fedora_glass(self):
         self.opened_fedora_glass = True
 
+    def keep_old(self, module):
+        self.offer["answer"] = "no"
+
     def set_module(self, module, on):
+        if module.id == "everbar" and self.offer:
+            if os.environ.get("ELITE_DEMO_OFFER_LATER") == "1":
+                self.offer["answer"] = "yes" if on else "no"
+                return
+            self.offer = None
         (self.on.add if on else self.on.discard)(module.id)
         GLib.idle_add(lambda: self.emit("changed", module.id) and False)
 

@@ -28,7 +28,8 @@ export class Hotkeys {
         this.options.watch(this.scope, ['hotkeys-overlay-combo'], () => this._updateOverlay());
         this._add('intellihide-key-toggle', () => bar.views.forEach(v => v.hiding.toggle()), false);
         this._add('shortcut', () => this._flash(this.options.get('shortcut-timeout'), true), false);
-        this._setUp();
+        // Some thirty shortcuts: not while the bar is being made.
+        this.scope.timeout(0, () => this._setUp());
     }
 
     _add(name, handler, numbered = true) {

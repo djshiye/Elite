@@ -117,8 +117,9 @@ installed on their own, nothing changes: they are the very packages Elite instal
 keep updating them. Installing Elite just makes them required, so removing one removes Elite too.
 
 **Coming from an Elite with Dash to Panel, Just Perfection, Deja Window and Extension List** (0.9.4 and older): Everbar
-does the work of all four. It comes with the same update, and takes over as you log in. Your settings come along, and what
-you had turned off stays off. The old copies go to `~/.local/share/elite/backup`.
+does the work of all four. It comes with the same update, and Elite asks whether you want to switch. If you do, your settings
+come along, what you had turned off stays off, and the old extensions are removed at your next login, with a copy of each in
+`~/.local/share/elite/backup`. If you don't, nothing changes, and you can switch any time on Everbar's page.
 
 Your normal system update does this from Elite 0.9.4, which tells your system where Everbar's packages are. From an older
 Elite it depends on the system: Fedora takes two updates, Ubuntu keeps the Elite it has, and on Arch `pacman -Syu` stops with

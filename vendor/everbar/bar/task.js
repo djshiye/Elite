@@ -14,6 +14,7 @@ import * as Color from './color.js';
 import {iconColor} from './iconColor.js';
 import {MarksArea} from './marksArea.js';
 import {TaskMenu} from './menus.js';
+import {setClass} from './styleClass.js';
 import {fontSize, oneLine} from './text.js';
 
 const GROW_MS = 200;
@@ -22,6 +23,25 @@ export const SIDES = {TOP: St.Side.TOP, BOTTOM: St.Side.BOTTOM, LEFT: St.Side.LE
 // As wide as its text, up to the width a person chose, and less when the bar is full: then every title gives way
 // a little, down to the icon alone.
 const LEAST_TITLE = 26;
+
+// Windows that ask for attention and have been in front since. Some X11 apps go on asking until they are used.
+const answered = new WeakSet();
+
+function isWaiting(window, focus) {
+    if (!window.demands_attention && !window.urgent) {
+        answered.delete(window);
+        return false;
+    }
+    if (window === focus)
+        answered.add(window);
+    return !answered.has(window);
+}
+
+function setMargins(actor, side, end, scale) {
+    side = Math.round(side * scale);
+    end = Math.round(end * scale);
+    actor.set({margin_left: side, margin_right: side, margin_top: end, margin_bottom: end});
+}
 
 const Title = GObject.registerClass(class EverbarTitle extends St.Label {
     setWidth(width, fixed) {
@@ -65,6 +85,7 @@ export const TaskButton = GObject.registerClass(class EverbarTask extends AppDis
         this.windows = [];
         this.scope = new Scope();
         this._grow = 1;
+        this._classes = new Map();
         this.focused = false;
 
         // Not the look of the app grid: that is for tiles with a name under them.
@@ -80,10 +101,12 @@ export const TaskButton = GObject.registerClass(class EverbarTask extends AppDis
 
     _build() {
         this.set_child(null);
-        this._container = new St.Widget({
-            style_class: 'everbar-tile', layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true,
-        });
-        this._content = new St.BoxLayout({x_expand: true, y_expand: true});
+        // Only the ground behind the icon changes its colour. With the icon inside it, GNOME would look up the
+        // style of everything on the button again each time. The two around the icon are plain actors, without one.
+        this._container = new Clutter.Actor({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true});
+        this._tile = new St.Widget({style_class: 'everbar-tile', x_expand: true, y_expand: true});
+        this._container.add_child(this._tile);
+        this._content = new Clutter.Actor({layout_manager: new Clutter.BoxLayout(), x_expand: true, y_expand: true});
         this._iconContainer.set({x_expand: false, y_expand: true, y_align: Clutter.ActorAlign.CENTER});
         this.icon.y_align = Clutter.ActorAlign.CENTER;
         this._content.add_child(this._iconContainer);
@@ -109,19 +132,19 @@ export const TaskButton = GObject.registerClass(class EverbarTask extends AppDis
         const inset = size >= 40 ? 3 : size >= 28 ? 2 : 1;
         const tile = size - 2 * inset;
         const gap = inset + o.get('appicon-margin') / 2;
-        this._margin = vertical ? `margin: ${gap}px ${inset}px` : `margin: ${inset}px ${gap}px`;
+        setMargins(this._container, vertical ? inset : gap, vertical ? gap : inset, view.scale);
         this._pad = Math.max(0, (tile - this.iconSize) / 2);
         // On a wide bar at the side the icons stand in one column, with the titles beside them.
         const wide = vertical && view.thickness > view.size;
         this._content.x_align = wide ? Clutter.ActorAlign.FILL : Clutter.ActorAlign.CENTER;
-        this._content.style = vertical ? `padding: ${this._pad}px ${wide ? this._pad : 0}px;` : `padding: 0 ${this._pad}px;`;
+        setMargins(this._content, !vertical || wide ? this._pad : 0, vertical ? this._pad : 0, view.scale);
         this._marks.iconLength = tile * view.scale;
         this.icon.setIconSize(this.iconSize);
         this._styleIcon();
         this._popupMenuSide = SIDES[view.edge];
         this._setTitle();
         this.restyle();
-        this._marks.queue_repaint();
+        this._marks.restyle();
         this.queue_relayout();
     }
 
@@ -185,14 +208,15 @@ export const TaskButton = GObject.registerClass(class EverbarTask extends AppDis
             weight === 'inherit' ? '' : `font-weight: ${weight}`,
             Color.safe(color) && `color: ${Color.safe(color)}`,
         ].filter(Boolean).join('; ');
-        this._title[this.window.minimized ? 'add_style_class_name' : 'remove_style_class_name']('minimized');
+        setClass(this._title, 'minimized', this.window.minimized);
     }
 
     /** Colours somebody chose go on top of the theme's; everything else is the stylesheet's. */
     restyle() {
         const o = this.options;
         const set = key => o.isChosen(key);
-        const css = [this._margin];
+        const css = [];
+        this._state = this._stateNow();
         if (set('highlight-appicon-hover-border-radius'))
             css.push(`border-radius: ${o.get('highlight-appicon-hover-border-radius')}px`);
         const hovering = this.hover || this.has_key_focus();
@@ -215,19 +239,32 @@ export const TaskButton = GObject.registerClass(class EverbarTask extends AppDis
         const style = css.join('; ');
         if (style !== this._css) {
             this._css = style;
-            this._container.set_style(style);
+            this._tile.set_style(style || null);
         }
-        this._setClass('focused', this.focused && o.get('focus-highlight'));
+        this.setClass('focused', this.focused && o.get('focus-highlight'));
     }
 
-    _setClass(name, on) {
-        this[on ? 'add_style_class_name' : 'remove_style_class_name'](name);
+    // What restyle() depends on besides the settings.
+    _stateNow() {
+        return (this.hover ? 1 : 0) | (this.has_key_focus() ? 2 : 0) | (this.pressed ? 4 : 0) | (this.focused ? 8 : 0);
+    }
+
+    /**
+     * focused, urgent, running, pinned: on the ground too, for the same reason. Only this file and the taskbar set
+     * them, so asking for one again costs nothing.
+     */
+    setClass(name, on) {
+        on = Boolean(on);
+        if ((this._classes.get(name) ?? false) === on)
+            return;
+        this._classes.set(name, on);
+        setClass(this._tile, name, on);
     }
 
     vfunc_style_changed() {
         super.vfunc_style_changed();
         // Pressed, hovered: only a colour set by hand needs a look.
-        if (this.options)
+        if (this.options && this._state !== this._stateNow())
             this.restyle();
     }
 
@@ -236,20 +273,38 @@ export const TaskButton = GObject.registerClass(class EverbarTask extends AppDis
     /** windows: the ones this button stands for. */
     setWindows(windows) {
         this.windows = windows;
-        this._setClass('running', windows.length > 0);
-        const urgent = windows.some(w => (w.demands_attention || w.urgent) && w !== this.view.bar.apps.focusWindow);
+        this.setClass('running', windows.length > 0);
+        this.updateFocus();
+        this.taskbar.queueIconPlaces();
+    }
+
+    /** The app itself asks for attention, over D-Bus (badges.js). */
+    setAsking(asking) {
+        if (asking && !this._asking) {
+            this.wiggle();
+            this.view.hiding?.notified();
+        }
+        this._asking = asking;
+        this._showUrgent();
+    }
+
+    _updateUrgent(focus) {
+        const urgent = this.windows.filter(w => isWaiting(w, focus)).length > 0;
         if (urgent && !this.urgent) {
             this.view.hiding?.notified();
             this.wiggle();
         }
         this.urgent = urgent;
-        this._setClass('urgent', urgent);
-        this.updateFocus();
-        this.taskbar.queueIconPlaces();
+        this._showUrgent();
+    }
+
+    _showUrgent() {
+        this.setClass('urgent', this.urgent || this._asking);
     }
 
     updateFocus() {
         const focus = this.view.bar.apps.focusWindow;
+        this._updateUrgent(focus);
         const focused = !this.launcher && (this.window
             ? this.windows.includes(focus)
             : this.windows.length > 0 && this.view.bar.apps.focusedApp === this.app &&
@@ -302,7 +357,12 @@ export const TaskButton = GObject.registerClass(class EverbarTask extends AppDis
             });
         }
         a.value = from;
-        a.ease(to, {duration: GROW_MS, mode: Clutter.AnimationMode.EASE_OUT_CUBIC, onStopped: done});
+        a.ease(to, {duration: GROW_MS, mode: Clutter.AnimationMode.EASE_OUT_CUBIC, onStopped: () => {
+            const {taskbar} = this;
+            done?.();
+            // The buttons after this one have moved.
+            taskbar.queueIconPlaces();
+        }});
     }
 
     appear() {
@@ -311,6 +371,7 @@ export const TaskButton = GObject.registerClass(class EverbarTask extends AppDis
 
     leave() {
         this.leaving = true;
+        this.taskbar.buttonsChanged();
         this.reactive = false;
         this._animateGrow(this._grow, 0.001, () => this.destroy());
     }

@@ -124,7 +124,8 @@ same extension: if one of these was in your home folder, Elite moves that copy a
 one, tells you once, and can put it back from the app at any time.
 
 Everbar does the work of four extensions: Dash to Panel, Just Perfection, Deja Window and Extension List.
-If you had them, with an earlier Elite or without, Everbar brings their settings over, and what you had off stays off.
+If an earlier Elite gave you these, the new one asks before it changes anything. Switch, and Everbar brings their settings
+over, leaves off what you had off, and the old extensions are removed. Keep them, and everything stays as it is.
 
 It also turns off the extensions these ones replace: ArcMenu (for Spawn), AppIndicator (for
 Tray Icons), Blur my Shell (for Everglass), Ubuntu Dock and Dash to Dock (for Everbar)

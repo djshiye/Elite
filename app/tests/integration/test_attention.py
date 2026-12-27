@@ -108,3 +108,42 @@ def test_nothing_is_claimed_about_the_modules_before_it_is_known(run):
     assert r["first"] == ["Checking your modules…", [], ["checking"]]
     assert r["page"] == [[], False, ["Checking…"]]          # no warning, and no switch that is on or off
     assert r["then"] == "SoundMix is off. Everything else is on and working."
+
+
+# ---------------------------------------------------------------- "Switch Dash to Panel to Everbar?"
+def test_people_with_the_old_extensions_are_asked_and_yes_switches(run):
+    r = run("switch", ELITE_DEMO_OFFER="1", ELITE_DEMO_UPDATES="current")
+    assert (r["title"], r["focus"], r["picture"]) == ("Switch Dash to Panel to Everbar?", "switchGo", True)
+    assert r["buttons"] == ["Keep what I have", "Switch to Everbar"]
+    told = " ".join(r["facts"])
+    for words in ("Dash to Panel, Just Perfection, Deja Window and Extension List", "Your settings move with you",
+                  "removed at your next login. Elite keeps a copy of each"):
+        assert words in told and words in r["said"], (words, told, r["said"])
+    assert "no longer has pages for them" in r["said"]
+    assert r["after"] == [None, True]
+
+
+def test_one_old_extension_is_named_alone(run):
+    r = run("switch", ELITE_DEMO_OFFER="deja-window", ELITE_DEMO_UPDATES="current")
+    assert (r["title"], r["buttons"][0]) == ("Switch Deja Window to Everbar?", "Keep Deja Window")
+    assert "They" not in r["said"] and "Just Perfection" not in r["said"]
+
+
+def test_a_yes_that_waits_for_the_login_offers_to_log_out(run):
+    r = run("switch_later", ELITE_DEMO_OFFER="1", ELITE_DEMO_OFFER_LATER="1", ELITE_DEMO_UPDATES="current")
+    title, said, heard, no_question, answer = r["then"]
+    assert title == "Everbar takes over when you log in again" and "stays as it is" in said
+    assert heard == [f"{title}. {said}"] and no_question and answer == "yes"
+
+
+def test_a_no_is_kept_and_the_page_offers_it(run):
+    r = run("switch_keep", ELITE_DEMO_OFFER="1", ELITE_DEMO_UPDATES="current")
+    assert r["answer"] == "no"
+    card = r["page"][0]
+    assert card["title"] == "Everbar is ready when you are" and card["primary"] == ["Switch to Everbar"]
+    assert card["body"].startswith("You use Dash to Panel, Just Perfection")
+
+
+def test_closed_without_an_answer_it_asks_another_time(run):
+    r = run("switch_escape", ELITE_DEMO_OFFER="1", ELITE_DEMO_UPDATES="current")
+    assert r["again"] is False and r["answer"] == ""

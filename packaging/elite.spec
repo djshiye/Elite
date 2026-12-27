@@ -154,6 +154,14 @@ fi
 %doc %{_docdir}/%{name}
 
 %changelog
+* Sun Dec 27 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 1.0.0-1
+- Meet Everbar, our own panel, written from scratch for GNOME: one bar for your apps, windows and system menus, with live window previews. It does the work of Dash to Panel, Just Perfection, Deja Window and Extension List, and more: window snapping, a system monitor, keep awake and desktop icons.
+- If you use any of those four, Elite asks once whether you want to switch. Say yes, and your settings move over, what you had turned off stays off, and the old extensions are removed. Elite keeps a copy of each, so one can come back. Say no, and nothing changes.
+- Every module now comes as a signed package. The first login needs no internet and asks no questions, and updates of all seven come with your normal system updates.
+- Elite no longer has pages for Dash to Panel, Just Perfection, Deja Window and Extension List. If you keep them, they go on working, and you change their settings in GNOME's Extensions app.
+- Saved setups, restore points and computers that share one setup carry over to Everbar.
+- If your computer missed Elite 0.9.4, run install.sh once more to get this version.
+- The End key could stop a little past the end of a long list of settings on a busy computer. It now stops at the end.
 * Sat Dec 26 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 0.9.4-1
 - Elite is ready for Everbar, one extension of Dino's own that will do the work of Dash to Panel, Just Perfection, Deja Window and Extension List. This version only tells your system where Everbar's signed packages are, so that the next Elite can bring it. Nothing changes on your desktop yet.
 - On Fedora, GNOME's Software could go on offering a version you had just gone back from, when you undid an update within seconds of installing it. Now it leaves that version out every time.

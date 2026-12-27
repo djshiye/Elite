@@ -1,17 +1,20 @@
 """One module takes over from modules an earlier Elite had.
 
 Everbar does the work of Dash to Panel, Just Perfection, Deja Window and Extension List. Its module.json names them
-under "succeeds", each with the part of Everbar that does its job. For someone who already used Elite, this moves them
-over once, and they keep what they had:
+under "succeeds", each with the part of Everbar that does its job. Someone who has one of them on is asked first, by the
+Elite app: until they answer, and for as long as they say no, everything stays as it is and the new module stays off
+(offer, decline). Turning the new module on is a yes at any time. Then this moves them over once, and they keep what
+they had:
 
   - their settings: Everbar itself reads what a person set in each old extension, once, when it first starts;
   - on or off: a part whose extension was off stays off ("parts-off" in the new module's settings), a part they never
     had comes on like anything new, and with all of them off the new module stays off;
   - what the old ones had replaced (Ubuntu's dock) comes back when the new module is turned off.
 
-`elite takeover --login` does it before GNOME Shell starts, so the old extensions are off and the new one is on from
-the first moment. Where that step didn't run, `elite setup` or turning the module on does, and the old copies, which
-GNOME is running then, are moved at the next login. They go to Elite's backup folder (takeover.py), from where
+A yes takes effect at once: the new module comes on and the old ones go off. If this GNOME session doesn't know the new
+module yet (its package came after the login), it waits for the next login, so nobody is without a taskbar meanwhile.
+`elite takeover --login`, before GNOME Shell starts, does that, and moves the copies of the old extensions, which a
+running GNOME still uses, out of the way. They go to Elite's backup folder (takeover.py), from where
 `elite takeover --restore dash-to-panel` brings one back: the new module's part then waits while it is on.
 
 Nothing is noted as done before it is: an interruption leaves it to the next login. The records of the old modules stay
@@ -66,32 +69,115 @@ def pending(m: _registry.Module, st: State) -> bool:
     return bool(m.succeeds) and m.id not in st.handed_over and system_extension_dir(m.extension.uuid) is not None
 
 
-def hand_over(mgr: Manager, m: _registry.Module) -> Handover | None:
-    """Move this person from the old modules to m, once. None when there is nothing to do."""
+@dataclass
+class _Now:
+    """What this person has of the old modules, and of the new one."""
+    known: list
+    on: list
+    enabled: list[str]
+    record: dict | None       # Elite is turned off here (setup.undo, setup.leave), and wasn't installed again since
+    had: bool                 # the new one is on: they had found it themselves, and set it up as they like
+    refused: bool             # or turned it off themselves
+    asked: dict | None        # the question, once it was noted: {"at", "on", "answer", "notified"}
+
+
+def _look(mgr: Manager, m: _registry.Module, st: State) -> _Now:
+    known = [old for old in m.succeeds if _is_known(old, st)]
+    enabled, disabled = mgr.keys.enabled(), mgr.keys.disabled()
+    listed_on = set(enabled) - set(disabled)
+    left_on = setup._left_on(st)
+    record = None
+    if any(old.uuid in listed_on for old in known):      # turned on again since: what is on now counts
+        left_on = {mid for mid in left_on if setup._before_reinstall(st.set_up[mid])}
+    else:
+        record = next((r for r in (st.set_up.get(old.id) for old in known)
+                       if setup._undone(r) and not setup._before_reinstall(r)), None)
+    asked = st.offered.get(m.id)
+    if not isinstance(asked, dict) or setup._before_reinstall(asked):
+        asked = None                      # installing Elite again asks again
+    on = [old for old in known if _was_on(old, st, listed_on, left_on)
+          or (asked and old.id in (asked.get("on") or []))]        # as it was when the question came up
+    uuid = m.extension.uuid
+    return _Now(known, on, enabled, record, uuid in listed_on, uuid in disabled, asked)
+
+
+def _is_asked(now: _Now) -> bool:
+    """Whether this person decides. Nobody is asked who had them all off, uses the new module already or turned it off,
+    nor who has nothing left to keep (an Elite before 0.2.0 shipped the old ones, and the upgrade took them away)."""
+    if now.had:
+        return False
+    if now.asked is not None:
+        return True
+    return now.record is None and not now.refused and any(_installed(old.uuid) for old in now.on)
+
+
+def offer(mgr: Manager, m: _registry.Module) -> dict | None:
+    """The question whether m may take over, while it isn't done: {"module", "names", "answer"}. names: the old ones
+    that are on. answer: "" (open), "no", or "yes" (from the next login). None: nothing to ask."""
     st = State(mgr.state_path).load()
     if not pending(m, st):
         return None
-    known = [old for old in m.succeeds if _is_known(old, st)]
+    now = _look(mgr, m, st)
+    if not _is_asked(now):
+        return None
+    return {"module": m.id, "names": [old.name for old in now.on], "answer": (now.asked or {}).get("answer") or ""}
+
+
+def offers(mgr: Manager) -> list[dict]:
+    return [o for m in mgr.registry.modules if m.succeeds and (o := offer(mgr, m))]
+
+
+def _note(mgr: Manager, m: _registry.Module, now: _Now, answer: str | None = None) -> None:
+    if now.asked is not None and answer is None:
+        return
+    with State.locked(mgr.state_path) as st:
+        asked = now.asked or {"at": now_iso(), "on": [old.id for old in now.on], "answer": "", "notified": False}
+        st.offered[m.id] = {**asked, **({} if answer is None else {"answer": answer})}
+
+
+def _answer(mgr: Manager, m: _registry.Module, answer: str) -> bool:
+    st = State(mgr.state_path).load()
+    if not pending(m, st) or not _is_asked(now := _look(mgr, m, st)):
+        return False
+    _note(mgr, m, now, answer)
+    takeover._withdraw_notification("succession")
+    return True
+
+
+def decline(mgr: Manager, m: _registry.Module) -> bool:
+    """They keep what they have. Not asked again; turning m on switches after all."""
+    return _answer(mgr, m, "no")
+
+
+def agree(mgr: Manager, m: _registry.Module) -> bool:
+    """m is being turned on, which is a yes. True: it waits for the next login, as this session doesn't know m yet."""
+    up = mgr._shell_up()
+    later = _answer(mgr, m, "yes") and up and not mgr._info(m.extension.uuid, up)
+    if not later:
+        hand_over(mgr, m, agreed=True)
+    return later
+
+
+def hand_over(mgr: Manager, m: _registry.Module, *, agreed: bool = False) -> Handover | None:
+    """Move this person from the old modules to m, once. None when there is nothing to do, or they haven't said yes."""
+    st = State(mgr.state_path).load()
+    if not pending(m, st):
+        return None
+    now = _look(mgr, m, st)
+    known, on, enabled, record = now.known, now.on, now.enabled, now.record
     if not known:
         with State.locked(mgr.state_path) as st:
             st.handed_over[m.id] = {"at": now_iso(), "from": []}
         return None
-    uuid = m.extension.uuid
-    enabled, disabled = mgr.keys.enabled(), mgr.keys.disabled()
-    listed_on = set(enabled) - set(disabled)
-    left_on = setup._left_on(st)
-    if any(old.uuid in listed_on for old in known):      # turned on again since: what is on now counts
-        left_on = {mid for mid in left_on if setup._before_reinstall(st.set_up[mid])}
-    on = [old for old in known if _was_on(old, st, listed_on, left_on)]
+    uuid, up = m.extension.uuid, mgr._shell_up()
+    if _is_asked(now):
+        if not agreed and (now.asked or {}).get("answer") == "yes":
+            agreed = not up or bool(mgr._info(uuid, up))
+        if not agreed:
+            _note(mgr, m, now)
+            return None
     off = [old for old in known if old not in on]
-    up = mgr._shell_up()
-    # Elite is turned off here (setup.undo, setup.leave) and wasn't installed again since: m joins what is off.
-    record = next((r for r in (st.set_up.get(old.id) for old in known)
-                   if setup._undone(r) and not setup._before_reinstall(r)), None)
-    if any(old.uuid in listed_on for old in known):
-        record = None
-    had = uuid in listed_on               # they had found it themselves, and set it up as they like
-    refused = uuid in disabled            # or turned it off themselves
+    had, refused = now.had, now.refused and not agreed
     result = Handover(m.id)
     if not had and not refused and off and len(off) < len(m.succeeds):
         result.parts_off = [old.part for old in off]
@@ -121,7 +207,9 @@ def hand_over(mgr: Manager, m: _registry.Module) -> Handover | None:
                 st.add_replaced(m.id, other)
         st.handed_over[m.id] = {
             "at": now_iso(), "from": [old.id for old in known], "on": [old.id for old in on],
-            "to_move": [] if refused else [old.id for old in known], "notified": not (on and result.on)}
+            "to_move": [] if refused else [old.id for old in known],
+            "notified": agreed or not (on and result.on)}         # they asked for it: nothing to tell
+        st.offered.pop(m.id, None)
     return result
 
 
@@ -210,19 +298,30 @@ def at_login(mgr: Manager) -> list[dict]:
     return errors
 
 
+def _listed(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 def notify(mgr: Manager, *, send=None) -> bool:
-    """Tell the person once, at login, that one module does the work of several now."""
+    """Tell the person once, at login, that one module can do the work of several, or does now."""
     told = False
     with State.locked(mgr.state_path) as st:
         for m in mgr.registry.modules:
+            asked = st.offered.get(m.id)
+            if isinstance(asked, dict) and not asked.get("notified") and not asked.get("answer"):
+                names = [old.name for old in m.succeeds if old.id in (asked.get("on") or [])]
+                if names and (send or takeover._send_notification)(
+                        f"Meet {m.name}", f"It can take over from {_listed(names)}, with your settings. "
+                        "Click to choose.", "succession", "overview"):
+                    asked["notified"] = told = True
+                continue
             record = st.handed_over.get(m.id)
             if not isinstance(record, dict) or record.get("notified", True):
                 continue
             names = [old.name for old in m.succeeds if old.id in (record.get("on") or [])]
             if not names:
                 continue
-            listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-            verb = "is" if len(names) == 1 else "are"
+            listed, verb = _listed(names), "is" if len(names) == 1 else "are"
             if (send or takeover._send_notification)(
                     f"{listed} {verb} now {m.name}", "Your settings came along. Click to see them.",
                     "succession", f"module/{m.id}"):

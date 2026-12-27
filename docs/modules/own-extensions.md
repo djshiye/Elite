@@ -15,7 +15,7 @@ have. Never edit `vendor/` by hand: CI compares it with its hash.
 | Tray Icons | [djshiye/trayicons](https://github.com/djshiye/trayicons) | 1.4 (main, 42bb4c2) | Shell extension, GJS | GPL-2.0-or-later |
 | Clipperino | [djshiye/clipperino](https://github.com/djshiye/clipperino) | 2.0.3 | Shell extension, GJS | MIT |
 | Wheelguard | [djshiye/wheelguard](https://github.com/djshiye/wheelguard) | 1.15.0 (main, 2090a5e) | Python app (PySide6) + user service + udev rules + polkit helper + panel extension | MIT |
-| Everbar | [djshiye/Everbar](https://github.com/djshiye/Everbar) | 1.0.1 (main, 510757a) | Shell extension, GJS | GPL-2.0-or-later |
+| Everbar | [djshiye/Everbar](https://github.com/djshiye/Everbar) | 1.0.3 (main, 953815a) | Shell extension, GJS | GPL-2.0-or-later |
 | SoundMix | [djshiye/SoundMix](https://github.com/djshiye/SoundMix) | 0.1.1 (main, 70c7ed0) | Shell extension, GJS + audio engine, Rust + mixer window, Rust and Qt 6/QML | Apache-2.0 (its Rust crates: their own licences) |
 
 ## GNOME versions

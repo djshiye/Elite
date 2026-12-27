@@ -50,7 +50,7 @@ export class Tweak extends Scope {
         return sync;
     }
 
-    /** Puts a style class on everything GNOME draws. The rules are in stylesheet.css. */
+    /** Puts a style class on everything GNOME draws. The rules are in stylesheet.css, or a sheet the tweak loads. */
     look(name) {
         Main.uiGroup.add_style_class_name(name);
         this.add(() => Main.uiGroup.remove_style_class_name(name));

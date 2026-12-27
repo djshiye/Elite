@@ -21,6 +21,11 @@
 // importSettings(settings), which brings over the settings of the extension the part replaces,
 // and returns false if a person had that extension switched off in its own settings. A part that takes over from
 // none (isNew) has no such file.
+//
+// Only the parts a person has on are loaded, before GNOME turns Everbar on. One that is switched on later is
+// loaded then.
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -28,17 +33,20 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {conflictOf} from './shared/conflicts.js';
 import {keptSettings} from './shared/settings.js';
 
+// later: has nothing on the bar, so it may start a moment after it.
 const PARTS = [
     {id: 'bar', name: 'Bar', schema: ''},
     // Leaves GNOME's top bar alone while Everbar's bar is there, so it starts again when that comes or goes.
-    {id: 'desktop-tweaks', name: 'DesktopTweaks', schema: '.desktop-tweaks', after: 'bar'},
-    {id: 'window-memory', name: 'WindowMemory', schema: '.window-memory'},
+    {id: 'desktop-tweaks', name: 'DesktopTweaks', schema: '.desktop-tweaks', after: 'bar', later: true},
+    {id: 'window-memory', name: 'WindowMemory', schema: '.window-memory', later: true},
     {id: 'extension-menu', name: 'ExtensionMenu', schema: '.extension-menu'},
     {id: 'keep-awake', name: 'KeepAwake', schema: '.keep-awake', isNew: true},
-    {id: 'window-snap', name: 'WindowSnap', schema: '.window-snap', isNew: true},
+    {id: 'window-snap', name: 'WindowSnap', schema: '.window-snap', isNew: true, later: true},
     {id: 'system-monitor', name: 'SystemMonitor', schema: '.system-monitor', isNew: true},
-    {id: 'desktop-icons', name: 'DesktopIcons', schema: '.desktop-icons', isNew: true},
+    {id: 'desktop-icons', name: 'DesktopIcons', schema: '.desktop-icons', isNew: true, later: true},
 ];
+
+const SCHEMA = 'org.gnome.shell.extensions.everbar';
 
 async function load(id, file, name) {
     try {
@@ -49,9 +57,34 @@ async function load(id, file, name) {
     }
 }
 
-for (const part of PARTS) {
-    part.Class = await load(part.id, 'index', part.name);
-    part.importSettings = part.Class && !part.isNew ? await load(part.id, 'importSettings', 'importSettings') : null;
+// Each file at most once. `undefined` until then, null when it could not be loaded.
+async function loadPart(part, {off, imported}) {
+    if (part.importSettings === undefined && !part.isNew && !imported.includes(part.id))
+        part.importSettings = await load(part.id, 'importSettings', 'importSettings');
+    if (part.Class === undefined && !off.includes(part.id))
+        part.Class = await load(part.id, 'index', part.name);
+}
+
+const isLoaded = (part, {off, imported}) => (part.Class !== undefined || off.includes(part.id)) &&
+    (part.importSettings !== undefined || part.isNew || imported.includes(part.id));
+
+const wishes = settings => ({off: settings.get_strv('parts-off'), imported: settings.get_strv('imported')});
+
+// The same as the extension's own getSettings(), which there is no extension for yet.
+function readSettings() {
+    const dir = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('schemas');
+    const system = Gio.SettingsSchemaSource.get_default();
+    const source = dir.query_exists(null) ? Gio.SettingsSchemaSource.new_from_directory(dir.get_path(), system, false) : system;
+    return new Gio.Settings({settings_schema: source.lookup(SCHEMA, true)});
+}
+
+try {
+    const wish = wishes(keptSettings(SCHEMA, readSettings));
+    for (const part of PARTS)
+        await loadPart(part, wish);
+} catch (e) {
+    // enable() loads what is missing.
+    console.error(`Everbar: the settings could not be read yet: ${e}\n${e?.stack ?? ''}`);
 }
 
 export default class Everbar extends Extension {
@@ -63,6 +96,28 @@ export default class Everbar extends Extension {
             uuid: this.uuid,
             openPreferences: () => this.openPreferences(),
         };
+        // As a rule everything is there by now.
+        if (this._load(() => this._begin()))
+            this._begin();
+    }
+
+    /** Whether all parts that are on are loaded. If not, `then` runs once they are, unless Everbar is off by then. */
+    _load(then) {
+        const wish = wishes(this._settings);
+        const missing = PARTS.filter(p => !isLoaded(p, wish));
+        if (!missing.length)
+            return true;
+        const running = this._running;
+        (async () => {
+            for (const part of missing)
+                await loadPart(part, wish);
+            if (this._running === running)
+                then();
+        })().catch(e => console.error(`Everbar: ${e}\n${e?.stack ?? ''}`));
+        return false;
+    }
+
+    _begin() {
         for (const part of PARTS)
             this._import(part);
         this._sync();
@@ -81,6 +136,7 @@ export default class Everbar extends Extension {
         Main.extensionManager.disconnectObject(this);
         global.settings.disconnectObject(this);
         this._settings.disconnectObject(this);
+        this._startNext(false);
         for (const part of [...PARTS].reverse())
             this._stop(part);
         this._running = null;
@@ -110,6 +166,7 @@ export default class Everbar extends Extension {
     }
 
     _sync() {
+        this._load(() => this._sync());
         const off = this._settings.get_strv('parts-off');
         const others = this._activeExtensions();
         const waiting = [];
@@ -127,8 +184,13 @@ export default class Everbar extends Extension {
             if (!wanted.has(part.id) || (part.after && isChanging(part.after)))
                 this._stop(part);
         }
-        for (const part of PARTS.filter(p => wanted.has(p.id)))
+        // What is on the bar comes now, in the usual order beside other extensions' icons. The others each get a turn
+        // of their own: clicks and keys don't have to wait for all of them.
+        const starting = PARTS.filter(p => wanted.has(p.id) && !this._running.has(p.id));
+        for (const part of starting.filter(p => !p.later))
             this._start(part);
+        this._waiting = starting.filter(p => p.later);
+        this._startNext(this._waiting.length > 0);
         // Extensions with something on the bar look for it when an extension went on or off. GNOME tells them,
         // except when only the bar did.
         const self = Main.extensionManager.lookup(this.uuid);
@@ -153,6 +215,24 @@ export default class Everbar extends Extension {
             const state = Main.extensionManager.lookup(uuid)?.state;
             return RUNNING.includes(state) ||
                 (enabled.includes(uuid) && !disabled.includes(uuid) && ![OUT_OF_DATE, ERROR, UNINSTALLED].includes(state));
+        });
+    }
+
+    _startNext(on) {
+        if (!on && this._next) {
+            GLib.source_remove(this._next);
+            this._next = 0;
+        }
+        if (!on || this._next)
+            return;
+        this._next = GLib.idle_add(GLib.PRIORITY_HIGH_IDLE, () => {
+            const part = this._waiting.shift();
+            if (part)
+                this._start(part);
+            if (this._waiting.length)
+                return GLib.SOURCE_CONTINUE;
+            this._next = 0;
+            return GLib.SOURCE_REMOVE;
         });
     }
 

@@ -64,7 +64,7 @@
 .everbar-icon { padding: 0; margin: 0; background-color: transparent; border: none; }
 .everbar-tile { border-radius: 8px; background-color: transparent; transition-duration: 140ms; }
 
-.focus-on .everbar-task.focused .everbar-tile,
+.focus-on .everbar-task .everbar-tile.focused,
 .everbar-show-apps.focused .everbar-tile { background-color: rgba(255, 255, 255, 0.10); }
 .hover-on .everbar-task:hover .everbar-tile,
 .hover-on .everbar-task:focus .everbar-tile,
@@ -72,10 +72,10 @@
 .everbar-show-apps:focus .everbar-tile { background-color: rgba(255, 255, 255, 0.17); }
 .hover-on .everbar-task:active .everbar-tile,
 .everbar-show-apps:active .everbar-tile { background-color: rgba(255, 255, 255, 0.24); }
-.everbar-task.urgent .everbar-tile { background-color: rgba(246, 179, 64, 0.22); box-shadow: inset 0 0 0 1px rgba(246, 179, 64, 0.55); }
-.on-light .everbar-task.urgent .everbar-tile { background-color: rgba(236, 150, 20, 0.22); box-shadow: inset 0 0 0 1px rgba(200, 120, 0, 0.55); }
+.everbar-task .everbar-tile.urgent { background-color: rgba(246, 179, 64, 0.22); box-shadow: inset 0 0 0 1px rgba(246, 179, 64, 0.55); }
+.on-light .everbar-task .everbar-tile.urgent { background-color: rgba(236, 150, 20, 0.22); box-shadow: inset 0 0 0 1px rgba(200, 120, 0, 0.55); }
 
-.on-light .focus-on .everbar-task.focused .everbar-tile,
+.on-light .focus-on .everbar-task .everbar-tile.focused,
 .on-light .everbar-show-apps.focused .everbar-tile { background-color: rgba(0, 0, 0, 0.08); }
 .on-light .hover-on .everbar-task:hover .everbar-tile,
 .on-light .hover-on .everbar-task:focus .everbar-tile,
@@ -131,7 +131,7 @@
 }
 
 /* While an app is dragged: the pinned ones, and the place where it is unpinned. */
-.dragging .everbar-task.pinned .everbar-tile { background-color: rgba(128, 128, 128, 0.22); }
+.dragging .everbar-task .everbar-tile.pinned { background-color: rgba(128, 128, 128, 0.22); }
 .everbar-show-apps.drop .everbar-tile { background-color: rgba(224, 82, 70, 0.55); }
 
 /* Show Apps and Show Desktop ------------------------------------------- */

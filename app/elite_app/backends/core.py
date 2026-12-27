@@ -55,6 +55,10 @@ def import_core():
     except ImportError:
         pass                    # a module's update can't be undone then
     try:
+        import elite.succession  # noqa: F401
+    except ImportError:
+        pass                    # nothing to switch from then
+    try:
         import elite.session  # noqa: F401
     except ImportError:
         pass
@@ -92,12 +96,22 @@ def _installed_version(ms) -> str:
     return ms.disk_version or ms.loaded_version or ms.version or ""
 
 
+def in_words(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 def to_status(ms) -> Status:
     state = _STATES.get(ms.state) or ("on" if ms.enabled else "off")   # starting / stopping
     st = Status(on=bool(ms.enabled), installed=bool(ms.installed), state=state,
                 # What is installed now (modules update by themselves), not what this Elite was built with.
                 version=_installed_version(ms))
-    if ms.state == "waiting-for-login" or ms.needs_relogin:
+    st.offer = getattr(ms, "offer", None)
+    if st.offer and st.offer["answer"] == "yes":
+        st.detail = f"{ms.name} takes over the next time you log in."
+        st.state = "needs-relogin"
+    elif st.offer:
+        st.detail = f"You use {in_words(st.offer['names'])}. {ms.name} can take over."
+    elif ms.state == "waiting-for-login" or ms.needs_relogin:
         st.detail = "Log out and back in to finish loading it."
         # One that runs goes on until then. One that doesn't has another version now, which starts then.
         st.waits = ms.state == "active"
@@ -232,6 +246,10 @@ class CoreShell(GObject.Object):
     def undo_tell(self, mid: str, title: str, text: str) -> None:
         """How it went, once there is no window to say it in: a notification that opens the module's page."""
         self.core.undo.tell(mid, title, text)
+
+    def keep_old(self, module) -> None:
+        """No, thanks: the extensions this module would take over from stay (elite.succession)."""
+        self.core.succession.decline(self.manager, self.manager.module(module.id))
 
     # -- separate copies Elite took over (elite.takeover) --------------------------------------------------
     def takeover_unseen(self) -> list[dict]:

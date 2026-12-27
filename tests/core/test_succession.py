@@ -59,9 +59,15 @@ class Succession(unittest.TestCase):
                 st.set_up[f"old-{part}"] = {**SET_UP, "from": "elite", **record}
                 (self.keys.enable if part in on else self.keys.disable)(OLD[part])
 
-    def login(self):
-        """What the login step and then `elite setup` do."""
+    def answer(self):
+        """Open, no or yes; None: there is no question."""
+        return (succession.offer(self.mgr, self.mgr.module("panel")) or {}).get("answer")
+
+    def login(self, yes=True):
+        """What the login step and then `elite setup` do. yes: they have said so to the question, if there was one."""
         self.shell.running = False
+        if yes and self.answer() == "":
+            succession._answer(self.mgr, self.mgr.module("panel"), "yes")
         errors = succession.at_login(self.mgr)
         self.shell.running = True
         self.shell.login()
@@ -83,6 +89,7 @@ class Succession(unittest.TestCase):
         self.keys.disable(DOCK)
         with State.locked() as st:
             st.replaced["old-bar"] = [DOCK]
+        succession.agree(self.mgr, self.mgr.module("panel"))
         self.assertEqual(succession.at_login(self.mgr), [])
         # Before GNOME Shell starts: the new one on, the old ones off and out of the way.
         self.assertTrue(self.keys.is_enabled(NEW))
@@ -167,7 +174,93 @@ class Succession(unittest.TestCase):
         self.had(on=("bar", "tweaks", "memory"))
         with mock.patch.object(succession, "system_extension_dir", lambda uuid: None):
             succession.at_login(self.mgr)
+            self.assertIsNone(self.answer())
         self.assertEqual((self.old_on(), State().load().handed_over), (list(OLD), {}))
+
+    def test_nothing_changes_until_they_answer(self):
+        self.had(on=("bar", "memory"), off=("tweaks",))
+        for _ in range(2):
+            self.login(yes=False)
+            self.assertEqual((self.answer(), self.old_on(), len(self.copies())), ("", ["bar", "memory"], 3))
+            self.assertFalse(self.keys.is_enabled(NEW) or NEW in self.keys.disabled())
+        self.assertNotIn("panel", setup.pending(self.mgr))
+        self.assertEqual(self.parts_off(), ["awake"])
+        setup.run_setup(self.mgr, force=True, run_command=lambda argv: None)   # everything anew isn't a yes either
+        self.assertEqual(self.old_on(), ["bar", "memory"])
+        self.assertEqual(self.mgr.status("panel").offer, {"names": ["Old Bar", "Old Memory"], "answer": ""})
+        self.mgr.enable("panel")                                      # yes: at once, for this session knows it
+        self.assertTrue(self.keys.is_enabled(NEW))
+        self.assertEqual((self.answer(), self.old_on(), self.parts_off()), (None, [], ["awake", "tweaks"]))
+        self.login()
+        self.assertEqual((self.copies(), State().load().offered), ([], {}))
+
+    def test_no_is_kept_and_can_become_a_yes(self):
+        self.had(on=("bar", "tweaks"), off=("memory",))
+        self.login(yes=False)
+        self.assertTrue(succession.decline(self.mgr, self.mgr.module("panel")))
+        self.login(yes=False)
+        self.assertEqual((self.answer(), self.old_on(), len(self.copies())), ("no", ["bar", "tweaks"], 3))
+        self.keys.disable(OLD["bar"])                                 # what was on when the question came up counts
+        self.mgr.enable("panel")
+        self.assertEqual(self.parts_off(), ["awake", "memory"])
+        self.assertFalse(succession.decline(self.mgr, self.mgr.module("panel")))
+
+    def test_a_yes_waits_for_the_login_that_knows_the_new_one(self):
+        """The package came while they were logged in: the old taskbar stays until the new one can start."""
+        self.had(on=("bar", "tweaks", "memory"))
+        self.shell.running = True
+        self.shell.login()
+        self.shell.known.discard(NEW)
+        self.assertEqual(self.answer(), "")
+        res = self.mgr.enable("panel")
+        self.assertEqual((res.needs_relogin, res.messages), (True, ["Test Panel takes over the next time you log in."]))
+        succession.hand_over_all(self.mgr)                            # `elite setup` in the same session
+        setup.run_setup(self.mgr, run_command=lambda argv: None)
+        self.assertEqual((self.answer(), self.old_on(), len(self.copies())), ("yes", list(OLD), 3))
+        s = self.mgr.status("panel")
+        self.assertEqual((s.enabled, s.state), (True, "waiting-for-login"))
+        self.mgr.disable("panel")                                     # they change their mind, twice
+        self.assertEqual((self.answer(), self.mgr.status("panel").enabled), ("no", False))
+        self.mgr.enable("panel")
+        self.login()
+        self.assertEqual((self.keys.is_enabled(NEW), self.old_on(), self.copies()), (True, [], []))
+
+    def test_a_yes_works_where_the_login_step_does_not_run(self):
+        self.had(on=("bar",))
+        succession._answer(self.mgr, self.mgr.module("panel"), "yes")
+        self.shell.running = True
+        self.shell.login()
+        succession.hand_over_all(self.mgr)
+        self.assertEqual((self.keys.is_enabled(NEW), self.old_on()), (True, []))
+
+    def test_turned_on_in_gnomes_app_is_a_yes(self):
+        self.had(on=("bar",), off=("tweaks", "memory"))
+        self.login(yes=False)
+        self.shell.enable(NEW)
+        self.login(yes=False)
+        self.assertEqual((self.answer(), self.old_on(), self.copies()), (None, [], []))
+
+    def test_leaving_without_an_answer_keeps_them(self):
+        self.had(on=("bar", "memory"))
+        self.login(yes=False)
+        report = setup.leave(self.mgr)
+        self.assertTrue(report.ok)
+        self.assertEqual((self.old_on(), len(self.copies())), (["bar", "memory"], 2))
+        self.assertIn("You use Old Bar and Old Memory. GNOME’s Extensions app can remove them.",
+                      [msg for r in report.modules for msg in r.messages])
+
+    def test_installed_again_asks_again(self):
+        self.had(on=("bar",))
+        self.login(yes=False)
+        succession.decline(self.mgr, self.mgr.module("panel"))
+        stamp = self.root / "installed"
+        stamp.touch()
+        later = stamp.stat().st_mtime + 3600
+        os.utime(stamp, (later, later))
+        with mock.patch.object(setup, "INSTALLED", stamp):
+            self.login(yes=False)
+            self.assertEqual(self.answer(), "")
+            self.assertEqual(self.old_on(), ["bar"])
 
     def test_while_gnome_runs_the_copies_wait_for_the_next_login(self):
         self.had(on=("bar", "tweaks"), off=("memory",))
@@ -245,8 +338,23 @@ class Succession(unittest.TestCase):
         self.assertTrue(self.keys.is_enabled(NEW))
         self.assertEqual(self.parts_off(), ["awake", "tweaks", "memory"])
 
-    def test_told_once(self):
+    def test_told_once_that_there_is_a_choice(self):
         self.had(on=("bar", "memory"), off=("tweaks",))
+        self.login(yes=False)
+        sent = []
+        self.assertFalse(succession.notify(self.mgr, send=lambda *a: False))
+        self.assertTrue(succession.notify(self.mgr, send=lambda *a: sent.append(a) or True))
+        self.assertFalse(succession.notify(self.mgr, send=lambda *a: sent.append(a) or True))
+        self.assertEqual([s[:2] for s in sent], [
+            ("Meet Test Panel", "It can take over from Old Bar and Old Memory, with your settings. Click to choose.")])
+        self.mgr.enable("panel")                                      # they chose it: no news
+        self.assertFalse(succession.notify(self.mgr, send=lambda *a: sent.append(a) or True))
+
+    def test_told_once(self):
+        with State.locked() as st:                                    # taken away by the upgrade: nothing to choose
+            for part in ("bar", "memory"):
+                st.set_up[f"old-{part}"] = {**SET_UP, "elite_version": "0.1.6"}
+                self.keys.enable(OLD[part])
         self.login()
         sent = []
         self.assertFalse(succession.notify(self.mgr, send=lambda *a: False))       # no desktop to show it: again later

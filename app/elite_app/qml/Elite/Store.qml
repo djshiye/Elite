@@ -141,6 +141,7 @@ QtObject {
     function variantText(mid, key) { return EliteBridge.variantText(mid, key) }
     function setVariantText(mid, key, text) { return _said(EliteBridge.setVariantText(mid, key, text)) }
     function setEnabled(mid, on) { return _said(EliteBridge.setEnabled(mid, on)) }
+    function keepOld(mid) { return _said(EliteBridge.keepOld(mid)) }        // the extensions a module could take over from stay
     function openSettings(mid) { return _said(EliteBridge.openSettings(mid)) }
     function installModule(mid) { return _said(EliteBridge.installModule(mid)) }   // GNOME asks first; the outcome comes as a toast
     function openLink(url) { return _said(EliteBridge.openLink(url)) }    // only Elite's own project pages

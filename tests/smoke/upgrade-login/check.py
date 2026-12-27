@@ -14,12 +14,17 @@ import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
+sys.path.insert(0, "/usr/share/elite/lib")
+import elite.modules  # noqa: E402
+import elite.succession  # noqa: E402
+
 WHO = sys.argv[1]
-LAST = "0.9.3"                            # the last Elite with the four extensions that Everbar took over from
+LAST = "0.9.4"                            # the last Elite with the four extensions that Everbar took over from
 BEFORE = WHO.endswith("-first")          # a login under the Elite before the switch to Everbar
 HAD_COPIES = WHO in ("own", "lost")
+ASKED = WHO.endswith("-ask") or WHO == "keep"      # they still have the four, and Elite's app asks whether to switch
 OWN_SETTINGS = HAD_COPIES or WHO in ("recent", "off")
-OFF = {"everbar"} if WHO == "off" else set()
+OFF = {"everbar"} if WHO == "off" or ASKED else set()
 PARTS_OFF = {"window-memory"} if WHO in ("own", "recent") else set()    # they had Deja Window off
 EVERBAR = "everbar@djshiye.github.io"
 # What Elite had until 0.9, and Everbar does now.
@@ -60,11 +65,22 @@ def modules():
     return {m["id"]: m for m in json.loads(out or "{}").get("modules") or []}
 
 
+def running(uuid):
+    return ev(f"Main.extensionManager.lookup('{uuid}')?.state ?? null") == 1
+
+
+def offer():
+    """Elite's question to this person, as its app reads it."""
+    return next((m.offer for m in elite.modules.Manager().statuses() if m.id == "everbar"), None)
+
+
 wanted = {m["id"] for m in json.loads(Path("/usr/share/elite/registry.json").read_text())["modules"]}
 check(len(wanted) == (10 if BEFORE else 7), "Elite lists its modules", sorted(wanted))
 
 # GNOME starts `elite setup` from the autostart entry. Its questions are answered as a person would.
 asked, set_up, end = 0, set(), time.time() + 240
+if ASKED:
+    wanted.discard("everbar")             # it waits for the answer
 while time.time() < end and not wanted <= set_up:
     if ev("(() => { const d = Main.layoutManager.modalDialogGroup.get_children()"
           ".find(c => c.constructor.name === 'InstallExtensionDialog');"
@@ -81,7 +97,11 @@ time.sleep(5)
 mods = modules()
 for mid, uuid in FOUR.items():
     state = ev(f"Main.extensionManager.lookup('{uuid}')?.state ?? null")
-    if BEFORE:
+    if BEFORE or ASKED:
+        there = (EXTENSIONS / uuid / "metadata.json").is_file()
+    if ASKED:
+        check(there and (state == 1) == (mid != "deja-window"), f"{mid} is as this person had it", state)
+    elif BEFORE:
         check((EXTENSIONS / uuid / "metadata.json").is_file() and state == 1, f"{mid} is installed and running", state)
     else:
         check(state != 1 and not (EXTENSIONS / uuid).exists(), f"{mid} is gone from GNOME", state)
@@ -90,14 +110,14 @@ for mid, uuid in FOUR.items():
         check(len(kept) == 1, f"the person's own copy of {mid} is kept in Elite's backup folder", kept)
 if not BEFORE:
     state = ev(f"Main.extensionManager.lookup('{EVERBAR}')?.state ?? null")
-    expected = "off, as all four were" if OFF else "running"
+    expected = "off until they say yes" if ASKED else "off, as all four were" if OFF else "running"
     check((state == 1) == ("everbar" not in OFF), f"Everbar is {expected}", state)
 wrong = sorted(mid for mid in wanted - OFF
                if not mods.get(mid, {}).get("enabled") or mods[mid].get("error")
                or mods[mid].get("state") in ("error", "unknown"))
 check(not wrong, "every module that should be on is on, none in error", wrong)
 panels = ev("global.dashToPanel?.panels?.length ?? 0")
-check((panels >= 1) == ("everbar" not in OFF), "the taskbar is " + ("off" if OFF else "on screen"), panels)
+check((panels >= 1) == (WHO != "off"), "the taskbar is " + ("off" if WHO == "off" else "on screen"), panels)
 if not BEFORE and not OFF:
     off = strings("/org/gnome/shell/extensions/everbar/parts-off")
     old = {"bar", "desktop-tweaks", "window-memory", "extension-menu"}
@@ -111,10 +131,28 @@ if OWN_SETTINGS:
 # The login step kept the person's settings as they were before GNOME loaded anything new: once for each version of
 # Elite. (A build that still has the last release's number brings no second one to who that release set up.)
 version = subprocess.run(["elite", "version", "--json"], capture_output=True, text=True, check=True).stdout
-kept_here = 2 if WHO in ("recent", "off") and json.loads(version)["elite_version"] != LAST else 1
+kept_here = 2 if (ASKED or WHO in ("recent", "off")) and json.loads(version)["elite_version"] != LAST else 1
 points = sorted((Path.home() / ".local/state/elite/restore-points").glob("point-*.elite"))
 check(len(points) == kept_here, "the login kept a restore point", [p.name for p in points])
-if WHO in ("recent-first", "off-first"):  # what this person changes before the next version comes
+if ASKED:
+    want = {"names": ["Dash to Panel", "Just Perfection", "Extension List"], "answer": "no" if WHO == "keep" else ""}
+    got = offer()
+    check(got is not None and sorted(got["names"]) == sorted(want["names"]) and got["answer"] == want["answer"],
+          "Elite " + ("kept their no" if WHO == "keep" else "asks whether Everbar may take over"), got)
+if WHO == "keep-ask":                     # "Keep what I have"
+    elite.succession.decline(manager := elite.modules.Manager(), manager.module("everbar"))
+if WHO == "recent-ask":                   # "Switch to Everbar": at once, in this session
+    subprocess.run(["elite", "enable", "everbar"], check=True, timeout=60)
+    time.sleep(5)
+    check(running(EVERBAR), "a yes starts Everbar at once")
+    left = [mid for mid, uuid in FOUR.items() if running(uuid)]
+    check(not left, "and turns the four off", left)
+    panels = ev("Main.extensionManager.lookup('everbar@djshiye.github.io') && global.dashToPanel?.panels?.length || 0")
+    check(panels >= 1, "the taskbar is on screen", panels)
+    got = [dconf(f"/org/gnome/shell/extensions/everbar/{k}") for k in ("appicon-margin", "desktop-tweaks/dash-icon-size")]
+    check(got == ["7", "32"], "with the person's own settings", got)
+    check(offer() is None, "and Elite asks no more", offer())
+if WHO in ("recent-first", "keep-first", "off-first"):  # what this person changes before the next version comes
     for mid in FOUR if WHO == "off-first" else ("deja-window",):
         subprocess.run(["elite", "disable", mid], check=True, timeout=60)
     for key, value in (("dash-to-panel/appicon-margin", "7"), ("just-perfection/dash-icon-size", "32")):

@@ -212,8 +212,14 @@ ways as 0.1.6: 0.9.4 did it for Everbar. The next Elite takes it away again, bec
 Dash to Panel, Just Perfection, Deja Window and Extension List. `succeeds` names each with the part of Everbar that does its
 job. For each person, once:
 
-- `elite takeover --login`, before GNOME Shell starts, turns the new module on and the old ones off, and moves their
-  copies to `~/.local/share/elite/backup`. Where that step didn't run, `elite setup` does it.
+- *It asks first.* Someone who has an old extension on keeps everything as it is until they answer in the app ("Switch Dash
+  to Panel to Everbar?", `SwitchSheet.qml`). The question and the answer are in the state file (`offered`). Turning Everbar on,
+  in the app or with `elite enable everbar`, is a yes at any time. A no is kept, and installing Elite again asks again.
+  Nobody is asked who had all of them off, who uses Everbar already or turned it off, or whose old copies are gone. While the
+  question is open, setups, restore points and shared setups leave Everbar out.
+- *A yes* turns the new module on and the old ones off, at once. If this GNOME session doesn't know the new module yet, it
+  waits for the next login. There `elite takeover --login`, before GNOME Shell starts, moves the old copies to
+  `~/.local/share/elite/backup`.
 - *Settings:* Everbar itself reads what the person set in each old extension, when it first starts, and never changes it.
 - *On or off:* a part whose extension was off stays off (Everbar's `parts-off`). With all of them off, Everbar stays off.
 - What the old ones had replaced (Ubuntu's dock) comes back when the new module is turned off.

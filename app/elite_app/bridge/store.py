@@ -583,7 +583,7 @@ class Bridge(QObject):
                          "version": normalize_version(st.version or "", m.version_variants, self._gnome),
                          "ownCopy": bool(getattr(st, "own_copy", False)), "installed": bool(st.installed),
                          "canInstall": bool(getattr(st, "can_install", False)), "installing": m.id in self._installing,
-                         "waits": bool(getattr(st, "waits", False))}
+                         "waits": bool(getattr(st, "waits", False)), "offer": getattr(st, "offer", None)}
         self._status_objs = objs
         # A module installed since its page was made (Install, `elite setup`, GNOME's own installer): its
         # settings weren't there then, so open them now instead of leaving the page empty until a restart.
@@ -868,6 +868,19 @@ class Bridge(QObject):
         self._changed(m)
         if not self._same.own:                  # not another computer's change coming in
             self._same.turned(mid, bool(on))
+        return ""
+
+    @Slot(str, result=str)
+    def keepOld(self, mid):  # noqa: N802
+        """The answer to "Switch to Everbar?" is no: the extensions it would replace stay as they are."""
+        m = self._by_id.get(mid)
+        if m is None or not hasattr(self.shell, "keep_old"):
+            return "That can’t be changed here."
+        try:
+            self.shell.keep_old(m)
+        except Exception as err:  # noqa: BLE001
+            return _sentence(err)
+        self._changed(m)
         return ""
 
     def _changed(self, m) -> None:
@@ -1566,7 +1579,8 @@ class Bridge(QObject):
 
     def _snapshot(self) -> dict:
         self._know()
-        return restorepoints.capture(self._models, self._values_soon(), {mid: s["on"] for mid, s in self._statuses.items()})
+        here = {mid: m for mid, m in self._models.items() if not self._statuses.get(mid, {}).get("offer")}
+        return restorepoints.capture(here, self._values_soon(), {mid: s["on"] for mid, s in self._statuses.items()})
 
     def _point(self, reason: str, updates: list[str]):
         """Everything as it is now: a function that keeps it as a restore point and returns "" or why it couldn't."""
@@ -1766,7 +1780,9 @@ class Bridge(QObject):
         mods, now = {}, self._values_soon()
         for m in self._mods:
             # One that isn't installed is left out: "no changed settings" would reset it where the file is loaded.
-            if m.id not in self._models or not getattr(self._stores.get(m.id), "available", True):
+            # Nor one that waits to take over from older extensions: off isn't what the person chose for it.
+            if m.id not in self._models or not getattr(self._stores.get(m.id), "available", True) \
+                    or self._statuses.get(m.id, {}).get("offer"):
                 continue
             vals = now.get(m.id, {})
             settings = {k: vals.get(k) for k in restorepoints.changed_keys(self._models[m.id], vals)
@@ -1888,7 +1904,8 @@ class Bridge(QObject):
         now = self._values_soon()
         for mid, m in doc["modules"].items():
             model = self._models.get(mid)
-            if model is None:
+            # (One that waits to take over from older extensions has its own question, and brings their settings.)
+            if model is None or self._statuses.get(mid, {}).get("offer"):
                 unknown.append(mid)
                 continue
             name, vals, settings = self._module_name(mid), now.get(mid, {}), m["settings"]

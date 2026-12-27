@@ -84,6 +84,7 @@ class ModuleStatus:
     clashing: list[str] = field(default_factory=list)
     can_change: bool = True
     has_settings: bool = True
+    offer: dict | None = None     # {"names", "answer"}: it may take over from these, if they agree (succession)
 
     @property
     def installed_version(self) -> str:
@@ -304,6 +305,12 @@ class Manager:
                     st.needs_relogin = st.enabled
                 else:
                     st.state = UNKNOWN
+            if m.succeeds:
+                from . import succession  # which needs this module
+                if offer := succession.offer(self, m):
+                    st.offer = {"names": offer["names"], "answer": offer["answer"]}
+                    if offer["answer"] == "yes":
+                        st.enabled, st.state, st.needs_relogin = True, WAITING_FOR_LOGIN, True
             if st.enabled:
                 st.clashing = [u for u in m.replaces if self._is_on(u, up, infos if u in infos else None)]
         if m.service:
@@ -349,7 +356,11 @@ class Manager:
             raise ModuleError(f"{m.name} isn't installed. Reinstall Elite to get it back.")
         if m.succeeds:
             from . import succession  # which needs this module
-            succession.hand_over(self, m)
+            asked = succession.offer(self, m)
+            if succession.agree(self, m):
+                res.changed = res.needs_relogin = True
+                res.messages.append(f"{m.name} takes over the next time you log in.")
+                return res
 
         with State.locked(self.state_path) as st:
             if isinstance(st.set_up.get(m.id), dict):
@@ -399,7 +410,8 @@ class Manager:
         if res.needs_relogin:
             pass  # "starts the next time you log in" says it all
         elif res.changed:
-            res.messages.append(f"{m.name} is on.")
+            kept = ", with the settings you had" if m.succeeds and asked else ""
+            res.messages.append(f"{m.name} is on{kept}.")
         else:
             res.messages.append(f"{m.name} was already on.")
         return res
@@ -426,6 +438,12 @@ class Manager:
         m = self.module(module_id)
         res = ChangeResult(m.id)
         up = self._shell_up()
+        if m.succeeds:
+            from . import succession  # which needs this module
+            if (offer := succession.offer(self, m)) and offer["answer"] == "yes":
+                res.changed = succession.decline(self, m)
+                res.messages.append(f"{m.name} stays off. You keep what you have.")
+                return res
         if m.extension:
             uuid = m.extension.uuid
             was_on = self._is_on(uuid, up)

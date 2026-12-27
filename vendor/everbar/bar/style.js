@@ -9,6 +9,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Scope} from '../shared/scope.js';
 import * as Color from './color.js';
 import {isVertical} from './layout.js';
+import {setClass, setClasses} from './styleClass.js';
 
 export const STYLE_KEYS = [
     'global-border-radius', 'trans-use-custom-bg', 'trans-bg-color', 'trans-use-custom-opacity', 'trans-panel-opacity',
@@ -44,7 +45,7 @@ export class BarStyle {
         if (light === this.light)
             return;
         this.light = light;
-        panel[light ? 'add_style_class_name' : 'remove_style_class_name']('on-light');
+        setClass(panel, 'on-light', light);
         this.view.taskbar?.restyle();
     }
 
@@ -54,15 +55,24 @@ export class BarStyle {
             'trans-use-custom-gradient', 'trans-use-border'].some(k => o.get(k));
     }
 
+    /** The bar's style classes for these settings, {name: on}. */
+    get classes() {
+        const {view} = this, o = view.options;
+        const radius = o.get('global-border-radius');
+        const classes = {
+            'everbar-custom': this._custom,
+            'everbar-floating': radius || view.length !== 100 || o.get('panel-side-margins') || o.get('panel-top-bottom-margins'),
+        };
+        for (let step = 1; step <= ROUNDEST; step++)
+            classes[`everbar-round-${step}`] = step === radius;
+        return classes;
+    }
+
     update() {
         const {view} = this;
         const o = view.options;
         const radius = o.get('global-border-radius');
-        for (let step = 1; step <= ROUNDEST; step++)
-            view.panel[step === radius ? 'add_style_class_name' : 'remove_style_class_name'](`everbar-round-${step}`);
-        view.panel[this._custom ? 'add_style_class_name' : 'remove_style_class_name']('everbar-custom');
-        view.panel[radius || view.length !== 100 || o.get('panel-side-margins') || o.get('panel-top-bottom-margins')
-            ? 'add_style_class_name' : 'remove_style_class_name']('everbar-floating');
+        setClasses(view.panel, this.classes);
         this._watchWindows();
         if (!this._custom) {
             this._sheet?.destroy();
@@ -187,8 +197,6 @@ export class BarStyle {
         this.scope.dispose();
         this._sheet?.destroy();
         this._sheet = null;
-        for (const name of ['on-light', 'everbar-custom', 'everbar-floating',
-            ...Array.from({length: ROUNDEST}, (_x, i) => `everbar-round-${i + 1}`)])
-            this.view.panel.remove_style_class_name(name);
+        setClasses(this.view.panel, Object.fromEntries(['on-light', ...Object.keys(this.classes)].map(name => [name, false])));
     }
 }

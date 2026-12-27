@@ -121,9 +121,12 @@ export class Badges {
     }
 
     _notifications(app) {
+        const sources = Main.messageTray.getSources();
+        if (!sources.length)
+            return 0;
         const id = appIdOf(app.get_id());
         let n = 0;
-        for (const source of Main.messageTray.getSources()) {
+        for (const source of sources) {
             const from = source.app ?? source._app;
             if (from === app || source._appId && ownerOf(source._appId) === id)
                 n += source.count;
@@ -185,13 +188,7 @@ export class Badges {
             button._progress = null;
             button._marks.makeWay(false);
         }
-        const urgent = Boolean(entry?.urgent);
-        if (urgent && !button._asked) {
-            button.wiggle();
-            button.view.hiding?.notified();
-        }
-        button._asked = urgent;
-        button[urgent || button.urgent ? 'add_style_class_name' : 'remove_style_class_name']('urgent');
+        button.setAsking(Boolean(entry?.urgent));
     }
 
     destroy() {

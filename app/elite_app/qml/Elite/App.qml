@@ -795,6 +795,26 @@ Item {
             onClosed: app.gone("restore")
         }
     }
+    // Someone still uses extensions that a module of Elite's can take over from: asked once in each run of Elite, a moment
+    // after its window is there, until they answer. A sheet that is open goes first.
+    Later { id: switcher; sourceComponent: SwitchSheet { host: app; onClosed: app.gone("switch") } }
+    readonly property string question: {
+        for (var i = 0; i < Store.modules.length; i++) {
+            var offer = Store.status(Store.modules[i].id).offer
+            if (offer && offer.answer === "") return Store.modules[i].id
+        }
+        return ""
+    }
+    property string asked: ""
+    Timer {
+        interval: 600
+        running: app.question !== "" && app.question !== app.asked && !app.modalOpen && app.shownPage !== ""
+        onTriggered: {
+            app.asked = app.question
+            app.made(switcher).moduleId = app.question
+            app.openSheet("switch", null, false)
+        }
+    }
     function openUndo(id, newest, from, byKeys) {
         var sheet = made(undoSheet)
         if (sheet.visible) return
@@ -863,7 +883,7 @@ Item {
         openSheet(what, mainMenu, byKeys)
     }
     readonly property var sheets: ({ takeover: takeover, shortcuts: shortcuts, about: about, repair: repair, restore: restore,
-                                     same: same, whatsnew: whatsNew, undo: undoSheet })
+                                     same: same, whatsnew: whatsNew, undo: undoSheet, switch: switcher })
     function openSheet(name, from, byKeys) {
         var later = sheets[name], s = later ? made(later) : null
         if (!s || s.visible) return

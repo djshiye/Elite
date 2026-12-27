@@ -18,7 +18,7 @@ missing, clashing or stopped, and fixes what it can. The rest of this page is fo
 GNOME only finds newly installed extensions as you log in, and Elite turns them on right then. So log out and back in
 once, then run `elite repair`.
 
-**Dash to Panel, Just Perfection, Deja Window or Extension List is gone?** Everbar does their work now, with the settings
+**Dash to Panel, Just Perfection, Deja Window or Extension List is gone?** Once you switch to Everbar, it does their work, with the settings
 you had. Its page in the app has a switch for each part. The old copies are in `~/.local/share/elite/backup`, and
 `elite takeover --restore dash-to-panel` puts one back, for example.
 

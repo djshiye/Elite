@@ -28,9 +28,11 @@ export class Apps {
         const {scope} = this;
         scope.connect(this._system, 'installed-changed', changed, 'app-state-changed', changed);
         scope.connect(this._favorites, 'changed', changed);
-        scope.connect(this._tracker, 'tracked-windows-changed', changed);
         scope.connect(global.display,
-            'window-created', (_d, window) => this._follow(window),
+            'window-created', (_d, window) => {
+                this._follow(window);
+                changed();
+            },
             'window-entered-monitor', () => this._screensMatter() && changed(),
             'window-left-monitor', () => this._screensMatter() && changed(),
             'notify::focus-window', () => this._focusChanged(),
@@ -52,11 +54,17 @@ export class Apps {
     }
 
     _follow(window) {
+        // What makes GNOME look again which app a window belongs to. Its own signal for that comes for each new title
+        // too, which a terminal or a music player has all the time.
         this.scope.connect(window,
+            'notify::wm-class', this.changed, 'notify::gtk-application-id', this.changed,
             'notify::skip-taskbar', this.changed,
             'workspace-changed', () => this.options.get('isolate-workspaces') && this.changed(),
             'notify::demands-attention', this.changed, 'notify::urgent', this.changed,
-            'unmanaged', () => this.scope.release(window));
+            'unmanaged', () => {
+                this.scope.release(window);
+                this.changed();
+            });
     }
 
     onChanged(scope, fn) {

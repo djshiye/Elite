@@ -14,6 +14,7 @@ import {Scope} from '../shared/scope.js';
 import {allocateWithGuests} from './guests.js';
 import {HoverAnimation} from './hoverAnimation.js';
 import {dropResult, taskList} from './items.js';
+import {setClass} from './styleClass.js';
 import {TaskButton} from './task.js';
 
 const HORIZONTAL = Clutter.Orientation.HORIZONTAL, VERTICAL = Clutter.Orientation.VERTICAL;
@@ -49,6 +50,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
             enable_mouse_scrolling: false, overlay_scrollbars: true,
         });
         this.add_child(this._scroll);
+        this.scope.connect(this._box, 'child-added', () => this.buttonsChanged(), 'child-removed', () => this.buttonsChanged());
 
         const {bar} = view;
         this._sync = this.scope.beforeRedraw(() => this._reconcile());
@@ -81,8 +83,24 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
 
     // ---- what others read -------------------------------------------------
 
+    /** The buttons in their order, without those on their way out. Not to be changed by whoever reads it. */
     get buttons() {
-        return this._box.get_children().filter(b => b instanceof TaskButton && !b.leaving);
+        this._buttons ??= this._box.get_children().filter(b => b instanceof TaskButton && !b.leaving);
+        return this._buttons;
+    }
+
+    /** One came, went or moved. */
+    buttonsChanged() {
+        this._buttons = null;
+    }
+
+    // Puts a button (or the gap) in front of `next`, or at the end.
+    _putBefore(child, next) {
+        if (next)
+            this._box.set_child_below_sibling(child, next);
+        else
+            this._box.set_child_above_sibling(child, null);
+        this.buttonsChanged();
     }
 
     get panel() {
@@ -114,7 +132,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
     }
 
     _getAppIcons() {
-        return this.buttons;
+        return [...this.buttons];
     }
 
     vfunc_allocate(box) {
@@ -130,7 +148,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
         this._scroll.set_policy(vertical ? St.PolicyType.NEVER : St.PolicyType.EXTERNAL,
             vertical ? St.PolicyType.EXTERNAL : St.PolicyType.NEVER);
         for (const [name, key] of [['hover-on', 'highlight-appicon-hover'], ['focus-on', 'focus-highlight']])
-            this[this.options.get(key) ? 'add_style_class_name' : 'remove_style_class_name'](name);
+            setClass(this, name, this.options.get(key));
         for (const b of this.buttons)
             b.configure();
         this._reconcile();
@@ -141,7 +159,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
     restyle() {
         for (const b of this.buttons) {
             b.restyle();
-            b._marks.queue_repaint();
+            b._marks.restyle();
         }
     }
 
@@ -149,7 +167,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
         if (child.name !== 'everglass-hover-glide')
             return;
         this.glides = on;
-        this[on ? 'add_style_class_name' : 'remove_style_class_name']('glides');
+        setClass(this, 'glides', on);
         this.restyle();
     }
 
@@ -209,7 +227,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
                     button.appear();
             }
             button.pinned = item.pinned;
-            button[item.pinned ? 'add_style_class_name' : 'remove_style_class_name']('pinned');
+            button.setClass('pinned', item.pinned);
             want.push([button, item]);
         }
         for (const gone of have.values()) {
@@ -225,11 +243,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
                 return;
             children.splice(children.indexOf(button), 1);
             children.splice(i, 0, button);
-            const next = children[i + 1];
-            if (next)
-                this._box.set_child_below_sibling(button, next);
-            else
-                this._box.set_child_above_sibling(button, null);
+            this._putBefore(button, children[i + 1]);
         });
         for (const [button, item] of want) {
             const windows = windowsById.get(item.app) ?? [];
@@ -255,6 +269,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
         if (!this.mapped)
             return;
         const own = this.view.screen.index;
+        this._box.get_allocation_box();     // has GNOME lay the buttons out first, if one came or went
         for (const b of this.buttons) {
             if (!b.windows.length)
                 continue;
@@ -284,7 +299,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
             return;
         this._over = over;
         this._box.clip_to_view = over;
-        this[over ? 'add_style_class_name' : 'remove_style_class_name']('overflows');
+        setClass(this, 'overflows', over);
     }
 
     scrollBy(step) {
@@ -333,7 +348,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
     // While an app is dragged, the pinned ones stand out: that is where a drop pins it.
     _setDragging(on) {
         const show = on && !this.options.get('taskbar-locked');
-        this[show ? 'add_style_class_name' : 'remove_style_class_name']('dragging');
+        setClass(this, 'dragging', show);
         if (!on)
             this._hideGap();
     }
@@ -402,11 +417,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
             this._dragged = source;
             // The button itself shows where it will land.
             const others = this.buttons.filter(b => b !== source);
-            const next = others[index];
-            if (next)
-                this._box.set_child_below_sibling(source, next);
-            else
-                this._box.set_child_above_sibling(source, null);
+            this._putBefore(source, others[index]);
         } else {
             this._showGap(index);
         }
@@ -426,11 +437,7 @@ export const Taskbar = GObject.registerClass(class EverbarTaskbar extends St.Wid
             DND.addDragMonitor(this._gapMonitor);
             this._box.add_child(this._gap);
         }
-        const next = this.buttons[index];
-        if (next)
-            this._box.set_child_below_sibling(this._gap, next);
-        else
-            this._box.set_child_above_sibling(this._gap, null);
+        this._putBefore(this._gap, this.buttons[index]);
     }
 
     _hideGap() {

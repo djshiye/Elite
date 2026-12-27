@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // GNOME's own top bar, for a desktop without Everbar's bar, and what is in its menus.
+import Gio from 'gi://Gio';
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const {layoutManager, panel} = Main;
@@ -13,9 +15,29 @@ const buttons = (list, more = {}) => list.map(([key, name]) => ({
     keys: [key], ...more, apply: tweak => tweak.isOn(key) || tweak.hide(area(name)?.container),
 }));
 
+// The style classes for all sizes. tools/build.sh writes them.
+const sizes = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('sizes.css');
+let sizesUsed = 0;
+
+function useSizes(on) {
+    const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+    sizesUsed += on ? 1 : -1;
+    if (on && sizesUsed === 1)
+        theme.load_stylesheet(sizes);
+    else if (!on && !sizesUsed)
+        theme.unload_stylesheet(sizes);
+}
+
 /** A setting where 0 means the theme's, and any other number picks a style class. */
 const sized = key => ({
-    keys: [key], barHasIt: true, apply: tweak => tweak.number(key) > 0 && tweak.look(`everbar-${key}-${tweak.number(key)}`),
+    keys: [key], barHasIt: true, apply(tweak) {
+        const size = tweak.number(key);
+        if (size <= 0)
+            return;
+        useSizes(true);
+        tweak.add(() => useSizes(false));
+        tweak.look(`everbar-${key}-${size}`);
+    },
 });
 
 function hidePanel(tweak) {

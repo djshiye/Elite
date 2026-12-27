@@ -100,13 +100,12 @@ run it by hand: `tests/smoke/gnome-next/run.sh --now` in a disposable Rawhide co
 Everbar took over from Dash to Panel, Just Perfection, Deja Window and Extension List, in the two steps that 0.2.0 took:
 
 - **Elite 0.9.4** adds Everbar's repository (`elite-modules.repo`, an apt source, or a pacman block), and nothing else.
-- **The Elite after it** depends on `everbar` and takes those files away again, because Everbar brings its own. At the next
-  login, before GNOME Shell starts, `elite takeover --login` turns the four off and Everbar on
+- **Elite 1.0.0** depends on `everbar` and takes those files away again, because Everbar brings its own. Who has one
+  of the four on is asked before anything changes
   ([ARCHITECTURE.md](ARCHITECTURE.md), section 5).
 
 A computer that missed 0.9.4: dnf installs it first and the next Elite after that; apt keeps the old Elite, and
-`pacman -Syu` stops with `cannot resolve "everbar"`. Running `install.sh` once moves it. So the second step is published only
-after Everbar is live and 0.9.4 has been out for some days.
+`pacman -Syu` stops with `cannot resolve "everbar"`. Running `install.sh` once moves it.
 
 Rehearsed on Fedora 45, Ubuntu 26.10 and Arch (2026-12-26) with signed stand-in repositories: 0.9.3, 0.9.4 and the next one
 by plain system updates, a computer that missed 0.9.4, new installs, and removing. `tests/smoke/upgrade-login` logs in to a real

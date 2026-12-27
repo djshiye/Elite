@@ -55,6 +55,7 @@ SHOTS = [
     ("search", {"page": "overview", "searchText": "panel"}),
     ("repair", {"page": "overview", "overlay": "repair"}),      # ELITE_DEMO_STATES / ELITE_DEMO_CLASH=1: what is broken
     ("restore-points", {"page": "overview", "overlay": "restore"}),
+    ("switch", {"page": "overview", "asked": ""}),          # ELITE_DEMO_OFFER=1, with --settle=3000
     ("whats-new", {"page": "updates", "overlay": "whatsnew"}),
 ]
 SETTLE = int(OPTS.get("settle", "900"))

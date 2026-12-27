@@ -23,7 +23,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 STATE_VERSION = 1
-KEYS = ("set_up", "failed", "replaced", "taken_over", "own_copy", "login_glass", "versions", "left", "handed_over")
+KEYS = ("set_up", "failed", "replaced", "taken_over", "own_copy", "login_glass", "versions", "left", "handed_over",
+        "offered")
 
 
 def state_dir() -> Path:
@@ -152,6 +153,11 @@ class State:
     def handed_over(self) -> dict:
         """module id -> what it took over from modules an earlier Elite had, once (succession.py)."""
         return self.data["handed_over"]
+
+    @property
+    def offered(self) -> dict:
+        """module id -> the question whether it may take over from others, and the answer (succession.py)."""
+        return self.data["offered"]
 
     def add_replaced(self, module_id: str, uuid: str) -> None:
         lst = self.replaced.setdefault(module_id, [])

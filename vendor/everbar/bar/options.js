@@ -18,9 +18,11 @@ export class Options {
     constructor(settings) {
         this.settings = settings;
         this._values = new Map();
+        this._chosen = new Map();
         this._watchers = new Set();
         this._id = settings.connect('changed', (_s, key) => {
             this._values.delete(key);
+            this._chosen.delete(key);
             for (const w of [...this._watchers]) {
                 if (w.keys.has(key))
                     w.callback(key);
@@ -39,8 +41,13 @@ export class Options {
 
     /** Whether somebody chose this value: the person, or their system with a default of its own, as Elite has. */
     isChosen(key) {
-        return this.settings.get_user_value(key) !== null ||
-            this.settings.get_default_value(key).unpack() !== THEMED[key];
+        let chosen = this._chosen.get(key);
+        if (chosen === undefined) {
+            chosen = this.settings.get_user_value(key) !== null ||
+                this.settings.get_default_value(key).unpack() !== THEMED[key];
+            this._chosen.set(key, chosen);
+        }
+        return chosen;
     }
 
     /** One button for all windows of an app. With names on the bar every window has its own. */
@@ -70,5 +77,6 @@ export class Options {
         this.settings.disconnect(this._id);
         this._watchers.clear();
         this._values.clear();
+        this._chosen.clear();
     }
 }

@@ -37,6 +37,8 @@ StageFrame {
     readonly property real middleRoom: 26 + 2 * 12   // the middle's mark and a clear space each side
     onText: qsTr("Preview at real size. The middle of the panel is left out.")
     offText: running ? qsTr("The taskbar is off, so GNOME shows its own top bar and dash.")
+                     : Store.status("everbar").offer ? qsTr("Everbar is off. Your own panel stays until you switch.")
+                     : Store.status("everbar").offer ? qsTr("Everbar is off. Your desktop stays as it is until you switch.")
                      : qsTr("Everbar is off, so GNOME shows its own top bar and dash.")
 
     Glass {

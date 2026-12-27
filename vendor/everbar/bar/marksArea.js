@@ -43,18 +43,22 @@ export const MarksArea = GObject.registerClass(class EverbarMarks extends St.Dra
         if (windows === this._windows && focused === this._focused && dominant === this._dominant)
             return;
         const first = !this._windows;
+        const isOther = windows !== this._windows || dominant !== this._dominant;
         this._windows = windows;
         this._dominant = dominant;
         this.visible = windows > 0;
+        // The colours can depend on both. Only now that they are known: it may be drawn right away.
+        if (isOther)
+            this.restyle();
         if (focused !== this._focused) {
             this._focused = focused;
-            this._focus.remove_transition('value');
-            if (first || !this._options.get('animate-app-switch'))
+            if (first || !this._options.get('animate-app-switch')) {
+                this._focus.remove_transition('value');
                 this._focus.value = focused ? 1 : 0;
-            else
+            } else {
                 this._focus.ease(focused ? 1 : 0, {duration: FOCUS_MS, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
+            }
         }
-        this.queue_repaint();
     }
 
     /** The icon is in the middle of a wide button, and the marks go there too. */
@@ -69,6 +73,27 @@ export const MarksArea = GObject.registerClass(class EverbarMarks extends St.Dra
     makeWay(on) {
         this._away = on;
         this.queue_repaint();
+    }
+
+    /** Another setting or theme: what _look() keeps is out of date. */
+    restyle() {
+        this._kept = null;
+        this.queue_repaint();
+    }
+
+    vfunc_style_changed() {
+        this._kept = null;
+        super.vfunc_style_changed();
+    }
+
+    // The settings and colours, worked out once for all frames of an animation.
+    _look() {
+        const o = this._options;
+        this._kept ??= {
+            edge: o.get('dot-position'), size: o.get('dot-size') * St.ThemeContext.get_for_stage(global.stage).scale_factor,
+            on: o.get('dot-style-focused'), off: o.get('dot-style-unfocused'), ...this._colors(),
+        };
+        return this._kept;
     }
 
     _colors() {
@@ -103,20 +128,16 @@ export const MarksArea = GObject.registerClass(class EverbarMarks extends St.Dra
     _draw(cr) {
         if (!this._windows)
             return;
-        const o = this._options;
         const [width, height] = this.get_surface_size();
         const s = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        const edge = o.get('dot-position');
+        const {edge, size, on, off, focused, other} = this._look();
         if (this._away && edge === 'BOTTOM')
             return;
         const vertical = isVertical(edge);
-        const size = o.get('dot-size') * s;
         // Under a title, small marks stay with the icon they belong to; a line runs along the whole button.
         const short = !vertical && !this._centered && this.iconLength && this.iconLength < width ? this.iconLength : 0;
         const mirrored = short && this.get_text_direction() === Clutter.TextDirection.RTL;
         const focus = this._focus.value;
-        const on = o.get('dot-style-focused'), off = o.get('dot-style-unfocused');
-        const {focused, other} = this._colors();
 
         const paint = (style, alpha, color) => {
             if (alpha <= 0)

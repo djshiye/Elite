@@ -16,9 +16,9 @@ that runs the installer itself and takes an address down: that one runs every da
 - **You can go back** to the version before, and Elite still reads what the newer one saved. ✓
 - **A saved setup loads in every 1.x**, and computers with different 1.x versions can share one setup. A setting that
   only the newer Elite knows is left alone on the older one, and Elite tells you.
-- **The seven extensions stay.** If one is ever replaced by another, as Everbar replaced four before 1.0, your settings and
-  what you had on or off move along. ✓ If one can't go on, Elite says so in the app and in the changelog first, and your
-  desktop keeps working without it.
+- **The seven extensions stay.** If one is ever replaced by another, as Everbar replaces four, Elite
+  asks first, and your settings and what you had on or off move along. ✓ If one can't go on, Elite says so in the app and in
+  the changelog first, and your desktop keeps working without it.
 - **One of Elite's addresses being down never stops your system's updates** on Fedora and Arch. ✓ On Ubuntu, `apt
   update` shows an error for that address, and the rest still updates.
 

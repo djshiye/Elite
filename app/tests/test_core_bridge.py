@@ -51,6 +51,14 @@ def test_status_mapping():
     assert to_status(_ms(installed=False, state="not-installed", enabled=False)).version == "1.0"
 
 
+def test_a_module_that_can_take_over_says_from_what():
+    st = to_status(_ms(name="Everbar", enabled=False, state="inactive", offer={"names": ["A", "B", "C"], "answer": "no"}))
+    assert (st.state, st.on, st.offer["answer"]) == ("off", False, "no")
+    assert st.detail == "You use A, B and C. Everbar can take over."
+    st = to_status(_ms(name="Everbar", state="waiting-for-login", offer={"names": ["A"], "answer": "yes"}))
+    assert st.state == "needs-relogin" and st.on and st.detail == "Everbar takes over the next time you log in."
+
+
 def test_update_mapping():
     r = report_from_core(core_updates.UpdateInfo("packagekit", "1.0", True, available="1.1", message="m"))
     assert r.has_update and r.bundle.available == "1.1" and not r.unknown

@@ -12,7 +12,8 @@ for part in shared bar prefs icons desktop-tweaks window-memory extension-menu k
     [ ! -d "$part" ] || (tar -cf - --exclude=tests --exclude='*.md' --exclude='*.gschema.xml' "$part") | tar -C "$OUT" -xf -
 done
 cp schemas/*.gschema.xml "$OUT/schemas/"
-# The sizes a person can pick for GNOME's own top bar (desktop-tweaks/topBar.js), one style class for each.
+# The sizes a person can pick for GNOME's own top bar (desktop-tweaks/topBar.js), one style class for each. In a sheet
+# of their own that is only loaded for them: GNOME compares every rule it has with everything it draws.
 {
     for n in $(seq 60); do
         echo ".everbar-panel-icon-size-$n #panel .panel-button StIcon { icon-size: ${n}px; }"
@@ -21,6 +22,6 @@ cp schemas/*.gschema.xml "$OUT/schemas/"
         echo ".everbar-panel-button-padding-size-$n #panel .panel-button { -natural-hpadding: $((n - 1))px; -minimum-hpadding: $((n - 1))px; }"
         echo ".everbar-panel-indicator-padding-size-$n #panel .system-status-icon { padding: 0 $((n - 1))px; }"
     done
-} >> "$OUT/stylesheet.css"
+} > "$OUT/desktop-tweaks/sizes.css"
 glib-compile-schemas --strict "$OUT/schemas"
 echo "$OUT"

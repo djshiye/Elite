@@ -360,10 +360,13 @@ Page {
             visible: mp.st.state === "off"
             tone: "info"
             iconName: "info"
-            title: qsTr("%1 is off").arg(mp.mod.name)
-            body: qsTr("Its settings are kept, so it comes back just as you left it.")
-            note: mp.ownCopy ? "" : (mp.st.detail || "")      // why, when there is more to it
-            Button { kind: "primary"; text: qsTr("Turn on"); onClicked: Store.setEnabled(mp.moduleId, true) }
+            readonly property bool ready: !!mp.st.offer        // it can take over from older extensions (SwitchSheet)
+            title: ready ? qsTr("%1 is ready when you are").arg(mp.mod.name) : qsTr("%1 is off").arg(mp.mod.name)
+            body: ready ? mp.st.detail : qsTr("Its settings are kept, so it comes back just as you left it.")
+            note: ready ? (mp.st.offer.names.length > 1 ? qsTr("Your settings move over, and the old extensions are removed at your next login.")
+                                                          : qsTr("Your settings move over, and the old extension is removed at your next login."))
+                 : mp.ownCopy ? "" : (mp.st.detail || "")      // why, when there is more to it
+            Button { kind: "primary"; text: mp.st.offer ? qsTr("Switch to %1").arg(mp.mod.name) : qsTr("Turn on"); onClicked: Store.setEnabled(mp.moduleId, true) }
         }
 
         // ---- preview --------------------------------------------------------------------------

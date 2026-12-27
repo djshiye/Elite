@@ -3,6 +3,7 @@ real app in demo mode. `attention_child.py SCENARIO` prints one RESULT line; the
 Not a test itself."""
 import sys
 import threading
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -16,7 +17,7 @@ from tests.integration.window_child import key, of_type, walk  # noqa: E402
 
 SHEETS = {"takeover": "takeover-sheet", "shortcuts": "shortcutsSheet", "about": "aboutSheet", "same": "sameSetupSheet",
           "whatsnew": "whatsNewSheet", "undo": "undoSheet", "repair": "repairSheet", "restore": "restoreSheet",
-          "load-setup": "load-setup-sheet"}
+          "load-setup": "load-setup-sheet", "switch": "switchSheet"}
 looked = threading.Event()                  # a slow system: how the modules are is known only once this is set
 
 
@@ -160,6 +161,63 @@ def slow(ui, out):
     out["then"] = ui.said_above()
 
 
+class Asked(Ui):
+    """Someone who still uses the four that Everbar can take over from."""
+    SHEET = "switchSheet"
+
+    def offer(self):
+        return self.bridge.statuses["everbar"]["offer"]
+
+
+def _question(ui, out):
+    yield ui.open                               # by itself
+    yield ui.there("switchGo")
+    out["title"], out["said"], out["focus"] = ui.title(), ui.said(), ui.focus()
+    out["buttons"] = [ui.find(n).property("text") for n in ("switchKeep", "switchGo")]
+    out["facts"], out["picture"] = ui.texts("switchFacts"), ui.find("switchPicture") is not None
+
+
+def switch(ui, out):
+    """Yes, to a module that this session knows."""
+    yield from _question(ui, out)
+    ui.press("switchGo")
+    yield ui.closed
+    out["after"] = [ui.offer(), ui.bridge.statuses["everbar"]["on"]]
+
+
+def switch_later(ui, out):
+    """Yes, to a module that came after the login."""
+    yield from _question(ui, out)
+    ui.heard()
+    ui.press("switchGo")
+    yield ui.there("switchLogOut")
+    yield lambda: ui.focus() == "switchLogOut"
+    out["then"] = [ui.title(), ui.said(), ui.heard(), ui.find("switchGo") is None, ui.offer()["answer"]]
+    ui.press("switchLater")
+    yield ui.closed
+
+
+def switch_keep(ui, out):
+    """No. The module's page offers it from then on."""
+    yield from _question(ui, out)
+    ui.press("switchKeep")
+    yield ui.closed
+    out["answer"] = ui.offer()["answer"]
+    ui.go("everbar")
+    yield lambda: ui.page().property("moduleId") == "everbar" and ui.cards() != []
+    out["page"] = ui.cards()
+
+
+def switch_escape(ui, out):
+    """Closed without an answer: not asked again in this run, and the question stays open."""
+    yield from _question(ui, out)
+    key(ui.win, Qt.Key.Key_Escape)
+    yield ui.closed
+    until = time.monotonic() + 1.5
+    yield lambda: time.monotonic() > until
+    out["again"], out["answer"] = ui.open(), ui.offer()["answer"]
+
+
 def _patches(scenario):
     if scenario == "slow":
         real = DemoShell.module_status
@@ -179,6 +237,9 @@ unreadable = overview
 
 if __name__ == "__main__":
     _patches(sys.argv[1])
-    sys.exit(_play.play(Ui, {"overview": overview, "unreadable": unreadable, "missing": missing, "outdated": outdated,
+    sys.exit(_play.play(Asked if sys.argv[1].startswith("switch") else Ui, {
+                             "switch": switch, "switch_later": switch_later, "switch_keep": switch_keep,
+                             "switch_escape": switch_escape, "overview": overview, "unreadable": unreadable,
+                             "missing": missing, "outdated": outdated,
                              "menu": menu, "later": later, "cancelled": cancelled, "slow": slow,
                              "spoken": spoken, "wait": wait}, (1200, 900)))

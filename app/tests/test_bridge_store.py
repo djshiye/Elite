@@ -68,7 +68,7 @@ def test_shape(env):
     assert [m["id"] for m in b.modules] == ORDER
     assert set(b.statuses) == set(ORDER) == set(b.values)
     assert set(b.statuses["spawn"]) == {"state", "on", "detail", "version", "ownCopy", "installed", "canInstall",
-                                        "installing", "waits"}
+                                        "installing", "waits", "offer"}
     assert b.statuses["soundmix"]["state"] == "off" and b.statuses["spawn"]["on"] is True
     assert b.values["wheelguard"]["lock_ms"] == 300 and b.values["fedora-glass"]["frost"] == 0.4
     assert b.values["everbar"]["panel-sizes"] == 48 and b.values["everbar"]["panel-positions"] == "BOTTOM"
@@ -86,6 +86,23 @@ def test_settings_unavailable_are_sentences(env, monkeypatch):
     assert spawn["sections"] == [] and b.values["spawn"] == {}
     assert b.setValue("spawn", "pinned-apps", []) == "That setting isn’t here."
     assert b.setValue("nope", "x", 1) == "That module isn’t installed."
+
+
+# ---------------------------------------------------------------- "Switch Dash to Panel to Everbar?"
+def test_everbar_waits_for_an_answer(env, monkeypatch):
+    monkeypatch.setenv("ELITE_DEMO_OFFER", "1")
+    b = make(env)
+    names = ["Dash to Panel", "Just Perfection", "Deja Window", "Extension List"]
+    assert b.statuses["everbar"]["offer"] == {"names": names, "answer": ""} and not b.statuses["everbar"]["on"]
+    whole = b._setup_now()
+    assert b.keepOld("spawn-not-here") and b.keepOld("everbar") == ""
+    assert b.statuses["everbar"]["offer"]["answer"] == "no"
+    # Until then, off isn't their choice: no setup file, restore point or other computer is told so, nor changes it.
+    assert "everbar" not in whole["modules"] and "everbar" not in b._snapshot() and "spawn" in b._snapshot()
+    assert b._same.desk().status("everbar")[0] is False and b._same.desk().status("spawn")[0] is True
+    assert b.setEnabled("everbar", True) == ""
+    assert b.statuses["everbar"]["offer"] is None and b.statuses["everbar"]["on"]
+    assert "everbar" in b._setup_now()["modules"] and "everbar" in b._snapshot()
 
 
 # ---------------------------------------------------------------- settings
@@ -244,7 +261,7 @@ def test_on_and_off(env):
     assert b.setEnabled("soundmix", True) == ""
     assert b.statuses["soundmix"] == {"state": "on", "on": True, "detail": "", "version": "0.1.0",
                                             "ownCopy": False, "installed": True, "canInstall": False,
-                                            "installing": False, "waits": False}
+                                            "installing": False, "waits": False, "offer": None}
     assert b.setEnabled("nope", True) == "That module isn’t installed."
     b = make(env, FailingShell())
     assert b.setEnabled("spawn", False) == "Couldn’t turn Spawn off: The extension isn't installed yet."

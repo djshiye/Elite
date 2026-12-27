@@ -12,6 +12,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {Scope} from '../shared/scope.js';
 import * as Model from '../shared/model.js';
+import {setClass, setClasses} from './styleClass.js';
 import {arrange, isVertical, placeBar} from './layout.js';
 import {BarStyle} from './style.js';
 import {DesktopButton} from './desktopButton.js';
@@ -159,14 +160,15 @@ export class BarPanel {
     configure() {
         const before = this.edge;
         this._readPlace();
-        for (const edge of Model.EDGES)
-            this.panel.remove_style_class_name(`everbar-${edge.toLowerCase()}`);
-        this.panel.add_style_class_name('everbar');
-        this.panel.add_style_class_name(`everbar-${this.edge.toLowerCase()}`);
+        setClasses(this.panel, {
+            everbar: true,
+            ...Object.fromEntries(Model.EDGES.map(e => [`everbar-${e.toLowerCase()}`, e === this.edge])),
+            ...this.style.classes,
+        });
         const orientation = this.vertical ? VERTICAL : HORIZONTAL;
         for (const box of Object.values(BOXES)) {
             this.panel[box].orientation = orientation;
-            this.panel[box][this.vertical ? 'add_style_class_name' : 'remove_style_class_name']('vertical');
+            setClass(this.panel[box], 'vertical', this.vertical);
         }
         this._setItems();
         this._setVerticalClock();
@@ -483,8 +485,7 @@ export class BarPanel {
             panel[box].visible = true;
             panel[box].remove_style_class_name('vertical');
         }
-        for (const name of ['everbar', ...Model.EDGES.map(e => `everbar-${e.toLowerCase()}`)])
-            panel.remove_style_class_name(name);
+        setClasses(panel, Object.fromEntries(['everbar', ...Model.EDGES.map(e => `everbar-${e.toLowerCase()}`)].map(n => [n, false])));
         panel.set({margin_left: 0, margin_top: 0, margin_right: 0, margin_bottom: 0});
         panel.set_size(-1, -1);
         panel.queue_relayout();
