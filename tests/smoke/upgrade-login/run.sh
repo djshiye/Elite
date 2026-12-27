@@ -15,21 +15,24 @@ KEY="$(realpath packaging/RPM-GPG-KEY-elite)"
 rm -rf "${WORK:?}" && mkdir -p "$WORK" && chmod 755 "$WORK"
 
 # The releases people upgrade from: 0.1.6 shipped every module itself, 0.2.1 lost the four third-party
-# ones, 0.9.4 is the last one that had them, and tells the system where Everbar's packages are. Their checksums are
-# pinned here.
+# ones, 0.9.4 is the last one that had them, and tells the system where Everbar's packages are,
+# and 1.0.0 kept a copy of what Everbar replaced. Their checksums are pinned here.
 case "$KIND" in
   rpm)  NAME=elite.x86_64.rpm
         SUM_016=8da9c79a64f3607d9963bcb4edae3d5a04d730ab5bcb95005481d326149e64d4
         SUM_021=7e64157eae22f4e9a99962742956082e198ba6351f3dae1ca476d9de2b1bcfa3
-        SUM_094=6b46fab460a475a6e01ea20da695d4dcf08bf534a8fc7a096fb3b1205a13495a ;;
+        SUM_094=6b46fab460a475a6e01ea20da695d4dcf08bf534a8fc7a096fb3b1205a13495a
+        SUM_100=cc47a80fe36539c4aae1f950af992fa35eba9a01da65e874f1b940bd1f1d0a7b ;;
   deb)  NAME=elite-gnome51.deb
         SUM_016=b1c13044cc241eee01d2364b14faacd7f89b670561793acaab3d56506fa158b1
         SUM_021=f704caf0ac51718710989b4b24b6739e4c987ff6e07dbcaf2a019395a629ce8b
-        SUM_094=cdbbd471b90148767926886922b728327e7ee94c51934121a8447435486b688e ;;
+        SUM_094=cdbbd471b90148767926886922b728327e7ee94c51934121a8447435486b688e
+        SUM_100=70fb1cd57fb30c02f777688c7b88b5ab423183d56e5eb3a2e3f634e7dcfc51f4 ;;
   arch) NAME=elite.pkg.tar.xz
         SUM_016=211c4df48f3dc6c7fe05773b765912efe75d218ce6479fe674ab7f413e65fc66
         SUM_021=57e5eff9973ab7040fd9cf3f83bad6a6a75451af5571a9713e390c132828560b
-        SUM_094=12b5fd4379868c9c1b7e56e2223243ca8c5bd75cbd14ae6dbd393913654ee064 ;;
+        SUM_094=12b5fd4379868c9c1b7e56e2223243ca8c5bd75cbd14ae6dbd393913654ee064
+        SUM_100=a039a6faa4996698e81ab1ecb4b0a173b38edd1b6ac94486f0ec27726a0c46b2 ;;
   *) echo "usage: $0 rpm|deb|arch PACKAGE" >&2; exit 2 ;;
 esac
 fetch() {   # VERSION SHA256
@@ -40,6 +43,7 @@ fetch() {   # VERSION SHA256
 fetch 0.1.6 "$SUM_016"
 fetch 0.2.1 "$SUM_021"
 fetch 0.9.4 "$SUM_094"
+fetch 1.0.0 "$SUM_100"
 
 install_pkg() {   # the module packages Elite needs come from their own signed repositories
   local verb=install
@@ -128,6 +132,20 @@ for u in recent keep off; do
   log_in "$u" "$u-first"
 done
 
+# switched: what recent had, and said yes to Everbar under 1.0.0, which kept a copy of the four
+echo "== Elite 1.0.0"
+useradd -m -s /bin/bash switched
+install -d -m 700 -o switched "$WORK/run-switched"
+cp -a /home/recent/.local /home/recent/.config /home/switched/
+chown -R switched: /home/switched
+install_pkg "$WORK/1.0.0/$NAME"
+as switched dbus-run-session -- sh -c \
+  "elite enable everbar; $(sed -n 's/^ExecStart=-\{0,1\}//p' /usr/lib/systemd/user/elite-takeover.service)" > "$WORK/switched.log"
+for uuid in $FOUR; do
+  ls -d /home/switched/.local/share/elite/backup/*/"$uuid" >/dev/null \
+    || { echo "the test no longer starts from a PC where 1.0.0 kept a copy of $uuid" >&2; exit 1; }
+done
+
 echo "== the new package"
 install_pkg "$NEW"
 
@@ -144,6 +162,6 @@ else
   echo "PASS  Elite leaves the login screen's session alone"
 fi
 for u in recent keep; do log_in "$u" "$u-ask"; done      # their first login: nothing changes before they answer
-for u in own lost plain recent keep off; do log_in "$u" "$u"; done
+for u in own lost plain recent switched keep off; do log_in "$u" "$u"; done
 kill "$MOCK" "$BUS" 2>/dev/null || true
 exit $RC

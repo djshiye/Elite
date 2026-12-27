@@ -505,8 +505,10 @@ Page {
                        .arg(Store.count(Store.takeover.length)).arg(Store.takeoverInto)
                    : Store.plural(qsTr("Elite took over %1 extension(s) you already had"), Store.takeover.length)
                        .arg(Store.count(Store.takeover.length))
-            body: Store.takeoverInto !== "" ? qsTr("Your settings came along, and what you had off stays off. The old ones are saved, in case you want one back.")
-                : qsTr("Your settings and on or off choices came along. Your own copies are saved, in case you want one back.")
+            body: Store.takeoverInto !== "" ? qsTr("Your settings came along, and what you had off stays off. ")
+                                               + (Store.takeoverSaved ? qsTr("The old ones go once %1 has started.").arg(Store.takeoverInto) : qsTr("The old ones are removed."))
+                : Store.takeoverAllSaved ? qsTr("Your settings and on or off choices came along. Your own copies are saved, in case you want one back.")
+                : qsTr("Your settings and on or off choices came along. Review shows what happened to each.")
             Button {
                 objectName: "reviewTakeover"
                 text: qsTr("Review…")
@@ -518,7 +520,7 @@ Page {
                 text: qsTr("Got it")
                 Accessible.name: qsTr("Got it, hide this notice")
                 onClicked: {
-                    ov.closingCard(takeoverCard, qsTr("Notice hidden. It stays in the main menu."), visualFocus,
+                    ov.closingCard(takeoverCard, Store.takeoverSaved ? qsTr("Notice hidden. It stays in the main menu.") : qsTr("Notice hidden."), visualFocus,
                                    function() { return Store.markTakeoverSeen() })
                 }
             }

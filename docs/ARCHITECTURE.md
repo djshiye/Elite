@@ -220,11 +220,16 @@ job. For each person, once:
 - *A yes* turns the new module on and the old ones off, at once. If this GNOME session doesn't know the new module yet, it
   waits for the next login. There `elite takeover --login`, before GNOME Shell starts, moves the old copies to
   `~/.local/share/elite/backup`.
+- *The old copies are deleted* by `elite setup` at the first login on which GNOME reports the new module running
+  (`remove_copies`). If it fails to start, they are still there, and `elite takeover --restore dash-to-panel` puts one back.
+  Elite 1.0.0 kept them: the same step deletes those. It deletes only what the switch itself saved: not what an ordinary
+  takeover saved (below), nor a copy the person brought back.
+- *A copy from a system package* belongs to everyone on the computer. Elite turns it off for this person and never removes
+  it: the question names it, with the command that does (`system_packages`).
 - *Settings:* Everbar itself reads what the person set in each old extension, when it first starts, and never changes it.
 - *On or off:* a part whose extension was off stays off (Everbar's `parts-off`). With all of them off, Everbar stays off.
 - What the old ones had replaced (Ubuntu's dock) comes back when the new module is turned off.
-- An old extension that someone puts back (`elite takeover --restore dash-to-panel`) does its own job again, and Everbar's
-  part for it waits.
+- An old extension that someone puts back, or installs again, does its own job again, and Everbar's part for it waits.
 - The records of the old modules stay in the state file, so an older Elite still knows them.
 
 **Taking over copies someone already has (`elite takeover`).** Elite never leaves two copies of one of
@@ -350,7 +355,8 @@ has loaded differs from the one on disk).
 **Removal.** Removing the package removes every system file. What is the person's own needs a step before it, in
 their session: `elite setup --leave`, which `install.sh --remove` runs. It turns the modules off and what `replaces`
 turned off back on, notes what was on (`left` in `state.json`), and removes any extension that setup
-installed from extensions.gnome.org (`"from": "elite"` in the set-up record). Those that were there before Elite stay. Where no record says
+installed from extensions.gnome.org (`"from": "elite"` in the set-up record). Those that were there before Elite stay, but for the ones a switch
+removed: it says where to get them. Where no record says
 (Elite 0.5 and older kept none), it asks, and without a terminal they stay. Settings are kept, as with any GNOME app.
 
 **Installing again.** The packages write `/var/lib/elite/installed` at a first install only, never at an update. A

@@ -14,8 +14,11 @@ they had:
 A yes takes effect at once: the new module comes on and the old ones go off. If this GNOME session doesn't know the new
 module yet (its package came after the login), it waits for the next login, so nobody is without a taskbar meanwhile.
 `elite takeover --login`, before GNOME Shell starts, does that, and moves the copies of the old extensions, which a
-running GNOME still uses, out of the way. They go to Elite's backup folder (takeover.py), from where
-`elite takeover --restore dash-to-panel` brings one back: the new module's part then waits while it is on.
+running GNOME still uses, out of the way, into Elite's backup folder (takeover.py). Once GNOME runs the new module,
+`elite setup` deletes them for good (remove_copies), so nobody is left without a taskbar if it can't start: until then
+`elite takeover --restore dash-to-panel` brings one back, and the new module's part waits while that one is on.
+Elite 1.0.0 kept the copies; the same step deletes those. A copy that came as a system package is only turned off: it
+belongs to everyone on the computer, so the question says how to remove it (system_packages).
 
 Nothing is noted as done before it is: an interruption leaves it to the next login. The records of the old modules stay
 in the state file, so an older Elite still knows them.
@@ -24,13 +27,15 @@ in the state file, so an older Elite still knows them.
 from __future__ import annotations
 
 import os
+import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import registry as _registry
 from . import setup, takeover
-from .modules import Manager, ModuleError
-from .shell import ShellError, read_metadata, system_extension_dir, user_extension_dir, version_label
+from .modules import Manager, ModuleError, removal_command
+from .shell import ExtensionState, ShellError, read_metadata, system_extension_dir, user_extension_dir, version_label
 from .state import State, now_iso
 
 PARTS_OFF = "parts-off"        # the setting of the new module that lists the parts that are off
@@ -112,15 +117,24 @@ def _is_asked(now: _Now) -> bool:
 
 
 def offer(mgr: Manager, m: _registry.Module) -> dict | None:
-    """The question whether m may take over, while it isn't done: {"module", "names", "answer"}. names: the old ones
-    that are on. answer: "" (open), "no", or "yes" (from the next login). None: nothing to ask."""
+    """The question whether m may take over, while it isn't done: {"module", "names", "answer", "packages"}. names: the
+    old ones that are on. answer: "" (open), "no", or "yes" (from the next login). packages: system_packages().
+    None: nothing to ask."""
     st = State(mgr.state_path).load()
     if not pending(m, st):
         return None
     now = _look(mgr, m, st)
     if not _is_asked(now):
         return None
-    return {"module": m.id, "names": [old.name for old in now.on], "answer": (now.asked or {}).get("answer") or ""}
+    return {"module": m.id, "names": [old.name for old in now.on], "answer": (now.asked or {}).get("answer") or "",
+            "packages": system_packages(now.known)}
+
+
+def system_packages(olds) -> list[dict]:
+    """Those of the old ones that are installed for everyone on this computer: [{"name", "command"}]. Elite turns them
+    off for this person and never removes them. command: what removes it, "" where no package has it."""
+    found = [(old.name, system_extension_dir(old.uuid)) for old in olds]
+    return [{"name": name, "command": removal_command(folder / "metadata.json")} for name, folder in found if folder]
 
 
 def offers(mgr: Manager) -> list[dict]:
@@ -249,8 +263,8 @@ def _rename_in_tray(known) -> None:
 
 
 def move_copies(mgr: Manager) -> list[dict]:
-    """The old modules' copies in the home folder go to the backup folder. Only while GNOME Shell isn't running.
-    Returns what went wrong; those are tried again at the next login."""
+    """The old modules' copies in the home folder go to the backup folder, until remove_copies. Only while GNOME Shell
+    isn't running. Returns what went wrong; those are tried again at the next login."""
     errors = []
     stamp = takeover._stamp()
     with State.locked(mgr.state_path) as st:
@@ -277,6 +291,72 @@ def move_copies(mgr: Manager) -> list[dict]:
                      "succeeded_by": m.id, "was_on": old.id in (record.get("on") or [])})
             record["to_move"] = still
     return errors
+
+
+def _is_running(mgr: Manager, m: _registry.Module, wait: float) -> bool:
+    """Whether GNOME runs m. At login it may still be starting its extensions: give it a moment, if m is on."""
+    end = time.monotonic() + wait
+    while True:
+        if mgr._info(m.extension.uuid, mgr._shell_up()).get("state") == ExtensionState.ACTIVE:
+            return True
+        if time.monotonic() >= end or not mgr._shell_up() or not mgr._keys_enabled(m.extension.uuid):
+            return False
+        time.sleep(0.5)
+
+
+def _delete(backup: Path, uuid: str) -> None:
+    """Delete one saved copy, never what a link points to, nor anything but <backup folder>/<time>/<uuid>."""
+    if backup.name != uuid or backup.parent.parent != takeover.backup_root() or ".." in backup.parts:
+        raise takeover.TakeoverError("it isn't in Elite's backup folder")
+    if backup.is_symlink():
+        backup.unlink()
+    else:
+        shutil.rmtree(backup)
+    try:
+        os.rmdir(backup.parent)
+    except OSError:
+        pass                              # others are still in it
+
+
+def _saved(st: State, mid: str, successor: str) -> list[dict]:
+    """The copies of an old module that the switch saved and that are still there."""
+    return [e for e in st.taken_over.get(mid, []) if e.get("succeeded_by") == successor and not e.get("restored_at")
+            and e.get("backup") and takeover._exists(Path(e["backup"]))]
+
+
+def remove_copies(mgr: Manager, *, wait: float = 10) -> tuple[list[str], list[dict]]:
+    """Delete the copies that the switch moved aside, once GNOME runs the module that took over (`elite setup`, at
+    every login). One the person brought back stays, and so does everything else in the backup folder.
+    Returns the names of what is gone, and what went wrong; those are tried again at the next login."""
+    gone, errors = [], []
+    st = State(mgr.state_path).load()
+    for m in mgr.registry.modules:
+        if not any(_saved(st, old.id, m.id) for old in m.succeeds) or not _is_running(mgr, m, wait):
+            continue
+        with State.locked(mgr.state_path) as now:
+            for old in m.succeeds:
+                if old.id in now.own_copy:
+                    continue
+                for entry in _saved(now, old.id, m.id):
+                    try:
+                        _delete(Path(entry["backup"]), old.uuid)
+                    except (OSError, takeover.TakeoverError) as e:
+                        errors.append({"module_id": old.id, "error": f"{entry['backup']} could not be deleted: {e}"})
+                        continue
+                    if old.name not in gone:
+                        gone.append(old.name)
+    return gone, errors
+
+
+def _was_removed(st: State, old, successor: str) -> bool:
+    """Whether the switch removed this one for good, and it hasn't come back since."""
+    return (any(e.get("succeeded_by") == successor for e in st.taken_over.get(old.id, []))
+            and old.id not in st.own_copy and not _saved(st, old.id, successor) and not _installed(old.uuid))
+
+
+def _removed_text(old, m: _registry.Module) -> str:
+    return (f"{old.name} was removed when you switched to {m.name}. "
+            "You can install it again from extensions.gnome.org.")
 
 
 def hand_over_all(mgr: Manager) -> list[Handover]:
@@ -337,6 +417,8 @@ def restore(mid: str, reg: _registry.Registry, *, state_path: Path | None = None
     with State.locked(state_path) as st:
         entry = takeover._latest_backup([e for e in st.taken_over.get(mid, []) if e.get("succeeded_by")])
         if entry is None:
+            if _was_removed(st, old, m.id):
+                raise takeover.TakeoverError(_removed_text(old, m))
             raise takeover.TakeoverError(f"There is no saved copy of {old.name} to bring back.")
         dest = user_extension_dir(old.uuid)
         if takeover._exists(dest):
@@ -357,14 +439,18 @@ def restore(mid: str, reg: _registry.Registry, *, state_path: Path | None = None
 
 
 def put_back_own(mgr: Manager) -> list[str]:
-    """Before Elite is removed (setup.leave): an old extension the person had before Elite is back, on if it was on.
-    One Elite had installed stays in the backup folder. Installing Elite again moves it aside again."""
+    """Before Elite is removed (setup.leave): an old extension the person had before Elite is back, on if it was on,
+    if its copy is still there; else this says where to get it. One Elite had installed isn't brought back.
+    Installing Elite again moves it aside again."""
     st = State(mgr.state_path).load()
     messages = []
     for m in mgr.registry.modules:
         for old in m.succeeds:
             record = st.set_up.get(old.id)
             if m.id not in st.handed_over or (record is not None and setup._origin(record) != "own"):
+                continue
+            if _was_removed(st, old, m.id):
+                messages.append(_removed_text(old, m))
                 continue
             try:
                 restore(old.id, mgr.registry, state_path=mgr.state_path)
@@ -391,4 +477,4 @@ def use_successor(mid: str, reg: _registry.Registry, *, state_path: Path | None 
     if was is None and not there:
         return [f"{m.name} does the work of {old.name} already."]
     ExtensionKeys().disable(old.uuid)
-    return [f"{m.name} does the work of {old.name} again. Your copy goes to the backup folder at your next login."]
+    return [f"{m.name} does the work of {old.name} again. Your copy is removed at your next login."]

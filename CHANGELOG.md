@@ -8,6 +8,21 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-27
+
+### Changed
+
+- When you switch to Everbar, the extensions it replaces (Dash to Panel, Just Perfection, Deja Window and Extension List) are
+  now **removed for good**. Elite no longer keeps a copy of each. They go at the first login on which Everbar runs, so you
+  are never without a taskbar. If you switched with Elite 1.0.0, the copies it kept go too.
+- If you say no, nothing changes: you keep yours.
+- If one of them came as a system package, Elite turns it off and shows you the command that removes it.
+- If you miss one, install it again from extensions.gnome.org. Your settings for it are still there.
+
+### Fixed
+
+- On Ubuntu, `install.sh` over a very old Elite (0.1) works again. Since 1.0.0 it stopped half way at Wheelguard.
+
 ## [1.0.0] - 2026-12-27
 
 Elite 1.0. One install for a finished GNOME desktop on Fedora, Ubuntu and Arch, and from here on
@@ -263,7 +278,8 @@ Elite 1.0. One install for a finished GNOME desktop on Fedora, Ubuntu and Arch, 
 - The first release: nine GNOME extensions, the Elite app to run them, and Dino's settings as the defaults, for
   Fedora, Ubuntu and Arch.
 
-[Unreleased]: https://github.com/djshiye/Elite/compare/v1.0.0...main
+[Unreleased]: https://github.com/djshiye/Elite/compare/v1.0.1...main
+[1.0.1]: https://github.com/djshiye/Elite/releases/tag/v1.0.1
 [1.0.0]: https://github.com/djshiye/Elite/releases/tag/v1.0.0
 [0.9.4]: https://github.com/djshiye/Elite/releases/tag/v0.9.4
 [0.9.3]: https://github.com/djshiye/Elite/releases/tag/v0.9.3

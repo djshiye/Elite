@@ -117,11 +117,28 @@ def test_people_with_the_old_extensions_are_asked_and_yes_switches(run):
     assert r["buttons"] == ["Keep what I have", "Switch to Everbar"]
     told = " ".join(r["facts"])
     for words in ("Dash to Panel, Just Perfection, Deja Window and Extension List", "Your settings move with you",
-                  "removed at your next login, and Elite keeps a copy of each"):
+                  "removed for good at your next login"):
         assert words in told and words in r["said"], (words, told, r["said"])
     assert r["keep"][0] == "If you keep what you have" and "without settings pages in Elite" in r["keep"][1]
     assert r["keep"][1] in r["said"]
     assert r["after"] == [None, True]
+
+
+def test_a_system_package_comes_with_the_command_that_removes_it(run):
+    r = run("switch", ELITE_DEMO_OFFER="1", ELITE_DEMO_OFFER_PACKAGE="1", ELITE_DEMO_UPDATES="current")
+    head, text = r["package"][:2]
+    assert head == "Dash to Panel is installed for everyone on this computer" and "only turns that copy off" in text
+    assert "sudo dnf remove gnome-shell-extension-dash-to-panel" in r["said"] and text in r["said"]
+
+
+def test_the_old_ones_are_said_to_be_removed_once_they_are(run):
+    for demo, body, line, saved in (("everbar", "The old ones are removed.", "The old ones are removed.", False),
+                                    ("everbar-saved", "The old ones go once Everbar has started.", "Put back brings", True)):
+        r = run("replaced", ELITE_DEMO_TAKEOVER=demo, ELITE_DEMO_UPDATES="current")
+        card = r["card"]
+        assert card["title"] == "Everbar now does the work of four extensions" and card["body"].endswith(body)
+        assert any(line in t for t in r["sheet"]) and ("Saved copies" in r["sheet"]) == saved
+        assert ("Put back" in r["sheet"]) == saved and r["sheet"].count("Now part of Everbar") == 4
 
 
 def test_one_old_extension_is_named_alone(run):

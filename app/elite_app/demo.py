@@ -87,7 +87,8 @@ class DemoShell(GObject.Object):
     shell_running = True
 
     # ELITE_DEMO_TAKEOVER=1: the one-time note after taking over copies someone already had (made-up versions).
-    # =everbar: the one after Everbar took over from the modules Elite had before.
+    # =everbar: the one after Everbar took over from the modules Elite had before, whose copies are removed;
+    # =everbar-saved: the same while they are still there, because Everbar hasn't started yet.
     TAKEN = (("everbar", "1.0.0"), ("clipperino", "1.4.0"), ("trayicons", "1.2.0"), ("wheelguard", "1.3.0"), ("spawn", "1.8.2"))
     REPLACED = (("dash-to-panel", "74", "Dash to Panel"), ("just-perfection", "37.0", "Just Perfection"),
                 ("deja-window", "2", "Deja Window"), ("extension-list", "50.1", "Extension List"))
@@ -107,12 +108,14 @@ class DemoShell(GObject.Object):
             mid, _, rest = part.partition("=")
             state, _, detail = rest.partition(":")
             self.states[mid.strip()] = (state.strip(), detail.strip() or self.STATE_TEXT.get(state.strip(), ""))
-        self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") not in ("1", "everbar")
+        self._seen = os.environ.get("ELITE_DEMO_TAKEOVER") not in ("1", "everbar", "everbar-saved")
         self._glass_answered = False
         # ELITE_DEMO_OFFER=1: the question whether Everbar may take over ("dash-to-panel": only from that one). With
-        # ELITE_DEMO_OFFER_LATER=1 a yes waits for the next login.
+        # ELITE_DEMO_OFFER_LATER=1 a yes waits for the next login. ELITE_DEMO_OFFER_PACKAGE=1: Dash to Panel is a system package.
         ask = os.environ.get("ELITE_DEMO_OFFER", "")
-        self.offer = {"names": [name for mid, _v, name in self.REPLACED if ask in ("1", mid)], "answer": ""} if ask else None
+        self.offer = {"names": [name for mid, _v, name in self.REPLACED if ask in ("1", mid)], "answer": "",
+                      "packages": [{"name": "Dash to Panel", "command": "sudo dnf remove gnome-shell-extension-dash-to-panel"}]
+                      if os.environ.get("ELITE_DEMO_OFFER_PACKAGE") else []} if ask else None
         if ask:
             self.on.discard("everbar")
         # ELITE_DEMO_VERSIONS="spawn=1.8.3;soundmix=0.1.2": the versions people have (else the ones in modules/).
@@ -150,7 +153,7 @@ class DemoShell(GObject.Object):
         return [] if self._seen else self._taken()
 
     def _taken(self):
-        if os.environ.get("ELITE_DEMO_TAKEOVER") == "everbar":
+        if os.environ.get("ELITE_DEMO_TAKEOVER") in ("everbar", "everbar-saved"):
             return [{"module_id": mid, "version": v, "name": name, "succeeded_by": "everbar"} for mid, v, name in self.REPLACED
                     if mid not in self.own]
         return [{"module_id": mid, "version": v, "elite_version": self.versions.get(mid)} for mid, v in self.TAKEN
@@ -160,7 +163,7 @@ class DemoShell(GObject.Object):
         self._seen = True
 
     def takeover_restorable(self):
-        return self._taken() if os.environ.get("ELITE_DEMO_TAKEOVER") in ("1", "everbar") else []
+        return self._taken() if os.environ.get("ELITE_DEMO_TAKEOVER") in ("1", "everbar-saved") else []
 
     def takeover_backup_folder(self):
         return Path.home() / ".local/share/elite/backup"
