@@ -13,8 +13,9 @@ import pytest
 from elite_app.bridge import samesetup, setupfile
 
 T = 1_766_368_800_000
+MENU = "show-apps-button-context-menu-commands", "show-apps-button-context-menu-titles"
 DEFAULTS = {"spawn": {"menu-height": 600, "columns": 4, "frost": 0.4, "avatar-style": 0, "context-menu-items": []},
-            "dash-to-panel": {"panel-context-menu-commands": [], "panel-context-menu-titles": [], "panel-positions": "BOTTOM",
+            "everbar": {MENU[0]: [], MENU[1]: [], "panel-positions": "BOTTOM",
                               "dot-size": 3, "dot-color-1": "#5294e2"},
             "fedora-glass": {"radius": 15}, "wheelguard": {"hold": 25, "lock": 300, "gap": 5}}
 
@@ -48,7 +49,7 @@ class Computer:
         return self.values[mid][key] == self.defaults[mid][key]
 
     def glass(self):
-        return {"dash-to-panel": frozenset({"dot-size", "dot-color-1"})} if "fedora-glass" in self.values else {}
+        return {"everbar": frozenset({"dot-size", "dot-color-1"})} if "fedora-glass" in self.values else {}
 
     def raw(self, mid, key):
         return self.screens[mid, key]
@@ -60,7 +61,7 @@ class Computer:
     def why_not(self, mid, key, value):
         if isinstance(value, str) != isinstance(self.defaults[mid][key], str):
             return "unknown"
-        return "commands" if key in ("context-menu-items", "panel-context-menu-commands") and value else ""
+        return "commands" if key in ("context-menu-items", "show-apps-button-context-menu-commands") and value else ""
 
     def load(self, mid, writes, resets):
         self.loads += 1
@@ -69,7 +70,7 @@ class Computer:
             return "The hold must stay under the lock."
         self.values[mid] = new
         for key in writes.keys() | set(resets):
-            if (mid, key) in self.screens:       # Dash to Panel's own way: the same on every screen
+            if (mid, key) in self.screens:       # Everbar's own way: the same on every screen
                 self.screens[mid, key] = dict.fromkeys(self.screens[mid, key], new[key])
         if self.dies:
             raise KeyboardInterrupt
@@ -85,7 +86,7 @@ class Computer:
 
     def glow(self):
         """Everglass puts its look on: this computer's own."""
-        self.values["dash-to-panel"].update({"dot-size": 5, "dot-color-1": f"#{self.name}"})
+        self.values["everbar"].update({"dot-size": 5, "dot-color-1": f"#{self.name}"})
 
     def before_change(self):
         self.points += 1
@@ -308,16 +309,16 @@ def test_a_reset_in_elite_never_hides_that_the_others_are_gone(share):
 
 
 def test_another_main_screen_is_not_a_change(share):
-    kw = {"modules": ("spawn", "dash-to-panel")}
+    kw = {"modules": ("spawn", "everbar")}
     a, b = Computer("studio", **kw), Computer("laptop", **kw)
-    where = "dash-to-panel", "panel-positions"
+    where = "everbar", "panel-positions"
     a.screens[where], b.screens[where] = {"0": "BOTTOM", "1": "RIGHT"}, {"0": "BOTTOM", "1": "TOP"}
     share.join(a, "mine")
     share.join(b, "theirs", T + 1)
-    b.values["dash-to-panel"]["panel-positions"] = "TOP"         # undocked: the laptop's own screen has it at the top
+    b.values["everbar"]["panel-positions"] = "TOP"         # undocked: the laptop's own screen has it at the top
     share.look(b, T + 10)
     share.look(a, T + 11)
-    assert a.values["dash-to-panel"]["panel-positions"] == "BOTTOM"
+    assert a.values["everbar"]["panel-positions"] == "BOTTOM"
     b.put_raw(*where, {"0": "LEFT", "1": "TOP"})
     share.look(b, T + 20)
     share.look(a, T + 21)
@@ -325,7 +326,7 @@ def test_another_main_screen_is_not_a_change(share):
     samesetup.undo(a.state, share.others(a), a, T + 22)          # each screen has its own back
     share.send(a)
     share.look(b, T + 23)
-    assert a.screens[where] == {"0": "BOTTOM", "1": "RIGHT"} and b.values["dash-to-panel"]["panel-positions"] == "BOTTOM"
+    assert a.screens[where] == {"0": "BOTTOM", "1": "RIGHT"} and b.values["everbar"]["panel-positions"] == "BOTTOM"
 
 
 def test_a_default_that_an_update_moved_is_not_a_change(share):
@@ -357,12 +358,12 @@ def test_a_default_that_an_update_moves_reaches_the_computer_that_was_updated_fi
     assert files == share.files
 
 
-GLASS = ("spawn", "dash-to-panel", "fedora-glass")
-DOTS = "dash-to-panel"
+GLASS = ("spawn", "everbar", "fedora-glass")
+DOTS = "everbar"
 
 
 def told(share):
-    """What the files say of Dash to Panel's settings."""
+    """What the files say of Everbar's settings."""
     known = samesetup.newest([samesetup.parse(text.encode()) for text in share.files.values()])
     return {k: e["v"] for (mid, k), e in known.items() if mid == DOTS and k}
 
@@ -605,21 +606,21 @@ def test_a_no_stands_while_the_file_it_was_about_cant_be_read(share):
 
 
 def test_a_menu_whose_commands_wait_keeps_its_names_too(share):
-    a, b = two(share, modules=("spawn", "dash-to-panel"))
-    a.values["dash-to-panel"].update({"panel-context-menu-commands": ["kitty"], "panel-context-menu-titles": ["Terminal"]})
+    a, b = two(share, modules=("spawn", "everbar"))
+    a.values["everbar"].update({MENU[0]: ["kitty"], MENU[1]: ["Terminal"]})
     share.look(a, T + 4)
     held = share.look(b, T + 5)["held"]
-    assert {k for _m, k in held} == {"panel-context-menu-commands", "panel-context-menu-titles"}
-    assert b.values["dash-to-panel"]["panel-context-menu-titles"] == []
-    commands, names = ("dash-to-panel", "panel-context-menu-commands"), ("dash-to-panel", "panel-context-menu-titles")
+    assert {k for _m, k in held} == set(MENU)
+    assert b.values["everbar"][MENU[1]] == []
+    commands, names = ("everbar", MENU[0]), ("everbar", MENU[1])
     assert held[commands]["ask"] and held[names]["ask"] is None          # one question for both
     samesetup.answer(b.state, [held[commands]["ask"]], True)
     share.look(b, T + 6)
     assert b.values == a.values
-    a.values["dash-to-panel"].update({"panel-context-menu-commands": [], "panel-context-menu-titles": "?"})
+    a.values["everbar"].update({MENU[0]: [], MENU[1]: "?"})
     share.look(a, T + 7)                                                 # names this one can't use: the commands wait too
-    assert {k for _m, k in share.look(b, T + 8)["held"]} == {"panel-context-menu-commands", "panel-context-menu-titles"}
-    assert b.values["dash-to-panel"]["panel-context-menu-commands"] == ["kitty"]
+    assert {k for _m, k in share.look(b, T + 8)["held"]} == set(MENU)
+    assert b.values["everbar"][MENU[0]] == ["kitty"]
 
 
 def test_a_value_this_elite_cannot_use_is_left_alone_even_with_a_yes(share):
@@ -860,7 +861,7 @@ def test_undo_brings_back_what_you_chose_yourself_between_two_changes(share):
 
 
 def test_undo_gives_each_screen_what_you_chose_for_it_between_two_changes(share):
-    a, b = two(share, modules=("spawn", "dash-to-panel"))
+    a, b = two(share, modules=("spawn", "everbar"))
     where = DOTS, "panel-positions"
     for p in (a, b):
         p.put_raw(*where, {"0": "BOTTOM", "1": "BOTTOM"})

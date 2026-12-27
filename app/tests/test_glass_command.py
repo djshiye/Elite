@@ -19,12 +19,12 @@ from elite_app.bridge import setupfile
 from ._bridge_fixtures import spin
 from .test_bridge_store import SlowServiceShell, env, make, schemas  # noqa: F401 - pytest fixtures
 
-GLASS, DOTS, CORNERS = "fedora-glass", ("dash-to-panel", "dot-size"), ("spawn", "menu-border-radius")
+GLASS, DOTS, CORNERS = "fedora-glass", ("everbar", "dot-size"), ("spawn", "menu-border-radius")
 
 
 class Desktop:
     """Elite on a desktop where Everglass's command takes a moment. It works its look out from its settings as they
-    are when it starts, and at its end Dash to Panel and Spawn have that look, and Everglass is on."""
+    are when it starts, and at its end Everbar and Spawn have that look, and Everglass is on."""
     def __init__(self, folder, monkeypatch, on=True, takes=0.3, service=True):
         monkeypatch.setattr(Applier, "PAUSE_MS", 100)
         program = folder / "bin/fedora-glass"
@@ -192,16 +192,16 @@ def test_the_last_of_quick_clicks_counts(desktop, clicks):
 def test_a_setup_from_another_computer_leaves_fedora_glasss_own_colours_to_it(desktop):
     d = desktop()
     d.own_look()
-    assert d.b.setValue("dash-to-panel", "panel-sizes", 40) == ""
+    assert d.b.setValue("everbar", "panel-sizes", 40) == ""
     doc = d.b._setup_now()["modules"]                         # a saved file has them, for one without Everglass
-    assert doc["dash-to-panel"]["settings"] == {"dot-size": 5, "panel-sizes": 40}
+    assert doc["everbar"]["settings"] == {"dot-size": 5, "panel-sizes": 40}
     assert doc["spawn"]["settings"]["menu-border-radius"] == 4
-    theirs = {"dash_to_panel": {"on": True, "settings": {"panel-sizes": 44, "dot-size": 4}},
+    theirs = {"everbar": {"on": True, "settings": {"panel-sizes": 44, "dot-size": 4}},
               "spawn": {"on": True, "settings": {k: v for k, v in doc["spawn"]["settings"].items() if k != CORNERS[1]}}}
     plan = d.load(**theirs)
-    assert {m["id"]: m["changes"] for m in plan["modules"] if m["changes"]} == {"dash-to-panel": 1}
-    assert (plan["stay"], plan["stayIn"], plan["glass"]) == (2, ["Dash to Panel", "Spawn"], ["Dash to Panel", "Spawn"])
-    assert d.quiet() == 0 and d.look == (5, 4) and d.b.values["dash-to-panel"]["panel-sizes"] == 44
+    assert {m["id"]: m["changes"] for m in plan["modules"] if m["changes"]} == {"everbar": 1}
+    assert (plan["stay"], plan["stayIn"], plan["glass"]) == (2, ["Everbar", "Spawn"], ["Everbar", "Spawn"])
+    assert d.quiet() == 0 and d.look == (5, 4) and d.b.values["everbar"]["panel-sizes"] == 44
     # Nothing else is different: it says so, and never that the file matches.
     assert d.b.readSetup(d.file(**theirs)) == "" and (d.b.setupPending["changes"], d.b.setupPending["stay"]) == (0, 2)
     d.b.cancelSetup()
@@ -217,7 +217,7 @@ def test_a_setup_that_only_turns_it_on_has_its_look_worked_out_here(desktop):
     d = desktop(on=False)
     d.own_look()
     plan = d.load(fedora_glass=dict(d.b._setup_now()["modules"][GLASS], on=True))
-    assert (plan["changes"], plan["turns"], plan["glass"]) == (0, 1, ["Dash to Panel", "Spawn"])
+    assert (plan["changes"], plan["turns"], plan["glass"]) == (0, 1, ["Everbar", "Spawn"])
     assert d.quiet() == 1 and d.on is True and d.look == (3, 20)
 
 
@@ -225,14 +225,14 @@ def test_the_sheet_names_only_what_is_installed(desktop, monkeypatch):
     d = desktop()
     path = d.file(fedora_glass={"on": True, "settings": {"radius": 9}})
     monkeypatch.setitem(d.b._stores, "spawn", UnavailableStore("Its settings aren't installed yet."))
-    assert d.b.readSetup(path) == "" and d.b.setupPending["glass"] == ["Dash to Panel"]
+    assert d.b.readSetup(path) == "" and d.b.setupPending["glass"] == ["Everbar"]
 
 
 def test_a_part_fedora_glass_leaves_alone_is_loaded_whole(desktop, env):  # noqa: F811
     f = env / "config/liquid-glass/settings.json"
-    f.write_text(json.dumps({**json.loads(f.read_text()), "targets": {"dash-to-panel": False}}))
+    f.write_text(json.dumps({**json.loads(f.read_text()), "targets": {"everbar": False}}))
     d = desktop()
-    plan = d.load(dash_to_panel={"on": True, "settings": {"dot-size": 5}}, spawn={"on": True, "settings": {CORNERS[1]: 4}})
+    plan = d.load(everbar={"on": True, "settings": {"dot-size": 5}}, spawn={"on": True, "settings": {CORNERS[1]: 4}})
     assert (plan["stay"], plan["stayIn"]) == (1, ["Spawn"]) and d.look[0] == 5 and d.look[1] != 4
 
 
@@ -241,7 +241,7 @@ def test_where_fedora_glass_isnt_installed_the_setup_brings_its_colours(desktop)
     d.shell.states[GLASS], d.shell.fail = ("not-installed", "Not installed. Reinstall Elite to get it back."), True
     d.b.refresh_statuses()
     assert spin(lambda: d.b.statuses[GLASS]["state"] == "not-installed")
-    plan = d.load(fedora_glass={"on": True, "settings": {}}, dash_to_panel={"on": True, "settings": {"dot-size": 5}})
+    plan = d.load(fedora_glass={"on": True, "settings": {}}, everbar={"on": True, "settings": {"dot-size": 5}})
     assert (plan["stay"], plan["glass"]) == (0, []) and d.quiet() == 0 and d.look[0] == 5
 
 
@@ -255,17 +255,17 @@ def test_undo_brings_back_everything_as_it_was(desktop, setup, pressed):
     was_on, on = SETUPS[setup]
     d = desktop(on=was_on)
     d.own_look()
-    assert d.b.setValue("dash-to-panel", "panel-sizes", 40) == ""
+    assert d.b.setValue("everbar", "panel-sizes", 40) == ""
     before = d.b._setup_now()
     d.load(fedora_glass={"on": on, "settings": {"radius": 9, "frost": 0.9}}, spawn={"on": True, "settings": {}},
-           dash_to_panel={"on": True, "settings": {"dot-size": 2}}, wheelguard={"on": False, "settings": {"scroll_speed": 150}})
+           everbar={"on": True, "settings": {"dot-size": 2}}, wheelguard={"on": False, "settings": {"scroll_speed": 150}})
     if pressed == "while the command runs" and on:
         assert spin(lambda: d.applier.running)
     elif pressed != "at once":
         d.quiet()
         assert d.look == ((3, 9) if on else (2, d.b._models["spawn"].row(CORNERS[1])["default"])) and d.on is on
     assert d.b.undoLoadSetup() == ""
-    assert d.b.values["dash-to-panel"]["panel-sizes"] == 40 and d.b.values["wheelguard"]["scroll_speed"] == 120
+    assert d.b.values["everbar"]["panel-sizes"] == 40 and d.b.values["wheelguard"]["scroll_speed"] == 120
     assert d.b._setup_now()["modules"] == before["modules"]       # already now, for a restore point or the next setup
     d.quiet()
     assert d.look == (5, 4) and d.on is was_on and d.b._setup_now()["modules"] == before["modules"]
@@ -284,7 +284,7 @@ def test_undo_brings_back_what_was_still_on_its_way_before_the_load(desktop, run
     assert d.b.setValue(GLASS, "radius", 12) == "" and (not running or spin(lambda: d.applier.running))
     assert d.b.setValue(*DOTS, 4) == ""
     before = d.b._setup_now()["modules"][GLASS]
-    d.load(fedora_glass={"on": False, "settings": {}}, dash_to_panel={"on": True, "settings": {"dot-size": 2}})
+    d.load(fedora_glass={"on": False, "settings": {}}, everbar={"on": True, "settings": {"dot-size": 2}})
     assert d.b.undoLoadSetup() == ""
     assert d.quiet() >= 1 and d.on is True and d.look == (4, 12) and d.b._setup_now()["modules"][GLASS] == before
 
@@ -317,8 +317,8 @@ def test_what_you_change_right_after_undo_stays(desktop, running):
     d.load(fedora_glass={"on": True, "settings": {"radius": 9}}, wheelguard={"on": False, "settings": {}})
     assert not running or spin(lambda: d.applier.running)
     assert d.b.undoLoadSetup() == ""
-    assert d.b.setValue(*CORNERS, 6) == d.b.setValue("dash-to-panel", "panel-sizes", 64) == ""
-    assert d.quiet() == 2 * running and d.look == (5, 6) and d.b.values["dash-to-panel"]["panel-sizes"] == 64
+    assert d.b.setValue(*CORNERS, 6) == d.b.setValue("everbar", "panel-sizes", 64) == ""
+    assert d.quiet() == 2 * running and d.look == (5, 6) and d.b.values["everbar"]["panel-sizes"] == 64
 
 
 @pytest.mark.parametrize("radius, look", [([12], (3, 12)), ([12, 20], (3, 20)), ([20], (5, 4))],
@@ -338,7 +338,7 @@ def test_a_change_of_fedora_glass_that_is_taken_back_takes_nothing_else_away(des
     d = desktop()
     d.own_look()
     same = d.b._setup_now()["modules"][GLASS]["settings"]
-    theirs = {"dash_to_panel": {"on": True, "settings": {"dot-size": 2}}}
+    theirs = {"everbar": {"on": True, "settings": {"dot-size": 2}}}
     d.load(fedora_glass={"on": False, "settings": same}, **theirs)
     assert d.quiet() == 0 and d.look[0] == 2 and d.b.undoLoadSetup() == ""
     assert d.b.setValue(GLASS, "radius", 12) == d.b.setValue(GLASS, "radius", 20) == ""
@@ -362,7 +362,7 @@ def test_with_its_glass_switched_off_in_its_own_app_its_look_still_counts(deskto
 
 def test_a_change_of_fedora_glass_leaves_the_parts_that_arent_its_own_as_you_want_them(desktop, env):  # noqa: F811
     f = env / "config/liquid-glass/settings.json"
-    f.write_text(json.dumps({**json.loads(f.read_text()), "targets": {"dash-to-panel": False}}))
+    f.write_text(json.dumps({**json.loads(f.read_text()), "targets": {"everbar": False}}))
     d = desktop()
     assert d.b.setValue(GLASS, "radius", 9) == "" and spin(lambda: d.applier.running)
     d.own_look()
@@ -392,9 +392,9 @@ def test_a_setup_loaded_right_after_undo_counts_after_it(desktop, changes):
     assert spin(lambda: d.applier.running) and d.b.undoLoadSetup() == ""
     now = d.b._setup_now()["modules"][GLASS]["settings"]
     d.load(fedora_glass={"on": True, "settings": {**now, "radius": 12} if changes else now},
-           dash_to_panel={"on": True, "settings": {"panel-sizes": 44}})
+           everbar={"on": True, "settings": {"panel-sizes": 44}})
     d.quiet()
-    assert d.look == ((3, 12) if changes else (5, 4)) and d.b.values["dash-to-panel"]["panel-sizes"] == 44
+    assert d.look == ((3, 12) if changes else (5, 4)) and d.b.values["everbar"]["panel-sizes"] == 44
 
 
 @pytest.mark.parametrize("on", [True, False])
@@ -403,7 +403,7 @@ def test_a_setup_loaded_while_the_last_one_still_turns_fedora_glass_on(desktop, 
     d.own_look()
     glass = d.b._setup_now()["modules"][GLASS]
     d.load(fedora_glass=dict(glass, on=True))
-    d.load(fedora_glass=dict(glass, on=on), dash_to_panel={"on": True, "settings": {"panel-sizes": 44, "dot-size": 5}})
+    d.load(fedora_glass=dict(glass, on=on), everbar={"on": True, "settings": {"panel-sizes": 44, "dot-size": 5}})
     assert d.quiet() == on and d.on is on and d.look == ((3, 20) if on else (5, 4))
     assert on or (d.b.setEnabled(GLASS, True) == "" and d.quiet() == 0 and d.look == (5, 4))        # not on another day
 
@@ -411,7 +411,7 @@ def test_a_setup_loaded_while_the_last_one_still_turns_fedora_glass_on(desktop, 
 def test_turned_on_by_hand_while_a_setup_still_turns_it_off_it_has_its_look(desktop):
     d = desktop()
     assert d.b.setValue(GLASS, "radius", 12) == "" and spin(lambda: d.applier.running)
-    d.load(fedora_glass={"on": False, "settings": {"radius": 9}}, dash_to_panel={"on": True, "settings": {"dot-size": 2}})
+    d.load(fedora_glass={"on": False, "settings": {"radius": 9}}, everbar={"on": True, "settings": {"dot-size": 2}})
     assert d.b.setEnabled(GLASS, True) == ""
     d.quiet()
     assert d.on is True and d.look == (3, 9)
@@ -461,10 +461,10 @@ def test_a_load_that_went_wrong_half_way_can_be_undone(desktop, monkeypatch):
     d = desktop()
     speed = d.b.values["wheelguard"]["scroll_speed"]
     path = d.file(wheelguard={"on": True, "settings": {"scroll_speed": 150}},
-                  dash_to_panel={"on": True, "settings": {"panel-sizes": 44}})
+                  everbar={"on": True, "settings": {"panel-sizes": 44}})
     assert d.b.readSetup(path) == "" and d.b.loadCanBeUndone() is False
-    monkeypatch.setattr(d.b._models["dash-to-panel"], "set", lambda *_a: (_ for _ in ()).throw(OSError("the disk is full")))
-    assert d.b.loadSetup() == "Dash to Panel: The disk is full." and d.b.values["wheelguard"]["scroll_speed"] == 150
+    monkeypatch.setattr(d.b._models["everbar"], "set", lambda *_a: (_ for _ in ()).throw(OSError("the disk is full")))
+    assert d.b.loadSetup() == "Everbar: The disk is full." and d.b.values["wheelguard"]["scroll_speed"] == 150
     assert d.b.loadCanBeUndone() is True
     monkeypatch.undo()
     assert d.b.undoLoadSetup() == "" and d.b.values["wheelguard"]["scroll_speed"] == speed
@@ -484,19 +484,19 @@ def test_a_restore_point_lets_fedora_glass_work_out_its_colours_again(desktop):
     """The ones in it may be another style's: light, and the desktop is dark now."""
     d = desktop()
     d.own_look(1, 9)                                             # what it had worked out that day
-    assert d.b.setValue("dash-to-panel", "panel-sizes", 40) == d.b.saveRestorePoint() == ""
+    assert d.b.setValue("everbar", "panel-sizes", 40) == d.b.saveRestorePoint() == ""
     d.own_look()
-    assert d.b.setValue("dash-to-panel", "panel-sizes", 48) == ""
+    assert d.b.setValue("everbar", "panel-sizes", 48) == ""
     point = d.b.restorePoints[0]["name"]
     assert d.b.useRestorePoint(point) == ""
     plan = d.b.setupPending
-    assert [(m["id"], m["set"]) for m in plan["modules"] if m["changes"]] == [("dash-to-panel", ["Size"])]
-    assert (plan["stay"], plan["glass"]) == (2, ["Dash to Panel", "Spawn"])
+    assert [(m["id"], m["set"]) for m in plan["modules"] if m["changes"]] == [("everbar", ["Size"])]
+    assert (plan["stay"], plan["glass"]) == (2, ["Everbar", "Spawn"])
     assert d.b.loadSetup() == "" and d.quiet() == 1
-    assert d.look == (3, 20) and d.b.values["dash-to-panel"]["panel-sizes"] == 40
+    assert d.look == (3, 20) and d.b.values["everbar"]["panel-sizes"] == 40
     assert d.b.undoLoadSetup() == "" and d.quiet() == 1 and d.look == (5, 4)
     # Only those differ: going back still makes it work them out again.
-    assert d.b.setValue("dash-to-panel", "panel-sizes", 40) == d.b.useRestorePoint(point) == ""
+    assert d.b.setValue("everbar", "panel-sizes", 40) == d.b.useRestorePoint(point) == ""
     assert (d.b.setupPending["changes"], d.b.setupPending["stay"]) == (0, 2)
     assert d.b.loadSetup() == "" and d.quiet() == 2 and d.look == (3, 20)
 
@@ -540,7 +540,7 @@ def test_closing_right_after_undo_leaves_everything_undone(desktop, setup, momen
     was_on, on = SETUPS[setup]
     d = desktop(on=was_on)
     d.own_look()
-    d.load(fedora_glass={"on": on, "settings": {"radius": 9}}, dash_to_panel={"on": True, "settings": {"dot-size": 2}},
+    d.load(fedora_glass={"on": on, "settings": {"radius": 9}}, everbar={"on": True, "settings": {"dot-size": 2}},
            wheelguard={"on": False, "settings": {"scroll_speed": 150}})
     if moment != "at once" and on:
         assert spin(lambda: d.applier.running)
@@ -577,7 +577,7 @@ def test_closing_writes_every_colour_down_even_when_the_command_never_ends(deskt
     monkeypatch.setattr(Gio.Settings, "sync", staticmethod(lambda: written.append(d.look)))
     d = desktop(takes=2)
     assert d.b.setValue(GLASS, "radius", 9) == "" and spin(lambda: d.applier.running)
-    d.load(fedora_glass={"on": False, "settings": {}}, dash_to_panel={"on": True, "settings": {"dot-size": 2}})
+    d.load(fedora_glass={"on": False, "settings": {}}, everbar={"on": True, "settings": {"dot-size": 2}})
     assert d.look[0] != 2
     d.b.close()
     assert [dots for dots, _corners in written] == [2]            # only then waited for, so that it is on disk

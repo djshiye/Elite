@@ -44,7 +44,7 @@ def run(r):
     r.cursor_alpha = 0.0
     r.fit(r.named("overviewMap"), s=0.0)
     r.cam, r.cam_tween = r.cam_tween[3], None
-    r.caption("Elite", "Ten GNOME extensions. One app.", 3.3)
+    r.caption("Elite", "Seven GNOME extensions. One app.", 3.3)
     r.wait(0.5)
     r.camera(None, 1.0, s=2.2)
     r.wait(2.6)
@@ -86,7 +86,7 @@ def run(r):
     r.camera(None, 1.0, s=0.9)
 
     # ---- 5. on and off --------------------------------------------------------------------------------------
-    r.click(r.find("Dash to Panel", right=SIDEBAR_RIGHT), s=0.8, after=0.5)
+    r.click(r.find("Everbar", right=SIDEBAR_RIGHT), s=0.8, after=0.5)
     r.caption("Turn each one on or off", "One switch for each, and it applies at once.", 3.6)
     sw = r.named("moduleSwitch")
     r.fit(r.named("pageHeading"), sw)
@@ -95,7 +95,7 @@ def run(r):
     r.camera(None, 1.0, s=0.9)
 
     # ---- 6. search ------------------------------------------------------------------------------------------
-    r.caption("Search every setting of all ten", "Hundreds of settings, one search field.", 3.8)
+    r.caption("Search every setting of all seven", "Hundreds of settings, one search field.", 3.8)
     r.fit(r.named("sidebarSearch"))
     r.click(r.named("sidebarSearch"), s=0.7, after=0.2)
     r.type("panel", per=0.07)
@@ -155,7 +155,7 @@ def end_card(r):
         p.setFont(mid)
         p.setPen(QColor(255, 255, 255, 230))
         p.drawText(QRectF(0, y + 282, W, 44), Qt.AlignmentFlag.AlignHCenter,
-                   "Ten GNOME extensions in one app")
+                   "Seven GNOME extensions in one app")
         p.setPen(QColor(255, 255, 255, 200))
         p.drawText(QRectF(0, y + 330, W, 44), Qt.AlignmentFlag.AlignHCenter,
                    "Fedora 45  \u00b7  Ubuntu 26.10  \u00b7  Arch  \u00b7  GNOME 51 or newer")

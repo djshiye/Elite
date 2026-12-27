@@ -12,7 +12,7 @@ failed:   writes of two settings fail; changing them says why and the controls s
 refused:  a Wheelguard value its own program would reject (Direction lock moved to Hold) is refused: the toast
           says why with a warning sign, and the slider goes back to the stored value.
 richer:   a picture choice clicked and moved with Left, a spot on the screen picker clicked and moved with Up,
-          a quick pick and Custom with its stepper, and a part of Just Perfection's preview clicked to hide it.
+          a quick pick and Custom with its stepper, and a part of the Desktop preview clicked to hide it.
 panes:    a wide window: the preview stays in view while the settings scroll beside it, the index goes to a group by
           mouse and keyboard on a module's page and in All settings; then a narrower one, in one column.
 place:    neither pane moves the other (the switch clicked while the settings are scrolled, a pane taller than the
@@ -31,19 +31,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer, QUrl  # noqa: E402
 from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent, QMouseEvent, QWheelEvent  # noqa: E402
 from PySide6.QtQml import QQmlComponent  # noqa: E402
 
-messages: list[str] = []
+from tests.integration._qt_messages import listen  # noqa: E402
 
-
-def _handler(kind, _context, text):
-    if kind not in (QtMsgType.QtDebugMsg, QtMsgType.QtInfoMsg):
-        messages.append(f"{kind.name}: {text}")
-
-
-qInstallMessageHandler(_handler)
+messages = listen()
 
 from elite_app.application import QML_DIR, start  # noqa: E402
 from elite_app.demo import prepare  # noqa: E402
@@ -55,7 +49,7 @@ FAILING = {"clicklock_ignore_drag", "menu-button-text"}       # the keys whose w
 LIST_ROW = b"""
 import QtQuick
 import Elite
-SettingRow { moduleId: "dash-to-panel"; width: 700; z: 1000 }
+SettingRow { moduleId: "everbar"; width: 700; z: 1000 }
 """
 
 
@@ -183,7 +177,14 @@ def main() -> int:
         return bool(b is not None and b.isVisible())
 
     def later(fn, ms=SETTLE):
-        QTimer.singleShot(ms, fn)
+        def call():
+            try:
+                fn()
+            except Exception as err:  # noqa: BLE001 - said, and the child ends
+                out["error"] = f"{type(err).__name__}: {err} (line {err.__traceback__.tb_next.tb_lineno})"
+                out["messages"] = messages
+                app.quit()
+        QTimer.singleShot(ms, call)
 
     def played(steps_, then):
         """Runs a generator that yields how long to wait (ms) between what it does, then `then`."""
@@ -204,7 +205,7 @@ def main() -> int:
 
     # ---- switch ------------------------------------------------------------------------------------
     def switch_steps(then):
-        mid, k = "just-perfection", "type-to-search"
+        mid, k = "everbar", "desktop-tweaks.type-to-search"
         seen = out.setdefault("switch", {})
 
         def start_():
@@ -260,7 +261,7 @@ def main() -> int:
         page(mid, start_)
 
     def dropdown(then):
-        mid, k = "just-perfection", "animation"
+        mid, k = "everbar", "desktop-tweaks.animation"
 
         def start_():
             row = row_of(k)
@@ -296,10 +297,11 @@ def main() -> int:
             btn = [b for b in inheriting(win.contentItem(), "QQuickAbstractButton")
                    if str(b.property("text")).startswith("More for ")][0]
             seen = out["moreMenu"] = {}
+            reveal(btn)
             click(win, centre(btn))
             later(lambda: (seen.update(onOpen=focus_of(win)), key(win, Qt.Key.Key_Escape),
                            later(lambda: (seen.update(onClose=focus_of(win)), then()))))
-        page("dash-to-panel", start_)
+        page("everbar", start_)
 
     # ---- numbers -----------------------------------------------------------------------------------
     def stepper(then):
@@ -424,7 +426,7 @@ def main() -> int:
 
     # ---- list --------------------------------------------------------------------------------------
     def list_setting(then):
-        mid, k = "dash-to-panel", "show-apps-button-context-menu-commands"
+        mid, k = "everbar", "show-apps-button-context-menu-commands"
         spec = next(r for m in bridge.property("modules") if m["id"] == mid for s in m["sections"] for r in s["rows"]
                     if r["key"] == k)
         comp = QQmlComponent(running.engine)
@@ -532,7 +534,7 @@ def main() -> int:
         spec = next(r for m in bridge.property("modules") if m["id"] == mid for s in m["sections"] for r in s["rows"]
                     if r["key"] == k)
         comp = QQmlComponent(running.engine)
-        comp.setData(LIST_ROW.replace(b"dash-to-panel", mid.encode()), QUrl.fromLocalFile(str(QML_DIR / "RowProbe.qml")))
+        comp.setData(LIST_ROW.replace(b"everbar", mid.encode()), QUrl.fromLocalFile(str(QML_DIR / "RowProbe.qml")))
         row = comp.createWithInitialProperties({"spec": {**spec, **more}})
         if row is None:
             raise RuntimeError("; ".join(e.toString() for e in comp.errors()))
@@ -543,8 +545,8 @@ def main() -> int:
         return row
 
     def app_setting(then):
-        """A text that holds an app: Extension List's, and a list of apps, with ids of apps that aren't here."""
-        mid, k = "extension-list", "extension-appid"
+        """A text that holds an app: the extension menu's, and a list of apps, with ids of apps that aren't here."""
+        mid, k = "everbar", "extension-menu.extension-appid"
         row = made_row(mid, k)
         box = of_type(row, "DropDown")[0]
         seen = out["app"] = {"shown": [], "entries": []}
@@ -599,7 +601,8 @@ def main() -> int:
                 "name": a.text(QAccessible.Text.Name) if a is not None else None}
 
     def css_colour(then):
-        mid, k = "dash-to-panel", "highlight-appicon-hover-background-color"
+        mid, k = "everbar", "highlight-appicon-hover-background-color"
+        bridge.setValue(mid, k, "rgba(238, 238, 236, 0.1)")         # no swatch's colour
         row = made_row(mid, k)
         well = well_of(row)
         seen = out["cssColour"] = {"before": stored(mid, k), "alpha": well.property("alpha"),
@@ -646,7 +649,7 @@ def main() -> int:
         later(opened)
 
     def hex_colour(then):
-        mid, k = "dash-to-panel", "dot-color-1"
+        mid, k = "everbar", "dot-color-1"
         row = made_row(mid, k)
         well = well_of(row)
         seen = out["hexColour"] = {"before": stored(mid, k), "alpha": well.property("alpha"),
@@ -700,6 +703,13 @@ def main() -> int:
         return {"name": a.text(QAccessible.Text.Name), "role": a.role().name,
                 "checked": bool(a.state().checked)}
 
+    def show_part(text):
+        """Everbar's preview of one of its parts, chosen above it."""
+        stage = of_type(card.property("currentPage"), "ModuleStage")[0]
+        seg = of_type(stage, "Segmented")[0]
+        reveal(seg)
+        click(win, centre(next(b for b in inheriting(seg, "QQuickAbstractButton") if b.property("text") == text)))
+
     def pictures(then):
         mid, k = "spawn", "layout-style"
 
@@ -724,7 +734,7 @@ def main() -> int:
         page(mid, start_)
 
     def spot(then):
-        mid, k = "just-perfection", "notification-banner-position"
+        mid, k = "everbar", "desktop-tweaks.notification-banner-position"
 
         def start_():
             row = row_of(k)
@@ -745,24 +755,25 @@ def main() -> int:
             later(lambda: (seen.update(afterUp=stored(mid, k), focus=focus_of(win)), osd()))
 
         def osd():
-            row = row_of("osd-position")
-            sp = named_in(row, "spot-osd-position")[0]
+            row = row_of("desktop-tweaks.osd-position")
+            sp = named_in(row, "spot-desktop-tweaks.osd-position")[0]
             out["spot"]["osdChoices"] = sorted(str(c.objectName()) for c in inheriting(sp, "QQuickAbstractButton"))
             auto = named_in(sp, "spot-0")[0]
             out["spot"]["automatic"] = a11y_of(auto)
-            out["spot"]["osdBefore"] = stored(mid, "osd-position")
+            out["spot"]["osdBefore"] = stored(mid, "desktop-tweaks.osd-position")
             reveal(sp)
             auto.forceActiveFocus(Qt.FocusReason.TabFocusReason)
             key(win, Qt.Key.Key_Right)          # after Automatic, the last choice: wraps to the first spot
-            later(lambda: (out["spot"].update(osdAfterRight=stored(mid, "osd-position")), back_to_auto(sp)))
+            later(lambda: (out["spot"].update(osdAfterRight=stored(mid, "desktop-tweaks.osd-position")), back_to_auto(sp)))
 
         def back_to_auto(sp):
             key(win, Qt.Key.Key_Left)           # and back
-            later(lambda: (out["spot"].update(osdAfterLeft=stored(mid, "osd-position")), down_from_auto(sp)))
+            later(lambda: (out["spot"].update(osdAfterLeft=stored(mid, "desktop-tweaks.osd-position")), down_from_auto(sp)))
 
         def down_from_auto(sp):
             key(win, Qt.Key.Key_Down)           # Down from beside the screen goes into it, at its first spot
-            later(lambda: (out["spot"].update(osdAfterDown=stored(mid, "osd-position"), osdFocus=focus_of(win)), then()))
+            later(lambda: (out["spot"].update(osdAfterDown=stored(mid, "desktop-tweaks.osd-position"),
+                                              osdFocus=focus_of(win)), then()))
         page(mid, start_)
 
     def presets(then):
@@ -796,10 +807,14 @@ def main() -> int:
         page(mid, start_)
 
     def preview_parts(then):
-        mid, k = "just-perfection", "clock-menu"
+        mid, k = "everbar", "desktop-tweaks.clock-menu"
 
         def start_():
-            part = named_in(card.property("currentPage"), "part-" + k)[0]
+            show_part("Desktop")
+            later(shown_, 400)
+
+        def shown_():
+            part = named_in(card.property("currentPage"), "part-clock-menu")[0]
             out["preview"] = {"before": stored(mid, k)}
             reveal(part)
             later(lambda: (click(win, centre(part)), later(lambda: clicked(part))))
@@ -813,21 +828,21 @@ def main() -> int:
             later(lambda: (seen.update(afterSecond=stored(mid, k)), then()))
         page(mid, start_)
 
-    def ignore_menu(then):
-        """Extension List's preview: the button at each entry's end, and in the menu for the ignore list."""
+    def menu_buttons(then):
+        """The extension menu's preview: the button at each entry's end is the one that is chosen."""
         def tails():
             return {i.objectName()[5:]: i.property("name") for i in walk(card.property("currentPage"))
                     if i.objectName().startswith("tail-")}
 
         def steps_():
-            card.setProperty("page", "extension-list")
+            card.setProperty("page", "everbar")
             yield SETTLE * 2
-            bridge.setEnabled("extension-list", True)
+            show_part("Extensions")
             yield SETTLE
-            seen = out["ignoreMenu"] = {"normal": tails()}
-            bridge.setValue("extension-list", "ignore-menu", True)
+            seen = out["menuButtons"] = {"settings": tails()}
+            bridge.setValue("everbar", "extension-menu.button-icon", 1)
             yield SETTLE
-            seen["ignoring"] = tails()
+            seen["remove"] = tails()
         played(steps_(), then)
 
     # ---- two panes on a wide window ----------------------------------------------------------------
@@ -854,7 +869,7 @@ def main() -> int:
             return next(h for h in of_type(cur(), "Heading") if h.property("text") == title)
 
         def start_():
-            stage = of_type(cur(), "StageDashToPanel")[0]
+            stage = of_type(cur(), "StageEverbar")[0]
             seen["beside"] = x_of(of_type(cur(), "SettingRow")[0]) >= x_of(stage) + stage.width()
             seen["marked"] = [marked()]
             seen["stageY"] = [y_of(stage)]
@@ -871,7 +886,7 @@ def main() -> int:
         def picked(stage):
             seen["stageY"].append(y_of(stage))
             seen["marked"].append(marked())
-            seen["groupY"] = y_of(heading("Behavior")) - y_of(cur())
+            seen["groupY"] = y_of(heading("App icons")) - y_of(cur())
             chips()[2].forceActiveFocus(Qt.FocusReason.TabFocusReason)
             key(win, Qt.Key.Key_Left)
             seen["arrow"] = win.activeFocusItem().objectName()
@@ -883,10 +898,10 @@ def main() -> int:
             while it is not None and not it.metaObject().className().startswith("SettingRow_QML"):
                 it = it.parentItem()
             seen["focusedRow"] = it.property("spec")["title"] if it is not None else None
-            seen["keyedGroupY"] = y_of(heading("App icons")) - y_of(cur())
+            seen["keyedGroupY"] = y_of(heading("Taskbar")) - y_of(cur())
             # The wheel over the side that stays, then the scroll bar's way of moving the page.
             before = cur().property("contentY")
-            wheel(win, centre(of_type(cur(), "StageDashToPanel")[0]), -120)
+            wheel(win, centre(of_type(cur(), "StageEverbar")[0]), -120)
             later(lambda: wheeled(before))
 
         def wheeled(before):
@@ -895,7 +910,7 @@ def main() -> int:
             later(lambda: (seen["marked"].append(marked()), typing()))
 
         def typing():
-            page("all:dash-to-panel", filtered)
+            page("all:everbar", filtered)
 
         def filtered():
             field = named_in(cur(), "allSettingsFilter")[0]
@@ -915,20 +930,20 @@ def main() -> int:
             later(every, 900)
 
         def every():
-            seen["allStage"] = len(of_type(cur(), "StageDashToPanel"))
+            seen["allStage"] = len(of_type(cur(), "StageEverbar"))
             seen["tabStops"] = sum(bool(c.property("focusPolicy") & Qt.FocusPolicy.TabFocus) for c in chips())
-            click(win, centre(chips()[-1]))
-            later(jumped, 1200)
+            chips()[-1].forceActiveFocus(Qt.FocusReason.TabFocusReason)     # its pane is taller than the window
+            later(lambda: (click(win, centre(chips()[-1])), later(jumped, 1200)), 700)
 
         def jumped():
             seen["allMarked"] = marked() == [len(chips()) - 1]
             seen["lastGroupY"] = y_of(heading(chips()[-1].property("modelData")["title"])) - y_of(cur())
             seen["viewHeight"] = round(cur().height())
             win.resize(1200, 800)
-            page("dash-to-panel", narrow)
+            page("everbar", narrow)
 
         def narrow():
-            stage, row = of_type(cur(), "StageDashToPanel")[0], of_type(cur(), "SettingRow")[0]
+            stage, row = of_type(cur(), "StageEverbar")[0], of_type(cur(), "SettingRow")[0]
             seen["oneColumn"] = y_of(row) > y_of(stage) + stage.height()
             seen["narrowIndex"] = len(chips())
             shape()
@@ -971,7 +986,7 @@ def main() -> int:
                 later(lambda: there(at), 60)
 
         win.resize(1700, 900)
-        page("dash-to-panel", there)
+        page("everbar", there)
 
     def place(then):
         seen = out["place"] = {}
@@ -1059,7 +1074,7 @@ def main() -> int:
             seen["tall"].update(focused=y(switch()), settings=at())
             # A filter typed while the settings are scrolled.
             win.resize(1700, 900)
-            card.setProperty("page", "all:dash-to-panel")
+            card.setProperty("page", "all:everbar")
             yield 900
             cur().setProperty("contentY", 6000)
             yield SETTLE
@@ -1077,7 +1092,7 @@ def main() -> int:
                 yield 900
             places = {i.property("uid"): i.property("spec") for i in walk(cur(), shown_only=False) if i.property("uid")}
             specs = {uid: s.toVariant() if hasattr(s, "toVariant") else s for uid, s in places.items()}
-            seen["cleared"] = [len(specs), [u for u, s in specs.items() if not s or u != "dash-to-panel:" + s["key"]]]
+            seen["cleared"] = [len(specs), [u for u, s in specs.items() if not s or u != "everbar:" + s["key"]]]
 
         def switches_below(top):
             return [s for r in sorted(of_type(cur(), "SettingRow"), key=y) if y(r) > top for s in of_type(r, "Switch")[:1]]
@@ -1152,6 +1167,9 @@ def main() -> int:
         def bottom():
             return round(cur().property("contentHeight") - cur().height())
 
+        def in_page(item):
+            return item.mapToItem(cur().property("contentItem"), QPointF(0, 0)).y()
+
         def steps_():
             seen["nowhere"] = [win.activeFocusItem() == win.contentItem()]
             win.resize(1000, 700)
@@ -1160,7 +1178,7 @@ def main() -> int:
                 key(win, k)
                 yield 500
                 seen["nowhere"].append(at() if k != K.Key_End else at() == bottom())
-            page("all:just-perfection", lambda: None)       # a long list, made row by row: one press, all the way
+            page("all:everbar", lambda: None)       # a long list, made row by row: one press, all the way
             yield 900
             key(win, K.Key_End)
             yield 1200
@@ -1183,12 +1201,17 @@ def main() -> int:
             for up in range(15, 135, 15):
                 mouse(QEvent.Type.MouseMove, up, none, left)
                 yield 16
-            seen["dragged"].append(at())
+            win.grabWindow()                            # a frame: a row that was just made has moved the ones below it
+            top = cur().property("contentY")            # the first row that is wholly in view
+            first = min((it for it in walk(cur().property("contentItem"), False) if it.property("rowSlotOf") is not None
+                         and in_page(it) >= top), key=in_page)
+            seen["dragged"].append(round(in_page(first) - top))
             yield 500
-            seen["dragged"] += [at(), bottom()]
+            win.grabWindow()
+            seen["dragged"] += [round(in_page(first) - cur().property("contentY")), at(), bottom()]
             mouse(QEvent.Type.MouseButtonRelease, 120, left, none)
             yield 200
-            page("dash-to-panel", lambda: None)
+            page("everbar", lambda: None)
             yield 900
             named_in(win.contentItem(), "sidebarList")[0].forceActiveFocus(Qt.FocusReason.TabFocusReason)
             seen["view"] = round(cur().height())
@@ -1242,7 +1265,7 @@ def main() -> int:
             # Beside the settings, a pane taller than the window comes along, and shows its end at the page's end.
             key(win, K.Key_Escape)
             win.resize(1700, 520)
-            page("dash-to-panel", lambda: None)
+            page("everbar", lambda: None)
             yield 1200
             named_in(cur(), "moduleSwitch")[0].forceActiveFocus(Qt.FocusReason.TabFocusReason)
             yield 300
@@ -1252,7 +1275,7 @@ def main() -> int:
             seen["pane"] = [over > 0, round(cur().property("asideShift")) == over, at() == bottom()]
         played(steps_(), then)
 
-    steps += {"scroll": [scroll], "richer": [pictures, spot, presets, preview_parts, ignore_menu],
+    steps += {"scroll": [scroll], "richer": [pictures, spot, presets, preview_parts, menu_buttons],
               "switch": [switch_steps], "choices": [segmented, dropdown, more_menu],
               "numbers": [stepper, int_slider, double_slider], "slider-keys": [slider_keys],
               "stepsize": [big_step], "text": [text_setting, app_setting],

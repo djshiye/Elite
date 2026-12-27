@@ -1,17 +1,17 @@
-# All ten modules, started together in a real, headless GNOME Shell on Fedora, Ubuntu and Arch
-# (tests/smoke/all-ten): Elite and Dino's six modules from their live, signed repositories, the other
-# four from extensions.gnome.org. Two uses:
+# All of Elite's modules, started together in a real, headless GNOME Shell on Fedora, Ubuntu and Arch
+# (tests/smoke/all-ten): Elite and Dino's modules from their live, signed repositories. (There were ten once.
+# The modules' own releases call this file by its name, so that stays.) Two uses:
 #
-#   - Every day, against what people get that day. The four from extensions.gnome.org change without
-#     asking Elite, so this is how a bad version of one is noticed. A failed run is an email from GitHub.
-#   - Before each release of one of the six: its release.yml calls this file after it has built the
-#     packages, and makes no release unless all ten still work with the new package put over the old one.
+#   - Every day, against what people get that day: the modules and GNOME change without asking Elite, so
+#     this is how a bad version of one is noticed. A failed run is an email from GitHub.
+#   - Before each release of a module that asks for it: its release.yml calls this file after it has built the
+#     packages, and makes no release unless all of them still work with the new package put over the old one.
 #
 # It never needs more than to read: no secrets, no write access, nothing published. The modules run as a
 # user without rights inside the container, and a release compares its packages with the sums from their
 # build before it uses them, so nothing that runs here can change what is released.
 # The images are pinned; what is installed into them is the newest, as on people's computers.
-name: All ten modules
+name: All modules together
 
 on:
   schedule:
@@ -47,7 +47,7 @@ permissions:
 
 jobs:
   together:
-    name: all ten on ${{ matrix.system }}
+    name: all modules on ${{ matrix.system }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -83,7 +83,7 @@ jobs:
         with:
           name: ${{ inputs[matrix.kind] }}
           path: new
-      - name: Start all ten together
+      - name: Start all of them together
         env:
           MODULE: ${{ inputs.module }}
         run: |

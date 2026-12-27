@@ -45,19 +45,17 @@ SHOTS = [
     ("overview", {"page": "overview"}),
     ("updates", {"page": "updates"}),
     ("fedora-glass", {"page": "fedora-glass"}),
-    ("dash-to-panel", {"page": "dash-to-panel"}),
-    ("dash-to-panel-all", {"page": "all:dash-to-panel"}),
-    ("just-perfection", {"page": "just-perfection"}),
+    ("everbar", {"page": "everbar"}),
+    ("everbar-all", {"page": "all:everbar"}),
     ("spawn", {"page": "spawn"}),
     ("clipperino", {"page": "clipperino"}),
     ("wheelguard", {"page": "wheelguard"}),
-    ("extension-list", {"page": "extension-list"}),
-    ("deja-window", {"page": "deja-window"}),
     ("trayicons", {"page": "trayicons"}),
     ("soundmix", {"page": "soundmix"}),
     ("search", {"page": "overview", "searchText": "panel"}),
     ("repair", {"page": "overview", "overlay": "repair"}),      # ELITE_DEMO_STATES / ELITE_DEMO_CLASH=1: what is broken
     ("restore-points", {"page": "overview", "overlay": "restore"}),
+    ("switch", {"page": "overview", "asked": ""}),          # ELITE_DEMO_OFFER=1, with --settle=3000
     ("whats-new", {"page": "updates", "overlay": "whatsnew"}),
 ]
 SETTLE = int(OPTS.get("settle", "900"))

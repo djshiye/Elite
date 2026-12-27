@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!-- Reads the settings a person had in Extension List, once, whether or not it is still installed
+     (extension-menu/importSettings.js). Left out: enable-filter and ignore-menu, which it puts back by itself
+     whenever its menu closes. -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.everbar.old-extension-list" path="/org/gnome/shell/extensions/extension-list/">
+    <key name="button-icon" type="u"><default>0</default></key>
+    <key name="extension-appid" type="s"><default>''</default></key>
+    <key name="enable-tooltip" type="b"><default>true</default></key>
+    <key name="extension-button" type="b"><default>true</default></key>
+    <key name="filter-button" type="b"><default>true</default></key>
+    <key name="remove-button" type="b"><default>true</default></key>
+    <key name="homepage-button" type="b"><default>true</default></key>
+    <key name="ignore-button" type="b"><default>true</default></key>
+    <key name="ignore-list" type="as"><default>[]</default></key>
+  </schema>
+</schemalist>

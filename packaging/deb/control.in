@@ -3,15 +3,13 @@ Version: @VERSION@
 Architecture: @ARCH@
 Maintainer: Dino Klisura <115914552+djshiye@users.noreply.github.com>
 Installed-Size: @SIZE@
-Depends: fedora-glass (>= 1.7.20), trayicons (>= 1.4.1), soundmix (>= 0.1.2), clipperino (>= 2.1.0), spawn (>= 1.8.2), wheelguard (>= 1.15.1), gnome-shell (>= @SHELL@~), unzip, pkexec, polkitd, libglib2.0-bin, dconf-cli, python3 (>= 3.12), python3-gi, gir1.2-glib-2.0, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtqml, python3-pyside6.qtquick, python3-pyside6.qtquickcontrols2, python3-pyside6.qtdbus, python3-pyside6.qtnetwork, python3-pyside6.qtwidgets, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-templates, qml6-module-qtquick-effects, qml6-module-qtquick-shapes, qml6-module-qtquick-window, qml6-module-qtquick-dialogs, libqt6waylandclient6, libqt6wlshellintegration6, qt6-svg-plugins, fonts-adwaita-sans, hicolor-icon-theme
+Depends: fedora-glass (>= 1.7.20), trayicons (>= 1.4.1), soundmix (>= 0.1.2), clipperino (>= 2.1.0), spawn (>= 1.10.1), wheelguard (>= 1.15.1), everbar (>= 1.0.0), gnome-shell (>= @SHELL@~), pkexec, polkitd, libglib2.0-bin, dconf-cli, python3 (>= 3.12), python3-gi, gir1.2-glib-2.0, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtqml, python3-pyside6.qtquick, python3-pyside6.qtquickcontrols2, python3-pyside6.qtdbus, python3-pyside6.qtnetwork, python3-pyside6.qtwidgets, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-templates, qml6-module-qtquick-effects, qml6-module-qtquick-shapes, qml6-module-qtquick-window, qml6-module-qtquick-dialogs, libqt6waylandclient6, libqt6wlshellintegration6, qt6-svg-plugins, fonts-adwaita-sans, hicolor-icon-theme
 Section: gnome
 Priority: optional
 Homepage: https://github.com/djshiye/Elite
 Description: Dino's GNOME desktop: the app and command that set up his extensions
- Installing Elite brings Everglass, Tray Icons, SoundMix, Clipperino, Spawn
- and Wheelguard, each as its own package from its own repository, so each
- updates on its own. Elite sets up Dash to Panel, Just Perfection, Extension
- List and Deja Window for you from extensions.gnome.org, and its app turns each
- extension on or off, changes its settings and keeps it up to date. Every
- extension starts with Dino's own settings as its defaults. At your first
+ Installing Elite brings Everglass, Everbar, Tray Icons, SoundMix, Clipperino,
+ Spawn and Wheelguard, each as its own package from its own repository, so
+ each updates on its own. Its app turns each extension on or off, changes its
+ settings and keeps it up to date. Every extension starts with Dino's own settings as its defaults. At your first
  login after installing, Elite turns them on for you, once.

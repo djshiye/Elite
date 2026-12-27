@@ -11,9 +11,9 @@ A layer can only describe a key the live schema has, and choices only for values
 When a layer narrows a range, the range still includes the real default and the current value: the
 app never shows a value as something it isn't.
 
-Dash to Panel keeps its position and size per screen, as JSON text keyed by screen (``panel-positions``,
+Everbar keeps its position and size per screen, as JSON text keyed by screen (``panel-positions``,
 ``panel-sizes``), and falls back to the deprecated ``panel-position`` and ``panel-size`` for screens it
-hasn't seen. Elite shows the value Dash to Panel uses on the primary screen, found the way Dash to Panel
+hasn't seen. Elite shows the value Everbar uses on the primary screen, found the way Everbar
 finds it (the screen's id, then its index, then the fallback); a change sets every screen and the
 fallback in one write.
 """
@@ -29,7 +29,7 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib
 
-from ..backends.store import COLOR_RE, PREFIX_TITLES, GSettingsStore, JsonStore, KeySpec, humanize
+from ..backends.store import COLOR_RE, PREFIX_TITLES, GSettingsStore, JsonStore, KeySpec, humanize, new_settings
 from ..registry import DATA_DIR
 from . import setupfile, variants
 
@@ -173,13 +173,13 @@ def _number(value, integral: bool):
 
 
 # ---------------------------------------------------------------- screens
-# Mutter's screens, read only: Dash to Panel keys its per-screen settings by them.
+# Mutter's screens, read only: Everbar keys its per-screen settings by them.
 DISPLAY_BUS = ("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig")
 DISPLAY_STATE = "(ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv})"
 
 
 def screen_ids(logical_monitors) -> list[tuple[str, int, bool]]:
-    """The screens GNOME shows now, as (id, index, primary), named as Dash to Panel names them for its
+    """The screens GNOME shows now, as (id, index, primary), named as Everbar names them for its
     per-screen settings (panelSettings.js setMonitorsInfo): "<vendor>-<serial>"; the connector when two
     screens share that; the index when there is neither. logical_monitors: the third value of Mutter's
     org.gnome.Mutter.DisplayConfig.GetCurrentState, a(iiduba(ssss)a{sv})."""
@@ -222,7 +222,7 @@ class Screens:
 
 
 class PerMonitor:
-    """One value for a Dash to Panel per-screen key (JSON text keyed by screen id)."""
+    """One value for an Everbar per-screen key (JSON text keyed by screen id)."""
 
     def __init__(self, store: GSettingsStore, key: str, conf: dict, screens: Screens | None = None):
         self.store, self.key, self.conf = store, key, conf
@@ -257,13 +257,13 @@ class PerMonitor:
             v = (self.store.default_value(self.fallback) if default else s.get_value(self.fallback)).unpack()
             if self._valid(v):
                 return v
-        return "BOTTOM" if self.kind == "choice" else 48     # Dash to Panel's own last resort
+        return "BOTTOM" if self.kind == "choice" else 48     # Everbar's own last resort
 
     def _first(self, obj: dict):
         return next((v for v in obj.values() if self._valid(v)), None)
 
     def _per_screen(self, default: bool) -> list[tuple[bool, object]]:
-        """(primary, value) for each connected screen, as Dash to Panel looks it up (getMonitorSetting):
+        """(primary, value) for each connected screen, as Everbar looks it up (getMonitorSetting):
         the entry for the screen's id, else for its index, else the fallback key. With no screens known
         (no GNOME session), one entry: screen 0's, else the first, else the fallback."""
         s = self.store.settings
@@ -297,8 +297,8 @@ class PerMonitor:
             return len({json.dumps(v) for v in obj.values() if self._valid(v)}) > 1
         return len({json.dumps(v) for _, v in self._per_screen(False)}) > 1
 
-    def _writer(self) -> Gio.Settings:
-        s = Gio.Settings.new_full(self.store.schema, None, None)
+    def _writer(self):
+        s = new_settings(self.store.schema)
         s.delay()               # one change set: every screen and the fallback together
         return s
 
@@ -376,11 +376,25 @@ class ModuleModel:
         self.rows: list[dict] = []
         self.sections: list[dict] = []
         self._source_to_row: dict[str, str] = {}
+        self.switches: dict[str, tuple[str, str]] = {}       # row -> (the list it is a member of while off, its name there)
+        self._has_old_settings = False
         self._build()
+
+    def waits_for_old_settings(self) -> bool:
+        """Whether this module took over from others and hasn't brought their settings over yet: Everbar does when it
+        first runs. Until then its own look like nobody ever chose any."""
+        conf = self.pres.get("imports")
+        if self._has_old_settings or not isinstance(conf, dict) or not isinstance(self.store, GSettingsStore) \
+                or not self.store.available:
+            return False
+        done = self.store.settings.get_value(conf["list"]).unpack()
+        waits = any(self.store.has_values(schema) for part, schema in conf["from"].items() if part not in done)
+        self._has_old_settings = not waits
+        return waits
 
     # ---- building
     def _text_copies(self) -> dict[str, str]:
-        """Keys an extension keeps a text copy of for its own window (Dash to Panel's "shortcut-text"
+        """Keys an extension keeps a text copy of for its own window ("shortcut-text"
         beside "shortcut"): a list of shortcuts, and a text key the first one is copied into."""
         given = self.pres.get("textCopies")
         if not isinstance(given, dict) or not isinstance(self.store, GSettingsStore):
@@ -526,9 +540,32 @@ class ModuleModel:
         self._control(r, conf)
         return r
 
+    def _switch_row(self, key: str, conf: dict) -> dict | None:
+        """An on/off row for one member of a list of what is off (Everbar's "parts-off")."""
+        if not isinstance(self.store, GSettingsStore) or not isinstance(conf, dict) or key in self.specs:
+            return None
+        source, member = conf.get("list"), conf.get("item")
+        if (not isinstance(source, str) or not isinstance(member, str) or not self.store.schema.has_key(source)
+                or self.store.schema.get_key(source).get_value_type().dup_string() != "as"):
+            return None
+        self.switches[key] = (source, member)
+        return {"key": key, "title": str(conf.get("title") or humanize(member)),
+                "subtitle": str(conf.get("subtitle") or ""), "kind": "bool"}
+
+    def _switch(self, key: str, on: bool | None) -> None:
+        """on: None puts it back to Elite's default. The list's other members stay as they are."""
+        source, member = self.switches[key]
+        on = self._default_of(key) if on is None else on
+        now = self.store.settings.get_value(source).unpack()
+        if (member not in now) != on:
+            self.store.set(source, GLib.Variant("as", [x for x in now if x != member] if on else [*now, member]))
+
     def _default_of(self, key: str):
         if key in self.adapters:
             return self.adapters[key].default()
+        if key in self.switches:
+            source, member = self.switches[key]
+            return member not in self.store.default_value(source).unpack()
         if isinstance(self.store, GSettingsStore):
             return _plain(self.store.default_value(key).unpack()
                           if self.specs[key].kind != "variant" else self.store.default_value(key))
@@ -555,6 +592,12 @@ class ModuleModel:
         adapters = self.pres.get("adapters") if isinstance(self.pres.get("adapters"), dict) else {}
         for key, conf in adapters.items():
             r = self._adapter_row(key, conf)
+            if r is not None:
+                rows[key] = r
+
+        switches = self.pres.get("switches") if isinstance(self.pres.get("switches"), dict) else {}
+        for key, conf in switches.items():
+            r = self._switch_row(key, conf)
             if r is not None:
                 rows[key] = r
 
@@ -630,6 +673,7 @@ class ModuleModel:
             "version": normalize_version(m.version, m.version_variants, self.gnome_major),
             "credit": credit(m), "homepage": m.homepage, "origin": m.origin, "tile": tile,
             "settingsUi": m.settings_ui, "hasPrefs": m.has_prefs,
+            "alsoFind": p.get("alsoFind") if isinstance(p.get("alsoFind"), str) else "",     # names a search finds it by
             "appName": p.get("appName") if isinstance(p.get("appName"), str) else "",
             "sections": self.sections, "settingCount": len(self.rows),
             "allCount": 0 if is_json else len(self.rows),
@@ -655,14 +699,19 @@ class ModuleModel:
                 keys.append(key)
         return keys
 
-    def row_for_source(self, source_key: str) -> str | None:
-        """The row a changed store key belongs to (an adapter row has two source keys)."""
-        return self._source_to_row.get(source_key)
+    def rows_for_source(self, source_key: str) -> list[str]:
+        """The rows a changed store key belongs to (an adapter row has two source keys, and one list can have
+        several switches)."""
+        row = self._source_to_row.get(source_key)
+        return ([row] if row else []) + [key for key, (source, _) in self.switches.items() if source == source_key]
 
     # ---- values
     def value(self, key: str):
         if key in self.adapters:
             return self.adapters[key].value()
+        if key in self.switches:
+            source, member = self.switches[key]
+            return member not in self.store.settings.get_value(source).unpack()
         return _plain(self.store.get(key))
 
     def values(self) -> dict:
@@ -670,7 +719,7 @@ class ModuleModel:
 
     def is_stored(self, key: str) -> bool:
         """Whether a value was ever written for the setting, by you, Elite or the module itself."""
-        keys = self.adapters[key].sources if key in self.adapters else (key,)
+        keys = (self.adapters[key].sources if key in self.adapters else self.switches.get(key, (key,))[:1])
         return any(self.store.is_stored(k) for k in keys)
 
     def own_default(self, key: str):
@@ -757,11 +806,14 @@ class ModuleModel:
             self.adapters[key].set(value)
             return
         v = self._coerce(r, value)
+        if key in self.switches:
+            self._switch(key, v)
+            return
         if isinstance(self.store, GSettingsStore) and r["kind"] == "strv":
             v = GLib.Variant("as", v)
         copy = self.text_copies.get(key)
         if copy:                     # the list and its text copy in one change set
-            s = Gio.Settings.new_full(self.store.schema, None, None)
+            s = new_settings(self.store.schema)
             s.delay()
             s.set_value(key, v)
             s.set_string(copy, v.unpack()[0] if v.n_children() else "")
@@ -773,11 +825,11 @@ class ModuleModel:
         for key in keys:
             if self.row(key) is None:
                 raise variants.ValueMismatch("That setting isn’t here.")
-            if key in self.adapters or key in self.text_copies:
+            if key in self.adapters or key in self.text_copies or key in self.switches:
                 raise variants.ValueMismatch("These settings can’t be saved together.")
 
     def set_many(self, pairs) -> None:
-        """Keys written in one change set, as a menu's two lists must be: Dash to Panel shows a pair
+        """Keys written in one change set, as a menu's two lists must be: Everbar shows a pair
         only while both have the same length."""
         self._together(k for k, _v in pairs)
         done = []
@@ -832,10 +884,12 @@ class ModuleModel:
     def reset(self, key: str) -> None:
         if key in self.adapters:
             self.adapters[key].reset()
+        elif key in self.switches:
+            self._switch(key, None)
         elif self.row(key) is not None:
             copy = self.text_copies.get(key)
             if copy:
-                s = Gio.Settings.new_full(self.store.schema, None, None)
+                s = new_settings(self.store.schema)
                 s.delay()
                 self.store.reset_on(s, key)
                 self.store.reset_on(s, copy)

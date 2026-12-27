@@ -19,6 +19,18 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/elite-module-version</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">clipperino</annotate>
   </action>
+  <action id="io.github.djshiye.Elite.module-version.everbar">
+    <description>Change the version of Everbar</description>
+    <message>Elite needs your password to change the version of Everbar</message>
+    <icon_name>io.github.djshiye.Elite</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/elite-module-version</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">everbar</annotate>
+  </action>
   <action id="io.github.djshiye.Elite.module-version.fedora-glass">
     <description>Change the version of Everglass</description>
     <message>Elite needs your password to change the version of Everglass</message>

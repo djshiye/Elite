@@ -16,9 +16,9 @@ are the same, and `elite setup` keeps a module as the person had it (see setup.p
 Left alone:
   - a module whose own app puts its extension in the home folder (Everglass): that copy is how
     it works, and `elite setup` has the app refresh it from Elite's version;
-  - the third-party modules (Dash to Panel, Just Perfection, Extension List, Deja Window): since
-    Elite 0.2.0 `elite setup` installs them in the home folder from extensions.gnome.org, so that
-    copy is Elite's;
+  - third-party modules, of which Elite has none now: `elite setup` installs them in the home folder
+    from extensions.gnome.org, so that copy is Elite's (the four it had until Everbar took over from
+    them are succession.py's);
   - a module whose own copy the person brought back (`elite takeover --restore`), until they switch
     back (`elite takeover --use-elite`);
   - a copy for which Elite has no installed copy of its own, since moving it would leave nothing.
@@ -355,6 +355,9 @@ def restore(module_id: str, reg: _registry.Registry | None = None, *,
             state_path: Path | None = None) -> list[str]:
     """Put the most recent separate copy of a module back, and stop taking it over. Needs a new login."""
     reg = reg if reg is not None else _registry.load()
+    if reg.predecessor(module_id):
+        from . import succession
+        return succession.restore(module_id, reg, state_path=state_path)
     try:
         m = reg.get(module_id)
     except KeyError:
@@ -387,6 +390,9 @@ def use_elite(module_id: str, reg: _registry.Registry | None = None, *,
               state_path: Path | None = None) -> list[str]:
     """Go back to Elite's copy: the separate copy is moved aside at the next login."""
     reg = reg if reg is not None else _registry.load()
+    if reg.predecessor(module_id):
+        from . import succession
+        return succession.use_successor(module_id, reg, state_path=state_path)
     try:
         m = reg.get(module_id)
     except KeyError:

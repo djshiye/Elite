@@ -1,7 +1,7 @@
 """Structured GSettings values, to and from plain JSON-like values QML can show and edit.
 
 GSettings keeps some settings as structured values: Spawn's app shortcuts are a list of
-dictionaries (``aa{ss}``), Dash to Panel's hover animation is one number per style (``a{sd}``),
+dictionaries (``aa{ss}``), Everbar's hover animation is one number per style (``a{sd}``),
 Spawn's menu button colours are a pair of "use it" and the colour (``(bs)``). QML gets these as
 lists and objects; tuples become lists. Going back, the value is rebuilt strictly from the key's
 type: anything that doesn't fit is refused with a plain sentence, never coerced into something else.

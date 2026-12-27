@@ -67,7 +67,7 @@ def newer(version: str) -> bool:
 
 def due(version: str, own: bool) -> bool:
     """Does a module have to say by now that it supports this GNOME? Dino's own from the beta on, when GNOME
-    stops changing what extensions use; the other four, which only their authors can change, from the
+    stops changing what extensions use; any other, which only its authors can change, from the
     release candidate on. docs/GNOME-VERSIONS.md has the calendar."""
     early = ("alpha",) if own else ("alpha", "beta")
     return not any(word in version for word in early)

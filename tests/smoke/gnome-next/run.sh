@@ -1,17 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
-# Elite's ten modules on the next GNOME, in a disposable Fedora Rawhide container (as root):
+# Elite's modules on the next GNOME, in a disposable Fedora Rawhide container (as root):
 #
 #   tests/smoke/gnome-next/run.sh [--now]
 #
 # Rawhide gets each new GNOME months before it is out. When its GNOME Shell is no newer than the ones
 # Elite supports there is nothing to learn yet, and this ends at once with status 0; --now tries the
-# modules on it anyway (to test this test). Otherwise Dino's six modules come from their own signed
-# repositories (every signature checked against Elite's key) and the other four from
-# extensions.gnome.org, GNOME's version check is off, and each module runs alone in a fresh headless GNOME
+# modules on it anyway (to test this test). Otherwise Dino's modules come from their own signed
+# repositories (every signature checked against Elite's key), any other from extensions.gnome.org,
+# GNOME's version check is off, and each module runs alone in a fresh headless GNOME
 # Shell, then all together. Each session is used a little: an app opens with a window and a tray icon, every
 # menu in the panel opens once, and so does the overview. check.py says what counts as working.
-# GNOME_NEXT_ZIPS: a folder with the four as UUID.zip, instead of downloading them.
+# GNOME_NEXT_ZIPS: a folder with those from extensions.gnome.org as UUID.zip, instead of downloading them.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
@@ -38,6 +38,7 @@ for m in $($CHECK own); do
   site="$m" kind=rpms names="$m"
   [ "$m" != fedora-glass ] || { site="$GLASS"; names="$m,everglass"; }     # (its name from 2.0.0 on)
   [ "$m" != soundmix ] || site=SoundMix
+  [ "$m" != everbar ] || site=Everbar
   [ "$m" != clipperino ] || kind=rpm
   add --repofrompath="next-$m,https://djshiye.github.io/$site/$kind/" \
     --setopt="next-$m.gpgcheck=1" --setopt="next-$m.repo_gpgcheck=1" --setopt="next-$m.includepkgs=$names" \

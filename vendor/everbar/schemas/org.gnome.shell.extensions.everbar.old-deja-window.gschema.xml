@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!-- Reads the settings a person had in Deja Window, once, whether or not it is still installed
+     (window-memory/importSettings.js). The lists of window titles it kept are left out on purpose. -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.everbar.old-deja-window" path="/org/gnome/shell/extensions/deja-window/">
+    <key name="functionality-enabled" type="b"><default>true</default></key>
+    <key name="window-global-defaults" type="s"><default>''</default></key>
+    <key name="window-app-configs" type="s"><default>''</default></key>
+    <key name="window-app-states" type="s"><default>''</default></key>
+    <key name="restore-all-shortcut" type="as"><default>[]</default></key>
+    <key name="show-window-menu" type="b"><default>true</default></key>
+    <key name="show-quick-settings" type="b"><default>false</default></key>
+  </schema>
+</schemalist>

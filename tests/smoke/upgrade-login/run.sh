@@ -15,20 +15,21 @@ KEY="$(realpath packaging/RPM-GPG-KEY-elite)"
 rm -rf "${WORK:?}" && mkdir -p "$WORK" && chmod 755 "$WORK"
 
 # The releases people upgrade from: 0.1.6 shipped every module itself, 0.2.1 lost the four third-party
-# ones, 0.5.0 is the last one before 1.0's changes to updates and removal. Their checksums are pinned here.
+# ones, 0.9.4 is the last one that had them, and tells the system where Everbar's packages are. Their checksums are
+# pinned here.
 case "$KIND" in
   rpm)  NAME=elite.x86_64.rpm
         SUM_016=8da9c79a64f3607d9963bcb4edae3d5a04d730ab5bcb95005481d326149e64d4
         SUM_021=7e64157eae22f4e9a99962742956082e198ba6351f3dae1ca476d9de2b1bcfa3
-        SUM_050=05a01c2be18afc7ef072866fcc3919bce310b927347a84af21a1a1876e8ceba1 ;;
+        SUM_094=6b46fab460a475a6e01ea20da695d4dcf08bf534a8fc7a096fb3b1205a13495a ;;
   deb)  NAME=elite-gnome51.deb
         SUM_016=b1c13044cc241eee01d2364b14faacd7f89b670561793acaab3d56506fa158b1
         SUM_021=f704caf0ac51718710989b4b24b6739e4c987ff6e07dbcaf2a019395a629ce8b
-        SUM_050=0568d49e5353bd7beae9140def61d4e9281f3489027268024a5b6058eb94fe68 ;;
+        SUM_094=cdbbd471b90148767926886922b728327e7ee94c51934121a8447435486b688e ;;
   arch) NAME=elite.pkg.tar.xz
         SUM_016=211c4df48f3dc6c7fe05773b765912efe75d218ce6479fe674ab7f413e65fc66
         SUM_021=57e5eff9973ab7040fd9cf3f83bad6a6a75451af5571a9713e390c132828560b
-        SUM_050=01329af27f2d2ee30d9c6a69a2173ed7835a807753f3c00d87e00b8f53af1b21 ;;
+        SUM_094=12b5fd4379868c9c1b7e56e2223243ca8c5bd75cbd14ae6dbd393913654ee064 ;;
   *) echo "usage: $0 rpm|deb|arch PACKAGE" >&2; exit 2 ;;
 esac
 fetch() {   # VERSION SHA256
@@ -38,7 +39,7 @@ fetch() {   # VERSION SHA256
 }
 fetch 0.1.6 "$SUM_016"
 fetch 0.2.1 "$SUM_021"
-fetch 0.5.0 "$SUM_050"
+fetch 0.9.4 "$SUM_094"
 
 install_pkg() {   # the module packages Elite needs come from their own signed repositories
   local verb=install
@@ -116,12 +117,16 @@ log_in() {   # USER STEP
   grep -iE "elite|JS ERROR" "$WORK/run-$1/shell.log" "$WORK/run-$1/session.log" | tail -20 || true
 }
 
-# recent: came with 0.5.0, was set up by it, and then made it their own
-echo "== Elite 0.5.0"
-install_pkg "$WORK/0.5.0/$NAME"
-useradd -m -s /bin/bash recent
-install -d -m 700 -o recent "$WORK/run-recent"
-log_in recent recent-first
+# recent: came with 0.9.4, was set up by it, and then made it their own
+# keep:   the same, and keeps the four when Elite asks whether Everbar may take over
+# off:    the same as recent, and turned all four off
+echo "== Elite 0.9.4"
+install_pkg "$WORK/0.9.4/$NAME"
+for u in recent keep off; do
+  useradd -m -s /bin/bash "$u"
+  install -d -m 700 -o "$u" "$WORK/run-$u"
+  log_in "$u" "$u-first"
+done
 
 echo "== the new package"
 install_pkg "$NEW"
@@ -138,6 +143,7 @@ if [ -e /home/greeter/.local/state/elite ] || [ -e /home/greeter/.config/dconf ]
 else
   echo "PASS  Elite leaves the login screen's session alone"
 fi
-for u in own lost plain recent; do log_in "$u" "$u"; done
+for u in recent keep; do log_in "$u" "$u-ask"; done      # their first login: nothing changes before they answer
+for u in own lost plain recent keep off; do log_in "$u" "$u"; done
 kill "$MOCK" "$BUS" 2>/dev/null || true
 exit $RC

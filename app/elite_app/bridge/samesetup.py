@@ -125,6 +125,7 @@ def parse(data: bytes, *, limit: int = setupfile.MAX_BYTES) -> dict:
             or not isinstance(group, list) or len(group) != 2 or not _whole(group[0]) or not _is_id(group[1]):
         raise setupfile.SetupError("That setup file is damaged.")
     entries: dict[tuple[str, str], dict] = {}
+    old: dict[tuple[str, str], dict] = {}
     for mid, m in mods.items():
         settings = m.get("settings", {}) if isinstance(m, dict) else None
         if not setupfile.NAME.fullmatch(mid) or not isinstance(settings, dict):
@@ -133,12 +134,39 @@ def parse(data: bytes, *, limit: int = setupfile.MAX_BYTES) -> dict:
             if (key != ON and not setupfile.NAME.fullmatch(key)) or not isinstance(e, dict) or not _is_id(e.get("by")) \
                     or not _whole(e.get("t")) or "v" not in e or (key == ON and not isinstance(e["v"], bool)):
                 raise setupfile.SetupError("That setup file is damaged: a setting in it can’t be read.")
-            if not setupfile.is_state(mid, key):
+            if setupfile.is_state(mid, key):
+                continue
+            if mid not in setupfile.SUCCEEDED:
                 entries[mid, key] = entry(e["t"], e["by"], e["v"], e.get("d") is True)
-        if len(entries) > setupfile.MAX_KEYS:
+            elif setupfile.SUCCEEDED[mid][0] not in mods:
+                old[mid, key] = entry(e["t"], e["by"], e["v"], e.get("d") is True)
+        if len(entries) + len(old) > setupfile.MAX_KEYS:
             raise setupfile.SetupError("That setup has more settings than Elite has.")
+    entries |= _as_now(old)
     return {"id": own_id, "computer": computer, "elite": setupfile._text(doc.get("elite"), 32),
             "at": doc["at"] if _whole(doc.get("at")) else 0, "group": tuple(group), "entries": entries}
+
+
+def _as_now(old: dict[tuple[str, str], dict]) -> dict[tuple[str, str], dict]:
+    """What a computer said of the modules Everbar took over from, as said of Everbar (setupfile.SUCCEEDED). Each keeps
+    its time, so a change made there since still counts. Everbar is on while one of them was: since the first of those
+    that are on, or off since the last one was turned off."""
+    out, switches = {}, {}
+    for (mid, key), e in old.items():
+        where = setupfile.new_name(mid, key)
+        if key == ON:
+            switches.setdefault(where[0], []).append(e)
+            e = {**e, "d": True} if e["v"] else {k: v for k, v in e.items() if k != "d"}
+        if is_newer(e, out.get(where)) or (key == ON and e["v"] is False):
+            out[where] = e
+    for mid, es in switches.items():
+        on = [e for e in es if e["v"]]
+        last = min(on, key=_rank) if on else max(es, key=_rank)
+        out[mid, ON] = entry(last["t"], last["by"], bool(on))
+        if not on:
+            for part in [w for w in out if w[0] == mid and w[1].startswith("parts.")]:
+                del out[part]                    # all of them off: that is Everbar's own switch
+    return out
 
 
 # ---------------------------------------------------------------- whose change is the newest
@@ -240,7 +268,7 @@ def wiped(state: dict, now: dict, desk, meant=()) -> bool:
 
 
 def _glass(state: dict, theirs: dict, desk) -> dict[str, frozenset[str]]:
-    """The settings of Dash to Panel and Spawn that Everglass works out by itself here, once this look is done. It
+    """The settings of Everbar and Spawn that Everglass works out by itself here, once this look is done. It
     does while it is on, and one that only stopped here (GNOME's doing, not yours) goes on later."""
     mid = setupfile.GLASS
     mine, e = state["mine"].get((mid, ON)), theirs.get((mid, ON))

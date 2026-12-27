@@ -161,7 +161,7 @@ def _arch_foreign() -> bool:
 # four come from extensions.gnome.org, and GNOME keeps those up to date.) A test keeps this list
 # the same as the registry's "own" modules. These are the modules' ids; a package that was renamed since has
 # another name (moduleversion.RENAMED).
-MODULE_PACKAGES = ("clipperino", "fedora-glass", "soundmix", "spawn", "trayicons", "wheelguard")
+MODULE_PACKAGES = ("clipperino", "everbar", "fedora-glass", "soundmix", "spawn", "trayicons", "wheelguard")
 
 
 def is_elite_package(name: str) -> bool:

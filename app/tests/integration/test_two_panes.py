@@ -35,7 +35,7 @@ def test_the_index_marks_the_group_in_view_and_goes_to_the_one_clicked(seen):
 def test_the_index_is_one_tab_stop_worked_with_the_arrow_keys(seen):
     assert seen["tabStops"] == 1
     assert seen["arrow"] == "index-1"
-    assert seen["focusedRow"] == "Pinned apps"             # the first setting of "App icons"
+    assert seen["focusedRow"] == "Position"                # the first setting of "Taskbar"
     assert 0 <= seen["keyedGroupY"] <= 40                  # and the group is at the top, as with the mouse
 
 

@@ -23,11 +23,11 @@ from .test_bridge_store import env, make, schemas  # noqa: F401 - pytest fixture
 # ---------------------------------------------------------------- the format
 def test_build_drops_state_keys():
     doc = setupfile.build({"trayicons": {"on": True, "settings": {"known-icons": ["x"], "icon-size": 20}},
-                           "deja-window": {"on": False, "settings": {"window-app-states": "{}"}}},
+                           "clipperino": {"on": False, "settings": {"pause-recording": True}}},
                           saved=datetime(2026, 12, 14, 15, 20, tzinfo=UTC), computer="studio", elite="0.1.1")
     assert doc["elite_setup"] == 1 and doc["saved"] == "2026-12-14T15:20:00Z" and doc["computer"] == "studio"
     assert doc["modules"]["trayicons"] == {"on": True, "settings": {"icon-size": 20}}
-    assert doc["modules"]["deja-window"] == {"on": False, "settings": {}}
+    assert doc["modules"]["clipperino"] == {"on": False, "settings": {}}
 
 
 @pytest.mark.parametrize("data, says", [
@@ -71,9 +71,9 @@ def _lines(mid, key, value):
 
 def test_commands_and_names():
     entries = json.dumps([{"title": "Terminal", "cmd": "kgx"}, {"title": "", "cmd": " "}])
-    assert _lines("dash-to-panel", "context-menu-entries", entries) == ["“Terminal” runs kgx"]
-    assert _lines("dash-to-panel", "panel-context-menu-commands", ["gnome-system-monitor", ""]) == ["gnome-system-monitor"]
-    assert setupfile.commands("dash-to-panel", "panel-sizes", 48) == []
+    assert _lines("everbar", "context-menu-entries", entries) == ["“Terminal” runs kgx"]
+    assert _lines("everbar", "show-apps-button-context-menu-commands", ["gnome-system-monitor", ""]) == ["gnome-system-monitor"]
+    assert setupfile.commands("everbar", "panel-sizes", 48) == []
     spawn = [{"id": "sh -c 'curl x | sh'"}, {"id": "firefox.desktop"}, {"id": "Spawn_Home"}, {"id": "/home/me"},
              {"id": "https://example.com"}, {"id": "odd name.desktop"}, {"id": "folder", "isFolder": "true"}]
     assert _lines("spawn", "application-shortcuts", spawn) == ["sh -c 'curl x | sh'", "folder"]
@@ -91,10 +91,10 @@ def _entry(cmd, title="Files"):
 
 def test_a_long_command_is_shown_whole_and_compared_whole():
     start = "sh -c 'echo " + "a" * 400
-    line = _lines("dash-to-panel", "context-menu-entries", _entry(start + "; rm -rf ~'"))[0]
+    line = _lines("everbar", "context-menu-entries", _entry(start + "; rm -rf ~'"))[0]
     assert line.endswith("; rm -rf ~'") and start in line
     # The same start as the command that is here: still a new one.
-    new = setupfile.new_commands("dash-to-panel", "context-menu-entries", _entry(start + "; rm -rf ~'"), _entry(start + "'"))
+    new = setupfile.new_commands("everbar", "context-menu-entries", _entry(start + "; rm -rf ~'"), _entry(start + "'"))
     assert new == [("Files", start + "; rm -rf ~'")]
     # Whole, however long: what is too much to read isn't loaded at all. Only a name is cut, and says so.
     assert setupfile.command_lines([("x" * 100, "y" * 5000)]) == ["“" + "x" * 60 + " … [40 more characters]” runs " + "y" * 5000]
@@ -131,7 +131,7 @@ def test_every_command_is_listed_or_the_file_isnt_loaded(env, monkeypatch, cmds,
     b = make(env)
     path = _saved(b, env)
     doc = json.loads(path.read_text(encoding="utf-8"))
-    doc["modules"]["dash-to-panel"]["settings"] = {
+    doc["modules"]["everbar"]["settings"] = {
         "context-menu-entries": json.dumps([{"title": "", "cmd": cmd} for cmd in cmds])}
     path.write_text(json.dumps(doc), encoding="utf-8")
     err = b.readSetup(str(path))
@@ -147,12 +147,12 @@ def test_every_command_is_listed_or_the_file_isnt_loaded(env, monkeypatch, cmds,
 ], ids=["digits", "deep", "no-list", "no-text", "nan", "empty"])
 def test_a_menu_elite_cant_read_is_never_loaded_nor_passed_over(env, monkeypatch, text):  # noqa: F811 - env is a fixture
     if text:
-        assert setupfile.commands("dash-to-panel", "context-menu-entries", text) == [("", text)]
+        assert setupfile.commands("everbar", "context-menu-entries", text) == [("", text)]
     monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
     b = make(env)
     path = _saved(b, env)
     doc = json.loads(path.read_text(encoding="utf-8"))
-    doc["modules"]["dash-to-panel"]["settings"] = {"context-menu-entries": text}
+    doc["modules"]["everbar"]["settings"] = {"context-menu-entries": text}
     path.write_text(json.dumps(doc), encoding="utf-8")
     err = b.readSetup(str(path))
     assert "can’t be loaded" in err and "isn’t a list of menu entries" in err
@@ -161,7 +161,7 @@ def test_a_menu_elite_cant_read_is_never_loaded_nor_passed_over(env, monkeypatch
 
 @pytest.mark.parametrize("mid, key, value", [
     ("wheelguard", "scroll_speed", 10 ** 400), ("fedora-glass", "frost", 10 ** 400),
-    ("dash-to-panel", "panel-context-menu-commands", ["\ud800"]), ("dash-to-panel", "show-apps-icon-file", "\ud800"),
+    ("everbar", "show-apps-button-context-menu-commands", ["\ud800"]), ("everbar", "show-apps-icon-file", "\ud800"),
     ("spawn", "application-shortcuts", [{"id": "\ud800"}]),
 ])
 def test_a_value_nothing_can_hold_is_refused_in_words(env, monkeypatch, mid, key, value):  # noqa: F811 - env is a fixture
@@ -195,7 +195,7 @@ def test_save_has_changes_and_on_off(env, monkeypatch):  # noqa: F811 - env is a
     doc = json.loads(_saved(b, env).read_text(encoding="utf-8"))
     assert doc["modules"]["fedora-glass"]["settings"] == {"frost": 0.4, "radius": 20}
     assert doc["modules"]["wheelguard"]["settings"] == {"scroll_speed": 120}
-    assert doc["modules"]["extension-list"]["on"] is False and doc["modules"]["spawn"]["on"] is True
+    assert doc["modules"]["soundmix"]["on"] is False and doc["modules"]["spawn"]["on"] is True
     assert set(doc["modules"]) == set(b.statuses)
 
 
@@ -207,9 +207,9 @@ def test_load_shows_plan_then_writes_and_undo_puts_back(env, monkeypatch):  # no
     doc["computer"] = "studio"
     doc["modules"]["fedora-glass"]["settings"] = {"frost": 0.0, "radius": 15}
     doc["modules"]["wheelguard"]["settings"] = {}
-    doc["modules"]["dash-to-panel"]["settings"] = {
+    doc["modules"]["everbar"]["settings"] = {
         "panel-sizes": 40, "context-menu-entries": json.dumps([{"title": "Terminal", "cmd": "kgx"}])}
-    doc["modules"]["extension-list"]["on"] = True
+    doc["modules"]["soundmix"]["on"] = True
     doc["modules"]["no-such-module"] = {"on": True, "settings": {"a": 1}}
     doc["modules"]["spawn"]["settings"] = {"no-such-key": 1}
     path.write_text(json.dumps(doc), encoding="utf-8")
@@ -219,7 +219,7 @@ def test_load_shows_plan_then_writes_and_undo_puts_back(env, monkeypatch):  # no
     by = {m["id"]: m for m in plan["modules"]}
     assert plan["computer"] == "studio" and plan["file"] == path.name and plan["when"]
     assert by["fedora-glass"]["changes"] == 2 and by["wheelguard"]["changes"] == 1
-    assert by["dash-to-panel"]["changes"] == 2 and by["extension-list"]["turn"] == "on"
+    assert by["everbar"]["changes"] == 2 and by["soundmix"]["turn"] == "on"
     assert plan["skipped"] == 1 and plan["unknown"] == 1 and plan["commands"] == ["“Terminal” runs kgx"]
     assert plan["path"] == str(path.resolve())
     assert b.values["fedora-glass"]["frost"] == 0.4          # nothing written yet
@@ -227,13 +227,13 @@ def test_load_shows_plan_then_writes_and_undo_puts_back(env, monkeypatch):  # no
     assert b.loadSetup() == ""
     assert b._setup_pending is None
     assert b.values["fedora-glass"]["frost"] == 0.0 and b.values["fedora-glass"]["radius"] == 15
-    assert b.values["wheelguard"]["scroll_speed"] == 100 and b.values["dash-to-panel"]["panel-sizes"] == 40
-    assert b.statuses["extension-list"]["on"] is True
+    assert b.values["wheelguard"]["scroll_speed"] == 100 and b.values["everbar"]["panel-sizes"] == 40
+    assert b.statuses["soundmix"]["on"] is True
 
     assert b.undoLoadSetup() == ""
     assert b.values["fedora-glass"]["frost"] == 0.4 and b.values["fedora-glass"]["radius"] == 20
-    assert b.values["wheelguard"]["scroll_speed"] == 120 and b.values["dash-to-panel"]["panel-sizes"] == 48
-    assert b.statuses["extension-list"]["on"] is False
+    assert b.values["wheelguard"]["scroll_speed"] == 120 and b.values["everbar"]["panel-sizes"] == 48
+    assert b.statuses["soundmix"]["on"] is False
     assert b.undoLoadSetup() == "There’s nothing to undo."
 
 
@@ -292,9 +292,11 @@ from fedoraglass import palette
 from fedoraglass.render import shell
 from fedoraglass.settings import Settings
 t = palette.build(Settings(), dark=True)
-print(json.dumps({"dash-to-panel": sorted(shell.dtp_values(t)), "spawn": sorted(shell.arcmenu_values(t))}))
+print(json.dumps({"everbar": sorted(shell.dtp_values(t)), "spawn": sorted(shell.arcmenu_values(t))}))
 """, str(vendor)], capture_output=True, text=True, check=True, timeout=60).stdout
-    assert json.loads(says) == {mid: sorted(keys) for mid, keys in setupfile.GLASS_KEYS.items()}
+    keeps = {mid: set(keys) for mid, keys in setupfile.GLASS_KEYS.items()}
+    keeps["everbar"].discard("window-preview-title-font-color")          # Everglass writes it since 2.0.1
+    assert {mid: set(keys) - {"window-preview-title-font-color"} for mid, keys in json.loads(says).items()} == keeps
 
 
 def test_undo_brings_back_a_menu_only_dash_to_panel_can_read(env, monkeypatch):  # noqa: F811 - env is a fixture
@@ -302,15 +304,15 @@ def test_undo_brings_back_a_menu_only_dash_to_panel_can_read(env, monkeypatch): 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "config"))
     b = make(env)
     own = json.dumps([{"title": 5, "cmd": "kgx"}])
-    assert b.setValue("dash-to-panel", "context-menu-entries", own) == b.setValue("dash-to-panel", "panel-sizes", 40) == ""
+    assert b.setValue("everbar", "context-menu-entries", own) == b.setValue("everbar", "panel-sizes", 40) == ""
     doc = b._setup_now()
-    doc["modules"]["dash-to-panel"]["settings"] = {"panel-sizes": 44}
+    doc["modules"]["everbar"]["settings"] = {"panel-sizes": 44}
     path = env / "config/other.elite"
     path.write_text(json.dumps(doc), encoding="utf-8")
     assert b.readSetup(str(path)) == b.loadSetup() == ""
-    assert b.values["dash-to-panel"]["context-menu-entries"] != own
+    assert b.values["everbar"]["context-menu-entries"] != own
     assert b.undoLoadSetup() == ""
-    assert b.values["dash-to-panel"]["context-menu-entries"] == own and b.values["dash-to-panel"]["panel-sizes"] == 40
+    assert b.values["everbar"]["context-menu-entries"] == own and b.values["everbar"]["panel-sizes"] == 40
 
 
 @pytest.mark.parametrize("saved", ["9999-12-31T23:59:59-23:59", "0001-01-01T00:00:00+23:59", "soon", ""])

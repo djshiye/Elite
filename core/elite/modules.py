@@ -84,6 +84,7 @@ class ModuleStatus:
     clashing: list[str] = field(default_factory=list)
     can_change: bool = True
     has_settings: bool = True
+    offer: dict | None = None     # {"names", "answer"}: it may take over from these, if they agree (succession)
 
     @property
     def installed_version(self) -> str:
@@ -152,6 +153,9 @@ class Manager:
         try:
             return self.registry.get(module_id)
         except KeyError:
+            if now := self.registry.predecessor(module_id):
+                raise ModuleError(f"{now[1].name} is part of {now[0].name} now. Use “{now[0].id}” "
+                                  "instead.") from None
             known = ", ".join(self.registry.ids())
             raise ModuleError(f"There is no module called “{module_id}”. Modules: {known}.") from None
 
@@ -301,6 +305,12 @@ class Manager:
                     st.needs_relogin = st.enabled
                 else:
                     st.state = UNKNOWN
+            if m.succeeds:
+                from . import succession  # which needs this module
+                if offer := succession.offer(self, m):
+                    st.offer = {"names": offer["names"], "answer": offer["answer"]}
+                    if offer["answer"] == "yes":
+                        st.enabled, st.state, st.needs_relogin = True, WAITING_FOR_LOGIN, True
             if st.enabled:
                 st.clashing = [u for u in m.replaces if self._is_on(u, up, infos if u in infos else None)]
         if m.service:
@@ -344,6 +354,13 @@ class Manager:
                 raise ModuleError(f"{m.name} isn't installed yet. Elite installs it from extensions.gnome.org "
                                   f"at your next login, or now with `elite setup --force --module {m.id}`.")
             raise ModuleError(f"{m.name} isn't installed. Reinstall Elite to get it back.")
+        if m.succeeds:
+            from . import succession  # which needs this module
+            asked = succession.offer(self, m)
+            if succession.agree(self, m):
+                res.changed = res.needs_relogin = True
+                res.messages.append(f"{m.name} takes over the next time you log in.")
+                return res
 
         with State.locked(self.state_path) as st:
             if isinstance(st.set_up.get(m.id), dict):
@@ -393,7 +410,8 @@ class Manager:
         if res.needs_relogin:
             pass  # "starts the next time you log in" says it all
         elif res.changed:
-            res.messages.append(f"{m.name} is on.")
+            kept = ", with the settings you had" if m.succeeds and asked else ""
+            res.messages.append(f"{m.name} is on{kept}.")
         else:
             res.messages.append(f"{m.name} was already on.")
         return res
@@ -420,6 +438,12 @@ class Manager:
         m = self.module(module_id)
         res = ChangeResult(m.id)
         up = self._shell_up()
+        if m.succeeds:
+            from . import succession  # which needs this module
+            if (offer := succession.offer(self, m)) and offer["answer"] == "yes":
+                res.changed = succession.decline(self, m)
+                res.messages.append(f"{m.name} stays off. You keep what you have.")
+                return res
         if m.extension:
             uuid = m.extension.uuid
             was_on = self._is_on(uuid, up)
@@ -557,7 +581,7 @@ class Manager:
             return Issue("error", s.id, "error", f"{why.rstrip('.')}. {how}" if how else why)
         return Issue("warning", s.id, "out-of-date", f"{s.name} doesn't support this GNOME version yet. " + (
             how or ("Its author has to release a version for it; GNOME then installs it."
-                    if s.origin == "third-party" else f"A {s.name} update brings one that does.")))
+                    if s.origin == "third-party" else f"The next {s.name} update brings one that does.")))
 
     def health(self, statuses: list[ModuleStatus] | None = None) -> list[Issue]:
         up = self._shell_up()

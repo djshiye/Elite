@@ -1,7 +1,7 @@
-# All ten modules together
+# All modules together
 
-Installs Elite and its six modules from their live, signed repositories and the other four from
-extensions.gnome.org, logs a new user in twice in a real, headless GNOME Shell (`elite setup` runs at the
+(The folder and the workflow keep the name `all-ten` from when there were ten: the modules' own releases call them by
+it.) Installs Elite and its modules from their live, signed repositories, logs a new user in twice in a real, headless GNOME Shell (`elite setup` runs at the
 first login), and looks at the second login: is every module on, and did any of them cause an error?
 
 A module that only starts shows little, so the login is used a bit: an app opens with a window, a tray icon
@@ -13,14 +13,14 @@ and a copied text (`../gnome-next/app.py`), every menu in the panel opens once, 
 Run it as root in a disposable Fedora, Ubuntu or Arch container: it changes the system. It takes about two
 minutes on a fast connection.
 
-It runs every day, and before every release of one of the six modules (`.github/workflows/all-ten.yml`,
+It runs every day, and before every release of one of the modules (`.github/workflows/all-ten.yml`,
 called by each module's `release.yml`).
 
 ## When it stops a release
 
 - The new package doesn't work, or its module gives an error.
 - Another module worked before the new package and doesn't after it.
-- The test couldn't tell: GNOME Shell gave no answer, or extensions.gnome.org is down. Run it again.
+- The test couldn't tell: GNOME Shell gave no answer. Run it again.
 
 A module that is broken with and without the new package is a warning. That release has no part in it, and
 the daily run fails about it anyway.

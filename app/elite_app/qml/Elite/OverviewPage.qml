@@ -500,9 +500,13 @@ Page {
             visible: ov.showTakeover
             tone: "info"
             iconName: "package"
-            title: Store.plural(qsTr("Elite took over %1 extension(s) you already had"), Store.takeover.length)
+            title: Store.takeoverInto !== ""
+                   ? Store.plural(qsTr("%2 now does the work of %1 extension(s)"), Store.takeover.length)
+                       .arg(Store.count(Store.takeover.length)).arg(Store.takeoverInto)
+                   : Store.plural(qsTr("Elite took over %1 extension(s) you already had"), Store.takeover.length)
                        .arg(Store.count(Store.takeover.length))
-            body: qsTr("Your settings and on or off choices came along. Your own copies are saved, in case you want one back.")
+            body: Store.takeoverInto !== "" ? qsTr("Your settings came along, and what you had off stays off. The old ones are saved, in case you want one back.")
+                : qsTr("Your settings and on or off choices came along. Your own copies are saved, in case you want one back.")
             Button {
                 objectName: "reviewTakeover"
                 text: qsTr("Review…")
@@ -609,8 +613,8 @@ Page {
                     keyNavigationEnabled: true
                     currentIndex: -1
                     // Only the modules Elite has (Store.modules is set once, at start: the rows aren't remade).
-                    model: ["dash-to-panel", "spawn", "trayicons", "wheelguard", "clipperino", "extension-list",
-                            "soundmix", "fedora-glass", "just-perfection", "deja-window"].filter(function(id) { return Store.module(id) !== null })
+                    model: ["everbar", "spawn", "trayicons", "wheelguard", "clipperino", "soundmix",
+                            "fedora-glass"].filter(function(id) { return Store.module(id) !== null })
                     Accessible.role: Accessible.List
                     Accessible.name: qsTr("Modules on your desktop")
                     onActiveFocusChanged: {

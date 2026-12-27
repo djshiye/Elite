@@ -1,10 +1,10 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: Apache-2.0
-"""All ten modules together: what run.sh and session.sh ask, and the verdict.
+"""All of Elite's modules together: what run.sh and session.sh ask, and the verdict.
 
-    check.py own                        Dino's six, one id a line
+    check.py own                        Dino's own modules, one id a line
     check.py uuid ID                    a module's extension
-    check.py fetch MAJOR DIR [ZIPS]     the other four, as extensions.gnome.org gives them to GNOME MAJOR
+    check.py fetch MAJOR DIR [ZIPS]     any others, as extensions.gnome.org gives them to GNOME MAJOR
     check.py same VERSION FILE          is VERSION, now installed, the one in the package FILE?
     check.py look PART LOG OUT [ID]     inside the session: how the modules in PART ("look": all) are doing
     check.py broken FILE                the modules in a look's result that don't work
@@ -160,7 +160,7 @@ def table(rows: list[dict], gnome: str, module: str = "") -> str:
     def cell(s):
         return s.replace("|", "\\|").replace("\n", " ").replace("<", "&lt;")
     name = next((m["name"] for m in rows if m["id"] == module), "")
-    out = [f"## All ten modules on {gnome}" + (f", with the new {name}" if name else ""), "",
+    out = [f"## All modules on {gnome}" + (f", with the new {name}" if name else ""), "",
            "| Module | Version | Result | Details |", "| --- | --- | --- | --- |"]
     out += [f"| {r['name']}{' (new)' if r['id'] == module else ''} | {cell(r['version'])} | "
             f"{'✅ Works' if r['result'] == WORKS else '❌ Broken'} | {cell(r['why'])} |" for r in rows]
@@ -171,7 +171,7 @@ def report(gnome: str, work: Path, module: str = "") -> int:
     mods = base.modules()
     alone = {m["id"]: read(work / f"alone-{m['id']}.json") for m in mods}
     rows, stop = verdict(mods, read(work / "before.json"), read(work / "after.json"), alone, module)
-    text = table(rows, gnome, module) if rows else f"## All ten modules on {gnome}\n\nNothing could be tested.\n"
+    text = table(rows, gnome, module) if rows else f"## All modules on {gnome}\n\nNothing could be tested.\n"
     print(text)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as f:
@@ -180,7 +180,7 @@ def report(gnome: str, work: Path, module: str = "") -> int:
         if r["result"] == BROKEN and not any(r["name"] in s for s in stop):
             print(f"::warning title={r['name']} doesn't work::{' '.join(r['why'].split())}")
     for s in stop:
-        print(f"::error title=All ten modules together::{' '.join(s.split())}")
+        print(f"::error title=All modules together::{' '.join(s.split())}")
     return 1 if stop else 0
 
 

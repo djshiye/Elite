@@ -3,7 +3,10 @@ Shell, the package database, what the repositories offer and the root step are s
 
 from __future__ import annotations
 
+import atexit
 import json
+import shutil
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -19,12 +22,18 @@ from ._bridge_fixtures import spin
 from .test_bridge_store import schemas  # noqa: F401 - a pytest fixture
 from .test_undo_bridge import press
 
-MODULES = Path(__file__).resolve().parents[2] / "modules"
+TESTS = Path(__file__).resolve().parents[2] / "tests/core"
+MODULES = TESTS.parents[1] / "modules"
 core = import_core()
 if core is None or not MODULES.is_dir():
     pytest.skip("the core library and Elite's modules aren't here", allow_module_level=True)
-REG = core.registry.from_dict(core.registry.build_registry(MODULES, "51"))
-PANEL = "dash-to-panel@jderose9.github.com"
+_both = Path(tempfile.mkdtemp(prefix="elite-modules-"))      # and two from extensions.gnome.org beside them, as in tests/core
+atexit.register(shutil.rmtree, _both, True)
+for _d in (*MODULES.iterdir(), *(TESTS / "fixtures/community").iterdir()):
+    if (_d / "module.json").is_file():
+        (_both / _d.name).symlink_to(_d)
+REG = core.registry.from_dict(core.registry.build_registry(_both, "51"))
+PANEL = "side-notes@example.org"
 TRAY = REG.get("trayicons").extension.uuid
 
 
@@ -78,7 +87,7 @@ class Services:
 
 @pytest.fixture
 def pc(tmp_path, monkeypatch, schemas):  # noqa: F811 - the fixture's value
-    """A computer with Tray Icons 1.4.1 (a package; 1.3 and 1.4 are still on offer) and Dash to Panel 73."""
+    """A computer with Tray Icons 1.4.1 (a package; 1.3 and 1.4 are still on offer) and Side Notes 73."""
     for name, folder in (("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_CONFIG_HOME", "config"),
                          ("XDG_DATA_DIRS", "sysdata"), ("HOME", "home")):
         (tmp_path / folder).mkdir()
@@ -145,7 +154,6 @@ def pc(tmp_path, monkeypatch, schemas):  # noqa: F811 - the fixture's value
         monkeypatch.setattr(undo, name, new)
     for fn in (undo.go_back, undo.use_newest):
         monkeypatch.setitem(fn.__kwdefaults__, "as_root", as_root)
-    monkeypatch.setattr(undo.Dconf, "load", staticmethod(lambda _path, _body: None))
     monkeypatch.setattr(core.moduleversion, "skipped", lambda _fam=None: dict(pc.skipped))
     monkeypatch.setattr(core.modules, "package_versions", lambda names, whole=False: {
         n: v if whole or v is None else core.moduleversion.upstream(v) for n, v in ((n, pc.here.get(n)) for n in names)})
@@ -233,13 +241,13 @@ def test_one_from_the_home_folder(pc):
     b = pc.app()
     assert spin(until=lambda: pc.questions)
     at = time.monotonic()
-    press(b, "dash-to-panel")
+    press(b, "side-notes")
     r = settled(b, "done")
     assert time.monotonic() - at < 3 and "working" not in pc.questions and pc.asked == []
-    assert (r["title"], r["login"]) == ("Dash to Panel is back to 72", True)
-    assert b.undo["dash-to-panel"]["skips"] == "73" and spin(until=lambda: b.statuses["dash-to-panel"]["waits"] is True)
-    press(b, "dash-to-panel", True)
-    assert settled(b, "done")["title"] == "Dash to Panel 73 is installed again" and b.undoResult["login"] is False
+    assert (r["title"], r["login"]) == ("Side Notes is back to 72", True)
+    assert b.undo["side-notes"]["skips"] == "73" and spin(until=lambda: b.statuses["side-notes"]["waits"] is True)
+    press(b, "side-notes", True)
+    assert settled(b, "done")["title"] == "Side Notes 73 is installed again" and b.undoResult["login"] is False
 
 
 def test_a_module_that_is_gone_by_now(pc):

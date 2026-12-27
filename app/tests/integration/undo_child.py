@@ -85,7 +85,7 @@ def mouse(ui, out):
     """Back to the version before, and on to the newer one again."""
     yield from ui.ask("updates", "goBack-trayicons")
     out["rows"] = ui.rows()
-    out["names"] = [accessible_name(ui.find(n)) for n in ("goBack-trayicons", "goBack-extension-list")]
+    out["names"] = [accessible_name(ui.find(n)) for n in ("goBack-trayicons", "goBack-soundmix")]
     out["question"] = ui.sheet_now()
     # A look that finds something else while it is open: the question stays the one that is being read.
     facts = ui.bridge.undo
@@ -120,7 +120,7 @@ def mouse(ui, out):
     yield ui.closed
     out["end"] = {"version": ui.bridge.statuses["trayicons"]["version"], "card": ui.find("skippingCard") is not None}
     # One without a number people know, which is off.
-    yield from ui.ask("updates", "goBack-extension-list")
+    yield from ui.ask("updates", "goBack-soundmix")
     out["nameless"] = ui.sheet_now()
     ui.press("undoGo")
     yield ui.phase("done")
@@ -133,8 +133,8 @@ def closing(ui, out):
     ui.press("undoClose")
     yield ui.closed
     out["meanwhile"] = {"rows": ui.rows()[1:], "busy": [ui.find(n).property("busy") for n in
-                                                        ("goBack-trayicons", "goBack-extension-list")]}
-    ui.press("goBack-extension-list")
+                                                        ("goBack-trayicons", "goBack-soundmix")]}
+    ui.press("goBack-soundmix")
     yield ui.toast
     out["other"] = {"toast": ui.toast(), "warns": ui.warns(), "sheet": ui.open()}
     yield lambda: "is back to 1.4" in ui.toast()
@@ -273,13 +273,13 @@ def focus(ui, out):
     yield ui.there("goBack-trayicons")
     ui.tab_to("goBack-trayicons")
     # Another module comes into the list, and leaves it.
-    shell.undo_state["dash-to-panel"] = ("updated", "72", "", "")
+    shell.undo_state["everbar"] = ("updated", "1.0.0", "", "")
     ui.bridge._undoing.look()
-    yield ui.there("goBack-dash-to-panel")
+    yield ui.there("goBack-everbar")
     out["came"] = ui.focus()
-    del shell.undo_state["dash-to-panel"]
+    del shell.undo_state["everbar"]
     ui.bridge._undoing.look()
-    yield lambda: ui.find("goBack-dash-to-panel") is None
+    yield lambda: ui.find("goBack-everbar") is None
     out["went"] = ui.focus()
     # The row goes with what was done from it.
     ui.space()
@@ -309,8 +309,8 @@ def focus(ui, out):
 def hasty(ui, out):
     """The second click of a double click lands on the sheet as it opens: it answers nothing."""
     ui.go("updates")
-    yield ui.there("goBack-extension-list")
-    ui.press("goBack-extension-list")
+    yield ui.there("goBack-soundmix")
+    ui.press("goBack-soundmix")
     yield lambda: ui.find("undoGo") is not None
     ui.press("undoGo")
     yield ui.open
@@ -333,7 +333,7 @@ def updating(ui, out):
     yield ui.answered
     ui.press("updateNowButton")
     yield lambda: ui.bridge.updatePhase == "installing"
-    ui.press("goBack-extension-list")
+    ui.press("goBack-soundmix")
     yield lambda: "Updates are" in ui.toast()
     out["undo"] = {"toast": ui.toast(), "warns": ui.warns(), "sheet": ui.open()}
 
@@ -386,8 +386,8 @@ def large(ui, out):
     small = box("goBack-trayicons")
     text.set_double("text-scaling-factor", 2.0)
     yield lambda: box("goBack-trayicons")[3] > small[3]
-    out["list"] = {"card": box("recentlyUpdated"), "words": [box("words-trayicons"), box("words-extension-list")],
-                   "buttons": [box("goBack-trayicons"), box("goBack-extension-list")]}
+    out["list"] = {"card": box("recentlyUpdated"), "words": [box("words-trayicons"), box("words-soundmix")],
+                   "buttons": [box("goBack-trayicons"), box("goBack-soundmix")]}
     ui.find("goBack-trayicons").click()
     yield ui.open
     out["sheet"] = {"facts": box("undoFacts"), "buttons": [box("undoClose"), box("undoGo")]}

@@ -10,7 +10,7 @@ own-copy:        a module on the person's own copy, and Use Elite's copy.
 unavailable:     a module whose settings can't be read.
 install:         a community extension that isn't installed: Install, then its settings come without a restart.
 search:          Ctrl+F, then a settings key, a section title, a module name and nonsense.
-all-filter:      All settings' own filter on Dash to Panel's page: a key, a section title and nonsense.
+all-filter:      All settings' own filter on Everbar's page: a key, a section title and nonsense.
 let-go:          All settings pages let go while their rows are still being made: the page finishes them
                  first, and at the end Qt has nothing left half made ("There are still 1 items in the
                  process of being created at engine destruction" at quit, on busy machines).
@@ -22,19 +22,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from PySide6.QtCore import QEvent, QMetaObject, QPointF, Qt, QtMsgType, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
+from PySide6.QtCore import QEvent, QMetaObject, QPointF, Qt, QTimer, QUrl  # noqa: E402
 from PySide6.QtGui import QAccessible, QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
 from PySide6.QtQml import QQmlComponent  # noqa: E402
 
-messages: list[str] = []
+from tests.integration._qt_messages import listen  # noqa: E402
 
-
-def _handler(kind, _context, text):
-    if kind not in (QtMsgType.QtDebugMsg, QtMsgType.QtInfoMsg):
-        messages.append(f"{kind.name}: {text}")
-
-
-qInstallMessageHandler(_handler)
+messages = listen()
 
 from elite_app.application import QML_DIR, start  # noqa: E402
 from elite_app.demo import prepare  # noqa: E402
@@ -124,7 +118,7 @@ def main() -> int:
         import elite_app.bridge.store as bstore
         import elite_app.demo as demo
         real_open = bstore.open_store
-        installed = {"just-perfection": False}
+        installed = {"clipperino": False}
         real_install = demo.DemoShell.install_module
 
         def install_module(self, module):
@@ -322,11 +316,8 @@ def main() -> int:
     def search_facts(then):
         # What the searches should find, from the stored modules (not from the page).
         mods = {m["id"]: m for m in bridge.property("modules")}
-        deja = mods["deja-window"]
-        out["facts"] = {"dejaName": deja["name"],
-                        "dejaTitles": [r["title"] for s in deja["sections"] for r in s["rows"]],
-                        "showIndicator": next((r["title"] for s in deja["sections"] for r in s["rows"]
-                                               if r.get("key") == "show-indicator"), None),
+        out["facts"] = {"showIndicator": next((r["title"] for s in mods["everbar"]["sections"] for r in s["rows"]
+                                               if r.get("key") == "window-memory.show-in-quick-settings"), None),
                         "sections": {s["title"]: [r["title"] for r in s["rows"]]
                                      for m in mods.values() for s in m["sections"] if s["title"]
                                      and m["id"] == "wheelguard"},
@@ -335,7 +326,7 @@ def main() -> int:
         then()
 
     def filter_for(label, query):
-        """All settings' own filter on Dash to Panel's page: typed into the field, read once it has caught up."""
+        """All settings' own filter on Everbar's page: typed into the field, read once it has caught up."""
         def step(then):
             p = card.property("currentPage")
             field = named(p, "allSettingsFilter")[0]
@@ -358,7 +349,7 @@ def main() -> int:
         return step
 
     def filter_page(then):
-        card.setProperty("page", "all:dash-to-panel")
+        card.setProperty("page", "all:everbar")
         QTimer.singleShot(SETTLE * 3, then)
 
     # ---- described: what a screen reader gets from each kind of text field (review round 9) -------------
@@ -447,7 +438,7 @@ def main() -> int:
             QMetaObject.invokeMethod(p, "finishMaking")
             seen["loadingAfter"] = loading(p)
             then()
-        page("all:dash-to-panel", shown)
+        page("all:everbar", shown)
 
     def let_go(then):
         mods = [m["id"] for m in bridge.property("modules")]
@@ -481,7 +472,7 @@ def main() -> int:
     elif scenario == "unavailable":
         steps += [module_cards("wheelguard")]
     elif scenario == "install":
-        steps += [module_cards("just-perfection")]
+        steps += [module_cards("clipperino")]
     elif scenario == "search":
         steps += [search_facts]
         # the queries come from the facts, so the steps are made when they run
@@ -489,7 +480,7 @@ def main() -> int:
             f = out["facts"]
             section = next(iter(f["sections"]))
             out["sectionTitle"] = section
-            chain = [search_for("key", "show-indicator"), search_for("section", section),
+            chain = [search_for("key", "show-in-quick-settings"), search_for("section", section),
                      search_for("module", f["wheelguardName"]),
                      search_for("panel", "panel"),
                      search_for("nothing", "qzxjvkw"), search_for("american", "color"),

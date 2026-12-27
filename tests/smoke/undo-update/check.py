@@ -26,12 +26,12 @@ USER = sys.argv[1]
 HELPER = "/usr/libexec/elite-module-version"
 RULES = Path("/etc/polkit-1/rules.d/00-elite-undo-test.rules")
 NEXT = Path("/var/tmp/elite-undo-next")             # a stand-in for the site, with a release after the newest one
-SITES = {"soundmix": "SoundMix"}
+SITES = {"soundmix": "SoundMix", "everbar": "Everbar"}
 # (The first ones with an earlier version are used. Not fedora-glass: its package is called everglass from 2.0.0 on, and
 # Elite doesn't go back past that.)
-MODULES = ("trayicons", "spawn", "soundmix", "clipperino", "wheelguard")
+MODULES = ("trayicons", "spawn", "soundmix", "clipperino", "wheelguard", "everbar")
 NAMES = {"trayicons": "Tray Icons", "spawn": "Spawn", "soundmix": "SoundMix",
-         "clipperino": "Clipperino", "wheelguard": "Wheelguard"}
+         "clipperino": "Clipperino", "wheelguard": "Wheelguard", "everbar": "Everbar"}
 failures = []
 
 
@@ -129,8 +129,12 @@ class Fedora:
         spec, repo = NEXT / "next.spec", f"/etc/yum.repos.d/{module}.repo"
         # It brings its repository's file, as every module's package does. Its own removal script fails, as one of a
         # bad update can: dnf then ends with an error, and has done it all.
-        spec.write_text(f"Name: {module}\nVersion: {version}\nRelease: {release}\nSummary: x\nLicense: MIT\n"
-                        f"BuildArch: noarch\n%description\nx\n%install\ninstall -Dm644 {repo} %{{buildroot}}{repo}\n"
+        # It is for the same kind of processor as the module's own: dnf refuses to go back from one kind to another
+        # (Spawn's package is for any, SoundMix's is not).
+        arch = sh("rpm", "-q", "--qf", "%{ARCH}", module)
+        spec.write_text("%global debug_package %{nil}\n"
+                        f"Name: {module}\nVersion: {version}\nRelease: {release}\nSummary: x\nLicense: MIT\n"
+                        f"BuildArch: {arch}\n%description\nx\n%install\ninstall -Dm644 {repo} %{{buildroot}}{repo}\n"
                         f"%postun\nexit 1\n%files\n%config {repo}\n")
         sh("rpmbuild", "-bb", "--define", f"_topdir {NEXT}/build", "--define", f"_rpmdir {NEXT}/repo", spec)
         sh("createrepo_c", "-q", NEXT / "repo")

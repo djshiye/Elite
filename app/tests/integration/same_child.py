@@ -40,7 +40,7 @@ def folder():
 def mouse(ui, out):
     """Each step yields what to wait for before the next one."""
     b, laptop = ui.bridge, Laptop(folder())
-    before = {"frost": ui.frost(), "deja": b.statuses["deja-window"]["on"], "icon": b.values["trayicons"]["icon-size"]}
+    before = {"frost": ui.frost(), "clips": b.statuses["clipperino"]["on"], "icon": b.values["trayicons"]["icon-size"]}
     out["before"] = before
     # From the Overview's card: the folder is offered, and what would change is said before anything does.
     yield ui.there("overviewSame")
@@ -53,13 +53,13 @@ def mouse(ui, out):
     out["asks"] = {"title": ui.title(), "plan": ui.texts("samePlan"), "said": ui.said(), "frost": ui.frost()}
     ui.press("sameTheirs")
     yield lambda: ui.closed() and ui.mode("on")() and ui.toast()
-    out["joined"] = {"toast": ui.toast(), "frost": ui.frost(), "deja": b.statuses["deja-window"]["on"], "focus": ui.focus(),
+    out["joined"] = {"toast": ui.toast(), "frost": ui.frost(), "clips": b.statuses["clipperino"]["on"], "focus": ui.focus(),
                      "card": ui.texts("setupCard")}
     # Undo leaves the folder, and everything is as it was.
     ui.press_undo()
     yield ui.mode("off")
-    yield lambda: b.statuses["deja-window"]["on"] == before["deja"]
-    out["undone"] = {"frost": ui.frost(), "deja": b.statuses["deja-window"]["on"], "icon": b.values["trayicons"]["icon-size"],
+    yield lambda: b.statuses["clipperino"]["on"] == before["clips"]
+    out["undone"] = {"frost": ui.frost(), "clips": b.statuses["clipperino"]["on"], "icon": b.values["trayicons"]["icon-size"],
                      "files": sorted(p.name for p in folder().iterdir())}
     # From the main menu, with this computer's setup as the one they share.
     ui.press("mainMenuButton")
@@ -253,25 +253,25 @@ def lost(ui, out):
     out["found"] = ui.title()
     ui.press("sameDone")
     yield ui.closed
-    model = b._models["dash-to-panel"]
+    model = b._models["everbar"]
     many = [r["key"] for r in model.rows if r["kind"] == "bool"
-            and r["key"] not in {*model.adapters, *setupfile.GLASS_KEYS["dash-to-panel"]}][:12]
-    was = {k: b.values["dash-to-panel"][k] for k in many}
+            and r["key"] not in {*model.adapters, *model.switches, *setupfile.GLASS_KEYS["everbar"]}][:12]
+    was = {k: b.values["everbar"][k] for k in many}
     for k in many:
-        b.setValue("dash-to-panel", k, not was[k])
+        b.setValue("everbar", k, not was[k])
     laptop = Laptop(folder())
-    yield lambda: laptop.heard().get(("dash-to-panel", many[-1])) == (not was[many[-1]])
+    yield lambda: laptop.heard().get(("everbar", many[-1])) == (not was[many[-1]])
     for k in many:                                               # as `dconf reset` does, behind Elite's back
-        b._stores["dash-to-panel"].settings.reset(k)
+        b._stores["everbar"].settings.reset(k)
     yield lambda: ui.find("sameCard") is not None
-    out["gone"] = {"card": ui.texts("sameCard"), "sent": laptop.heard()["dash-to-panel", many[0]] == was[many[0]]}
+    out["gone"] = {"card": ui.texts("sameCard"), "sent": laptop.heard()["everbar", many[0]] == was[many[0]]}
     ui.press("sameReview")
     yield lambda: ui.open() and ui.asked() and ui.focus() == "sameTheirs"
     out["wiped"] = {"title": ui.title(), "plan": ui.texts("samePlan")[0]}
     ui.press("sameTheirs")
     yield lambda: ui.closed() and ui.mode("on")()
     yield lambda: ui.find("sameCard") is None
-    out["back"] = all(b.values["dash-to-panel"][k] != was[k] for k in many)
+    out["back"] = all(b.values["everbar"][k] != was[k] for k in many)
 
 
 def large(ui, out):

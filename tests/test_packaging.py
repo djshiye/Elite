@@ -1,4 +1,4 @@
-"""Elite 0.2.0 is a harness: its package ships no module and depends on Dino's six, each its own package.
+"""Elite 0.2.0 is a harness: its package ships no module and depends on Dino's seven, each its own package.
 
     python3 -I -m unittest discover -s tests -v
 """
@@ -36,9 +36,10 @@ OLD_NAMES = ["fedora-glass", "liquid-glass", "trayicons", "soundmix", "clipperin
 
 
 class ModuleSplit(unittest.TestCase):
-    def test_the_manifests_say_six_own_and_four_third_party(self):
-        self.assertEqual(sorted(OWN), ["clipperino", "fedora-glass", "soundmix", "spawn", "trayicons", "wheelguard"])
-        self.assertEqual(sorted(THIRD_PARTY), ["dash-to-panel", "deja-window", "extension-list", "just-perfection"])
+    def test_the_manifests_say_seven_own_and_no_third_party(self):
+        self.assertEqual(sorted(OWN), ["clipperino", "everbar", "fedora-glass", "soundmix", "spawn", "trayicons",
+                                       "wheelguard"])
+        self.assertEqual(THIRD_PARTY, [])
 
 
 class DependenciesNameEveryOwnModule(unittest.TestCase):
@@ -102,59 +103,40 @@ class NoStandalonePackageRelations(unittest.TestCase):
             self.assertNotIn("guarded", text, f)
 
 
-class EverbarsRepository(unittest.TestCase):
-    """The next Elite depends on Everbar's package, so this one tells each system where it is."""
+class BridgeFilesOfEarlierElitesAreGone(unittest.TestCase):
+    def test_the_files_do_not_exist(self):
+        self.assertFalse((PKG / "elite-modules.repo").exists())
+        self.assertFalse((PKG / "deb/elite-modules.sources").exists())
+        for f in ("elite-hooks", "elite-guard", "deb/prerm"):
+            self.assertFalse((PKG / f).exists(), f)
+        self.assertNotIn("elite-modules", (PKG / "elite.spec").read_text())
+        self.assertNotIn("elite-modules.sources", (PKG / "deb/build-deb.sh").read_text())
 
-    SITE = "https://djshiye.github.io/Everbar/"
-
-    def test_fedora(self):
-        text = (PKG / "elite-modules.repo").read_text()
-        self.assertEqual([ln for ln in text.splitlines() if ln.startswith("[")], ["[elite-bridge-everbar]"])
-        for line in (f"baseurl={self.SITE}rpms/", "includepkgs=everbar", "gpgcheck=1", "repo_gpgcheck=1",
-                     "gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite"):
-            self.assertIn(line, text.splitlines())
-        self.assertIn("/yum.repos.d/elite-modules.repo\n", (PKG / "elite.spec").read_text())
-
-    def test_arch(self):
+    def test_arch_keeps_the_pacman_blocks(self):
         install = (PKG / "arch/elite.install").read_text()
         for site in ("fedora-glass", "trayicons", "SoundMix", "clipperino", "spawn", "wheelguard", "Everbar"):
             self.assertIn(site, install)
         self.assertIn("SigLevel = Required DatabaseRequired", install)
         self.assertIn("post_upgrade", install)
 
-    def test_ubuntu(self):
-        """Elite's source for it, and its pin, are there until Everbar's package brings its own: apt reads none of its
-        lists while two sources name one repository with two key files."""
+    def test_the_deb_postinst_takes_the_bridge_source_away(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            ours, theirs = tmp / "usr/share/elite/apt", tmp / "usr/share/everbar/apt"
-            ours.mkdir(parents=True)
-            for f in ("elite-modules.sources", "elite-modules.pref"):
-                shutil.copy(PKG / "deb" / f, ours)
-            etc = tmp / "etc/apt"
-            placed = (etc / "sources.list.d/elite-modules.sources", etc / "preferences.d/elite-modules.pref")
-            script = tmp / "script"
-
-            def run(name, *argv):
-                text = (PKG / "deb" / name).read_text()
-                for path in ("/etc/apt/", "/var/lib/elite", "/usr/share/elite/", "/usr/share/everbar/"):
-                    text = text.replace(path, f"{tmp}{path}")
-                script.write_text(text)
-                subprocess.run(["sh", str(script), *argv], check=True, capture_output=True)
-                return [p.exists() for p in placed]
-
-            self.assertEqual(run("postinst", "configure", "0.9.3-1+gnome51"), [True, True])
-            self.assertIn(f"URIs: {self.SITE}apt/\n", placed[0].read_text())
-            self.assertIn("Signed-By: /usr/share/keyrings/elite.asc\n", placed[0].read_text())
-            self.assertIn("Package: everbar\n", placed[1].read_text())
-            theirs.mkdir(parents=True)
-            (theirs / "everbar.sources").write_text("Types: deb\n")
-            self.assertEqual(run("postinst", "triggered", f"{tmp}/usr/share/everbar/apt"), [False, False])
-            self.assertEqual(run("postinst", "configure", "0.9.4-1+gnome51"), [False, False])
-            shutil.rmtree(theirs)                                                     # Everbar was removed again
-            self.assertEqual(run("postinst", "triggered", f"{tmp}/usr/share/everbar/apt"), [True, True])
-            self.assertEqual(run("postrm", "remove"), [False, False])
-        self.assertIn("interest-noawait /usr/share/everbar/apt\n", (PKG / "deb/triggers").read_text())
+            sources = tmp / "etc/apt/sources.list.d"
+            sources.mkdir(parents=True)
+            (sources / "elite-modules.sources").write_text("Types: deb\n")
+            (sources / "other.sources").write_text("Types: deb\n")
+            pin = tmp / "etc/apt/preferences.d/elite-modules.pref"
+            pin.parent.mkdir()
+            pin.write_text("Package: everbar\n")
+            text = (PKG / "deb/postinst").read_text().replace("/etc/apt/", f"{tmp}/etc/apt/")
+            text = text.replace("/var/lib/elite", f"{tmp}/var/lib/elite")
+            script = tmp / "postinst"
+            script.write_text(text)
+            subprocess.run(["sh", str(script), "configure", "0.1.6-1+gnome51"], check=True, capture_output=True)
+            self.assertFalse((sources / "elite-modules.sources").exists())
+            self.assertFalse(pin.exists())
+            self.assertTrue((sources / "other.sources").exists())
 
 
 @unittest.skipUnless(shutil.which("glib-compile-schemas"), "needs glib-compile-schemas")
@@ -218,12 +200,13 @@ class InstallTreeShipsNoModule(unittest.TestCase):
         sections = re.findall(r"^\[([^\]]+)\]$", text, re.M)
         self.assertTrue(sections)
         for s in sections:
-            self.assertRegex(s, r"^org\.gnome\.shell\.extensions\.(spawn|trayicons|soundmix|clipperino)$")
+            self.assertRegex(
+                s, r"^org\.gnome\.shell\.extensions\.(spawn|trayicons|soundmix|clipperino|everbar(\.[a-z-]+)?)$")
 
     def test_the_override_compiles_against_the_own_modules_schemas_and_without_them(self):
         # With the schemas of the module packages (what a finished install has) ...
         with tempfile.TemporaryDirectory() as tmp:
-            for xml in ("trayicons", "spawn", "soundmix"):
+            for xml in ("trayicons", "spawn", "soundmix", "everbar"):
                 for f in (ROOT / "vendor" / xml).rglob("*.gschema.xml"):
                     if "migration" not in f.parts and "cargo-vendor" not in f.parts:
                         shutil.copy(f, tmp)
@@ -355,6 +338,8 @@ class InstallShFreshInstall(unittest.TestCase):
                       "https://djshiye.github.io/spawn/arch"),
             "wheelguard": ("https://djshiye.github.io/wheelguard/rpms", "https://djshiye.github.io/wheelguard/apt",
                            "https://djshiye.github.io/wheelguard/arch"),
+            "everbar": ("https://djshiye.github.io/Everbar/rpms", "https://djshiye.github.io/Everbar/apt",
+                        "https://djshiye.github.io/Everbar/arch"),
         }
         fn = self.function("module_url")
         for module, urls in want.items():

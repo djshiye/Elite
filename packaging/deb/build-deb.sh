@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the Ubuntu/Debian package: packaging/deb/build-deb.sh OUT_DIR [SHELL_MAJOR]
 # Run from the source folder. Needs dpkg-deb, python3 and glib-compile-schemas. No network.
-# Elite ships no module: the six of Dino's own are packages it depends on (packaging/deb/control.in).
+# Elite ships no module: Dino's seven are packages it depends on (packaging/deb/control.in).
 set -eu
 umask 022        # whose files are writable for whom is part of the package
 out="$(realpath -m "$1")"
@@ -38,10 +38,6 @@ case "$shell_major" in
 esac
 [ ! -f "$root/usr/share/elite/apt/elite.sources" ] || chmod 644 "$root/usr/share/elite/apt/elite.sources"
 install -Dm644 packaging/deb/elite.pref "$root/usr/share/elite/apt/elite.pref"
-# Everbar's repository (postinst), so that the next Elite can install it from there.
-for f in elite-modules.sources elite-modules.pref; do
-    install -Dm644 "packaging/deb/$f" "$root/usr/share/elite/apt/$f"
-done
 install -Dm644 packaging/RPM-GPG-KEY-elite "$root/usr/share/keyrings/elite.asc"
 
 install -d "$root/DEBIAN"

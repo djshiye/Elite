@@ -4,8 +4,9 @@ import QtQuick
 // of them back. Settings and on/off choices came along; the copies are kept in a backup folder.
 Sheet {
     id: sheet
-    title: qsTr("Extensions you already had")
-    subtitle: Theme.tidy(qsTr("Elite took these over when it started, so you don’t have two of each. It kept your settings and whether each one was on."))
+    readonly property string into: Store.takeoverInto
+    title: into !== "" ? qsTr("Extensions %1 replaced").arg(into) : qsTr("Extensions you already had")
+    subtitle: into !== "" ? Theme.tidy(qsTr("%1 does their work now, with your settings. What you had off stays off.").arg(into)) : Theme.tidy(qsTr("Elite took these over when it started, so you don’t have two of each. It kept your settings and whether each one was on."))
     description: rows.length ? subtitle : none.text
     maxWidth: 560
     readonly property int rev: Store.revision
@@ -34,13 +35,13 @@ Sheet {
                     // Grows with its text: at large text sizes the version line takes two lines.
                     height: Math.max(60, texts.implicitHeight + 2 * Theme.s3, rb.height + 2 * Theme.s3)
                     Accessible.role: Accessible.Grouping
-                    Accessible.name: modelData.name + ", " + (modelData.back ? copies.text
+                    Accessible.name: modelData.name + ", " + (modelData.back || modelData.into ? copies.text
                         : qsTr("your copy %1, Elite’s %2").arg(modelData.yours).arg(modelData.elite))
                     ModuleIcon {
                         id: ri
                         x: Theme.s4
                         anchors.verticalCenter: parent.verticalCenter
-                        module: Store.module(r.modelData.id)
+                        module: Store.module(r.modelData.into || r.modelData.id)
                         size: 32
                     }
                     Column {
@@ -58,7 +59,8 @@ Sheet {
                             dim: true
                             tabular: true
                             text: r.modelData.back
-                                ? qsTr("Your copy %1 is in use. Elite’s is off.").arg(r.modelData.yours)
+                                ? (r.modelData.into ? qsTr("In use from your next login. %1 leaves its work to it.").arg(r.modelData.intoName)
+                                                    : qsTr("Your copy %1 is in use. Elite’s is off.").arg(r.modelData.yours))
                                 : (r.modelData.versions || qsTr("Your copy %1 · Elite’s %2").arg(r.modelData.yours).arg(r.modelData.elite))
                         }
                     }
@@ -69,8 +71,10 @@ Sheet {
                         anchors.right: parent.right
                         anchors.rightMargin: Theme.s4
                         anchors.verticalCenter: parent.verticalCenter
-                        text: r.modelData.back ? qsTr("Use Elite’s") : qsTr("Put back")
-                        Accessible.name: (r.modelData.back ? qsTr("Use Elite’s copy of %1") : qsTr("Put back your copy of %1")).arg(r.modelData.name)
+                        text: !r.modelData.back ? qsTr("Put back") : r.modelData.into ? qsTr("Use %1").arg(r.modelData.intoName) : qsTr("Use Elite’s")
+                        Accessible.name: !r.modelData.back ? qsTr("Put back your copy of %1").arg(r.modelData.name)
+                            : r.modelData.into ? qsTr("Use %1 instead of %2").arg(r.modelData.intoName).arg(r.modelData.name)
+                            : qsTr("Use Elite’s copy of %1").arg(r.modelData.name)
                         // The folders move in the background; the outcome is said when it is known.
                         busy: Store.takeoverBusy.indexOf(r.modelData.id) >= 0
                         onClicked: {
@@ -96,7 +100,8 @@ Sheet {
         width: parent.width
         role: "caption"
         dim: true
-        text: Theme.tidy(qsTr("Put back swaps your copy in and turns off Elite’s. Saved copies opens the folder where Elite keeps them."))
+        text: sheet.into !== "" ? Theme.tidy(qsTr("Put back brings the old extension back, and %1 leaves that job to it. Saved copies opens the folder where Elite keeps them.").arg(sheet.into))
+            : Theme.tidy(qsTr("Put back swaps your copy in and turns off Elite’s. Saved copies opens the folder where Elite keeps them."))
     }
     TextEdit {   // where the saved copies are, selectable so it can be copied
         objectName: "backupFolderPath"

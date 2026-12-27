@@ -258,11 +258,11 @@ def test_what_a_computer_remembers_comes_back_as_it_was(tmp_path):
     folder, state_dir = tmp_path / "Elite", tmp_path / "state"
     folder.mkdir()
     put(folder, at=77)
-    where = "dash-to-panel", "panel-sizes"
+    where = "everbar", "panel-sizes"
     state = started(folder)
     state.update(mine=entries(A, columns=5), taking=entries(B, t=6, rows=3), yes={("spawn", "pinned-apps", "0" * 32)},
                  no={("spawn", "context-menu-items", "1" * 32)}, apart={"wheelguard"}, raw={where: "0123"},
-                 kept={("dash-to-panel", "dot-size")}, left={("dash-to-panel", "dot-size"): 5},
+                 kept={("everbar", "dot-size")}, left={("everbar", "dot-size"): 5},
                  last={"since": 7, "t": 9, "from": [B], "changes": [["spawn", "columns", 4, 5]], "raw": [[*where, {"0": 40}]]})
     assert samefolder.load_state(state_dir) is None
     samefolder.Session(state_dir, state).close(save=True, elite="0.4.0")
@@ -279,7 +279,7 @@ def test_what_a_computer_remembers_comes_back_as_it_was(tmp_path):
 
 
 def test_a_module_you_switched_is_kept_until_it_is_told(tmp_path):
-    turned = [{"id": "fedora-glass", "on": False, "at": 7, "left": {("dash-to-panel", "dot-size"): 5, ("spawn", "tint"): "#ff0000"}},
+    turned = [{"id": "fedora-glass", "on": False, "at": 7, "left": {("everbar", "dot-size"): 5, ("spawn", "tint"): "#ff0000"}},
               {"id": "spawn", "on": True, "at": 9, "left": {}}]
     assert samefolder.load_turned(tmp_path) == []
     samefolder.keep_turned(tmp_path, turned)
@@ -383,7 +383,7 @@ def test_removing_a_computer_touches_only_its_file(tmp_path):
 
 
 # ---------------------------------------------------------------- the step systemd runs, on two computers
-JP, UUID, SHELL, GLASS = Home.JP, Home.UUID, "org/gnome/shell", "liquid-glass/settings.json"
+TWEAKS, UUID, SHELL, GLASS = Home.TWEAKS, Home.UUID, "org/gnome/shell", "liquid-glass/settings.json"
 
 
 @pytest.fixture
@@ -395,7 +395,7 @@ def pair(tmp_path):
     for name in ("studio", "laptop"):
         (tmp_path / name).mkdir()
         homes.append(Home(tmp_path / name))
-    homes[0].set(JP, "panel-size", 40)
+    homes[0].set(TWEAKS, "panel-size", 40)
     homes[0].write_json(GLASS, frost=0.33)
     for home, own_id in zip(homes, (A, B), strict=True):
         samefolder.Session(home.state, started(folder, own_id)).close(save=True)
@@ -412,20 +412,20 @@ def test_two_computers_while_the_app_is_closed(pair):
     studio, laptop, folder = pair
     step(studio)
     step(laptop)
-    studio.set(JP, "panel-size", 44)
+    studio.set(TWEAKS, "panel-size", 44)
     studio.write_json(GLASS, frost=0.5, radius=30)
     step(studio)
     assert "3 settings now match" in step(laptop)
-    assert laptop.get(JP, "panel-size") == "44" and laptop.read_json(GLASS) == {"frost": 0.5, "radius": 30}
+    assert laptop.get(TWEAKS, "panel-size") == "44" and laptop.read_json(GLASS) == {"frost": 0.5, "radius": 30}
     (_, point), = restorepoints.points(laptop.state)
-    assert point["reason"] == "same" and "panel-size" not in point["modules"]["just-perfection"]["settings"]
+    assert point["reason"] == "same" and "desktop-tweaks.panel-size" not in point["modules"]["everbar"]["settings"]
     assert restorepoints.points(studio.state) == []           # nothing came in there
     # Back to Elite's default on one is the default on the other too, and then nothing moves.
-    laptop.set(JP, "panel-size", None)
+    laptop.set(TWEAKS, "panel-size", None)
     laptop.write_json(GLASS, frost=0.5)
     step(laptop)
     assert "2 settings now match" in step(studio)
-    assert studio.get(JP, "panel-size") is None and studio.read_json(GLASS) == {"frost": 0.5, "radius": 15}
+    assert studio.get(TWEAKS, "panel-size") is None and studio.read_json(GLASS) == {"frost": 0.5, "radius": 15}
     files = {p.name: p.stat().st_mtime_ns for p in folder.iterdir()}
     for home in (studio, laptop, studio):
         assert "now match" not in step(home)
@@ -441,7 +441,7 @@ def test_a_module_switched_on_the_other_computer(pair):
     step(laptop)
     assert UUID in laptop.get(SHELL, "enabled-extensions")
     doc = json.loads((folder / f"elite-{A}.json").read_text())
-    doc["modules"]["just-perfection"]["on"] = {"t": samefolder.now_ms() + 10, "by": A, "v": False}       # switched in Elite
+    doc["modules"]["everbar"]["on"] = {"t": samefolder.now_ms() + 10, "by": A, "v": False}       # switched in Elite
     (folder / f"elite-{A}.json").write_text(json.dumps(doc))
     step(laptop)
     assert UUID not in (laptop.get(SHELL, "enabled-extensions") or "")
@@ -452,7 +452,7 @@ def test_a_switch_that_elite_couldnt_tell_any_more_goes_out_while_it_is_closed(p
     step(studio)
     step(laptop)
     studio.set(SHELL, "enabled-extensions", "[]")             # switched in Elite, which then ended before the folder answered
-    samefolder.keep_turned(studio.state, [{"id": "just-perfection", "on": False, "at": samefolder.now_ms(), "left": {}}])
+    samefolder.keep_turned(studio.state, [{"id": "everbar", "on": False, "at": samefolder.now_ms(), "left": {}}])
     step(studio)
     assert not (studio.state / samefolder.TURNED).exists()
     step(laptop)
@@ -464,16 +464,16 @@ def test_a_wiped_computer_waits_for_you(pair):
     for key, value in {"panel-size": 40, "panel-icon-size": 20, "panel-corner-size": 5, "clock-menu-position-offset": 3,
                        "dash-icon-size": 32, "panel-button-padding-size": 5, "panel-indicator-padding-size": 6,
                        "workspace-background-corner-size": 12, "alt-tab-icon-size": 64}.items():
-        studio.set(JP, key, value)
+        studio.set(TWEAKS, key, value)
     step(studio)
     step(laptop)
-    assert laptop.get(JP, "panel-size") == "40"
+    assert laptop.get(TWEAKS, "panel-size") == "40"
     studio.keyfile.write_text(f"[{SHELL}]\nenabled-extensions=['{UUID}']\n")
     before = (folder / f"elite-{A}.json").read_text()
     step(studio)
     step(laptop)
     assert samefolder.load_state(studio.state)["ask"] == "wiped" and (folder / f"elite-{A}.json").read_text() == before
-    assert laptop.get(JP, "panel-size") == "40"
+    assert laptop.get(TWEAKS, "panel-size") == "40"
 
 
 def test_settings_that_are_kept_nowhere_are_never_compared(pair):

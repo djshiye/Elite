@@ -1,10 +1,10 @@
 # Builds the Fedora RPM, the Ubuntu .deb and the Arch package side by side, each in a clean,
 # pinned container of that system, with no network during the build itself. Elite is a harness:
-# its package ships no module, and depends on Dino's six modules, each its own package from its
+# its package ships no module, and depends on Dino's seven modules, each its own package from its
 # own repository.
 #
 # Two jobs for each system. The first only builds: it checks that the package's dependency list
-# names all six, takes the package's checksum (a job output) and uploads the file. Nothing that
+# names all seven, takes the package's checksum (a job output) and uploads the file. Nothing that
 # is not this repository's or the system's own runs in it, because what it uploads is what gets
 # signed. The second job ("installed and run"), on another machine, downloads that file and
 # installs it together with stand-ins for the modules (packaging/ci-module-stubs.sh: a package of each
@@ -17,8 +17,7 @@
 # on the system's own Qt (packaging/ci-app-probe.sh). Last, the stand-ins make way for the real
 # module packages from their own signed repositories (packaging/ci-real-modules.sh; every signature
 # is checked against Elite's key), and the installed app runs inside a real,
-# headless GNOME Shell (tests/smoke/app-gnome), where first-login setup also installs the four
-# third-party extensions from extensions.gnome.org: the window as GNOME sees it, tiling, the window buttons,
+# headless GNOME Shell (tests/smoke/app-gnome), after first-login setup: the window as GNOME sees it, tiling, the window buttons,
 # page changes and their frame times, memory, 200%, the look following GNOME live, one window per
 # desktop. After that a module's update is undone and had back with the system's own package manager
 # (tests/smoke/undo-update). Elite supports GNOME 51 only (GNOME 50 ended 2026-12-19): Fedora 45, Ubuntu 26.10
@@ -81,19 +80,19 @@ jobs:
           rpmbuild -bb --define "_topdir /tmp/rpm" --define "_sourcedir /tmp/src" packaging/elite.spec
           mkdir -p out && cp /tmp/rpm/RPMS/x86_64/elite-*.rpm out/
           rpm -qlp out/*.rpm | grep -E '90_elite|/usr/bin/elite$'
-          # No module in it: its six come as packages of their own, and no standalone package is replaced
+          # No module in it: its seven come as packages of their own, and no standalone package is replaced
           # (/usr/libexec has one program of Elite's own, for undoing a module's update)
           if rpm -qlp out/*.rpm | grep -vx '/usr/libexec/elite-module-version' \
             | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/'; then exit 1; fi
           [ -z "$(rpm -qp --obsoletes --conflicts out/*.rpm | grep -v '^$')" ]
           [ "$(rpm -qp --provides out/*.rpm | grep -vc '^\(elite\|application\|metainfo\|config\)')" = 0 ]
-          for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
+          for m in fedora-glass trayicons soundmix clipperino spawn wheelguard everbar; do
             rpm -qp --requires out/*.rpm | grep -qxE "$m >= [0-9.]+"
           done
       # This job only builds: it runs nothing but this repository's code and the system's own
       # build tools. The package is sealed here: its checksum leaves the job as an output and
       # the file is uploaded. Installing it and running it next to programs that are not
-      # Elite's (the modules' packages, four extensions from extensions.gnome.org, GNOME
+      # Elite's (the modules' packages, GNOME
       # itself) happens in another job, on another machine, which can't change this job's
       # output. Release refuses a file with another checksum.
       - name: Seal the package
@@ -206,12 +205,12 @@ jobs:
           dpkg-deb -c out/*.deb | grep -E '90_elite|/usr/bin/elite$'
           # Each Ubuntu package updates from its own GNOME version's repository.
           dpkg-deb --fsys-tarfile out/*.deb | tar -xO ./usr/share/elite/apt/elite.sources | grep -x "URIs: $REPO"
-          # No module in it: its six come as packages of their own, and no standalone package is replaced
+          # No module in it: its seven come as packages of their own, and no standalone package is replaced
           # (/usr/libexec has one program of Elite's own, for undoing a module's update)
           if dpkg-deb -c out/*.deb | grep -vE ' \./usr/libexec/(elite-module-version)?$' \
-            | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/'; then exit 1; fi
+            | grep -E '/gnome-shell/extensions/|/usr/libexec/|\.gschema\.xml$|/usr/lib/elite/|elite-modules'; then exit 1; fi
           [ -z "$(dpkg-deb -f out/*.deb Breaks Replaces Conflicts Provides)" ]
-          for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
+          for m in fedora-glass trayicons soundmix clipperino spawn wheelguard everbar; do
             dpkg-deb -f out/*.deb Depends | tr ',' '\n' | sed 's/^ *//' | grep -qxE "$m \(>= [0-9.]+\)"
           done
         env:
@@ -309,13 +308,13 @@ jobs:
           chown -R builder "$GITHUB_WORKSPACE"
           su builder -c "git config --global --add safe.directory '$GITHUB_WORKSPACE' && cd '$GITHUB_WORKSPACE' && sh packaging/arch/build-pkg.sh out"
           bsdtar -tf out/*.pkg.tar.xz | grep -E '90_elite|usr/bin/elite$'
-          # No module in it: its six come as packages of their own, and no standalone package is replaced
+          # No module in it: its seven come as packages of their own, and no standalone package is replaced
           # (/usr/libexec has one program of Elite's own, for undoing a module's update)
           if bsdtar -tf out/*.pkg.tar.xz | grep -vxE 'usr/libexec/(elite-module-version)?' \
             | grep -E '/gnome-shell/extensions/|^usr/libexec/|\.gschema\.xml$|^usr/lib/elite/'; then exit 1; fi
           bsdtar -xOf out/*.pkg.tar.xz .PKGINFO > pkginfo
           if grep -E '^(conflict|replaces|provides) =' pkginfo; then exit 1; fi
-          for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
+          for m in fedora-glass trayicons soundmix clipperino spawn wheelguard everbar; do
             grep -qxE "depend = $m>=[0-9.]+" pkginfo
           done
       # Sealed in the job that only builds (see the Fedora job).
@@ -385,8 +384,8 @@ jobs:
   # Upgrade from released versions, then log in through GNOME's own session manager, and see that nobody
   # lost an extension or a setting (tests/smoke/upgrade-login). Added after 0.2.0 cost people their
   # taskbar. The Release workflow needs this one, so a build that fails here is never released.
-  # Then, on the same system: Elite removed and installed again (leave-return), a logout (login-logout), and a
-  # bad update of Dash to Panel (undo-update).
+  # Then, on the same system: Elite removed and installed again (leave-return), and a logout
+  # (login-logout).
   upgrade-login:
     needs: [fedora-installed, ubuntu-installed, arch-installed]
     if: inputs.install_test
@@ -425,9 +424,6 @@ jobs:
         run: bash tests/smoke/leave-return/run.sh ${{ matrix.kind }} out/elite*
       - name: The login screen, a login and a logout
         run: bash tests/smoke/login-logout/run.sh
-      # with the four extensions as extensions.gnome.org gave them to the person who never had them
-      - name: A bad update of Dash to Panel, undone
-        run: bash tests/smoke/undo-update/gnome.sh /home/plain/.local/share/gnome-shell/extensions
       - name: Keep the logs when it fails
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -437,8 +433,6 @@ jobs:
             /tmp/elite-upgrade/*.log
             /tmp/elite-upgrade/run-*/*.log
             /tmp/elite-login-logout/*.log
-            /tmp/elite-undo-gnome/*.log
-            /tmp/elite-undo-gnome/run/*.log
             /tmp/elite-leave-return/*.log
             /tmp/elite-leave-return/run-*/*.log
           retention-days: 7

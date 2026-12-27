@@ -35,8 +35,8 @@ PART = sys.argv[1] if len(sys.argv) > 1 else "main"
 BUS = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 ACCENTS = ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate")
 # The order of the review's real-session frame test: twelve clicks in the sidebar, one a second.
-CLICKS = ("dash-to-panel", "spawn", "trayicons", "fedora-glass", "updates", "overview", "wheelguard",
-          "just-perfection", "clipperino", "overview", "extension-list", "deja-window")
+CLICKS = ("everbar", "spawn", "trayicons", "fedora-glass", "updates", "overview", "wheelguard",
+          "soundmix", "clipperino", "overview", "everbar", "trayicons")
 # The review's bar for page changes: a 95th percentile frame of 33 ms, no frame over 50 ms. A shared CI
 # machine drawing in software can stall any one frame for reasons that are not the app's, so the frames
 # part holds a click to 50 ms by the better of two fresh launches; a frame over 100 ms fails at once.
@@ -551,14 +551,14 @@ def part_main():
     # Every page made: each module's All settings in turn (through the app's page action, as a
     # notification opens a page), the largest last. The app keeps only the last of those.
     mods = [r[4:] for r in (app.last().get("buttons") or {}) if r.startswith("row:")]
-    mods = [m for m in mods if m not in ("overview", "updates", "dash-to-panel")] + ["dash-to-panel"]
+    mods = [m for m in mods if m not in ("overview", "updates", "everbar")] + ["everbar"]
     before = app.look().get("pagesMade")
     for m in mods:
         subprocess.run(["gapplication", "action", APP_ID, "show-page", f"'all:{m}'"], check=False, timeout=20)
         app.until(lambda s, m=m: s["app"]["shownPage"] == "all:" + m, timeout=5)
     time.sleep(1.0)
     pages = app.look().get("pagesMade")
-    check(app.look().get("shownPage") == "all:dash-to-panel" and pages == (before or 0) + 1,
+    check(app.look().get("shownPage") == "all:everbar" and pages == (before or 0) + 1,
           "every page made: the main pages and search, and the All settings opened last", f"{before} -> {pages}")
     mem = app.memory_mb()
     bare = bare_memory_mb()
@@ -681,8 +681,7 @@ def part_main():
 def part_setup():
     """Elite's first-login setup, as at a person's first login. The parts after it run with every
     module on and its extension loaded in GNOME Shell, as on a real desktop (dconf keeps the setup)."""
-    # The four third-party modules come from extensions.gnome.org through GNOME Shell's own installer,
-    # which asks the person first: its dialog is answered here as a person would, with Install.
+    # Every module is a package, so GNOME Shell's own installer has nothing to ask.
     p = subprocess.Popen(["elite", "setup"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     installs, end = 0, time.time() + 300
     while p.poll() is None and time.time() < end:
@@ -695,15 +694,15 @@ def part_setup():
         p.kill()
     out = p.communicate()[0]
     check(p.returncode == 0, "elite setup succeeds", None if p.returncode == 0 else out[-1500:])
-    check(installs == 4, "GNOME asked once for each of the four extensions from extensions.gnome.org", installs)
+    check(installs == 0, "GNOME asked for no extension: they are all here", installs)
     time.sleep(3.0)
     out = subprocess.run(["elite", "list", "--json"], capture_output=True, text=True, timeout=60, check=False).stdout
     mods = json.loads(out or "{}").get("modules") or []
     note("modules after setup", {m["id"]: m.get("state") for m in mods})
     off = [m["id"] for m in mods if not m.get("enabled") or m.get("error") or m.get("state") in ("error", "unknown")]
-    # Every module of this GNOME's package (ten on GNOME 51, nine on 50: SoundMix needs 51).
+    # Every module of this GNOME's package.
     want = len(json.load(open("/usr/share/elite/registry.json", encoding="utf-8"))["modules"])
-    check(len(mods) == want >= 9 and not off, f"all {want} modules are on and running, none in error",
+    check(len(mods) == want >= 7 and not off, f"all {want} modules are on and running, none in error",
           off or len(mods))
     note("work area with the modules on", work_area())
 

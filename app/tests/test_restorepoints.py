@@ -121,23 +121,23 @@ def test_save_go_back_and_undo(env):  # noqa: F811 - env is a fixture
     b = make(env)
     assert b.restorePoints == [] and b.saveRestorePoint() == ""
     (point,) = b.restorePoints
-    assert point["title"] == "Saved by you" and " at " in point["when"] and point["off"] == ["Extension List"]
-    assert b.setValue("fedora-glass", "frost", 0.9) == "" and b.setValue("dash-to-panel", "panel-sizes", 30) == ""
+    assert point["title"] == "Saved by you" and " at " in point["when"] and point["off"] == ["SoundMix"]
+    assert b.setValue("fedora-glass", "frost", 0.9) == "" and b.setValue("everbar", "panel-sizes", 30) == ""
     assert b.useRestorePoint(point["name"]) == ""
     plan = b.setupPending
     assert plan["restore"] == "Saved by you"
-    assert {m["id"] for m in plan["modules"] if m["changes"]} == {"fedora-glass", "dash-to-panel"}
+    assert {m["id"] for m in plan["modules"] if m["changes"]} == {"fedora-glass", "everbar"}
     assert b.values["fedora-glass"]["frost"] == 0.9                 # nothing yet
     assert b.loadSetup() == ""
-    assert b.values["fedora-glass"]["frost"] == 0.4 and b.values["dash-to-panel"]["panel-sizes"] == 48
+    assert b.values["fedora-glass"]["frost"] == 0.4 and b.values["everbar"]["panel-sizes"] == 48
     assert b.undoLoadSetup() == ""
-    assert b.values["fedora-glass"]["frost"] == 0.9 and b.values["dash-to-panel"]["panel-sizes"] == 30
+    assert b.values["fedora-glass"]["frost"] == 0.9 and b.values["everbar"]["panel-sizes"] == 30
     assert "isn’t there" in b.useRestorePoint("../../etc/passwd")
 
 
 def test_each_screen_gets_its_own_value_back(env):  # noqa: F811 - env is a fixture
     b = make(env)
-    ad = b._models["dash-to-panel"].adapters["panel-sizes"]
+    ad = b._models["everbar"].adapters["panel-sizes"]
     ad.set_raw({**ad.raw(), "panel-sizes": json.dumps({"left": 40, "right": 64})})
     before = ad.raw()
     b.saveRestorePoint()
@@ -170,16 +170,15 @@ def _login(home):
 def test_the_login_step_without_qt_or_gnome_shell(tmp_path):
     """As the unit runs it: no window, no GNOME Shell yet. What is on, and each setting, is still known."""
     home = Home(tmp_path)
-    home.set(home.JP, "panel-size", 40)
+    home.set(home.TWEAKS, "panel-size", 40)
     home.write_json("liquid-glass/settings.json", frost=0.33)
     ((_, doc),) = _login(home)
-    jp = doc["modules"]["just-perfection"]
-    assert jp["on"] is True and jp["settings"]["panel-size"] == 40
+    bar = doc["modules"]["everbar"]
+    assert bar["on"] is True and bar["settings"]["desktop-tweaks.panel-size"] == 40
     assert doc["modules"]["fedora-glass"]["settings"] == {"frost": 0.33}
-    assert "dash-to-panel" not in doc["modules"]              # not installed: nothing is said about it
+    assert "spawn" not in doc["modules"]              # not installed: nothing is said about it
     assert len(_login(home)) == 1                             # nothing was updated since
-    waiting = home.path / "data/gnome-shell/extension-updates" / home.UUID
-    waiting.mkdir(parents=True)
-    (waiting / "metadata.json").write_text(json.dumps({"uuid": home.UUID, "version": 35}))
-    (_, new), _first = _login(home)                           # GNOME puts version 35 in place as it starts
-    assert new["reason"] == "update" and new["updates"] == ["Just Perfection 35"]
+    meta = home.ext / "metadata.json"
+    meta.write_text(json.dumps({**json.loads(meta.read_text()), "version-name": "1.0.1"}))
+    (_, new), _first = _login(home)
+    assert new["reason"] == "update" and new["updates"] == ["Everbar 1.0.1"]

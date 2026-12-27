@@ -1,0 +1,10 @@
+{
+  "uuid": "everbar@djshiye.github.io",
+  "name": "Everbar",
+  "description": "One bar for your apps, windows and system menus, with window previews, desktop tweaks, windows that come back where you left them, window snapping and an extension menu. Keep awake, a system monitor and desktop icons are there to switch on.",
+  "shell-version": ["51"],
+  "settings-schema": "org.gnome.shell.extensions.everbar",
+  "gettext-domain": "everbar",
+  "url": "https://github.com/djshiye/Everbar",
+  "version-name": "1.0.3"
+}

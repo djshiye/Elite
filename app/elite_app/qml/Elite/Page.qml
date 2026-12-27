@@ -62,7 +62,7 @@ Flickable {
         blocking: false                     // it only looks on: the page scrolls as it always does
         onWheel: function(e) {
             page.held = null
-            page._toEnd = 0
+            page._toEnd = false
             var by = -e.pixelDelta.y || -e.angleDelta.y / 120 * 24 * Application.styleHints.wheelScrollLines
             if (by <= 0 || page.asideShift >= page.asideOverflow || page.contentY < page.contentHeight - page.height - 1) return
             page._moveAside(Math.min(page.asideOverflow, (asideAnim.running ? asideAnim.to : page.asideShift) + by))
@@ -237,7 +237,7 @@ Flickable {
     onDragStarted: _byHand()
     function _byHand() {                    // the page is where your hand puts it: nothing else moves it now
         held = null
-        _toEnd = 0
+        _toEnd = false
         scrollAnim.stop()
     }
     function hold() {                       // called before anything has moved: positions follow at the next frame
@@ -289,7 +289,7 @@ Flickable {
         if (!by || !end) return false
         var from = scrollAnim.running ? scrollAnim.to : contentY      // a key held down adds up
         var to = Math.round(Math.max(0, Math.min(end, from + by)))
-        _toEnd = event.key === Qt.Key_End ? 8 : 0
+        _toEnd = event.key === Qt.Key_End
         if (Math.abs(to - from) >= 1) _glideByKeys(to)
         else if (by > 0 && !scrollAnim.running && asideShift < asideOverflow)       // at the end, as with the wheel
             _moveAside(Math.min(asideOverflow, (asideAnim.running ? asideAnim.to : asideShift) + by))
@@ -304,17 +304,18 @@ Flickable {
         scrollAnim.start()
     }
 
-    // A long list makes its last rows as they come into view, and the page grows with them: End goes on until it is there.
-    property int _toEnd: 0
+    // A long list makes its last rows as they come into view, and the page grows with them, on a busy computer a while
+    // after it got there; or a row turns out lower than the list took it for, and the end moves up. End goes on to the end
+    // until nothing has changed for a second, or you do something yourself.
+    property bool _toEnd: false
+    onContentHeightChanged: if (_toEnd && !scrollAnim.running) Qt.callLater(_onToEnd)
     function _onToEnd() {
-        if (_toEnd <= 0) return
-        _toEnd--
+        if (!_toEnd) return
+        settleEnd.restart()
         var end = Math.round(Math.max(0, contentHeight - height))
-        if (end - contentY >= 1) _glideByKeys(end)
-        else if (Theme.reduceMotion) Qt.callLater(_onToEnd)
-        else settleEnd.restart()
+        if (Math.abs(end - contentY) >= 1) _glideByKeys(end)
     }
-    Timer { id: settleEnd; interval: 32; onTriggered: page._onToEnd() }
+    Timer { id: settleEnd; interval: 1000; onTriggered: page._toEnd = false }
 
     // Keyboard users: whatever takes focus inside the page scrolls into view.
     NumberAnimation { id: scrollAnim; target: page; property: "contentY"; duration: Theme.base; easing.type: Easing.OutCubic; onFinished: page._onToEnd() }
@@ -353,7 +354,7 @@ Flickable {
         held = null
         scrollAnim.stop()
         _byKeys = false
-        _toEnd = 0
+        _toEnd = false
         scrollAnim.to = target
         scrollAnim.start()
     }
@@ -362,7 +363,7 @@ Flickable {
         _put(y)
     }
     function _put(y) {
-        _toEnd = 0
+        _toEnd = false
         scrollAnim.stop()
         _own = true
         contentY = y

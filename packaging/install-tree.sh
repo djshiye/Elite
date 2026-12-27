@@ -7,15 +7,14 @@
 # Run from the top of the source tree. Needs no network. SHELL_MAJOR is the GNOME Shell the
 # package is for (default: what packaging/shell-major.sh finds on this build system).
 #
-# Elite is a harness: it ships no module. Dino's six modules (origin "own" in module.json) are
+# Elite is a harness: it ships no module. Dino's seven modules (origin "own" in module.json) are
 # packages of their own, from their own repositories, which the Elite package depends on and
-# which bring their extension, schemas, programs and system files. The four third-party ones
-# are installed for each user from extensions.gnome.org by `elite setup`.
+# which bring their extension, schemas, programs and system files.
 #
-#   /usr/bin/elite, /usr/share/elite/...        the CLI, library, registry of all ten modules
+#   /usr/bin/elite, /usr/share/elite/...        the CLI, library, registry of the modules
 #                                               (tools/install.py) and the Qt control app
 #   /usr/share/glib-2.0/schemas/                90_elite.gschema.override: Dino's settings as the
-#                                               defaults of the six own modules' schemas (their
+#                                               defaults of the modules' schemas (their
 #                                               packages install those; the distro's glib trigger
 #                                               recompiles when either side changes)
 #   /etc/xdg/autostart/                         runs `elite setup` once per user at login
@@ -74,7 +73,7 @@ for unit in elite-same-setup.path elite-same-setup.timer; do
     ln -sf "../$unit" "$dest/usr/lib/systemd/user/graphical-session.target.wants/$unit"
 done
 
-# 3. Dino's settings as the defaults. Only the six own modules' schemas live in the system folder
+# 3. Dino's settings as the defaults. The modules' schemas live in the system folder
 # (their packages install them there); the third-party modules' schemas stay inside each user's
 # own copy of the extension, so `elite setup` seeds those per user and the override leaves them
 # out (make-override.py reads only modules whose origin is "own").

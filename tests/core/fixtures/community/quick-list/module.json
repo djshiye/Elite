@@ -1,0 +1,29 @@
+{
+  "manifest_version": 1,
+  "id": "quick-list",
+  "name": "Quick List",
+  "summary": "A community extension Elite installs from extensions.gnome.org.",
+  "category": "windows",
+  "origin": "third-party",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://github.com/djshiye/quick-list",
+  "version": "51.1",
+  "upstream": {
+    "repo": "https://github.com/djshiye/quick-list",
+    "tag": "v1",
+    "ref": "0000000000000000000000000000000000000000",
+    "tree_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "shell_versions": [
+    "51"
+  ],
+  "extension": {
+    "uuid": "quick-list@example.org",
+    "schemas": [
+      "org.gnome.shell.extensions.quick-list"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}

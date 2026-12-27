@@ -255,7 +255,7 @@ def _module_findings(mgr: Manager, m, s, up: bool, pending: set[str]) -> list[Fi
     elif s.state == _m.OUT_OF_DATE:
         how, command = undo.way_out(mgr, m.id)
         how = how or ("Its author has to release a version for it. GNOME then installs it by itself."
-                      if m.origin == "third-party" else f"A {m.name} update brings one that does.")
+                      if m.origin == "third-party" else f"The next {m.name} update brings one that does.")
         out.append(Finding("out-of-date", f"{m.name} doesn’t support your GNOME version yet", how, MANUAL, m.id,
                            command))
     if s.service_active is False:

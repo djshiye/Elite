@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.everbar.system-monitor"
+          path="/org/gnome/shell/extensions/everbar/system-monitor/">
+    <key name="show-processor" type="b">
+      <default>true</default>
+      <summary>How busy the processor is</summary>
+    </key>
+    <key name="show-memory" type="b">
+      <default>true</default>
+      <summary>How full the memory is</summary>
+    </key>
+    <key name="show-temperature" type="b">
+      <default>true</default>
+      <summary>How warm the processor is</summary>
+    </key>
+    <key name="show-network" type="b">
+      <default>false</default>
+      <summary>How much goes over the network</summary>
+    </key>
+    <key name="interval" type="i">
+      <range min="1" max="30"/>
+      <default>2</default>
+      <summary>Seconds between two readings</summary>
+    </key>
+    <key name="fahrenheit" type="b">
+      <default>false</default>
+      <summary>Degrees Fahrenheit instead of Celsius</summary>
+    </key>
+  </schema>
+</schemalist>

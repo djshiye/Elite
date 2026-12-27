@@ -7,11 +7,10 @@
 #
 # Running it again is safe: it brings an older Elite up to date (any version, 0.1 too).
 #
-# Elite is a harness: Everglass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard are
-# packages of their own, each from its own signed repository, and installing Elite installs all
-# six. (Dash to Panel, Just Perfection, Extension List and Deja Window are set up for you from
-# extensions.gnome.org at your first login.) Each module package brings its own repository, so
-# after this your normal system update brings each new version of each one.
+# Elite is a harness: Everglass, Everbar, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard
+# are packages of their own, each from its own signed repository, and installing Elite installs all
+# seven. Each module package brings its own repository, so after this your normal system update
+# brings each new version of each one.
 #
 # It asks for your password (sudo) to install. Run it as yourself, not as root: at your next
 # login Elite turns its extensions on for you.
@@ -43,8 +42,8 @@ unsure=""     # its repository gave nothing to hold it against
 mustgo=""     # found to be nobody's release, and still to be replaced
 # Where a run writes down what it found, until a run has ended well (only root can change it).
 NOTED=/var/lib/elite/key-change
-# Dino's six modules: each is a package of this name, from its own repository on the same site.
-MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard"
+# Dino's seven modules: each is a package of this name, from its own repository on the same site.
+MODULES="fedora-glass trayicons soundmix clipperino spawn wheelguard everbar"
 # The same, and the names that one of them has besides. From its version 2.0.0 on, fedora-glass is called
 # everglass: its repository has it under both names, and the old one only brings the new.
 PACKAGES="$MODULES everglass"
@@ -79,7 +78,7 @@ shell_major="$(gnome-shell --version 2>/dev/null | sed 's/[^0-9]*\([0-9]*\).*/\1
     || fail "Elite needs GNOME 51 or newer (Fedora 45, Ubuntu 26.10 or Arch); this is GNOME $shell_major."
 
 # A module's repository (no trailing slash): KIND is rpm, apt or arch. Each lives on its own
-# GitHub Pages site (SoundMix's is SoundMix); Clipperino's dnf folder is rpm/, the others' rpms/.
+# GitHub Pages site (SoundMix's is SoundMix, Everbar's is Everbar); Clipperino's dnf folder is rpm/, the others' rpms/.
 module_url() {
     site="$1" kind="$2"
     [ "$site" != soundmix ] || site=SoundMix
@@ -297,7 +296,6 @@ if [ "${1:-}" = --remove ]; then
             drop_pacman_block elite "$SITE/arch"
             for m in $PACKAGES; do drop_pacman_block "$m" "$(module_url "$(origin_of "$m")" arch)"; done
             drop_pacman_block everglass "${GLASS_TOO#Server = }"      # (as a guide written after the move has it)
-            drop_pacman_block everbar https://djshiye.github.io/Everbar/arch     # (the package adds it, for the next Elite)
             # A repository that you changed stays, and needs the key.
             if ! grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://djshiye\.github\.io/' /etc/pacman.conf; then
                 for k in $FPR $RETIRED; do sudo pacman-key --delete "$k" >/dev/null 2>&1 || :; done
@@ -379,7 +377,7 @@ retired_gone() {
                     *looked) at="${at:-$(printf '%s\n' "$seen" | head -n 1)}" ;;
                     *) fail "dnf's copies of the keys could not be read. Run this again." ;;
                 esac
-                for n in elite fedora-glass spawn trayicons djshiye-clipperino wheelguard soundmix; do
+                for n in elite fedora-glass spawn trayicons djshiye-clipperino wheelguard soundmix everbar; do
                     [ ! -f "/etc/pki/rpm-gpg/RPM-GPG-KEY-$n" ] || ! key_fprs "/etc/pki/rpm-gpg/RPM-GPG-KEY-$n" | grep -qx "$old" \
                         || at="/etc/pki/rpm-gpg/RPM-GPG-KEY-$n"
                 done ;;
@@ -697,7 +695,7 @@ or the step that fetches the package again did not go through. Run this again."
     exit 1
 }
 
-# Installs Elite and, with it, the six module packages it depends on. The module repositories
+# Installs Elite and, with it, the seven module packages it depends on. The module repositories
 # are not on this PC yet, so each system is told about them for this one install; each module
 # package then brings its own repository file, source or pacman block, and nothing is left behind.
 install_elite() {   # "repo": from Elite's repository, or the path of a package built here
@@ -712,7 +710,7 @@ install_elite() {   # "repo": from Elite's repository, or the path of a package 
     find_glass
     case "$family" in
         fedora)
-            renew_key_files /etc/pki/rpm-gpg RPM-GPG-KEY- "" elite fedora-glass spawn trayicons djshiye-clipperino wheelguard soundmix
+            renew_key_files /etc/pki/rpm-gpg RPM-GPG-KEY- "" elite fedora-glass spawn trayicons djshiye-clipperino wheelguard soundmix everbar
             if [ -n "$RETIRED" ]; then
                 # A key from before goes from rpm's own list…
                 keys="$(rpmkeys --list 2>/dev/null)" || fail "rpm's list of keys could not be read. Nothing was installed."

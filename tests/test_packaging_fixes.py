@@ -178,9 +178,7 @@ class ArchRemoveCleansUp(unittest.TestCase):
         sites = dict(re.findall(r"([a-z-]+):(\S+)", " ".join(re.findall(r'"([^"]*:[^"]*)"', re.search(
             r"split\((.*?), pairs", install, re.S).group(1)))))
         self.assertEqual(sites.pop("elite"), "Elite")
-        self.assertEqual(sorted(sites),
-                         sorted([*re.search(r'^MODULES="([^"]*)"', script, re.M).group(1).split(), "everbar"]))
-        self.assertIn("drop_pacman_block everbar https://djshiye.github.io/Everbar/arch ", script)
+        self.assertEqual(sorted(sites), sorted(re.search(r'^MODULES="([^"]*)"', script, re.M).group(1).split()))
         for module, site in sites.items():
             out = subprocess.run(["sh", "-c", script_function(script, "module_url") + f'\nmodule_url {module} arch'],
                                  capture_output=True, text=True, check=True).stdout.strip()

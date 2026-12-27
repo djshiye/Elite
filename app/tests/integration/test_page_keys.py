@@ -26,14 +26,15 @@ def test_end_goes_to_the_very_end_of_a_long_list(seen):
 
 
 def test_the_scroll_bar_wins_over_end(seen):
-    pressed, dragged, later, bottom = seen["dragged"]
-    assert pressed is True and later == dragged < bottom - 300
+    # What the drag brought into view stays where it is on the screen, also when rows above it are made meanwhile.
+    pressed, dragged, later, at, bottom = seen["dragged"]
+    assert pressed is True and later == dragged and at < bottom - 300
 
 
 def test_from_the_sidebar_the_page_keys_scroll_and_the_page_stays(seen):
     down, up = seen["sidebar"]
     assert 0.7 * seen["view"] < down < seen["view"] and up == 0
-    assert seen["samePage"] == "dash-to-panel"
+    assert seen["samePage"] == "everbar"
 
 
 def test_from_a_button_every_key_scrolls_and_the_focus_stays(seen):

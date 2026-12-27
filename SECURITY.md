@@ -12,13 +12,9 @@ A problem in one module is best reported to that module. If you aren't sure whic
 
 - [Everglass](https://github.com/djshiye/fedora-glass), [Tray Icons](https://github.com/djshiye/trayicons),
   [SoundMix](https://github.com/djshiye/SoundMix), [Clipperino](https://github.com/djshiye/clipperino),
-  [Spawn](https://github.com/djshiye/spawn) and [Wheelguard](https://github.com/djshiye/wheelguard) are made by the
+  [Spawn](https://github.com/djshiye/spawn), [Wheelguard](https://github.com/djshiye/wheelguard) and
+  [Everbar](https://github.com/djshiye/Everbar) are made by the
   same maintainer, so a report here reaches the right person too.
-- [Dash to Panel](https://github.com/home-sweet-gnome/dash-to-panel),
-  [Just Perfection](https://gitlab.gnome.org/jrahmatzadeh/just-perfection),
-  [Extension List](https://github.com/tuberry/extension-list) and
-  [Deja Window](https://github.com/ihpled/deja-window) are other people's projects. Elite installs them from
-  extensions.gnome.org and doesn't change them.
 
 ## Which versions get fixes
 

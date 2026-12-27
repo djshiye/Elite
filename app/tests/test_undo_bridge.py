@@ -20,15 +20,16 @@ BUSY = "Your system is installing something else right now. Try again when it is
 
 @pytest.fixture
 def updated(env, monkeypatch):  # noqa: F811 - env is a fixture
-    monkeypatch.setenv("ELITE_DEMO_UNDO", "trayicons=updated:1.4:1.4.1;clipperino=skips:2.1.0:2.0.3;soundmix=can:0.1.1;"
-                                          "extension-list=updated:")
+    monkeypatch.setenv("ELITE_DEMO_COMMUNITY", "soundmix")
+    monkeypatch.setenv("ELITE_DEMO_UNDO", "trayicons=updated:1.4:1.4.1;clipperino=skips:2.1.0:2.0.3;wheelguard=can:0.1.1;"
+                                          "soundmix=updated:")
     monkeypatch.setenv("ELITE_DEMO_INSTALL_S", "0")
     return env
 
 
 def ready(b):
     b.start()
-    assert spin(until=lambda: b.undo.get("soundmix", {}).get("canGoBack"))          # the package manager has answered
+    assert spin(until=lambda: b.undo.get("wheelguard", {}).get("canGoBack"))          # the package manager has answered
     return b
 
 
@@ -73,7 +74,7 @@ def test_what_can_be_undone(updated):
         "now": "1.4.1", "target": "1.4", "installed": "1.4.1", "backTo": "1.4", "canGoBack": True, "from": "1.4",
         "when": "yesterday", "recent": True, "skipping": False, "skips": "", "newer": "", "password": True, "waits": False}
     assert b.undo["clipperino"]["skipping"] is True and b.undo["clipperino"]["skips"] == "2.1.0"
-    assert b.undo["soundmix"]["canGoBack"] is True and b.undo["soundmix"]["recent"] is False
+    assert b.undo["wheelguard"]["canGoBack"] is True and b.undo["wheelguard"]["recent"] is False
     assert b.undoPhase == ""
 
 
@@ -100,9 +101,9 @@ def test_what_elite_wrote_down_itself_is_offered_before_the_package_manager_has_
     shell = Shell()
     b = make(updated, shell=shell)
     b.start()
-    assert spin(until=lambda: b.undo) and b.undo["trayicons"]["recent"] and not b.undo["soundmix"]["canGoBack"]
+    assert spin(until=lambda: b.undo) and b.undo["trayicons"]["recent"] and not b.undo["wheelguard"]["canGoBack"]
     shell.go_on.set()
-    assert spin(until=lambda: b.undo["soundmix"]["canGoBack"])
+    assert spin(until=lambda: b.undo["wheelguard"]["canGoBack"])
 
 
 def test_an_update_from_outside_is_found_when_updates_opens(updated, monkeypatch):
@@ -135,7 +136,7 @@ def test_a_look_that_fails_leaves_the_app_without_the_offer(updated, quick):
     b = make(updated, shell=Shell())
     b.start()
     spin(until=lambda: "trayicons" in b.undo)
-    assert b.undo["trayicons"]["recent"] and b.undo["soundmix"]["canGoBack"] is quick
+    assert b.undo["trayicons"]["recent"] and b.undo["wheelguard"]["canGoBack"] is quick
 
 
 # ---------------------------------------------------------------- the change
@@ -153,7 +154,7 @@ def test_back_and_on_to_the_newest_again(updated):
     assert shell.asked == [("trayicons", False, "1.4.1", "1.4")] and shell.looks[0] == {"quick": True, "only": "trayicons"}
     # The new state is there as soon as it says so, not a moment later, and the others are as they were.
     assert b.undo["trayicons"]["skipping"] is True and b.undo["trayicons"]["skips"] == "1.4.1"
-    assert b.undo["clipperino"]["skipping"] and b.undo["soundmix"]["canGoBack"] and b.statuses["trayicons"]["version"] == "1.4"
+    assert b.undo["clipperino"]["skipping"] and b.undo["wheelguard"]["canGoBack"] and b.statuses["trayicons"]["version"] == "1.4"
     assert b.undoResult == dict(undoing.NOTHING, id="trayicons", title="Tray Icons is back to 1.4",
                                 text="Log out and back in to finish.", login=True)
     assert b.undo["trayicons"]["waits"] is True and b.statuses["trayicons"]["waits"] is True
@@ -302,7 +303,7 @@ def test_going_back_keeps_a_restore_point_and_the_newest_again_does_not(updated)
     b = ready(make(updated))
     for mid, newest, titles in (("clipperino", True, []),
                                 ("trayicons", False, ["Before undoing Tray Icons 1.4.1"]),
-                                ("extension-list", False, ["Before undoing Extension List 51", "Before undoing Tray Icons 1.4.1"])):
+                                ("soundmix", False, ["Before undoing SoundMix 0.1.0", "Before undoing Tray Icons 1.4.1"])):
         press(b, mid, newest)
         assert spin(until=lambda: b.undoPhase == "done")
         assert [p["title"] for p in b.restorePoints] == titles
@@ -327,10 +328,10 @@ def test_no_restore_point_is_said_beside_the_change(updated, monkeypatch):
     trouble = "Elite couldn’t keep a restore point: There’s no space left on your disk."
     assert b.undoResult["note"] == trouble and good == bad == []           # the sheet says it
     b.seeUndo(False)
-    press(b, "extension-list")
+    press(b, "soundmix")
     b.seeUndo(False)                                       # closed while it is at work: a line for each
     assert spin(until=lambda: bad) and bad == [trouble]
-    assert good == ["Extension List is back to the version before. It’s turned off, so there is nothing else to do."]
+    assert good == ["SoundMix is back to the version before. It’s turned off, so there is nothing else to do."]
 
 
 # ---------------------------------------------------------------- the sheet closed, or the window

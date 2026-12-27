@@ -15,13 +15,12 @@ missing, clashing or stopped, and fixes what it can. The rest of this page is fo
 
 ## An extension is missing after the first login
 
-Dash to Panel, Just Perfection, Extension List and Deja Window are downloaded from extensions.gnome.org at your
-first login. That needs the internet, and GNOME asks you to confirm each of the four.
+GNOME only finds newly installed extensions as you log in, and Elite turns them on right then. So log out and back in
+once, then run `elite repair`.
 
-- **You were offline:** log out and back in once you are connected. Elite tries again.
-- **You pressed Cancel on one:** Elite doesn't ask again. Open that extension's page in the app and press
-  **Install**.
-- **Nothing happened at all:** log out and back in once, then run `elite repair`.
+**Dash to Panel, Just Perfection, Deja Window or Extension List is gone?** Once you switch to Everbar, it does their work, with the settings
+you had. Its page in the app has a switch for each part. The old copies are in `~/.local/share/elite/backup`, and
+`elite takeover --restore dash-to-panel` puts one back, for example.
 
 ## An extension stopped working
 
@@ -41,7 +40,7 @@ first login. That needs the internet, and GNOME asks you to confirm each of the 
 
 ## System updates stop, or show an error about djshiye.github.io
 
-Elite and six of its modules each update from their own address at `djshiye.github.io`. If one of them can't be
+Elite and its seven modules each update from their own address at `djshiye.github.io`. If one of them can't be
 reached, wait a few minutes and try again: a new version may be going up right then. If you can't wait:
 
 **Fedora** skips the one that fails and updates everything else. Nothing to do.
@@ -83,6 +82,8 @@ it stays, [report it](#report-a-problem).
 - Press **Check again** on the app's Updates page. It asks for a fresh list, where your system may use one that is
   up to an hour old.
 - A version you went back from is skipped on purpose. The Updates page lists it under **Skipped updates**.
+- **Elite itself stays at 0.9.3 or older**, or `pacman` says `cannot resolve "everbar"`: this computer missed Elite
+  0.9.4, which tells it where Everbar is. [Run the installer](INSTALL.md#the-quick-way) once more. Your settings stay.
 - On Ubuntu, use `sudo apt upgrade`. The older `apt-get upgrade` holds Elite back when it needs a new package.
 - On Arch, an Elite that you installed from a downloaded file gets no updates until you run `install.sh` once.
 

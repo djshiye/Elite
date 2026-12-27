@@ -2,12 +2,12 @@ import QtQuick
 import QtQuick.Templates as T
 import "menus.js" as Menus
 
-// The editor for a menu Elite edits as one list (Dash to Panel's right-click menu entries): a name
+// The editor for a menu Elite edits as one list (Everbar's right-click menu entries): a name
 // and a command per entry, in order. A row can be dragged by its handle, or moved with Alt and the
 // up or down arrow from either of its fields; each row has a Remove button. Every entry is checked
 // as it is typed: it needs a name and a command, and a command can't use quotes, ~ or $VARIABLES,
-// since Dash to Panel runs it without a shell, split at each space. A command whose program isn't installed is
-// allowed, with a note: Dash to Panel leaves that entry out until it is. Nothing is written until
+// since Everbar runs it without a shell, split at each space. A command whose program isn't installed is
+// allowed, with a note: Everbar leaves that entry out until it is. Nothing is written until
 // Save; a menu kept in two lists is written in one change (Store does that). The rows are made
 // once per entry and kept while it is edited or moved, so the focus stays where it is.
 Sheet {
@@ -157,14 +157,14 @@ Sheet {
                     readonly property string label: ed.nameAt(index)
                     // Said once the row is left (a new row isn't wrong while it is being filled in);
                     // quotes as they are typed.
-                    readonly property string error: problem === "quotes" ? qsTr("Remove the quotes: Dash to Panel would pass them on as part of the words.")
+                    readonly property string error: problem === "quotes" ? qsTr("Remove the quotes: Everbar would pass them on as part of the words.")
                                                   : problem === "expand" ? qsTr("Write paths in full: without a shell, ~ and $HOME aren’t filled in.")
                                                   : editing ? ""
                                                   : problem === "name" ? qsTr("Give this entry a name.")
                                                   : problem === "command" ? qsTr("Type the command to run.") : ""
                     readonly property string note: error !== "" || cmdField.activeFocus ? ""
                                                  : terminal ? qsTr("Opens the terminal chosen in GNOME’s settings.")
-                                                 : missing ? qsTr("%1 isn’t installed, so Dash to Panel leaves this entry out.").arg(program) : ""
+                                                 : missing ? qsTr("%1 isn’t installed, so Everbar leaves this entry out.").arg(program) : ""
                     readonly property bool lifted: list.dragFrom === index
                     readonly property real shift: {
                         var f = list.dragFrom, t = list.dropTo
@@ -286,7 +286,7 @@ Sheet {
                         onTextEdited: ed.setAt(line.index, 1, text)
                         Keys.onPressed: function(e) { line.keys(e, 1) }
                     }
-                    T.Button {   // the default terminal: Dash to Panel's own word for it, shown as what it is
+                    T.Button {   // the default terminal: Everbar's own word for it, shown as what it is
                         id: termButton
                         objectName: "menu-terminal-" + line.index
                         visible: line.terminal
@@ -382,7 +382,7 @@ Sheet {
     Label {
         width: parent.width
         visible: ed.work.length === 0
-        text: qsTr("No entries. Dash to Panel’s own entries still show in the menu.")
+        text: qsTr("No entries. Everbar’s own entries still show in the menu.")
         dim: true
         wrapMode: Text.Wrap
     }

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.everbar.window-snap"
+          path="/org/gnome/shell/extensions/everbar/window-snap/">
+    <key name="corners" type="b">
+      <default>true</default>
+      <summary>A window dragged to a corner of the screen takes a quarter of it</summary>
+    </key>
+    <key name="zones" type="b">
+      <default>true</default>
+      <summary>Pick from zones while a window is dragged</summary>
+    </key>
+    <key name="zone-key" type="i">
+      <range min="0" max="2"/>
+      <default>0</default>
+      <summary>The key that shows the zones: 0 Ctrl, 1 Shift, 2 none, always</summary>
+    </key>
+    <key name="layout" type="s">
+      <choices><choice value="quarters"/><choice value="halves"/><choice value="thirds"/><choice value="wide-middle"/><choice value="main-and-two"/><choice value="two-thirds"/></choices>
+      <default>'quarters'</default>
+      <summary>How the zones divide the screen</summary>
+    </key>
+    <key name="gap" type="i">
+      <range min="0" max="64"/>
+      <default>0</default>
+      <summary>Pixels around and between snapped windows</summary>
+    </key>
+    <key name="snap-top-left" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;u']</default>
+      <summary>Keys for a quarter of the screen: top left</summary>
+    </key>
+    <key name="snap-top-right" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;i']</default>
+      <summary>Keys for a quarter of the screen: top right</summary>
+    </key>
+    <key name="snap-bottom-left" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;j']</default>
+      <summary>Keys for a quarter of the screen: bottom left</summary>
+    </key>
+    <key name="snap-bottom-right" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;k']</default>
+      <summary>Keys for a quarter of the screen: bottom right</summary>
+    </key>
+    <key name="snap-next" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;Right']</default>
+      <summary>Keys for the next zone</summary>
+    </key>
+    <key name="snap-previous" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;Left']</default>
+      <summary>Keys for the zone before</summary>
+    </key>
+  </schema>
+</schemalist>

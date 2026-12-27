@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!-- No file names here: where an icon is, is remembered with the file itself. -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.everbar.desktop-icons"
+          path="/org/gnome/shell/extensions/everbar/desktop-icons/">
+    <key name="icon-size" type="i">
+      <range min="32" max="96"/>
+      <default>64</default>
+      <summary>The size of the desktop icons, in pixels</summary>
+    </key>
+
+    <key name="show-home" type="b">
+      <default>false</default>
+      <summary>Show the Home folder on the desktop</summary>
+    </key>
+
+    <key name="show-trash" type="b">
+      <default>false</default>
+      <summary>Show the Trash on the desktop</summary>
+    </key>
+
+    <key name="single-click" type="b">
+      <default>false</default>
+      <summary>Open with a single click</summary>
+    </key>
+
+    <key name="keep-arranged" type="b">
+      <default>false</default>
+      <summary>Keep the icons sorted, with no places of their own</summary>
+    </key>
+
+    <key name="sort-by" type="s">
+      <choices>
+        <choice value="name"/>
+        <choice value="type"/>
+        <choice value="modified"/>
+      </choices>
+      <default>'name'</default>
+      <summary>What icons are arranged by: name, type or date changed</summary>
+    </key>
+
+    <key name="folders-first" type="b">
+      <default>true</default>
+      <summary>Arrange folders before files</summary>
+    </key>
+  </schema>
+</schemalist>

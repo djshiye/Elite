@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.everbar.window-memory"
+          path="/org/gnome/shell/extensions/everbar/window-memory/">
+    <key name="restore-size" type="b">
+      <default>true</default>
+      <summary>Restore window size</summary>
+      <description>Restore saved width and height for managed windows, clamped to the target monitor work area.</description>
+    </key>
+
+    <key name="restore-position" type="b">
+      <default>true</default>
+      <summary>Restore window position</summary>
+      <description>Restore saved position and monitor for managed windows, clamped to the target monitor work area.</description>
+    </key>
+
+    <key name="restore-maximized" type="b">
+      <default>false</default>
+      <summary>Restore maximized state</summary>
+      <description>Restore whether managed windows were maximized when last saved.</description>
+    </key>
+
+    <key name="restore-workspace" type="b">
+      <default>false</default>
+      <summary>Restore workspace</summary>
+      <description>Move managed windows back to the workspace they were on when last saved.</description>
+    </key>
+
+    <key name="switch-to-workspace" type="b">
+      <default>false</default>
+      <summary>Switch to restored workspace</summary>
+      <description>Switch the active workspace when restoring a window to another workspace. Requires restore-workspace.</description>
+    </key>
+
+    <key name="restore-minimized" type="b">
+      <default>false</default>
+      <summary>Restore minimized state</summary>
+      <description>Restore whether managed windows were minimized when last saved.</description>
+    </key>
+
+    <key name="restore-above" type="b">
+      <default>false</default>
+      <summary>Restore always-on-top state</summary>
+      <description>Restore whether managed windows were kept above other windows.</description>
+    </key>
+
+    <key name="restore-sticky" type="b">
+      <default>false</default>
+      <summary>Restore on-all-workspaces state</summary>
+      <description>Restore whether managed windows were visible on all workspaces.</description>
+    </key>
+
+    <key name="avoid-overlap" type="b">
+      <default>true</default>
+      <summary>Avoid overlapping windows</summary>
+      <description>Offset newly restored windows diagonally when another window occupies the same top-left area.</description>
+    </key>
+
+    <key name="center-new" type="b">
+      <default>true</default>
+      <summary>Centre new windows</summary>
+      <description>Open a managed window without a saved place in the middle of its screen. Needs restore-position.</description>
+    </key>
+
+    <key name="only-rules" type="b">
+      <default>false</default>
+      <summary>Only windows with a rule</summary>
+      <description>Leave every window alone that has no entry in per-app-rules.</description>
+    </key>
+
+    <key name="paused" type="b">
+      <default>false</default>
+      <summary>Paused</summary>
+      <description>Nothing is put back and nothing is written down.</description>
+    </key>
+
+    <key name="show-in-window-menu" type="b">
+      <default>true</default>
+      <summary>Show in the window menu</summary>
+      <description>Adds window memory's settings to the menu of a window's title bar.</description>
+    </key>
+
+    <key name="show-in-quick-settings" type="b">
+      <default>false</default>
+      <summary>Show in Quick Settings</summary>
+      <description>Adds a switch that pauses window memory to Quick Settings.</description>
+    </key>
+
+    <key name="restore-all-shortcut" type="as">
+      <default>[]</default>
+      <summary>Shortcut to restore all windows</summary>
+      <description>Puts every open window with a saved place back there.</description>
+    </key>
+
+    <key name="request" type="s">
+      <default>''</default>
+      <summary>Between the extension and its settings window</summary>
+      <description>restore, save:NAME or show:NAME, and the answer, done:NUMBER. Empty otherwise.</description>
+    </key>
+
+    <key name="locked" type="b">
+      <default>false</default>
+      <summary>Lock saved layouts</summary>
+      <description>Freeze saved window states so window changes are not recorded until unlocked.</description>
+    </key>
+
+    <key name="per-app-rules" type="s">
+      <default>'{}'</default>
+      <summary>Per-application override rules</summary>
+      <description>JSON object mapping WM_CLASS names, or app-pattern:, title: and title-pattern: with a text, to sparse override options. The only titles are the ones a person made a rule for.</description>
+    </key>
+
+    <key name="saved-states" type="s">
+      <default>'{}'</default>
+      <summary>Saved window states</summary>
+      <description>Compact JSON object mapping the names of per-app-rules to bounded arrays of saved slot states. No other window titles are stored.</description>
+    </key>
+  </schema>
+</schemalist>

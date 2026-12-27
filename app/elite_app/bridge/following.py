@@ -276,7 +276,8 @@ class Following:
 
         def status(mid):
             st = b._statuses.get(mid, {})
-            return st.get("installed", False), st.get("on", False)
+            # One that waits to take over from older extensions isn't here yet: off isn't what the person chose for it.
+            return st.get("installed", False) and not st.get("offer"), st.get("on", False)
 
         def before_change():
             keep()

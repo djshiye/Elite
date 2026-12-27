@@ -23,15 +23,12 @@ body:
         - Installing, updating or removing Elite
         - The Elite app
         - Everglass
-        - Dash to Panel
-        - Just Perfection
+        - Everbar
         - Spawn
         - Tray Icons
         - Clipperino
         - SoundMix
         - Wheelguard
-        - Extension List
-        - Deja Window
     validations:
       required: true
   - type: dropdown

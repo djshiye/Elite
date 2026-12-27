@@ -257,12 +257,14 @@ def cmd_takeover(args) -> int:
                          for mid, entries in found.items() for e in entries]
                 print("\n".join(lines) or "Elite hasn't taken over any separate copies.")
             return EXIT_OK
+        from . import succession
+        handed = succession.at_login(mgr)       # first: the modules that took over from an earlier Elite's
         report = takeover.take_over(reg, state_path=path)
         back = takeover.bring_back(reg, state_path=path)
         if args.login:
             _keep_versions(mgr, "at_login")     # before GNOME Shell puts the updates it downloaded in place
         report.brought_back = back.brought_back
-        report.errors += back.errors
+        report.errors += handed + back.errors
     except takeover.TakeoverError as e:
         return _fail(args, str(e))
     except (OSError, ValueError, RegistryError) as e:
@@ -316,6 +318,7 @@ def cmd_setup(args) -> int:
     elif args.undo:
         report = setup.undo()
     else:
+        _hand_over(args)                        # where the step before GNOME Shell didn't run
         report = setup.run_setup(force=args.force, only=args.module or None)
     if args.json:
         _print_json(report.to_dict())
@@ -348,12 +351,27 @@ def _ask_remove(names: list[str]) -> bool:
     return answer.strip().lower() in ("", "y", "yes")
 
 
+def _hand_over(args) -> None:
+    """Only at login or for everything: `--module` asks for that one alone, and turning it on does it (modules.py)."""
+    from . import succession
+    from .modules import ModuleError
+    from .registry import RegistryError
+    from .shell import ShellError
+    if args.module:
+        return
+    try:
+        succession.hand_over_all(_manager())
+    except (OSError, ValueError, RegistryError, ModuleError, ShellError) as e:
+        print(f"elite setup: {e}", file=sys.stderr)
+
+
 def _announce_takeover() -> None:
     """At login (`elite setup` runs from autostart), say once if Elite took over copies the person had."""
-    from . import takeover
+    from . import succession, takeover
     from .registry import RegistryError
     try:
         mgr = _manager()
+        succession.notify(mgr)
         takeover.notify(mgr.registry, state_path=mgr.state_path)
     except (OSError, ValueError, RegistryError) as e:
         print(f"elite setup: couldn't check what Elite took over: {e}", file=sys.stderr)

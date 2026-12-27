@@ -48,7 +48,11 @@ jobs:
           - name: arch
             image: archlinux@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d
             tools: pacman -Syu --noconfirm --needed git sudo gnupg curl python openssl && pacman-key --init
-    container: ${{ matrix.system.image }}
+    container:
+      image: ${{ matrix.system.image }}
+      # A first process that clears away finished ones. Without it every gpg that pacman starts stays in the process
+      # table, thousands by the end, and with eight repositories that reached the runner's limit.
+      options: --init
     env:
       DEBIAN_FRONTEND: noninteractive
     steps:

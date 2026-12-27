@@ -52,6 +52,21 @@ loginglass.HELPER = _TMP / "no-fedora-glass-login"
 setup.INSTALLED = _TMP / "no-elite-installed"
 
 
+def with_community(modules_root: Path) -> Path:
+    """Elite's modules, and two from extensions.gnome.org beside them. Elite has none of those now, but still knows how
+    to treat them."""
+    both = Path(tempfile.mkdtemp(prefix="modules-", dir=_TMP))
+    for d in (*modules_root.iterdir(), *(FIXTURES / "community").iterdir()):
+        if (d / "module.json").is_file():
+            (both / d.name).symlink_to(d)
+    return both
+
+
+def community_registry():
+    from elite import registry
+    return registry.from_dict(registry.build_registry(with_community(REPO / "modules"), "51"), source="modules")
+
+
 def fresh_dirs() -> Path:
     """New XDG folders for one test; returns the root."""
     root = Path(tempfile.mkdtemp(prefix="t-", dir=_TMP))

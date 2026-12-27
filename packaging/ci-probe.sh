@@ -1,8 +1,8 @@
 #!/bin/sh
 # After installing the package in CI: proves what the Elite package itself ships and how it
 # fits with the module packages it depends on. Elite is a harness: it ships no extension, and its
-# package depends on Dino's six modules (each its own package). CI installs stand-ins for those
-# six (packaging/ci-module-stubs.sh), which carry the schema of each, so the distro's own trigger
+# package depends on Dino's seven modules (each its own package). CI installs stand-ins for those
+# seven (packaging/ci-module-stubs.sh), which carry the schema of each, so the distro's own trigger
 # must have compiled the schemas with Elite's override and GSettings must read Dino's values as
 # the defaults.
 set -eu
@@ -39,14 +39,14 @@ echo "ok: the Elite package ships no module"
 if find "$helper" /usr/share/elite ! -type l \( ! -user root -o -perm /022 \) | grep .; then
     echo "others than root can change what the step that runs as root loads" >&2; exit 1
 fi
-[ "$(grep -c ">$helper</annotate>" /usr/share/polkit-1/actions/io.github.djshiye.Elite.policy)" = 6 ]
+[ "$(grep -c ">$helper</annotate>" /usr/share/polkit-1/actions/io.github.djshiye.Elite.policy)" = 7 ]
 test -x /usr/bin/pkexec
 if answer="$("$helper" bash back 1.1-1 1.0-1)"; then echo "$helper took on a package that isn't Elite's" >&2; exit 1; fi
 echo "$answer" | grep -q '"code": "refused"' || { echo "$helper said: $answer" >&2; exit 1; }
 echo "ok: the step that runs as root is root's own, and refuses what isn't its job"
-# It depends on each of Dino's six modules, by their package name and an oldest version (never a newest one), and
+# It depends on each of Dino's seven modules, by their package name and an oldest version (never a newest one), and
 # on no other module.
-for m in fedora-glass trayicons soundmix clipperino spawn wheelguard; do
+for m in fedora-glass trayicons soundmix clipperino spawn wheelguard everbar; do
     if [ "$(echo "$deps" | grep -cE "^$m([^a-z0-9-]|\$)")" != 1 ] \
        || ! echo "$deps" | grep -qxE "$m( >= |>=| \(>= )[0-9.]+\)?"; then
         echo "elite does not depend on $m from some version on" >&2; exit 1
@@ -56,18 +56,19 @@ done
 for m in dash-to-panel just-perfection extension-list deja-window; do
     if echo "$deps" | grep -q "$m"; then echo "elite must not depend on $m" >&2; exit 1; fi
 done
-echo "ok: elite depends on all six module packages"
+echo "ok: elite depends on all seven module packages"
 # Where updates come from: the signed repository and the key it is checked against.
 if command -v rpm >/dev/null 2>&1 && rpm -q elite >/dev/null 2>&1; then
     grep -qx 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-elite' /etc/yum.repos.d/elite.repo
     test -s /etc/pki/rpm-gpg/RPM-GPG-KEY-elite
-    # Everbar's repository, for the next Elite.
-    grep -qx 'includepkgs=everbar' /etc/yum.repos.d/elite-modules.repo
+    # The file that 0.1.6 and 0.9.4 brought for this is gone.
+    test ! -e /etc/yum.repos.d/elite-modules.repo
 elif command -v dpkg >/dev/null 2>&1 && dpkg -s elite >/dev/null 2>&1; then
     grep -qx 'Signed-By: /usr/share/keyrings/elite.asc' /etc/apt/sources.list.d/elite.sources
     test -f /etc/apt/preferences.d/elite.pref
     test -s /usr/share/keyrings/elite.asc
-    grep -qx 'URIs: https://djshiye.github.io/Everbar/apt/' /etc/apt/sources.list.d/elite-modules.sources
+    test ! -e /etc/apt/sources.list.d/elite-modules.sources
+    test ! -e /etc/apt/preferences.d/elite-modules.pref
 fi
 echo "ok: the signed update source is in place"
 # Every PySide6 module the installed Python code imports must load.
@@ -88,10 +89,9 @@ check org.gnome.shell.extensions.trayicons icon-size 18
 # SoundMix's popup shortcut moved off Clipperino's (the override for one, the schema default of the other).
 check org.gnome.shell.extensions.soundmix toggle-popup "['<Super><Shift>a']"
 check org.gnome.shell.extensions.clipperino toggle-history "['<Super><Shift>v']"
-# The four third-party modules' schemas are per user (inside the extension GNOME Shell's installer puts
-# in the home folder): no section of the system override is theirs. Only section headers are checked,
-# because a value may name one (Tray Icons' icon-order lists ext:extension-list@tu.berry).
+# The four extensions that Everbar took over from are no part of Elite any more: no section of the
+# override is theirs.
 if grep -E '^\[[^]]*(dash-to-panel|just-perfection|deja-window|extension-list)' /usr/share/glib-2.0/schemas/90_elite.gschema.override; then
-    echo "the override names a third-party schema" >&2; exit 1
+    echo "the override names an extension that Everbar replaced" >&2; exit 1
 fi
 echo "ok: the override covers only the own modules"

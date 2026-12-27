@@ -38,15 +38,14 @@ WALL = Path(os.environ.get("REC_ASSETS", "/opt/rec/assets"))
 OUT = Path(sys.argv[1])
 OPTS = dict(a[2:].split("=", 1) if "=" in a else (a[2:], "1") for a in sys.argv[2:] if a.startswith("--"))
 
-# The real modules (their pinned versions, summaries and Elite's defaults) and Extension List on, as shipped.
+# The real modules (their pinned versions, summaries and Elite's defaults), as shipped.
 os.environ.setdefault("ELITE_MODULES_DIR", str(APP.parent / "modules"))
 os.environ.update(ELITE_DEMO="1", ELITE_DEMO_TAKEOVER="1", ELITE_DEMO_SCHEME="dark", QT_SCALE_FACTOR=str(SCALE),
-                  ELITE_DEMO_STATES="extension-list=on",
                   # What people have on the day of the recording: the newest release of each of Dino's modules, which
                   # can be newer than modules/. Look them up again before every recording.
-                  ELITE_DEMO_VERSIONS="fedora-glass=2.0.0;trayicons=1.4.1;soundmix=0.1.2;clipperino=2.1.0;"
-                                      "spawn=1.9.0;wheelguard=1.15.1;just-perfection=38;deja-window=",
-                  ELITE_DEMO_UNDO="spawn=updated:1.8.3:1.9.0",
+                  ELITE_DEMO_VERSIONS="fedora-glass=2.0.2;trayicons=1.4.1;soundmix=0.1.3;clipperino=2.1.0;"
+                                      "spawn=1.10.1;wheelguard=1.15.1",
+                  ELITE_DEMO_UNDO="spawn=updated:1.10.0:1.10.1",
                   QSG_RENDER_LOOP="basic", QT_QPA_PLATFORM="xcb")
 
 from elite_app import demo  # noqa: E402

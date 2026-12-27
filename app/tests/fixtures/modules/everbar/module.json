@@ -1,0 +1,34 @@
+{
+  "manifest_version": 1,
+  "id": "everbar",
+  "name": "Everbar",
+  "summary": "The taskbar, with window previews, desktop tweaks, windows that come back where you left them, and an extension menu.",
+  "category": "panel",
+  "origin": "own",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://github.com/djshiye/Everbar",
+  "version": "1.0.0",
+  "upstream": {
+    "repo": "https://github.com/djshiye/Everbar",
+    "tag": "v1.0.0"
+  },
+  "shell_versions": [
+    "51"
+  ],
+  "extension": {
+    "uuid": "everbar@djshiye.github.io",
+    "schemas": [
+      "org.gnome.shell.extensions.everbar",
+      "org.gnome.shell.extensions.everbar.desktop-tweaks",
+      "org.gnome.shell.extensions.everbar.window-memory",
+      "org.gnome.shell.extensions.everbar.extension-menu",
+      "org.gnome.shell.extensions.everbar.keep-awake",
+      "org.gnome.shell.extensions.everbar.window-snap",
+      "org.gnome.shell.extensions.everbar.system-monitor",
+      "org.gnome.shell.extensions.everbar.desktop-icons"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}

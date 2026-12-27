@@ -37,7 +37,6 @@ from pathlib import Path
 
 from . import modules as _m
 from . import moduleversion as _root
-from .defaults import Dconf, dconf_text
 from .shell import (
     PUT_BACK,
     SKIPS,
@@ -339,12 +338,6 @@ def _put_back(m, number: str, turned_down: int, label: str) -> None:
         if label and not meta.get("version-name"):
             meta["version-name"] = label              # what GNOME's Extensions app shows
     _swap(m, copies(m.extension.uuid) / number, change)
-    if m.id == "dash-to-panel":
-        # It says "You are now running version N" when the number in its metadata isn't the one it ran last. Here
-        # that number isn't its own, so it counts as said.
-        said = dconf_text({"extension-version": str(turned_down)})
-        with contextlib.suppress(OSError, subprocess.SubprocessError):
-            Dconf.load("/org/gnome/shell/extensions/dash-to-panel/", said)
 
 
 def kept(m, state_path: Path | None = None) -> str:

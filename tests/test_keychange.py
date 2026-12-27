@@ -19,10 +19,10 @@ ROOT = Path(__file__).resolve().parent.parent
 INSTALL = (ROOT / "install.sh").read_text()
 REHEARSAL = (ROOT / "tests/smoke/keychange/run.sh").read_text()
 GUIDE = (ROOT / "docs/SIGNING.md").read_text()
-MODULES = "fedora-glass trayicons soundmix clipperino spawn wheelguard".split()
+MODULES = "fedora-glass trayicons soundmix clipperino spawn wheelguard everbar".split()
 PACKAGES = [*MODULES, "everglass"]        # the name fedora-glass has from 2.0.0 on
 # Where each package puts its copy of the key on Fedora (Clipperino's has another name).
-RPM_KEYS = ["elite", "fedora-glass", "spawn", "trayicons", "djshiye-clipperino", "wheelguard", "soundmix"]
+RPM_KEYS = ["elite", "fedora-glass", "spawn", "trayicons", "djshiye-clipperino", "wheelguard", "soundmix", "everbar"]
 
 
 def function(name: str) -> str:
@@ -427,7 +427,7 @@ class AVersionThatWasNeverElites(unittest.TestCase):
     def test_each_package_is_judged_by_itself(self):
         look = function("look_before")
         # Fedora by the package's signature, Ubuntu by the copy of the key that the package brought (one old
-        # copy no longer makes the other six suspect), Arch only while today's key is not trusted yet.
+        # copy no longer makes the other seven suspect), Arch only while today's key is not trusted yet.
         self.assertIn('fedora) [ -n "$(signed_by_retired "$lb")" ] || continue ;;', look)
         self.assertIn('debian) own="/usr/share/keyrings/$(origin_of "$lb").asc"\n', look)
         self.assertIn('[ ! -f "$own" ] || [ "$(key_fprs "$own")" != "$FPR" ] || continue ;;', look)

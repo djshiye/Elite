@@ -18,7 +18,7 @@ from .._bridge_fixtures import Home
 from .test_app_boot import _noise, pytestmark  # noqa: F401 - what it needs to run
 
 CHILD = Path(__file__).with_name("two_child.py")
-JP, GLASS = "just-perfection", "fedora-glass"
+BAR, GLASS = "everbar", "fedora-glass"
 SHEET = "mainMenuButton", "menu-same"
 
 
@@ -45,6 +45,7 @@ class Computer(Home):
     def start(self, **env) -> None:
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.path), "XDG_STATE_HOME": str(self.path / "state"),
                "XDG_CONFIG_HOME": str(self.path / "config"), "XDG_DATA_HOME": str(self.path / "data"),
+               "XDG_DATA_DIRS": f"{self.path}/usr/share:/usr/share",
                "XDG_CACHE_HOME": str(self.path / "cache"), "XDG_RUNTIME_DIR": str(self.path / "run"),
                "GSETTINGS_BACKEND": "keyfile", "GSETTINGS_SCHEMA_DIR": str(self.path / "schemas"),
                "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent", "QT_QPA_PLATFORM": "offscreen", "LANG": "C.UTF-8",
@@ -157,10 +158,10 @@ def two(tmp_path):
 
 def test_two_computers_follow_each_other(two):
     studio, laptop, sync = two
-    studio.set(Home.JP, "panel-size", 40)
+    studio.set(Home.TWEAKS, "panel-size", 40)
     studio.write_json("liquid-glass/settings.json", frost=0.33)
-    laptop.set(Home.JP, "panel-size", 64)
-    laptop.set(Home.JP, "animation", 3)
+    laptop.set(Home.TWEAKS, "panel-size", 64)
+    laptop.set(Home.TWEAKS, "animation", 3)
     for pc in two[:2]:
         pc.start()
 
@@ -176,38 +177,38 @@ def test_two_computers_follow_each_other(two):
     laptop.press(*SHEET, "sameUse-0")
     laptop.until(lambda: laptop.ask("asked"))
     assert laptop.ask("title") == "Whose setup should they share?"
-    assert laptop.ask("texts", "samePlan") == ["Everglass", "Sets Frost", "Just Perfection", "Sets Panel size",
+    assert laptop.ask("texts", "samePlan") == ["Everglass", "Sets Frost", "Everbar", "Sets Panel size",
                                                "Puts Animation back to Elite’s default"]
-    assert laptop.get(Home.JP, "panel-size") == "64"
+    assert laptop.get(Home.TWEAKS, "panel-size") == "64"
     laptop.press("sameTheirs")
     laptop.until(lambda: laptop.ask("same")["mode"] == "on")
-    assert laptop.get(Home.JP, "panel-size") == "40" and laptop.get(Home.JP, "animation") is None
+    assert laptop.get(Home.TWEAKS, "panel-size") == "40" and laptop.get(Home.TWEAKS, "animation") is None
     assert laptop.read_json("liquid-glass/settings.json")["frost"] == 0.33
     laptop.until(lambda: laptop.ask("toast") == "This computer now matches studio")
     studio.until(lambda: studio.ask("same")["names"] == "laptop")
     assert studio.ask("texts", "setupCard")[0] == "Kept the same as laptop"
 
     # A change in Elite, one made elsewhere (GNOME, the module's own window), and a module switched off.
-    studio.ask("set", JP, "panel-size", 52)
-    laptop.until(lambda: laptop.get(Home.JP, "panel-size") == "52" and "panel" in laptop.ask("toast").lower())
-    assert laptop.ask("value", JP, "panel-size") == 52
-    laptop.set(Home.JP, "animation", 4)
-    studio.until(lambda: studio.get(Home.JP, "animation") == "4")
-    laptop.ask("turn", JP, False)
-    studio.until(lambda: studio.ask("is_on", JP) is False)
+    studio.ask("set", BAR, "desktop-tweaks.panel-size", 52)
+    laptop.until(lambda: laptop.get(Home.TWEAKS, "panel-size") == "52" and "panel" in laptop.ask("toast").lower())
+    assert laptop.ask("value", BAR, "desktop-tweaks.panel-size") == 52
+    laptop.set(Home.TWEAKS, "animation", 4)
+    studio.until(lambda: studio.get(Home.TWEAKS, "animation") == "4")
+    laptop.ask("turn", BAR, False)
+    studio.until(lambda: studio.ask("is_on", BAR) is False)
     assert Home.UUID in studio.get("org/gnome/shell", "disabled-extensions")
 
     # Both change things at the same moment, and one of them is the same setting.
     sync.paused = True
     studio.ask("set", GLASS, "frost", 0.5)
-    studio.ask("set", JP, "panel-size", 30)
+    studio.ask("set", BAR, "desktop-tweaks.panel-size", 30)
     laptop.ask("set", GLASS, "frost", 0.9)
-    laptop.ask("set", JP, "animation", 2)
+    laptop.ask("set", BAR, "desktop-tweaks.animation", 2)
     for pc in two[:2]:
         pc.until(lambda pc=pc: said(pc, GLASS, "frost") == pc.ask("value", GLASS, "frost"))
     sync.paused = False
     frost = [pc.path / "config/liquid-glass/settings.json" for pc in two[:2]]
-    laptop.until(lambda: laptop.get(Home.JP, "panel-size") == "30" and studio.get(Home.JP, "animation") == "2")
+    laptop.until(lambda: laptop.get(Home.TWEAKS, "panel-size") == "30" and studio.get(Home.TWEAKS, "animation") == "2")
     laptop.until(lambda: len({json.loads(p.read_text())["frost"] for p in frost}) == 1)
     assert json.loads(frost[0].read_text())["frost"] == 0.9                                 # changed last
 
@@ -216,15 +217,15 @@ def test_two_computers_follow_each_other(two):
     laptop.until(lambda: laptop.read_json("liquid-glass/settings.json")["frost"] == 0.5)
 
     # A change right before the app closes still goes out, and one that comes while it is closed is brought in by systemd's step.
-    laptop.ask("set", JP, "panel-size", 44)
+    laptop.ask("set", BAR, "desktop-tweaks.panel-size", 44)
     laptop.close()
-    studio.until(lambda: studio.get(Home.JP, "panel-size") == "44")
-    studio.ask("set", JP, "panel-size", 48)
+    studio.until(lambda: studio.get(Home.TWEAKS, "panel-size") == "44")
+    studio.ask("set", BAR, "desktop-tweaks.panel-size", 48)
     laptop_copy = laptop.synced / "Elite" / f"elite-{own_id(studio)}.json"
-    studio.until(lambda: json.loads(laptop_copy.read_text())["modules"][JP]["settings"]["panel-size"]["v"] == 48)
-    assert "1 setting now matches studio" in laptop.run("--same-setup").stdout and laptop.get(Home.JP, "panel-size") == "48"
+    studio.until(lambda: json.loads(laptop_copy.read_text())["modules"][BAR]["settings"]["desktop-tweaks.panel-size"]["v"] == 48)
+    assert "1 setting now matches studio" in laptop.run("--same-setup").stdout and laptop.get(Home.TWEAKS, "panel-size") == "48"
     laptop.start()
-    assert laptop.ask("value", JP, "panel-size") == 48
+    assert laptop.ask("value", BAR, "desktop-tweaks.panel-size") == 48
     assert laptop.ask("texts", "setupCard")[0] == "Kept the same as studio"
 
     # The laptop stops: its file leaves both copies of the folder, its settings stay, and the studio goes on alone.
@@ -232,7 +233,7 @@ def test_two_computers_follow_each_other(two):
     laptop.press(*SHEET, "sameStop")
     laptop.until(lambda: laptop.ask("same")["mode"] == "off")
     studio.until(lambda: not (studio.synced / "Elite" / gone).exists() and studio.ask("same")["names"] == "")
-    assert laptop.get(Home.JP, "panel-size") == "48" and laptop.ran()[-1].startswith("systemctl --user stop elite-same-setup.path")
+    assert laptop.get(Home.TWEAKS, "panel-size") == "48" and laptop.ran()[-1].startswith("systemctl --user stop elite-same-setup.path")
     assert sync.conflicts == []
     for pc in two[:2]:
         pc.close()
@@ -243,8 +244,8 @@ def test_two_that_started_before_the_sync_app_brought_the_files(two):
     """Neither saw the other one, so each shares a setup of its own. The one that started last asks, and nothing is mixed."""
     studio, laptop, sync = two
     sync.paused = True
-    studio.set(Home.JP, "panel-size", 40)
-    laptop.set(Home.JP, "animation", 3)
+    studio.set(Home.TWEAKS, "panel-size", 40)
+    laptop.set(Home.TWEAKS, "animation", 3)
     for pc in two[:2]:
         (pc.synced / "Elite").mkdir()                # the same folder on both, still empty
         pc.start()
@@ -254,17 +255,17 @@ def test_two_that_started_before_the_sync_app_brought_the_files(two):
     sync.paused = False
     laptop.until(lambda: laptop.ask("same")["mode"] == "asking")
     studio.until(lambda: [c["waits"] for c in studio.ask("same")["computers"]] == [True])
-    studio.ask("set", JP, "panel-size", 44)
-    laptop.ask("set", JP, "animation", 4)
-    studio.until(lambda: said(studio, JP, "panel-size") == 44)
+    studio.ask("set", BAR, "desktop-tweaks.panel-size", 44)
+    laptop.ask("set", BAR, "desktop-tweaks.animation", 4)
+    studio.until(lambda: said(studio, BAR, "desktop-tweaks.panel-size") == 44)
     time.sleep(0.5)
-    assert laptop.get(Home.JP, "panel-size") is None and studio.get(Home.JP, "animation") is None
-    assert said(laptop, JP, "animation") == 3
+    assert laptop.get(Home.TWEAKS, "panel-size") is None and studio.get(Home.TWEAKS, "animation") is None
+    assert said(laptop, BAR, "desktop-tweaks.animation") == 3
     laptop.press(*SHEET, "sameTheirs")
-    laptop.until(lambda: laptop.ask("same")["mode"] == "on" and laptop.get(Home.JP, "panel-size") == "44")
-    assert laptop.get(Home.JP, "animation") is None
-    laptop.ask("set", JP, "animation", 5)
-    studio.until(lambda: studio.get(Home.JP, "animation") == "5" and studio.ask("same")["names"] == "laptop")
+    laptop.until(lambda: laptop.ask("same")["mode"] == "on" and laptop.get(Home.TWEAKS, "panel-size") == "44")
+    assert laptop.get(Home.TWEAKS, "animation") is None
+    laptop.ask("set", BAR, "desktop-tweaks.animation", 5)
+    studio.until(lambda: studio.get(Home.TWEAKS, "animation") == "5" and studio.ask("same")["names"] == "laptop")
     assert sync.conflicts == []
     for pc in two[:2]:
         pc.close()

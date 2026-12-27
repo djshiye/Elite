@@ -1,7 +1,7 @@
 .pragma library
-// What Spawn's and Dash to Panel's structured values mean, for people: names for the ids Spawn
+// What Spawn's and Everbar's structured values mean, for people: names for the ids Spawn
 // keeps in its lists (src/core/constants.ts: ShortcutId, ContextMenuId, PowerType, CategoryLink)
-// and for Dash to Panel's hover animation types. The app shows these names; it writes the ids.
+// and for Everbar's hover animation types. The app shows these names; it writes the ids.
 
 // Spawn's built-in entries: id -> [name, glyph, which lists take it]
 // d: directory-shortcuts, a: application-shortcuts, c: context-menu-items
@@ -45,7 +45,7 @@ function toggleName(key, n) {
     return n >= 0 && n < t.length ? t[n] : "Type " + n
 }
 
-// Dash to Panel's hover animations: one value per animation type.
+// Everbar's hover animations: one value per animation type.
 var ANIMATION = { "SIMPLE": "Simple", "RIPPLE": "Ripple", "PLANK": "Plank" }
 function keyName(k) {
     if (ANIMATION[k]) return ANIMATION[k]
@@ -62,17 +62,17 @@ var PRESET_FIELDS = ["Name", "Background", "Text", "Border", "Border width", "Co
 // Words and limits for the editor's fields, by setting.
 var FIELDS = {
     "animate-appicon-hover-animation-duration": { unit: "ms", inUseKey: "animate-appicon-hover-animation-type",
-        hint: "Dash to Panel uses the value for the animation you picked." },
+        hint: "Everbar uses the value for the animation you picked." },
     "animate-appicon-hover-animation-rotation": { unit: "°", inUseKey: "animate-appicon-hover-animation-type",
-        hint: "Dash to Panel uses the value for the animation you picked." },
+        hint: "Everbar uses the value for the animation you picked." },
     "animate-appicon-hover-animation-zoom": { unit: "×", inUseKey: "animate-appicon-hover-animation-type",
-        hint: "1 is the icon’s own size. Dash to Panel uses the value for the animation you picked." },
+        hint: "1 is the icon’s own size. Everbar uses the value for the animation you picked." },
     "animate-appicon-hover-animation-travel": { inUseKey: "animate-appicon-hover-animation-type",
-        hint: "Dash to Panel uses the value for the animation you picked." },
+        hint: "Everbar uses the value for the animation you picked." },
     "animate-appicon-hover-animation-extent": { inUseKey: "animate-appicon-hover-animation-type",
-        hint: "Dash to Panel uses the value for the animation you picked." },
+        hint: "Everbar uses the value for the animation you picked." },
     "animate-appicon-hover-animation-convexity": { inUseKey: "animate-appicon-hover-animation-type",
-        hint: "Dash to Panel uses the value for the animation you picked." },
+        hint: "Everbar uses the value for the animation you picked." },
     "icon-size-grid": { unit: "px", empty: -1, emptyText: "Automatic",
         hint: "Leave a field empty to let Spawn size it from the grid." },
     "menu-arrow-rise": { label: "Distance", on: "Use your own distance", unit: "px", min: 0, max: 100 },

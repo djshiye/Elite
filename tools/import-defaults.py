@@ -22,10 +22,8 @@ from pathlib import Path
 # dconf sections (relative to /org/gnome/shell/extensions/) that belong to an Elite module.
 # A trailing "/*" also takes the sub-paths (relocatable settings, such as Spawn's folders).
 KEEP_SECTIONS = (
-    "dash-to-panel",
-    "just-perfection",
-    "extension-list",
-    "deja-window",
+    "everbar",
+    "everbar/*",
     "spawn",
     "spawn/folders/*",
     "trayicons",
@@ -38,22 +36,19 @@ KEEP_SECTIONS = (
 # Keys that hold state or history, never preferences. "*" means every section.
 DROP_KEYS = {
     "*": {"prefs-visible-page", "prefs-opened"},
-    "deja-window": {"capture-state-request", "known-window-titles", "known-wm-classes",
-                    "window-app-states"},
     "spawn": {"known-apps", "new-apps"},
     "trayicons": {"known-icons"},
     # primary-monitor names a monitor by its id (vendor and serial number): never ship it.
-    "dash-to-panel": {"extension-version", "primary-monitor"},
-    "just-perfection": {"support-notifier-showed-version"},
+    "everbar": {"imported", "parts-waiting", "replaced-extensions", "changed-start-in-overview",
+                "primary-monitor", "intellihide-persisted-state"},
+    # Which windows were open where, and the rules for single apps: both name what someone uses.
+    "everbar/window-memory": {"paused", "per-app-rules", "request", "saved-states"},
 }
 
 BASE = "/org/gnome/shell/extensions/"
 # Elite module id -> its settings path under BASE (Everglass kept its old name there).
 MODULE_PATHS = {
-    "dash-to-panel": "dash-to-panel",
-    "just-perfection": "just-perfection",
-    "extension-list": "extension-list",
-    "deja-window": "deja-window",
+    "everbar": "everbar",
     "spawn": "spawn",
     "trayicons": "trayicons",
     "clipperino": "clipperino",
@@ -66,17 +61,17 @@ PATH_MODULES = {v: k for k, v in MODULE_PATHS.items()}
 JSON_BLOCKS = {"wheelguard": ("wheelguard", "config.json"),
                "glass": ("fedora-glass", "settings.json")}
 
-# Dash to Panel keeps these per monitor, as JSON keyed by a monitor id: vendor plus serial number
+# Everbar keeps these per monitor, as JSON keyed by a monitor id: vendor plus serial number
 # from Mutter (such as "SAM-<serial>"), else the connector ("DP-1"), else the screen index. An id
 # from Dino's desk would match no one else's monitor (and a serial number does not belong in a
-# public repository), so the import keys them by screen index "0".."5" instead. Dash to Panel
+# public repository), so the import keys them by screen index "0".."5" instead. Everbar
 # reads an index key for that screen and, when it starts, rewrites index keys to the ids of the
-# monitors actually connected (adjustMonitorSettings in vendor/dash-to-panel/src/panelSettings.js).
-DTP_MONITOR_KEYS = ("panel-anchors", "panel-element-positions", "panel-lengths",
+# monitors actually connected (see vendor/everbar/shared/screens.js).
+BAR_MONITOR_KEYS = ("panel-anchors", "panel-element-positions", "panel-lengths",
                     "panel-positions", "panel-sizes")
-DTP_SCREENS = 6
-# The single-value keys Dash to Panel falls back to for a screen with no entry.
-DTP_FALLBACKS = {"panel-sizes": "panel-size", "panel-positions": "panel-position"}
+BAR_SCREENS = 6
+# The single-value keys Everbar falls back to for a screen with no entry.
+BAR_FALLBACKS = {"panel-sizes": "panel-size", "panel-positions": "panel-position"}
 
 SECTION = re.compile(r"^\[([A-Za-z0-9_./-]+)\]$")
 KEY = re.compile(r"^([a-z0-9][a-z0-9-]*)=(.*)$")
@@ -139,7 +134,7 @@ def filter_dconf(sections: dict[str, dict[str, str]]) -> tuple[dict[str, dict[st
         deny = DROP_KEYS["*"] | DROP_KEYS.get(name, set()) | DROP_KEYS.get(_base(name), set())
         good = {k: v for k, v in keys.items() if k not in deny}
         dropped += [f"[{name}] {k}" for k in keys if k in deny]
-        if name == "dash-to-panel":
+        if name == "everbar":
             good = by_screen_index(good)
         if good:
             kept[name] = good
@@ -158,14 +153,14 @@ def _gvariant_quote(value: str) -> str:
 
 
 def by_screen_index(keys: dict[str, str]) -> dict[str, str]:
-    """Dash to Panel's per-monitor keys, re-keyed by screen index (see DTP_MONITOR_KEYS).
+    """Everbar's per-monitor keys, re-keyed by screen index (see BAR_MONITOR_KEYS).
 
     Each screen gets the setting most of Dino's monitors use (ties: the one listed first), so on
     Dino's desk, where the monitors share one layout, the result looks the same as before; on any
     other desk every screen gets that layout. Also sets the fallback keys from it.
     """
     out = dict(keys)
-    for name in DTP_MONITOR_KEYS:
+    for name in BAR_MONITOR_KEYS:
         if name not in keys:
             continue
         per_monitor = json.loads(_gvariant_str(keys[name]))
@@ -174,10 +169,10 @@ def by_screen_index(keys: dict[str, str]) -> dict[str, str]:
         values = [json.dumps(v, separators=(",", ":")) for v in per_monitor.values()]
         common = max(values, key=lambda v: (values.count(v), -values.index(v)))
         value = json.loads(common)
-        out[name] = _gvariant_quote(json.dumps({str(i): value for i in range(DTP_SCREENS)},
+        out[name] = _gvariant_quote(json.dumps({str(i): value for i in range(BAR_SCREENS)},
                                                separators=(",", ":")))
-        if name in DTP_FALLBACKS:
-            fb = DTP_FALLBACKS[name]
+        if name in BAR_FALLBACKS:
+            fb = BAR_FALLBACKS[name]
             out[fb] = str(value) if isinstance(value, int) else _gvariant_quote(str(value))
     return out
 

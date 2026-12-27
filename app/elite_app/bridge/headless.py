@@ -49,8 +49,14 @@ class Computer:
     def values(self) -> dict[str, dict]:
         return {}
 
+    def _status_of(self, mid: str) -> tuple[bool, bool]:
+        """(installed, on). One that waits to take over from older extensions isn't here yet (following.desk)."""
+        st = self.statuses[mid]
+        return st.installed and not st.offer, st.on
+
     def snapshot(self) -> dict[str, dict]:
-        return restorepoints.capture(self.models, self.values, {mid: st.on for mid, st in self.statuses.items()})
+        return restorepoints.capture({mid: m for mid, m in self.models.items() if not self.statuses[mid].offer}, self.values,
+                                     {mid: st.on for mid, st in self.statuses.items()})
 
     @staticmethod
     def settings_are_kept() -> bool:
@@ -89,7 +95,7 @@ class Computer:
             if restorepoints.due_same(self.state_dir):
                 restorepoints.save(self.state_dir, restorepoints.build(
                     self.snapshot(), reason="same", updates=[], elite=self.elite, versions=self.versions(pending=False)))
-        return Desk(models, lambda: self.values, status=lambda mid: (self.statuses[mid].installed, self.statuses[mid].on),
+        return Desk(models, lambda: self.values, status=self._status_of,
                     turn=turn, written=written, before_change=before_change, screens=bool(self.screens.connected))
 
     def finish(self) -> None:

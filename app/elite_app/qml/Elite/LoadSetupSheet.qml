@@ -14,7 +14,7 @@ Sheet {
     readonly property string point: plan ? plan.restore : ""
     property bool restored: false                 // what was loaded last was a restore point (for the toast)
     signal loaded(string error, string summary)
-    // What the toast says after loading: "6 settings changed, Extension List turned on".
+    // What the toast says after loading: "6 settings changed, Spawn turned on".
     function summary() {
         var parts = [], on = [], off = []
         if (plan.changes > 0) parts.push(Store.plural(qsTr("%n setting(s) changed", "", plan.changes), plan.changes))
@@ -71,7 +71,7 @@ Sheet {
                          : sheet.stay > 0 ? qsTr("The only difference is %1, and Everglass sets those itself on this computer. Loading it would change nothing.").arg(sheet.stays)
                                           : qsTr("Every setting in it is already the same here, and the same modules are on. Loading it would change nothing."))
     }
-    // Menu entries that would run commands (Dash to Panel's menus, Spawn's lists), each with the name
+    // Menu entries that would run commands (Everbar's menus, Spawn's lists), each with the name
     // it shows under: said first and plainly, before anything is written, every one whole and with nothing
     // hidden (setupfile.command_lines; a file with more than can be read here isn't loaded). It takes focus
     // first when the sheet opens, so a screen reader reads it before any button.

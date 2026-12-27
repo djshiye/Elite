@@ -1,12 +1,39 @@
 # Changelog
 
 What changed in each version of Elite, in words for the people who use it. Dates are the day a version was
-published. Everglass, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard have versions and release
+published. Everglass, Everbar, Tray Icons, SoundMix, Clipperino, Spawn and Wheelguard have versions and release
 notes of their own: **What's new** on the app's Updates page shows them.
 
 Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on GitHub are taken from this file.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-27
+
+Elite 1.0. One install for a finished GNOME desktop on Fedora, Ubuntu and Arch, and from here on
+[a promise](https://github.com/djshiye/Elite/blob/main/docs/STABILITY.md): no 1.x update breaks what you rely on.
+
+### Added
+
+- **Meet Everbar**, our own panel, written from scratch for GNOME: one bar for your apps, windows and system menus, with live
+  window previews. It does the work of Dash to Panel, Just Perfection, Deja Window and Extension List, and more: window
+  snapping, a system monitor, keep awake and desktop icons.
+- If you use any of those four, Elite asks once whether you want to switch. **Say yes**, and your settings move over, what you
+  had turned off stays off, and the old extensions are removed. Elite keeps a copy of each, so one can come back. **Say
+  no**, and nothing changes. You can switch later with the button at the top of Elite.
+
+### Changed
+
+- Every module now comes as a signed package. The first login needs no internet and asks no questions, and updates of all
+  seven come with your normal system updates.
+- Elite no longer has pages for Dash to Panel, Just Perfection, Deja Window and Extension List. If you keep them, they go on
+  working, and you change their settings in GNOME's Extensions app.
+- Saved setups, restore points and computers that share one setup carry over to Everbar.
+- If your computer missed Elite 0.9.4, run `install.sh` once more to get this version.
+
+### Fixed
+
+- The End key could stop a little past the end of a long list of settings on a busy computer. It now stops at the end.
 
 ## [0.9.4] - 2026-12-26
 
@@ -236,7 +263,8 @@ Versions are `MAJOR.MINOR.PATCH`, newest first. The notes of each release on Git
 - The first release: nine GNOME extensions, the Elite app to run them, and Dino's settings as the defaults, for
   Fedora, Ubuntu and Arch.
 
-[Unreleased]: https://github.com/djshiye/Elite/compare/v0.9.4...main
+[Unreleased]: https://github.com/djshiye/Elite/compare/v1.0.0...main
+[1.0.0]: https://github.com/djshiye/Elite/releases/tag/v1.0.0
 [0.9.4]: https://github.com/djshiye/Elite/releases/tag/v0.9.4
 [0.9.3]: https://github.com/djshiye/Elite/releases/tag/v0.9.3
 [0.9.2]: https://github.com/djshiye/Elite/releases/tag/v0.9.2

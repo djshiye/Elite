@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safety settings for the seven repositories whose packages Dino's PC signs.
+"""Safety settings for the eight repositories whose packages Dino's PC signs.
 
     python3 tools/safety-settings.py            shows what is on; changes nothing
     python3 tools/safety-settings.py --apply    turns on what is missing, then shows the result
@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 OWNER = "djshiye"
-REPOS = ["Elite", "fedora-glass", "spawn", "trayicons", "clipperino", "wheelguard", "SoundMix"]
+REPOS = ["Elite", "fedora-glass", "spawn", "trayicons", "clipperino", "wheelguard", "SoundMix", "Everbar"]
 
 PULL_REQUESTS_ONLY = {"type": "pull_request", "parameters": {
     "required_approving_review_count": 0,      # Dino merges his own pull requests
@@ -149,7 +149,7 @@ def main(argv):
             print(f"{repo:<14}could not be finished: {no}")
             all_on = False
     if all_on:
-        print("\nAll four are on in all seven repositories.")
+        print("\nAll four are on in all eight repositories.")
         return 0
     print("\nNot everything is on." + ("" if argv else "  To turn the rest on: python3 "
                                          + sys.argv[0] + " --apply"))

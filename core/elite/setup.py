@@ -175,9 +175,11 @@ def _gave_up(m, st: State) -> bool:
 def pending(manager: Manager) -> list[str]:
     """Modules setup should have handled at login and hasn't: the login step never ran, or it failed.
     One the person said no to in GNOME's dialog isn't among them."""
+    from . import succession  # which needs this module
     st = State(manager.state_path).load()
+    waiting = {o["module"] for o in succession.offers(manager)}       # for the person's answer
     return [m.id for m in manager.registry.modules
-            if _to_do(m, st) and not _failed(m, st).get("declined")]
+            if m.id not in waiting and _to_do(m, st) and not _failed(m, st).get("declined")]
 
 
 def _undone(record) -> bool:
@@ -242,11 +244,14 @@ def run_setup(manager: Manager | None = None, *, force: bool = False, only: list
 
 
 def _run_setup(mgr: Manager, path: Path | None, *, force: bool, only: list[str] | None, run_command) -> SetupReport:
+    from . import succession  # which needs this module
     report = SetupReport()
+    # One that would take over from extensions the person uses waits for their yes. Asked for by name, that is one.
+    waiting = {o["module"] for o in succession.offers(mgr)} - set(only or ())
     with State.locked(path) as st:
         todo = []
         for m in mgr.registry.modules:
-            if only and m.id not in only:
+            if (only and m.id not in only) or m.id in waiting:
                 continue
             if not force and not _to_do(m, st):
                 continue
@@ -444,6 +449,16 @@ def leave(manager: Manager | None = None, *, ask=None, state_path: Path | None =
         except (ModuleError, ShellError, OSError) as e:
             r.done = False
             r.errors.append(str(e) or type(e).__name__)
+    from . import succession  # which needs this module
+    for o in succession.offers(mgr):
+        r = ModuleSetup(o["module"], done=True)
+        r.messages.append(f"You use {succession._listed(o['names'])}. GNOME’s Extensions app can remove "
+                          f"{'it' if len(o['names']) == 1 else 'them'}.")
+        report.modules.append(r)
+    back = succession.put_back_own(mgr)
+    for mid, r in results.items():
+        if mgr.module(mid).succeeds:
+            r.messages += back
     return report
 
 

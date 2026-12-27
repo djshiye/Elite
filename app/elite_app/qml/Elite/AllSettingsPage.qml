@@ -3,11 +3,11 @@ import QtQuick.Templates as T
 
 // Every setting a module has, in groups, with a filter. Reached from "All settings".
 // The filter follows the typing once it pauses, and only rows near the view are made (RowList),
-// so even Dash to Panel's 173 open at once and filter without a stall (review round 8). It matches
+// so even Everbar's 290 open at once and filter without a stall (review round 8). It matches
 // as search does: every word, in a setting's title, subtitle, key ("show-indicator") or group.
 Page {
     id: ap
-    property string moduleId: "dash-to-panel"
+    property string moduleId: "everbar"
     readonly property var mod: Store.module(moduleId)
     property url wallpaper: ""
     property var shownGroups: []             // the groups on screen, for the index

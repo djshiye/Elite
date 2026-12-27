@@ -1,0 +1,253 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ * Everbar's own look. The rules are weaker than a theme's `!important`, and nothing here is set again in code
+ * unless a person changed that setting. */
+
+/* The bar -------------------------------------------------------------- */
+
+#panel.everbar {
+    background-color: rgba(24, 25, 29, 0.86);
+    background-gradient-direction: none;
+    border: 0 solid transparent;
+    box-shadow: none;
+    padding: 0;
+    transition-duration: 200ms;
+}
+#panel.everbar-bottom { box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.07); }
+#panel.everbar-top { box-shadow: inset 0 -1px 0 0 rgba(255, 255, 255, 0.07); }
+#panel.everbar-left { box-shadow: inset -1px 0 0 0 rgba(255, 255, 255, 0.07); }
+#panel.everbar-right { box-shadow: inset 1px 0 0 0 rgba(255, 255, 255, 0.07); }
+#panel.everbar.on-light { background-color: rgba(250, 250, 251, 0.86); }
+#panel.everbar-bottom.on-light { box-shadow: inset 0 1px 0 0 rgba(0, 0, 0, 0.12); }
+#panel.everbar-top.on-light { box-shadow: inset 0 -1px 0 0 rgba(0, 0, 0, 0.12); }
+#panel.everbar-left.on-light { box-shadow: inset -1px 0 0 0 rgba(0, 0, 0, 0.12); }
+#panel.everbar-right.on-light { box-shadow: inset 1px 0 0 0 rgba(0, 0, 0, 0.12); }
+#panel.everbar:overview { background-color: rgba(24, 25, 29, 0.55); }
+#panel.everbar.on-light:overview { background-color: rgba(250, 250, 251, 0.55); }
+#panel.everbar-floating { box-shadow: none; }
+/* What a person set by hand is painted by #everbar-background. */
+#panel.everbar.everbar-custom, #panel.everbar.everbar-custom:overview {
+    background-color: transparent;
+    box-shadow: none;
+}
+
+#panel.everbar .panel-button { border-radius: 8px; border: 3px solid transparent; }
+/* GNOME draws the clock's button around .clock, which has the room of a button itself. */
+#panel.everbar .panel-button.clock-display { -natural-hpadding: 0; -minimum-hpadding: 0; }
+#panel.everbar .everbar-vertical { spacing: 6px; }
+/* A button is as high as what is in it. */
+#panel.everbar .everbar-side-icons { padding: 7px 0; }
+#panel.everbar-left .panel-button, #panel.everbar-right .panel-button {
+    -natural-hpadding: 4px;
+    -minimum-hpadding: 2px;
+    padding: 6px 0;
+}
+/* GNOME's buttons take no room above and below what is in them, so a lone icon brings its own. */
+#panel.everbar-left .panel-button > .system-status-icon, #panel.everbar-right .panel-button > .system-status-icon { padding: 8px 0; }
+#panel.everbar .everbar-vertical-clock { text-align: center; padding: 0; }
+
+/* The same shape as the button beside it, not GNOME's pill. */
+#panel.everbar .clock-display .clock { border-radius: 8px; }
+
+/* Corner roundness, in the settings' steps of 4 px. */
+#panel.everbar-round-1, #panel.everbar-round-1 .panel-button, #panel.everbar-round-1 .everbar-tile { border-radius: 4px; }
+#panel.everbar-round-2, #panel.everbar-round-2 .panel-button, #panel.everbar-round-2 .everbar-tile { border-radius: 8px; }
+#panel.everbar-round-3, #panel.everbar-round-3 .panel-button, #panel.everbar-round-3 .everbar-tile { border-radius: 12px; }
+#panel.everbar-round-4, #panel.everbar-round-4 .panel-button, #panel.everbar-round-4 .everbar-tile { border-radius: 16px; }
+#panel.everbar-round-5, #panel.everbar-round-5 .panel-button, #panel.everbar-round-5 .everbar-tile { border-radius: 20px; }
+
+/* Apps ----------------------------------------------------------------- */
+
+.everbar-taskbar { spacing: 0; }
+.everbar-scroll.overflows, .overflows .everbar-scroll { -st-hfade-offset: 24px; -st-vfade-offset: 24px; }
+
+.everbar-task { background-color: transparent; padding: 0; margin: 0; border: none; box-shadow: none; }
+.everbar-icon { padding: 0; margin: 0; background-color: transparent; border: none; }
+.everbar-tile { border-radius: 8px; background-color: transparent; transition-duration: 140ms; }
+
+.focus-on .everbar-task .everbar-tile.focused,
+.everbar-show-apps.focused .everbar-tile { background-color: rgba(255, 255, 255, 0.10); }
+.hover-on .everbar-task:hover .everbar-tile,
+.hover-on .everbar-task:focus .everbar-tile,
+.everbar-show-apps:hover .everbar-tile,
+.everbar-show-apps:focus .everbar-tile { background-color: rgba(255, 255, 255, 0.17); }
+.hover-on .everbar-task:active .everbar-tile,
+.everbar-show-apps:active .everbar-tile { background-color: rgba(255, 255, 255, 0.24); }
+.everbar-task .everbar-tile.urgent { background-color: rgba(246, 179, 64, 0.22); box-shadow: inset 0 0 0 1px rgba(246, 179, 64, 0.55); }
+.on-light .everbar-task .everbar-tile.urgent { background-color: rgba(236, 150, 20, 0.22); box-shadow: inset 0 0 0 1px rgba(200, 120, 0, 0.55); }
+
+.on-light .focus-on .everbar-task .everbar-tile.focused,
+.on-light .everbar-show-apps.focused .everbar-tile { background-color: rgba(0, 0, 0, 0.08); }
+.on-light .hover-on .everbar-task:hover .everbar-tile,
+.on-light .hover-on .everbar-task:focus .everbar-tile,
+.on-light .everbar-show-apps:hover .everbar-tile,
+.on-light .everbar-show-apps:focus .everbar-tile { background-color: rgba(0, 0, 0, 0.13); }
+.on-light .hover-on .everbar-task:active .everbar-tile,
+.on-light .everbar-show-apps:active .everbar-tile { background-color: rgba(0, 0, 0, 0.19); }
+
+/* Another extension (Everglass) draws the highlight under the pointer. */
+.everbar-taskbar.glides .everbar-task:hover .everbar-tile { background-color: transparent; }
+
+.everbar-marks { color: -st-accent-color; -everbar-quiet-color: rgba(255, 255, 255, 0.55); }
+.on-light .everbar-marks { -everbar-quiet-color: rgba(0, 0, 0, 0.45); }
+
+.everbar-title { padding-left: 8px; font-weight: normal; }
+.everbar-title:rtl { padding-left: 0; padding-right: 8px; }
+.everbar-title.minimized { color: rgba(255, 255, 255, 0.6); }
+.on-light .everbar-title.minimized { color: rgba(0, 0, 0, 0.5); }
+.everbar-gap { margin: 6px 2px; border-radius: 8px; background-color: rgba(255, 255, 255, 0.12); }
+
+.everbar-badge {
+    background-color: -st-accent-color;
+    color: -st-accent-fg-color;
+    font-size: 10px;
+    font-weight: bold;
+    border-radius: 8px;
+    min-width: 10px;
+    height: 16px;
+    padding: 0 3px;
+    margin: 1px;
+    text-align: center;
+    box-shadow: 0 0 0 1px rgba(24, 25, 29, 0.85);
+}
+.on-light .everbar-badge { box-shadow: 0 0 0 1px rgba(250, 250, 251, 0.95); }
+.everbar-progress {
+    height: 4px;
+    margin: 0 5px 1px 5px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.28);
+}
+.on-light .everbar-progress { background-color: rgba(0, 0, 0, 0.22); }
+.everbar-progress-fill { border-radius: 2px; background-color: -st-accent-color; }
+.everbar-number {
+    background-color: rgba(0, 0, 0, 0.78);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: bold;
+    border-radius: 6px;
+    min-width: 16px;
+    height: 18px;
+    margin: 1px;
+    text-align: center;
+}
+
+/* While an app is dragged: the pinned ones, and the place where it is unpinned. */
+.dragging .everbar-task .everbar-tile.pinned { background-color: rgba(128, 128, 128, 0.22); }
+.everbar-show-apps.drop .everbar-tile { background-color: rgba(224, 82, 70, 0.55); }
+
+/* Show Apps and Show Desktop ------------------------------------------- */
+
+.everbar-desktop { background-color: transparent; transition-duration: 140ms; }
+.everbar-desktop:hover, .everbar-desktop:focus { background-color: rgba(255, 255, 255, 0.14); }
+.everbar-desktop:active { background-color: rgba(255, 255, 255, 0.24); }
+.everbar-desktop-line { background-color: rgba(255, 255, 255, 0.12); }
+.on-light .everbar-desktop:hover, .on-light .everbar-desktop:focus { background-color: rgba(0, 0, 0, 0.10); }
+.on-light .everbar-desktop:active { background-color: rgba(0, 0, 0, 0.18); }
+.on-light .everbar-desktop-line { background-color: rgba(0, 0, 0, 0.12); }
+
+/* Window previews ------------------------------------------------------ */
+
+.popup-menu-content.everbar-preview-menu { padding: 6px; margin: 0; border-radius: 16px; }
+.everbar-preview-list { spacing: 4px; }
+.everbar-preview { border-radius: 11px; background-color: transparent; transition-duration: 120ms; }
+.everbar-preview:hover, .everbar-preview:focus, .everbar-preview:chosen { background-color: rgba(128, 128, 128, 0.24); }
+.everbar-preview:active { background-color: rgba(128, 128, 128, 0.36); }
+.everbar-preview-scroll.overflows { -st-hfade-offset: 32px; -st-vfade-offset: 32px; }
+.everbar-preview-edge {
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-radius: 7px;
+}
+.everbar-preview:hover .everbar-preview-edge, .everbar-preview:chosen .everbar-preview-edge {
+    border-color: rgba(128, 128, 128, 0.6);
+}
+.everbar-preview:chosen .everbar-preview-edge { border: 2px solid -st-accent-color; }
+.everbar-preview-workspace {
+    background-color: rgba(128, 128, 128, 0.3);
+    border-radius: 6px;
+    min-width: 10px;
+    padding: 0 4px;
+    font-size: 11px;
+    font-weight: bold;
+    text-align: center;
+}
+.everbar-preview-header { spacing: 7px; padding: 1px 0 7px 2px; }
+.everbar-preview-header.below { padding: 7px 0 1px 2px; }
+.everbar-preview-title { font-size: 13px; font-weight: 500; }
+.everbar-preview-close {
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    background-color: transparent;
+    color: transparent;
+    transition-duration: 100ms;
+}
+.everbar-preview-close StIcon { icon-size: 14px; }
+.everbar-preview-close.over:shown { color: #ffffff; background-color: rgba(0, 0, 0, 0.6); }
+.everbar-preview-close:shown { color: inherit; background-color: rgba(128, 128, 128, 0.22); }
+.everbar-preview-close:hover, .everbar-preview-close:focus,
+.everbar-preview-close.over:hover, .everbar-preview-close.over:focus { background-color: #c0392b; color: #ffffff; }
+
+/* Desktop tweaks ------------------------------------------------------- */
+
+.everbar-no-dash-separator #dash .dash-separator { width: 0; margin: 0; background-color: transparent; }
+.everbar-no-dash-dots #dash .app-grid-running-dot { background-color: transparent; }
+.everbar-accent-icons StIcon { color: -st-accent-color; }
+.everbar-softer .switcher-list .item-box { border-radius: 10px; }
+.everbar-softer .workspace-switcher-container { padding: 4px; }
+.everbar-softer .osd-window { border-radius: 14px; padding: 12px 18px; }
+.everbar-softer .tile-preview { border-radius: 8px; border-width: 1px; }
+
+/* Extension menu ------------------------------------------------------- */
+
+.everbar-extensions .popup-menu-content { width: 25em; padding: 8px; }
+.everbar-extensions-search { margin: 2px 2px 8px 2px; border-radius: 10px; }
+.everbar-extensions-search StIcon { padding: 0 6px 0 2px; }
+.everbar-extensions-message { padding: 4px 12px 10px 12px; font-size: 0.9em; }
+.everbar-extensions-list { max-height: 31em; -st-vfade-offset: 24px; }
+.everbar-extension { border-radius: 10px; padding: 5px 10px 5px 12px; spacing: 8px; }
+.everbar-extension.is-first { background-color: rgba(128, 128, 128, 0.18); }
+.everbar-extension-note {
+    font-size: 0.8em;
+    font-weight: bold;
+    border-radius: 7px;
+    padding: 1px 7px;
+    background-color: rgba(128, 128, 128, 0.25);
+}
+.everbar-extension-note:update { background-color: -st-accent-color; color: -st-accent-fg-color; }
+.everbar-extension-note:problem { background-color: #c0392b; color: #ffffff; }
+.everbar-extension-button { border-radius: 99px; padding: 7px; background-color: transparent; transition-duration: 100ms; }
+.everbar-extension-button:hover, .everbar-extension-button:focus { background-color: rgba(128, 128, 128, 0.28); }
+.everbar-extension-button:active { background-color: rgba(128, 128, 128, 0.42); }
+.everbar-extension-button:checked { background-color: -st-accent-color; color: -st-accent-fg-color; }
+.modal-dialog .everbar-remove { background-color: #c0392b; color: #ffffff; }
+.modal-dialog .everbar-remove:hover, .modal-dialog .everbar-remove:focus { background-color: #d44637; color: #ffffff; }
+.everbar-extensions-tools { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(128, 128, 128, 0.25); }
+
+/* Window snapping ------------------------------------------------------ */
+
+.everbar-zone {
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 14px;
+    transition-duration: 100ms;
+}
+.everbar-zone:chosen {
+    background-color: st-transparentize(-st-accent-color, 0.55);
+    border-color: -st-accent-color;
+}
+
+/* System monitor ------------------------------------------------------- */
+
+.everbar-monitor { spacing: 10px; }
+.everbar-monitor.upright { spacing: 8px; }
+.everbar-monitor-part { spacing: 4px; }
+.everbar-monitor .system-status-icon { padding: 0; margin: 0; }
+/* As wide as "100%", so nothing beside it moves. */
+.everbar-monitor-part StLabel { font-feature-settings: "tnum"; min-width: 2.6em; font-weight: normal; }
+.everbar-monitor-part.wide StLabel { min-width: 4.8em; }
+.everbar-monitor.upright .everbar-monitor-part StLabel { font-size: 0.8em; text-align: center; min-width: 0; }
+.everbar-monitor-part:high { color: #ff938c; }
+.on-light .everbar-monitor-part:high { color: #c01c28; }
+.everbar-monitor-menu { min-width: 280px; }
+.everbar-monitor-column { spacing: 6px; }
+.everbar-monitor-value { font-feature-settings: "tnum"; font-weight: normal; }
+.everbar-graph { height: 32px; color: -st-accent-color; }

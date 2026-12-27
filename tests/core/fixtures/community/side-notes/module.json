@@ -1,0 +1,29 @@
+{
+  "manifest_version": 1,
+  "id": "side-notes",
+  "name": "Side Notes",
+  "summary": "A community extension Elite installs from extensions.gnome.org.",
+  "category": "windows",
+  "origin": "third-party",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://github.com/djshiye/side-notes",
+  "version": "73",
+  "upstream": {
+    "repo": "https://github.com/djshiye/side-notes",
+    "tag": "v1",
+    "ref": "0000000000000000000000000000000000000000",
+    "tree_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "shell_versions": [
+    "51"
+  ],
+  "extension": {
+    "uuid": "side-notes@example.org",
+    "schemas": [
+      "org.gnome.shell.extensions.side-notes"
+    ],
+    "prefs": true
+  },
+  "settings_ui": "extension-prefs",
+  "enabled_by_default": true
+}

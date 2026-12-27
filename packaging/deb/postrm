@@ -1,8 +1,6 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ] || [ "$1" = purge ]; then
-    # Everbar's source is signed with Elite's key as well (postinst).
-    rm -f /etc/apt/sources.list.d/elite-modules.sources /etc/apt/preferences.d/elite-modules.pref
     # The key the apt source names (/usr/share/keyrings/elite.asc) is gone now, and an apt
     # source whose key is missing makes every `apt update` fail. So the source goes too, on
     # remove as well as on purge (postinst made it).

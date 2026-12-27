@@ -9,7 +9,7 @@ from ._child import run_child
 from .test_app_boot import schemas  # noqa: F401 - a fixture
 
 CHILD = Path(__file__).with_name("undo_child.py")
-UPDATED = "trayicons=updated:1.4:1.4.1;extension-list=updated:"
+UPDATED = "trayicons=updated:1.4:1.4.1;soundmix=updated:"
 SETTINGS, SKIPS = "Your settings stay as they are.", "Elite skips 1.4.1. The next version comes by itself."
 PASSWORD, LOGIN = "Your system asks for your password.", "Log out and back in to finish."
 SKIPPED = "Elite skips the newer version until the next one is out. Changed your mind? The Updates page brings it back."
@@ -20,17 +20,18 @@ BUSY = "Your system is installing something else right now. Try again when it is
 @pytest.fixture
 def run(schemas, tmp_path):  # noqa: F811 - the fixture's value
     return lambda scenario, **extra: run_child(CHILD, schemas, tmp_path, scenario,
-                                               **{"ELITE_DEMO_UNDO": UPDATED, "ELITE_DEMO_INSTALL_S": "0.5", **extra})
+                                               **{"ELITE_DEMO_UNDO": UPDATED, "ELITE_DEMO_COMMUNITY": "soundmix",
+                                                  "ELITE_DEMO_INSTALL_S": "0.5", **extra})
 
 
 def test_the_updates_page_lists_what_was_updated_and_can_go_back(run):
     r = run("mouse")
     assert r["rows"][1:] == ["Tray Icons 1.4.1", "Go back to 1.4…", "Updated from 1.4 yesterday",
-                             "Extension List 51", "Go back a version…", "Updated yesterday"]
+                             "SoundMix 0.1.0", "Go back a version…", "Updated yesterday"]
 
 
     # Each button says whose it is to a screen reader.
-    assert r["names"] == ["Tray Icons: Go back to 1.4…", "Extension List: Go back a version…"]
+    assert r["names"] == ["Tray Icons: Go back to 1.4…", "SoundMix: Go back a version…"]
 
 
 def test_it_says_what_will_happen_before_anything_does(run):
@@ -44,8 +45,8 @@ def test_it_says_what_will_happen_before_anything_does(run):
     assert r["again"]["facts"][1] == "You get the newest version, and updates come by themselves again."
     # One that isn't a package needs no password, one that is off no login, and one without a number people know goes by words.
     nameless = r["nameless"]
-    assert nameless["title"] == "Go back to the Extension List from before?" and nameless["buttons"] == ["Cancel", "Go back"]
-    assert nameless["facts"] == [SETTINGS, "Elite skips 51. The next version comes by itself."]
+    assert nameless["title"] == "Go back to the SoundMix from before?" and nameless["buttons"] == ["Cancel", "Go back"]
+    assert nameless["facts"] == [SETTINGS, "Elite skips 0.1.0. The next version comes by itself."]
 
 
 def test_done_says_what_is_left_to_do_and_a_screen_reader_hears_it(run):
@@ -57,7 +58,7 @@ def test_done_says_what_is_left_to_do_and_a_screen_reader_hears_it(run):
     # That one never stopped running, and the other is off: no login for nothing.
     for now, title, text, note in ((newest, "Tray Icons 1.4.1 is installed again",
                                     "GNOME never stopped running that version, so there is nothing else to do.", AGAIN),
-                                   (off, "Extension List is back to the version before",
+                                   (off, "SoundMix is back to the version before",
                                     "It’s turned off, so there is nothing else to do.", SKIPPED)):
         assert (now["title"], now["subtitle"], now["note"]) == (title, text, [note])
         assert now["buttons"] == ["Done"] and now["main"] == ["undoClose"] and now["focus"] == "undoClose"
@@ -78,7 +79,7 @@ def test_after_later_it_says_that_the_other_one_still_runs(run):
 def test_closing_the_sheet_does_not_stop_it(run):
     r = run("closing", ELITE_DEMO_INSTALL_S="1.5")
     assert r["meanwhile"] == {"rows": ["Tray Icons 1.4.1", "Going back…", "Updated from 1.4 yesterday",
-                                       "Extension List 51", "Go back a version…", "Updated yesterday"], "busy": [True, False]}
+                                       "SoundMix 0.1.0", "Go back a version…", "Updated yesterday"], "busy": [True, False]}
     assert r["other"] == {"toast": "Tray Icons is still being changed. Try again when it’s done.", "warns": True, "sheet": False}
     assert (r["finished"]["toast"], r["finished"]["warns"]) == (f"Tray Icons is back to 1.4. {LOGIN}", False)
     assert r["finished"]["phase"] == "" and r["finished"]["rows"][1] == "Tray Icons 1.4"
@@ -151,7 +152,7 @@ def test_the_focus_stays_when_the_page_changes_under_it(run):
 
 def test_a_double_click_does_not_answer_the_question(run):
     r = run("hasty")
-    assert (r["phase"], r["then"]) == ("", "Extension List is back to the version before")
+    assert (r["phase"], r["then"]) == ("", "SoundMix is back to the version before")
 
 
 def test_update_now_and_an_undo_wait_for_each_other(run):
