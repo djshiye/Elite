@@ -81,6 +81,17 @@ class Succession(unittest.TestCase):
     def old_on(self):
         return [part for part, uuid in OLD.items() if self.keys.is_enabled(uuid)]
 
+    def saved(self):
+        """The old ones whose copy is in the backup folder."""
+        root = takeover.backup_root()
+        return sorted(part for part, uuid in OLD.items() for d in root.glob("*") if os.path.lexists(d / uuid))
+
+    def ran(self):
+        """What `elite setup` does after the login: the names of the copies it deleted."""
+        gone, errors = succession.remove_copies(self.mgr, wait=0)
+        self.assertEqual(errors, [])
+        return gone
+
     def copies(self):
         return [part for part, uuid in OLD.items() if os.path.lexists(self.user / uuid)]
 
@@ -187,7 +198,8 @@ class Succession(unittest.TestCase):
         self.assertEqual(self.parts_off(), ["awake"])
         setup.run_setup(self.mgr, force=True, run_command=lambda argv: None)   # everything anew isn't a yes either
         self.assertEqual(self.old_on(), ["bar", "memory"])
-        self.assertEqual(self.mgr.status("panel").offer, {"names": ["Old Bar", "Old Memory"], "answer": ""})
+        self.assertEqual(self.mgr.status("panel").offer,
+                         {"names": ["Old Bar", "Old Memory"], "answer": "", "packages": []})
         self.mgr.enable("panel")                                      # yes: at once, for this session knows it
         self.assertTrue(self.keys.is_enabled(NEW))
         self.assertEqual((self.answer(), self.old_on(), self.parts_off()), (None, [], ["awake", "tweaks"]))
@@ -384,6 +396,121 @@ class Succession(unittest.TestCase):
         self.assertEqual(self.old_on(), [])
         self.login()
         self.assertFalse((self.user / OLD["bar"]).exists())
+
+    def test_a_yes_removes_the_old_ones_for_good(self):
+        self.had(on=("bar", "memory"), off=("tweaks",))
+        self.login()
+        self.assertEqual((self.copies(), self.saved()), ([], ["bar", "memory", "tweaks"]))
+        self.assertEqual(self.ran(), ["Old Bar", "Old Tweaks", "Old Memory"])
+        self.assertEqual((self.saved(), list(takeover.backup_root().iterdir())), ([], []))
+        self.assertEqual(self.ran(), [])
+        self.assertEqual(takeover.restorable(), [])
+        self.assertEqual(len(takeover.unseen()), 3)                   # the app still says once where they went
+        with self.assertRaisesRegex(takeover.TakeoverError, "Old Bar was removed when you switched to Test Panel"):
+            takeover.restore("old-bar", self.mgr.registry)
+        self.login()                                                  # and nothing comes back, or goes wrong, later
+        self.assertEqual((self.keys.is_enabled(NEW), self.copies(), self.ran()), (True, [], []))
+
+    def test_nothing_is_deleted_before_the_new_one_runs(self):
+        self.had(on=("bar", "memory"), off=("tweaks",))
+        self.login(yes=False)
+        self.assertEqual((self.ran(), len(self.copies())), ([], 3))   # no answer
+        succession.decline(self.mgr, self.mgr.module("panel"))
+        self.login(yes=False)
+        self.assertEqual((self.ran(), len(self.copies())), ([], 3))   # a no
+        self.mgr.enable("panel")
+        self.assertEqual((self.ran(), len(self.copies())), ([], 3))   # a yes: they go at the next login
+        self.login()
+        real = self.shell.info
+        with mock.patch.object(self.shell, "info", lambda uuid: {**real(uuid), "state": 3.0}):      # it fails to start
+            self.assertEqual((self.ran(), len(self.saved())), ([], 3))
+        self.shell.running = False
+        self.assertEqual((self.ran(), len(self.saved())), ([], 3))
+        self.shell.running = True
+        self.assertEqual((len(self.ran()), self.saved()), (3, []))
+
+    def test_all_off_keeps_the_copies_until_they_use_the_new_one(self):
+        self.had(off=OLD)
+        self.login()
+        self.assertEqual((self.ran(), len(self.saved())), ([], 3))
+        self.mgr.enable("panel")
+        self.assertEqual((len(self.ran()), self.saved()), (3, []))
+
+    def test_only_what_the_switch_saved_is_deleted(self):
+        self.had(on=("bar", "tweaks", "memory"))
+        self.login()
+        root = takeover.backup_root()
+        mine = self.root / "mine"
+        shutil.copytree(root, mine)
+        ordinary = root / "20261210-120000" / OLD["bar"]              # taken over by an Elite that had it itself
+        shutil.copytree(self.saved_at("bar"), ordinary)
+        link = self.saved_at("tweaks")                                # a checkout they linked to
+        shutil.rmtree(link)
+        link.symlink_to(mine)
+        with State.locked() as st:
+            st.taken_over["old-bar"].insert(0, {"uuid": OLD["bar"], "backup": str(ordinary), "at": SET_UP["at"]})
+            st.taken_over["old-memory"][0]["backup"] = str(mine)      # a state file that points elsewhere
+        gone, errors = succession.remove_copies(self.mgr, wait=0)
+        self.assertEqual((gone, [e["module_id"] for e in errors]), (["Old Bar", "Old Tweaks"], ["old-memory"]))
+        self.assertTrue(ordinary.is_dir())
+        self.assertFalse(os.path.lexists(link))
+        self.assertEqual(len(list(mine.glob("*/*/metadata.json"))), 3)
+
+    def saved_at(self, part):
+        return Path(State().load().taken_over[f"old-{part}"][-1]["backup"])
+
+    def test_one_that_cannot_be_deleted_is_tried_again(self):
+        self.had(on=("bar", "tweaks", "memory"))
+        self.login()
+        with mock.patch.object(shutil, "rmtree", side_effect=OSError("busy")):
+            gone, errors = succession.remove_copies(self.mgr, wait=0)
+        self.assertEqual((gone, len(errors)), ([], 3))
+        self.assertEqual(len(self.ran()), 3)
+
+    def test_one_they_brought_back_stays_until_they_give_it_up(self):
+        self.had(on=("bar", "tweaks", "memory"))
+        self.login()
+        takeover.restore("old-bar", self.mgr.registry)
+        self.login()
+        self.assertEqual(self.ran(), ["Old Tweaks", "Old Memory"])
+        self.assertEqual(self.copies(), ["bar"])
+        self.assertIn("removed at your next login", takeover.use_elite("old-bar", self.mgr.registry)[0])
+        self.login()
+        self.assertEqual((self.ran(), self.copies(), self.saved()), (["Old Bar"], [], []))
+
+    def test_installed_again_by_themselves_it_stays(self):
+        self.had(on=("bar",))
+        self.login()
+        self.ran()
+        install_extension(self.root, OLD["bar"], "4", user=True)
+        self.login()
+        self.assertEqual((self.ran(), self.copies()), ([], ["bar"]))
+
+    def test_a_system_package_is_named_and_left(self):
+        self.had(on=("bar", "memory"))
+        folder = install_extension(self.root, OLD["bar"])
+        asked = []
+        with mock.patch.object(succession, "removal_command", lambda p: asked.append(p) or "sudo dnf remove old-bar"):
+            offer = succession.offer(self.mgr, self.mgr.module("panel"))
+        self.assertEqual(offer["packages"], [{"name": "Old Bar", "command": "sudo dnf remove old-bar"}])
+        self.assertEqual(asked, [folder / "metadata.json"])
+        self.login()
+        self.assertEqual(self.ran(), ["Old Bar", "Old Memory"])
+        self.assertTrue(folder.is_dir())
+        self.assertEqual(self.old_on(), [])
+
+    def test_leaving_after_that_says_where_to_get_them(self):
+        self.had(on=("bar", "tweaks"))
+        with State.locked() as st:
+            st.set_up["old-bar"]["from"] = "own"
+        self.login()
+        self.ran()
+        report = setup.leave(self.mgr)
+        said = [msg for r in report.modules for msg in r.messages]
+        self.assertIn("Old Bar was removed when you switched to Test Panel. You can install it again from "
+                      "extensions.gnome.org.", said)
+        self.assertFalse(any("Old Tweaks" in msg for msg in said))    # that one was Elite's own
+        self.assertEqual((report.ok, self.copies()), (True, []))
 
     def test_leaving_elite_brings_back_what_you_had_before_it(self):
         self.had(on=("bar", "tweaks"), off=("memory",))

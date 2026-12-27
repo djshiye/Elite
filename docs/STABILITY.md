@@ -12,7 +12,8 @@ that runs the installer itself and takes an address down: that one runs every da
 - **An update never changes a setting you chose**, and never turns on something you turned off. ✓ A new version may
   come with a better default. You get that only where you never changed that setting.
 - **You can leave, and come back.** Removing Elite takes its own extensions with it, turns what they replaced back
-  on, and keeps your settings. Installing it again brings your desktop back as you had it. ✓
+  on, and keeps your settings. (The extensions you switched to Everbar from are gone for good: extensions.gnome.org has
+  them.) Installing it again brings your desktop back as you had it. ✓
 - **You can go back** to the version before, and Elite still reads what the newer one saved. ✓
 - **A saved setup loads in every 1.x**, and computers with different 1.x versions can share one setup. A setting that
   only the newer Elite knows is left alone on the older one, and Elite tells you.

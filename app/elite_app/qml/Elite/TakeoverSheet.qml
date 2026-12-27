@@ -1,7 +1,8 @@
 import QtQuick
 
 // "Extensions you already had": what Elite took over when it started, with a way to put any
-// of them back. Settings and on/off choices came along; the copies are kept in a backup folder.
+// of them back. Settings and on/off choices came along; the copies are kept in a backup folder, but for those
+// whose work another module does now: they are deleted once it runs, and the rows then only say where the work went.
 Sheet {
     id: sheet
     readonly property string into: Store.takeoverInto
@@ -100,12 +101,13 @@ Sheet {
         width: parent.width
         role: "caption"
         dim: true
-        text: sheet.into !== "" ? Theme.tidy(qsTr("Put back brings the old extension back, and %1 leaves that job to it. Saved copies opens the folder where Elite keeps them.").arg(sheet.into))
+        text: !Store.takeoverSaved && sheet.into !== "" ? Theme.tidy(qsTr("The old ones are removed. If you miss one, extensions.gnome.org has it."))
+            : sheet.into !== "" ? Theme.tidy(qsTr("Put back brings the old extension back, and %1 leaves that job to it. The others are removed once %1 has started.").arg(sheet.into))
             : Theme.tidy(qsTr("Put back swaps your copy in and turns off Elite’s. Saved copies opens the folder where Elite keeps them."))
     }
     TextEdit {   // where the saved copies are, selectable so it can be copied
         objectName: "backupFolderPath"
-        visible: text !== ""
+        visible: text !== "" && (sheet.into === "" || Store.takeoverSaved)
         width: parent.width
         readOnly: true
         selectByMouse: true
@@ -122,7 +124,7 @@ Sheet {
     }
 
     footerLeft: [
-        Button { kind: "plain"; text: qsTr("Saved copies"); iconName: "folder-open" ; onClicked: Store.openBackupFolder() }
+        Button { visible: sheet.into === "" || Store.takeoverSaved; kind: "plain"; text: qsTr("Saved copies"); iconName: "folder-open" ; onClicked: Store.openBackupFolder() }
     ]
     footer: [
         Button { kind: "primary"; text: qsTr("Done"); onClicked: sheet.close() }      // closing marks them seen

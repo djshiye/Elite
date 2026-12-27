@@ -161,6 +161,19 @@ def slow(ui, out):
     out["then"] = ui.said_above()
 
 
+def replaced(ui, out):
+    """After the switch: the card, and the sheet it opens."""
+    yield lambda: ui.cards() != []
+    out["card"] = ui.cards()[0]
+    ui.press("reviewTakeover")
+    sheet = SHEETS["takeover"]
+    yield lambda: (s := ui.card.findChild(QObject, sheet)) is not None and s.property("opened")
+    # (a Label is within a Button: once each)
+    out["sheet"] = [t.replace("\xa0", " ") for it in walk(ui.win.contentItem())
+                    if it.isVisible() and isinstance(t := it.property("text"), str) and t
+                    and not (it.parentItem() and it.parentItem().property("text") == t)]
+
+
 class Asked(Ui):
     """Someone who still uses the four that Everbar can take over from."""
     SHEET = "switchSheet"
@@ -175,6 +188,7 @@ def _question(ui, out):
     out["title"], out["said"], out["focus"] = ui.title(), ui.said(), ui.focus()
     out["buttons"] = [ui.find(n).property("text") for n in ("switchKeep", "switchGo")]
     out["keep"] = ui.texts("switchKeepNote")
+    out["package"] = ui.texts("switchPackageNote") if ui.find("switchPackageNote") else []
     out["facts"], out["picture"] = ui.texts("switchFacts"), ui.find("switchPicture") is not None
 
 
@@ -250,5 +264,5 @@ if __name__ == "__main__":
                              "switch": switch, "switch_later": switch_later, "switch_keep": switch_keep,
                              "switch_escape": switch_escape, "overview": overview, "unreadable": unreadable,
                              "missing": missing, "outdated": outdated,
-                             "menu": menu, "later": later, "cancelled": cancelled, "slow": slow,
+                             "replaced": replaced, "menu": menu, "later": later, "cancelled": cancelled, "slow": slow,
                              "spoken": spoken, "wait": wait}, (1200, 900)))

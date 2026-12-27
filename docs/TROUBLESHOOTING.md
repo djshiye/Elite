@@ -19,8 +19,18 @@ GNOME only finds newly installed extensions as you log in, and Elite turns them 
 once, then run `elite repair`.
 
 **Dash to Panel, Just Perfection, Deja Window or Extension List is gone?** Once you switch to Everbar, it does their work, with the settings
-you had. Its page in the app has a switch for each part. The old copies are in `~/.local/share/elite/backup`, and
-`elite takeover --restore dash-to-panel` puts one back, for example.
+you had. Its page in the app has a switch for each part. The old extensions are removed for good
+at the first login on which Everbar runs. If you miss one, install it again from
+[extensions.gnome.org](https://extensions.gnome.org): your settings for it are still there, and Everbar leaves that work to it.
+
+**One of them is still in GNOME's list, but off?** Then it also came as a system package, for everyone on this computer, and
+Elite only turned it off. Your package manager removes it. For Dash to Panel, for example:
+
+| System | Command |
+| --- | --- |
+| Fedora | `sudo dnf remove gnome-shell-extension-dash-to-panel` |
+| Ubuntu | `sudo apt remove gnome-shell-extension-dash-to-panel` |
+| Arch | `sudo pacman -R gnome-shell-extension-dash-to-panel` |
 
 ## An extension stopped working
 

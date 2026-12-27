@@ -19,9 +19,9 @@ LAST = "0.9.4"                            # the last Elite with the four extensi
 BEFORE = WHO.endswith("-first")          # a login under the Elite before the switch to Everbar
 HAD_COPIES = WHO in ("own", "lost")
 ASKED = WHO.endswith("-ask") or WHO == "keep"      # they still have the four, and Elite's app asks whether to switch
-OWN_SETTINGS = HAD_COPIES or WHO in ("recent", "off")
+OWN_SETTINGS = HAD_COPIES or WHO in ("recent", "switched", "off")
 OFF = {"everbar"} if WHO == "off" or ASKED else set()
-PARTS_OFF = {"window-memory"} if WHO in ("own", "recent") else set()    # they had Deja Window off
+PARTS_OFF = {"window-memory"} if WHO in ("own", "recent", "switched") else set()    # they had Deja Window off
 if ASKED:
     sys.path.insert(0, "/usr/share/elite/lib")
     import elite.modules
@@ -106,7 +106,16 @@ for mid, uuid in FOUR.items():
         check(state != 1 and not (EXTENSIONS / uuid).exists(), f"{mid} is gone from GNOME", state)
     if HAD_COPIES:
         kept = list((Path.home() / ".local/share/elite").glob(f"**/{uuid}/their-own-copy"))
-        check(len(kept) == 1, f"the person's own copy of {mid} is kept in Elite's backup folder", kept)
+        check(len(kept) == 1, f"what Elite 0.1 took over of {mid} is still in Elite's backup folder", kept)
+if WHO in ("recent", "switched", "off"):  # what the switch itself moved aside: deleted once Everbar runs
+    BACKUP = Path.home() / ".local/share/elite/backup"
+
+    def saved():
+        return sorted(uuid for uuid in FOUR.values() if any(BACKUP.glob(f"*/{uuid}")))
+    want, end = sorted(FOUR.values()) if OFF else [], time.time() + 30
+    while saved() != want and time.time() < end:
+        time.sleep(1)
+    check(saved() == want, "the four are " + ("saved, as Everbar isn't in use" if OFF else "deleted for good"), saved())
 if not BEFORE:
     state = ev(f"Main.extensionManager.lookup('{EVERBAR}')?.state ?? null")
     expected = "off until they say yes" if ASKED else "off, as all four were" if OFF else "running"
@@ -142,7 +151,8 @@ if OWN_SETTINGS:
 version = subprocess.run(["elite", "version", "--json"], capture_output=True, text=True, check=True).stdout
 kept_here = 2 if (ASKED or WHO in ("recent", "off")) and json.loads(version)["elite_version"] != LAST else 1
 points = sorted((Path.home() / ".local/state/elite/restore-points").glob("point-*.elite"))
-check(len(points) == kept_here, "the login kept a restore point", [p.name for p in points])
+right = points if WHO == "switched" else len(points) == kept_here      # (1.0.0 may have kept one more)
+check(bool(right), "the login kept a restore point", [p.name for p in points])
 if ASKED:
     want = {"names": ["Dash to Panel", "Just Perfection", "Extension List"], "answer": "no" if WHO == "keep" else ""}
     got = offer()

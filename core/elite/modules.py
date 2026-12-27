@@ -84,7 +84,7 @@ class ModuleStatus:
     clashing: list[str] = field(default_factory=list)
     can_change: bool = True
     has_settings: bool = True
-    offer: dict | None = None     # {"names", "answer"}: it may take over from these, if they agree (succession)
+    offer: dict | None = None     # {"names", "answer", "packages"}: it may take over from these (succession)
 
     @property
     def installed_version(self) -> str:
@@ -308,7 +308,7 @@ class Manager:
             if m.succeeds:
                 from . import succession  # which needs this module
                 if offer := succession.offer(self, m):
-                    st.offer = {"names": offer["names"], "answer": offer["answer"]}
+                    st.offer = {k: offer[k] for k in ("names", "answer", "packages")}
                     if offer["answer"] == "yes":
                         st.enabled, st.state, st.needs_relogin = True, WAITING_FOR_LOGIN, True
             if st.enabled:
@@ -819,6 +819,30 @@ def _installed_packages(names) -> dict[str, str | None]:
         for n in todo:
             _pkg_cache[n] = (stamp, found.get(n))
     return {n: _pkg_cache[n][1] for n in names}
+
+
+def removal_command(path: Path) -> str:
+    """What someone types to remove the system package that a file came with, "" where none has it. Cached until the
+    package database changes, like package_versions."""
+    stamp, key = _pkg_stamp(), str(path)
+    if _owner_cache.get(key, (None,))[0] != stamp:
+        _owner_cache[key] = (stamp, _removal_command(key))
+    return _owner_cache[key][1]
+
+
+_owner_cache: dict[str, tuple] = {}
+
+
+def _removal_command(path: str) -> str:
+    # As above: a package manager can be there without being the system's, so the one that knows the file counts.
+    for ask, remove in ((["/usr/bin/pacman", "-Qqo", "--", path], "sudo pacman -R"),
+                        (["/usr/bin/dpkg-query", "-S", path], "sudo apt remove"),
+                        (["/usr/bin/rpm", "-qf", "--qf", "%{NAME}\n", path], "sudo dnf remove")):
+        lines = _run_lines(ask) if os.access(ask[0], os.X_OK) else []
+        name = lines[0].split(":", 1)[0].strip() if len(lines) == 1 else ""
+        if _PKG_NAME.fullmatch(name):     # (rpm says "file ... is not owned by any package" here)
+            return f"{remove} {name}"
+    return ""
 
 
 def package_version(name: str) -> str | None:

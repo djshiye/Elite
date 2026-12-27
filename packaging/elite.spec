@@ -154,6 +154,11 @@ fi
 %doc %{_docdir}/%{name}
 
 %changelog
+* Sun Dec 27 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 1.0.1-1
+- When you switch to Everbar, the extensions it replaces (Dash to Panel, Just Perfection, Deja Window and Extension List) are now removed for good. Elite no longer keeps a copy of each. They go at the first login on which Everbar runs, so you are never without a taskbar. If you switched with Elite...
+- If you say no, nothing changes: you keep yours.
+- If one of them came as a system package, Elite turns it off and shows you the command that removes it.
+- If you miss one, install it again from extensions.gnome.org. Your settings for it are still there.
 * Sun Dec 27 2026 Dino Klisura <115914552+djshiye@users.noreply.github.com> - 1.0.0-1
 - Meet Everbar, our own panel, written from scratch for GNOME: one bar for your apps, windows and system menus, with live window previews. It does the work of Dash to Panel, Just Perfection, Deja Window and Extension List, and more: window snapping, a system monitor, keep awake and desktop icons.
 - If you use any of those four, Elite asks once whether you want to switch. Say yes, and your settings move over, what you had turned off stays off, and the old extensions are removed. Elite keeps a copy of each, so one can come back. Say no, and nothing changes.

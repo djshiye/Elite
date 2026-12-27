@@ -125,7 +125,7 @@ one, tells you once, and can put it back from the app at any time.
 
 Everbar does the work of four extensions: Dash to Panel, Just Perfection, Deja Window and Extension List.
 If an earlier Elite gave you these, the new one asks before it changes anything. Switch, and Everbar brings their settings
-over, leaves off what you had off, and the old extensions are removed. Keep them, and everything stays as it is.
+over, leaves off what you had off, and the old extensions are removed for good. Keep them, and everything stays as it is.
 
 It also turns off the extensions these ones replace: ArcMenu (for Spawn), AppIndicator (for
 Tray Icons), Blur my Shell (for Everglass), Ubuntu Dock and Dash to Dock (for Everbar)
@@ -153,7 +153,8 @@ sh install.sh --remove
 ```
 
 Then log out and back in. It turns Elite's extensions off and what they replaced back on, and removes
-Elite itself and its seven module packages. Extensions you had before Elite stay. Your
+Elite itself and its seven module packages. Extensions you had before Elite stay,
+but for those you switched to Everbar from. Your
 settings are kept, so installing Elite again brings your desktop back as it was.
 
 No `install.sh` any more? [Removing Elite](docs/INSTALL.md#removing-elite) has the commands to type.

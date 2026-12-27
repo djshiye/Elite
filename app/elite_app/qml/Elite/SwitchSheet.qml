@@ -13,6 +13,7 @@ Sheet {
     readonly property string name: (Store.module(moduleId) || ({ name: "" })).name
     // The question as it was asked: once it is answered, it is gone from the module's status.
     property var names: []
+    property var packages: []                    // those installed for everyone: Elite only turns them off
     property bool later: false                  // a yes that waits for the next login
     readonly property string old: names.indexOf("Dash to Panel") >= 0 ? "Dash to Panel" : names.length === 1 ? names[0] : ""
     readonly property string listed: names.length < 2 ? names.join("")
@@ -27,16 +28,22 @@ Sheet {
                           : qsTr("The panel, desktop tweaks, window memory and an extension menu, each with its own switch.")],
         ["layout-panel-left", qsTr("More than you had before"), qsTr("Snap windows into corners and zones. A system monitor, keep awake and desktop icons are there when you want them.")],
         ["sliders-horizontal", qsTr("Your settings move with you"),
-         names.length > 1 ? qsTr("What you had off stays off. The old extensions are removed at your next login, and Elite keeps a copy of each.")
-                          : qsTr("The old extension is removed at your next login, and Elite keeps a copy.")]
+         names.length > 1 ? qsTr("What you had off stays off. The old extensions are removed for good at your next login. If you miss one, extensions.gnome.org has it.")
+                          : qsTr("The old extension is removed for good at your next login. If you miss it, extensions.gnome.org has it.")]
     ]
-    description: [subtitle].concat(later ? [] : steps.map(function(s) { return s[1] + ". " + s[2] }), later ? [] : [keepNote.head + ". " + keepNote.text]).join(" ")
+    description: [subtitle].concat(later ? [] : steps.map(function(s) { return s[1] + ". " + s[2] }), later ? [] : [keepNote.head + ". " + keepNote.text],
+                                       later || !packages.length ? [] : [packageNote.head + ". " + packageNote.text].concat(packageNote.commands)).join(" ")
     firstFocus: later ? logOutButton : goButton
     onLaterChanged: if (later && opened) Qt.callLater(function() {
         sheet.contentItem.Accessible.announce(sheet.title + ". " + sheet.subtitle)
         logOutButton.forceActiveFocus(Qt.TabFocusReason)
     })
-    onAboutToShow: { later = false; names = (Store.status(moduleId).offer || ({ names: [] })).names }
+    onAboutToShow: {
+        var offer = Store.status(moduleId).offer || ({ names: [] })
+        later = false
+        names = offer.names
+        packages = offer.packages || []
+    }
     function go() {
         if (Store.setEnabled(moduleId, true)) return        // Store said why
         if (Store.status(moduleId).offer) later = true
@@ -118,6 +125,52 @@ Sheet {
             width: parent.width - x - Theme.s3
             Label { width: parent.width; text: keepNote.head; strong: true }
             Label { width: parent.width; text: Theme.tidy(keepNote.text); dim: true }
+        }
+    }
+    Card {   // a system package belongs to everyone on the computer, so removing it is theirs to do
+        id: packageNote
+        objectName: "switchPackageNote"
+        visible: !sheet.later && sheet.packages.length > 0
+        width: parent.width
+        height: packageWords.height + 2 * Theme.s3
+        readonly property var listed: sheet.packages.map(function(p) { return p.name })
+        readonly property var commands: sheet.packages.map(function(p) { return p.command }).filter(function(c) { return c !== "" })
+        readonly property string head: listed.length < 2 ? qsTr("%1 is installed for everyone on this computer").arg(listed.join(""))
+            : qsTr("%1 and %2 are installed for everyone on this computer").arg(listed.slice(0, -1).join(", ")).arg(listed[listed.length - 1])
+        readonly property string text: commands.length ? qsTr("If you switch, Elite only turns that copy off. To remove it as well, type this in a terminal:")
+                                                       : qsTr("If you switch, Elite only turns that copy off.")
+        Icon {
+            x: Theme.s3
+            y: Theme.s3 + Math.round((Theme.lineHeight(Theme.bodySize) - height) / 2)
+            name: "package"
+            size: 18
+            color: Theme.fgDim
+        }
+        Column {
+            id: packageWords
+            x: 18 + 2 * Theme.s3
+            y: Theme.s3
+            width: parent.width - x - Theme.s3
+            Label { width: parent.width; text: packageNote.head; strong: true }
+            Label { width: parent.width; text: Theme.tidy(packageNote.text); dim: true }
+            TextEdit {   // selectable, so it can be copied
+                objectName: "switchPackageCommands"
+                visible: text !== ""
+                width: parent.width
+                readOnly: true
+                selectByMouse: true
+                activeFocusOnTab: false
+                textFormat: TextEdit.PlainText
+                text: packageNote.commands.join("\n")
+                wrapMode: TextEdit.WrapAnywhere
+                font.family: Theme.monoFamily
+                font.pixelSize: Theme.captionSize
+                color: Theme.fg
+                selectionColor: Theme.selectionWash
+                selectedTextColor: Theme.fg
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
         }
     }
 

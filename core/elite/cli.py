@@ -320,6 +320,8 @@ def cmd_setup(args) -> int:
     else:
         _hand_over(args)                        # where the step before GNOME Shell didn't run
         report = setup.run_setup(force=args.force, only=args.module or None)
+        if not args.module:
+            _remove_replaced(args)
     if args.json:
         _print_json(report.to_dict())
     else:
@@ -363,6 +365,21 @@ def _hand_over(args) -> None:
         succession.hand_over_all(_manager())
     except (OSError, ValueError, RegistryError, ModuleError, ShellError) as e:
         print(f"elite setup: {e}", file=sys.stderr)
+
+
+def _remove_replaced(args) -> None:
+    """What the person switched away from goes for good, once the module that took over runs."""
+    from . import succession
+    from .registry import RegistryError
+    from .shell import ShellError
+    try:
+        gone, errors = succession.remove_copies(_manager())
+    except (OSError, ValueError, RegistryError, ShellError) as e:
+        gone, errors = [], [{"error": str(e)}]
+    if gone and not args.json:
+        print(f"Removed for good: {', '.join(gone)}.")
+    for e in errors:
+        print(f"elite setup: {e['error']}", file=sys.stderr)
 
 
 def _announce_takeover() -> None:

@@ -382,6 +382,30 @@ class InstalledRelease(unittest.TestCase):
             self.assertEqual(modules._release(self.mod(), {"version": 1}), "0.1.2")
             self.assertIsNone(modules._release(self.mod("third-party", "e21a9b7df8cc"), {"version": 1}))
 
+    def test_removal_command_names_the_package_a_file_came_with(self):
+        from pathlib import Path
+        from unittest import mock
+
+        from elite import modules
+        for tool, line, want in (
+                ("pacman", "gnome-shell-extension-dash-to-panel", "sudo pacman -R gnome-shell-extension-dash-to-panel"),
+                ("dpkg-query", "gnome-shell-extension-x: /usr/share/x", "sudo apt remove gnome-shell-extension-x"),
+                ("rpm", "gnome-shell-extension-x", "sudo dnf remove gnome-shell-extension-x"),
+                ("rpm", "file /usr/share/x is not owned by any package", ""),
+                ("dpkg-query", "one, two: /usr/share/x", ""),
+                ("pacman", "", "")):
+            said = {f"/usr/bin/{tool}": [line] if line else []}
+            asked = []
+            modules._owner_cache.clear()
+            with self.subTest(tool=tool, line=line), \
+                    mock.patch.object(modules.os, "access", lambda p, _mode, said=said: p in said), \
+                    mock.patch.object(modules, "_run_lines",
+                                      lambda argv, said=said, asked=asked: asked.append(argv) or said[argv[0]]):
+                self.assertEqual(modules.removal_command(Path("/usr/share/x")), want)
+                modules.removal_command(Path("/usr/share/x"))
+                self.assertEqual(len(asked), 1)                       # the app asks at every refresh
+        modules._owner_cache.clear()
+
     def test_package_versions_read_each_package_manager_once(self):
         import tempfile
         from pathlib import Path

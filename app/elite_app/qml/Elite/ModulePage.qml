@@ -28,7 +28,7 @@ Page {
     readonly property bool isOn: st.state !== "off" && st.state !== "not-installed"
     readonly property int changedCount: { rev; return Store.changedKeys(moduleId).length }
     readonly property var undo: Store.undoOf(moduleId)
-    readonly property bool tookOver: { rev; for (var i = 0; i < Store.takeover.length; i++) if (Store.takeover[i][0] === moduleId) return true; return false }
+    readonly property bool tookOver: { rev; return Store.takeoverEntries.some(function(e) { return (e.into || e.id) === moduleId && (e.canRestore || e.back) }) }
     readonly property int restCount: {
         var n = 0
         for (var i = 0; i < mod.sections.length; i++) if (!mod.sections[i].curated) n += mod.sections[i].rows.length

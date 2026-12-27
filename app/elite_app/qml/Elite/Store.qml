@@ -44,6 +44,8 @@ QtObject {
     readonly property var takeoverEntries: EliteBridge.takeoverEntries
     readonly property var takeoverBusy: EliteBridge.takeoverBusy      // modules whose copy is being swapped now
     readonly property bool takeoverSeen: EliteBridge.takeoverSeen
+    readonly property bool takeoverSaved: takeoverEntries.some(function(e) { return e.canRestore || e.back })     // one can still come back
+    readonly property bool takeoverAllSaved: takeoverEntries.every(function(e) { return e.canRestore || e.back })
     readonly property string takeoverInto: EliteBridge.takeoverInto      // the one module that does the work of them all, or ""
     readonly property var putBack: EliteBridge.putBack
     readonly property string backupFolder: EliteBridge.backupFolder

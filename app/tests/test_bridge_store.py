@@ -93,7 +93,7 @@ def test_everbar_waits_for_an_answer(env, monkeypatch):
     monkeypatch.setenv("ELITE_DEMO_OFFER", "1")
     b = make(env)
     names = ["Dash to Panel", "Just Perfection", "Deja Window", "Extension List"]
-    assert b.statuses["everbar"]["offer"] == {"names": names, "answer": ""} and not b.statuses["everbar"]["on"]
+    assert b.statuses["everbar"]["offer"] == {"names": names, "answer": "", "packages": []} and not b.statuses["everbar"]["on"]
     whole = b._setup_now()
     assert b.keepOld("spawn-not-here") and b.keepOld("everbar") == ""
     assert b.statuses["everbar"]["offer"]["answer"] == "no"
