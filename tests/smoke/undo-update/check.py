@@ -129,8 +129,12 @@ class Fedora:
         spec, repo = NEXT / "next.spec", f"/etc/yum.repos.d/{module}.repo"
         # It brings its repository's file, as every module's package does. Its own removal script fails, as one of a
         # bad update can: dnf then ends with an error, and has done it all.
-        spec.write_text(f"Name: {module}\nVersion: {version}\nRelease: {release}\nSummary: x\nLicense: MIT\n"
-                        f"BuildArch: noarch\n%description\nx\n%install\ninstall -Dm644 {repo} %{{buildroot}}{repo}\n"
+        # It is for the same kind of processor as the module's own: dnf refuses to go back from one kind to another
+        # (Spawn's package is for any, SoundMix's is not).
+        arch = sh("rpm", "-q", "--qf", "%{ARCH}", module)
+        spec.write_text("%global debug_package %{nil}\n"
+                        f"Name: {module}\nVersion: {version}\nRelease: {release}\nSummary: x\nLicense: MIT\n"
+                        f"BuildArch: {arch}\n%description\nx\n%install\ninstall -Dm644 {repo} %{{buildroot}}{repo}\n"
                         f"%postun\nexit 1\n%files\n%config {repo}\n")
         sh("rpmbuild", "-bb", "--define", f"_topdir {NEXT}/build", "--define", f"_rpmdir {NEXT}/repo", spec)
         sh("createrepo_c", "-q", NEXT / "repo")
